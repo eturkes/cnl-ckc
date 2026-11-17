@@ -26,7 +26,7 @@ fn mc_envelope_probe() {
     let t = Instant::now();
     let r = contract::mc_read_envelope(&docs, &vec![], &model, &cert);
     let read_s = t.elapsed().as_secs_f64();
-    let (lines, c) = match r {
+    let (lines, c, _) = match r {
         Ok(x) => x,
         Err((file, line)) => panic!(
             "envelope refused: {} line {line}",

@@ -4,9 +4,9 @@
 // SIGTERM | SIGHUP); the run ends at one claim on `PHASE` — main's publication or the watchdog's
 // expiry, whichever lands first (D5 (a)). The watchdog takes `RUN` at its claim and keeps it until
 // the process exits; main holds it only around non-blocking steps.
-// MP-AMENDMENT marks what the joint D11 freeze supplies: the deadline default, SWI's limit flags,
-// the producer program + its input form, identity framing (mc D4) + the envelope reader (mc D5);
-// until then the success paths end at `pending`.
+// Spike (wip/amend-spike): the producer port (mp D4a), identity framing (mc D4) + the envelope
+// reader (mc D5) are wired; MP-AMENDMENT marks what stays open (the deadline default, SWI's limit
+// flags, the question's slice input form).
 use ckc_kernel::contract;
 use ckc_kernel::{EMcInput, EOut, EProducerKind, EResource, ESrc};
 use std::fs;
@@ -20,11 +20,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-// MP-AMENDMENT: the deadline default, SWI's stack + table limits, the producer program.
+// MP-AMENDMENT: the deadline default, SWI's stack + table limits.
 const DEADLINE_DEFAULT_S: u64 = 300;
 const LIMIT_FLAGS: [&str; 0] = [];
-const PRODUCER: &[u8] = b"% MP-AMENDMENT: the producer port replaces this program.\n\
-ckc_model_main :- halt(9).\n";
+// mp D4a: the producer port, embedded (an untrusted payload outside the kernel crates).
+const PRODUCER: &[u8] = include_bytes!("model/producer.pl");
 const ENTRY: &str = "ckc_model_main";
 const CAP: usize = 65_536;
 const TICK: Duration = Duration::from_millis(5);
@@ -361,10 +361,68 @@ fn admission(docs: &Vec<Vec<u8>>, query: &Option<ESrc>) -> Result<(), EOut> {
     }
 }
 
-// MP-AMENDMENT: the envelope reader (mc D5) decodes the files for `mp_model` | `mp_answer` (qsha
-// = sha256 of the raw question) | `mp_model_check`.
-fn pending() -> EOut {
-    row("ckc: MP-AMENDMENT: no certificate envelope reader before the joint D11 freeze")
+// mc D4 (spike): sha256 over `schema\0<len>\0<hex>\n` + per document `file\0<len>\0<hex>\n`, the
+// staged bytes in load order (no path; the CLI supplies no direct facts).
+fn identity(docs: &[Vec<u8>]) -> String {
+    let rec = |tag: &str, b: &[u8]| {
+        format!("{tag}\0{}\0{}\n", b.len(), crate::trust::sha256_hex(b)).into_bytes()
+    };
+    let mut frame = rec("schema", &contract::schema_file());
+    for d in docs {
+        frame.extend(rec("file", d));
+    }
+    crate::trust::sha256_hex(&frame)
+}
+
+// mc D5 (spike): the envelope reader, then the kernel's verdict binding; a question = its answers
+// over every clause (MP-AMENDMENT: the slice form, ta D7).
+fn decide(
+    docs: &Vec<Vec<u8>>,
+    query: &Option<ESrc>,
+    model: &Vec<u8>,
+    cert: &Vec<u8>,
+    check: bool,
+) -> EOut {
+    let id = identity(docs);
+    let (lines, c, n) = match contract::mc_read_envelope(docs, &Vec::new(), model, cert) {
+        Ok(x) => x,
+        Err((_, 0)) => return row(UNDECODABLE),
+        Err((file, line)) => {
+            let kind = if file { "certificate" } else { "model" };
+            return EOut {
+                rc: 1,
+                out: Vec::new(),
+                err: format!("ace_to_pl_error(proof,envelope({kind}({line}))).\n").into_bytes(),
+            };
+        }
+    };
+    let none = Vec::new();
+    let r = match query {
+        _ if check => contract::mp_model_check(docs, &none, docs.len(), id.as_bytes(), &lines, &c),
+        Some(q) => {
+            let all: Vec<usize> = (0..n).collect();
+            let qsha = match q {
+                ESrc::Bytes(b) => crate::trust::sha256_hex(b),
+                _ => String::new(),
+            };
+            contract::mp_answer(
+                docs,
+                &none,
+                docs.len(),
+                id.as_bytes(),
+                &all,
+                &lines,
+                &c,
+                q,
+                qsha.as_bytes(),
+            )
+        }
+        None => contract::mp_model(docs, &none, docs.len(), id.as_bytes(), &lines, &c),
+    };
+    match r {
+        Ok(o) | Err(EMcInput::Query(o)) => o,
+        Err(_) => row(UNDECODABLE),
+    }
 }
 
 fn check_run(mpath: &str, model: &str, certificate: &str) -> EOut {
@@ -373,17 +431,17 @@ fn check_run(mpath: &str, model: &str, certificate: &str) -> EOut {
         Err(o) => return o,
     };
     // D1: one regular-file read each, no UTF-8 or canonical check (content = the envelope stage).
-    if read_raw(model).is_none() || read_raw(certificate).is_none() {
+    let (Some(m), Some(c)) = (read_raw(model), read_raw(certificate)) else {
         return EOut {
             rc: 2,
             out: Vec::new(),
             err: b"ace_to_pl_error(check_load,unreadable).\n".to_vec(),
         };
-    }
+    };
     if let Err(o) = admission(&docs, &None) {
         return o;
     }
-    pending()
+    decide(&docs, &None, &m, &c, true)
 }
 
 fn read_raw(path: &str) -> Option<Vec<u8>> {
@@ -431,8 +489,8 @@ fn model_run(mpath: &str, query: Option<&str>) -> EOut {
         .args(LIMIT_FLAGS)
         .arg("-s")
         .arg(scratch.join("producer.pl"))
-        .args(["-g", ENTRY, "-t", "halt(9)", "--"])
-        .args(&inputs)
+        .args(["-g", ENTRY, "-t", "halt(9)", "--", "whole"])
+        .args(&inputs[..docs.len() + 1])
         .current_dir(&scratch);
     let Ok(ran) = supervise(&mut producer, true) else {
         return missing();
@@ -466,7 +524,10 @@ fn model_run(mpath: &str, query: Option<&str>) -> EOut {
     }
     match failure(&ran, &files) {
         Some(kind) => contract::mp_producer(&kind),
-        None => pending(),
+        None => match &files {
+            [Some(m), Some(c)] => decide(&docs, &qs, m, c, false),
+            _ => row("ckc: producer: cannot read output"),
+        },
     }
 }
 

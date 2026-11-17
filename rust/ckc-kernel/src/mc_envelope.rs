@@ -625,14 +625,15 @@ pub fn read_cert(
     Ok(EMcCertificate { identity, claims })
 }
 
-// Spike entry: the composition's clause maps from a scratch load, then both files; Err((file,
-// line)): file false = model (line 0 = the documents fail to load), true = certificate.
+// Spike entry: the composition's clause maps from a scratch load, then both files (+ the
+// program's clause count); Err((file, line)): file false = model (line 0 = the documents fail to
+// load), true = certificate.
 pub fn read_envelope(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
     model: &Vec<u8>,
     cert: &Vec<u8>,
-) -> (r: Result<(Vec<Vec<u8>>, EMcCertificate), (bool, usize)>) {
+) -> (r: Result<(Vec<Vec<u8>>, EMcCertificate, usize), (bool, usize)>) {
     let mut arena = crate::k2_reject::empty_arena();
     let prog = match crate::mc_load::load_program(&mut arena, docs, facts) {
         Ok(p) => p,
@@ -647,7 +648,7 @@ pub fn read_envelope(
         Ok(c) => c,
         Err(n) => return Err((true, n)),
     };
-    Ok((lines, c))
+    Ok((lines, c, prog.clauses.len()))
 }
 
 } // verus!

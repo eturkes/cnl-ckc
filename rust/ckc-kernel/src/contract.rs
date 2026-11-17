@@ -858,13 +858,13 @@ pub fn mc_check_model(
 }
 
 // Spike (mc D5): the model file + certificate envelope v1 over the composition's documents +
-// facts → the core's inputs (model texts, certificate); Err((certificate?, 1-based line)).
+// facts → the core's inputs (model texts, certificate, clause count); Err((certificate?, line)).
 pub fn mc_read_envelope(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
     model: &Vec<u8>,
     cert: &Vec<u8>,
-) -> (r: Result<(Vec<Vec<u8>>, ckc_spec::model::EMcCertificate), (bool, usize)>) {
+) -> (r: Result<(Vec<Vec<u8>>, ckc_spec::model::EMcCertificate, usize), (bool, usize)>) {
     crate::mc_envelope::read_envelope(docs, facts, model, cert)
 }
 
