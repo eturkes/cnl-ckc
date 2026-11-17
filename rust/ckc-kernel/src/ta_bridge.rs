@@ -839,4 +839,111 @@ pub proof fn ta_mcbridge(
     assert(model::lower(p) =~= xg);
 }
 
+// H1 from the core: the G rows compose to MC's hypothesis two_valued(p) once the analysis
+// instance supplies its interface (abs_closed, reads/produces soundness, induced edges, the
+// checked rank) + the finite grounding (the amendment's I rows).
+pub proof fn ta_h1<A>(
+    p: model::Program,
+    g: GProgram,
+    origin: Seq<int>,
+    vals: Seq<Map<nat, Term>>,
+    abs: spec_fn(Term) -> A,
+    f: ISet<A>,
+    reads: spec_fn(int, bool, A) -> bool,
+    produces: spec_fn(int, A) -> bool,
+    graph: Graph,
+    r: spec_fn(int) -> nat,
+)
+    requires
+        wf(g),
+        grounds(p, g, origin, vals),
+        abs_closed(g, abs, f),
+        reads_sound(g, least_envelope(g), origin, abs, reads),
+        produces_sound(g, least_envelope(g), origin, abs, produces),
+        induced(graph, f, reads, produces),
+        forall|i: int| 0 <= i < g.rules.len() ==> graph.nodes.contains(#[trigger] origin[i]),
+        graph_wf(graph),
+        ranked(graph, r),
+    ensures
+        model::two_valued(p),
+{
+    ta_fix(g, abs, f);
+    let le = least_envelope(g);
+    assert forall|i: int|
+        0 <= i < g.rules.len() && live(#[trigger] g.rules[i], le) implies graph.nodes.contains(
+        origin[i],
+    ) by {}
+    ta_t1(g, le, origin, abs, f, reads, produces, graph);
+    pruned_wf(g, le);
+    ta_t2(pruned(g, le), graph, pruned_origin(g, le, origin), r);
+    ta_t0(g, le);
+    ta_mcbridge(p, g, origin, vals);
+}
+
+// H2 from the core: a forward-closed clause selection whose atom slice holds the question's reads
+// keeps the selected program two-valued + the question's answers (the instance's interface + the
+// slice + the question's groundings = the amendment's I rows).
+pub proof fn ta_h2<A>(
+    p: model::Program,
+    g: GProgram,
+    origin: Seq<int>,
+    vals: Seq<Map<nat, Term>>,
+    abs: spec_fn(Term) -> A,
+    f: ISet<A>,
+    reads: spec_fn(int, bool, A) -> bool,
+    produces: spec_fn(int, A) -> bool,
+    graph: Graph,
+    r: spec_fn(int) -> nat,
+    chosen: Set<int>,
+    q: model::Question,
+    domain: Set<int>,
+    qvals: spec_fn(int) -> Map<nat, Term>,
+    goals: spec_fn(int) -> Instance,
+)
+    requires
+        wf(g),
+        grounds(p, g, origin, vals),
+        abs_closed(g, abs, f),
+        reads_sound(g, least_envelope(g), origin, abs, reads),
+        produces_sound(g, least_envelope(g), origin, abs, produces),
+        induced(graph, f, reads, produces),
+        forall|i: int| 0 <= i < g.rules.len() ==> graph.nodes.contains(#[trigger] origin[i]),
+        graph_wf(graph),
+        ranked(graph, r),
+        forward_closed(graph, chosen),
+        forall|id: int| #[trigger]
+            domain.contains(id) ==> reads_inside(
+                goals(id),
+                atom_slice(
+                    pruned(g, least_envelope(g)),
+                    pruned_origin(g, least_envelope(g), origin),
+                    chosen,
+                ),
+            ),
+        grounds_question(q, lower(g), domain, qvals, goals),
+        grounds_question(q, lower(select(g, origin, chosen)), domain, qvals, goals),
+    ensures
+        model::two_valued(model::select(p, chosen_ids(chosen))),
+        model::answer_terms(model::lower(model::select(p, chosen_ids(chosen))), q)
+            == model::answer_terms(model::lower(p), q),
+{
+    ta_fix(g, abs, f);
+    let le = least_envelope(g);
+    assert forall|i: int|
+        0 <= i < g.rules.len() && live(#[trigger] g.rules[i], le) implies graph.nodes.contains(
+        origin[i],
+    ) by {}
+    ta_t1(g, le, origin, abs, f, reads, produces, graph);
+    let sg = select(g, origin, chosen);
+    ta_t4(g, le, graph, origin, r, chosen, Set::empty(), domain, goals);
+    ta_selids(p, g, origin, vals, chosen);
+    let o2 = origin.filter_index(|i: int| chosen.contains(origin[i]));
+    let v2 = vals.filter_index(|i: int| chosen.contains(origin[i]));
+    select_wf_env(g, le, origin, chosen);
+    ta_mcbridge(model::select(p, chosen_ids(chosen)), sg, o2, v2);
+    ta_mcbridge(p, g, origin, vals);
+    ta_qbridge(q, lower(g), domain, qvals, goals);
+    ta_qbridge(q, lower(sg), domain, qvals, goals);
+}
+
 } // verus!

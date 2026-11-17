@@ -61,7 +61,7 @@ Command per row = `cargo verus focus -p ckc-kernel --locked --offline -- --no-ch
 | Patient-top instance | → `ta_patient` | the instance | — | at the amendment | I |
 | Arithmetic outputs + nested body patterns | `controls.rs` (`nested_identity_control`) → `ta_cover` | D4, R5, the instance | spike (control) | at the amendment | I |
 | TA-MCBRIDGE universe completeness per actual composition | → `ta_bridge` | TA-T3, typing | — | at the amendment | I |
-| H1 + H2 as ensures (one total binding) | `contract.rs` (`mc_wfm`, `mc_t3_wfm` hypotheses discharged) | every row above + the amendment's structure rows | — | at the amendment | I |
+| H1 + H2 as ensures (one total binding) | `contract.rs` (`mc_wfm`, `mc_t3_wfm` hypotheses discharged) via `ta_bridge::ta_h1` + `ta_h2` (the G rows composed; verified on `wt/ta`) | every row above + the amendment's structure rows | — | at the amendment: the instance discharges `ta_h1`/`ta_h2`'s premises — `grounds` (a finite complete grounding: TA-T3 + typing), `abs_closed` (the transfer), `reads_sound` + `produces_sound` + `induced` (the edge predicate), `graph_wf` + `ranked` + node membership (the checked rank), `forward_closed` + `reads_inside` the atom slice (D7), `grounds_question` (the question's grounding) | I |
 | mc G3 separation | `model.rs` `admitted_clause` + `patient_ok` (MC) | — | MC 41e5f325 | consumed by the amendment's TA-QROOT | done |
 
 ## Deferred to the D11 amendment (draft text = `.scratch/imp/contract-ta-draft.md` v2, joint-freeze input)
