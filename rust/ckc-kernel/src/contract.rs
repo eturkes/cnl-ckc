@@ -857,6 +857,39 @@ pub fn mc_check_model(
     crate::mc_check::check_model_impl(docs, facts, patient, identity, slice, model, cert)
 }
 
+// mc D4 (spike): the composition identity's framed hash input over the bytes the checked program
+// is built from (load order); the shell hashes each record's input + this frame. None = a digest
+// count other than the document count.
+pub fn mc_identity_frame(
+    schema: &Vec<u8>,
+    schema_digest: &Vec<u8>,
+    docs: &Vec<Vec<u8>>,
+    digests: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    facts_digest: &Vec<u8>,
+) -> (r: Option<Vec<u8>>)
+    ensures
+        r is None <==> digests@.len() != docs@.len(),
+        r matches Some(f) ==> f@ == ckc_spec::model::identity_frame(
+            schema@,
+            schema_digest@,
+            ckc_spec::model::bytes_seq(docs@),
+            ckc_spec::model::bytes_seq(digests@),
+            ckc_spec::model::bytes_seq(facts@),
+            facts_digest@,
+        ),
+{
+    crate::mc_identity::frame(schema, schema_digest, docs, digests, facts, facts_digest)
+}
+
+// mc D4 (spike): B, the direct facts' block the facts record's digest hashes.
+pub fn mc_facts_block(facts: &Vec<Vec<u8>>) -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::model::facts_block(ckc_spec::model::bytes_seq(facts@)),
+{
+    crate::mc_identity::facts_text(facts)
+}
+
 // Spike (mc D5): the model file + certificate envelope v1 over the composition's documents +
 // facts → the core's inputs (model texts, certificate, clause count); Err((certificate?, line)).
 pub fn mc_read_envelope(

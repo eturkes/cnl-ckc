@@ -742,6 +742,57 @@ pub open spec fn under(p: Program, slice: Option<ISet<nat>>) -> Program {
     }
 }
 
+// --- mc D4 (amendment spike): the composition identity's framed hash input ---
+// Record `<tag>\0<len>\0<digest>\n`; digest = the SHA-256 lowercase hex the shell supplies (a
+// pinned trusted dependency): the kernel frames tags, lengths + order and never hashes. The
+// identity = SHA-256 of identity_frame; paths stay out (content + order = the composition).
+pub open spec fn id_record(tag: Seq<u8>, len: nat, digest: Seq<u8>) -> Seq<u8> {
+    tag + seq![0u8] + udec_bytes(len) + seq![0u8] + digest + seq![10u8]
+}
+
+// B = each direct fact's text + LF, in supplied order.
+pub open spec fn facts_block(facts: Seq<Seq<u8>>) -> Seq<u8>
+    decreases facts.len(),
+{
+    if facts.len() == 0 {
+        Seq::empty()
+    } else {
+        facts_block(facts.drop_last()) + facts.last() + seq![10u8]
+    }
+}
+
+// One `file` record per document in load order; digests[i] = the hex of docs[i].
+pub open spec fn file_records(docs: Seq<Seq<u8>>, digests: Seq<Seq<u8>>) -> Seq<u8>
+    decreases docs.len(),
+{
+    if docs.len() == 0 {
+        Seq::empty()
+    } else {
+        file_records(docs.drop_last(), digests) + id_record(
+            ascii("file"@),
+            docs.last().len(),
+            digests[docs.len() - 1],
+        )
+    }
+}
+
+// The schema record, the file records, then the facts record iff the facts are nonempty.
+pub open spec fn identity_frame(
+    schema: Seq<u8>,
+    schema_digest: Seq<u8>,
+    docs: Seq<Seq<u8>>,
+    digests: Seq<Seq<u8>>,
+    facts: Seq<Seq<u8>>,
+    facts_digest: Seq<u8>,
+) -> Seq<u8> {
+    id_record(ascii("schema"@), schema.len(), schema_digest) + file_records(docs, digests)
+        + if facts.len() == 0 {
+        Seq::empty()
+    } else {
+        id_record(ascii("facts"@), facts_block(facts).len(), facts_digest)
+    }
+}
+
 // MC-T2 (core half) at the test + bench surface: a verified check = the whole composition
 // admitted + the spec's acceptance over the decoded values (on the slice when one is named).
 pub open spec fn check_verified(

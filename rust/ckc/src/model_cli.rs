@@ -361,16 +361,18 @@ fn admission(docs: &Vec<Vec<u8>>, query: &Option<ESrc>) -> Result<(), EOut> {
     }
 }
 
-// mc D4 (spike): sha256 over `schema\0<len>\0<hex>\n` + per document `file\0<len>\0<hex>\n`, the
-// staged bytes in load order (no path; the CLI supplies no direct facts).
-fn identity(docs: &[Vec<u8>]) -> String {
-    let rec = |tag: &str, b: &[u8]| {
-        format!("{tag}\0{}\0{}\n", b.len(), crate::trust::sha256_hex(b)).into_bytes()
-    };
-    let mut frame = rec("schema", &contract::schema_file());
-    for d in docs {
-        frame.extend(rec("file", d));
-    }
+// mc D4 (spike): the kernel frames the staged bytes in load order (contract::mc_identity_frame:
+// no path; the CLI supplies no direct facts); the shell supplies every SHA-256 (each record's input
+// + the frame). None cannot arise (one digest per document); its empty frame would fail closed at
+// the identity stage.
+fn identity(docs: &Vec<Vec<u8>>) -> String {
+    let schema = contract::schema_file();
+    let hex = |b: &[u8]| crate::trust::sha256_hex(b).into_bytes();
+    let digests: Vec<Vec<u8>> = docs.iter().map(|d| hex(d)).collect();
+    let none = Vec::new();
+    let frame =
+        contract::mc_identity_frame(&schema, &hex(&schema), docs, &digests, &none, &Vec::new())
+            .unwrap_or_default();
     crate::trust::sha256_hex(&frame)
 }
 
