@@ -13,6 +13,7 @@ pub mod engine;
 pub mod model;
 pub mod release;
 pub mod replay;
+pub mod ta;
 pub mod term;
 pub mod trace;
 pub mod ui;

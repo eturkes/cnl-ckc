@@ -949,4 +949,352 @@ pub proof fn mc_t3_wfm(
     crate::mc_proof::mc_t3_wfm_proof(p, s, m, c, q)
 }
 
+// --- contract ta core (.agent/contracts/ta.md D10 G rows): generic statements; each body = a red
+// stub until MAIN ports the spike's proofs on wt/ta (Verus errors = open stubs, 0 at merge). ---
+// TA-T0 / D9a: envelope pruning keeps the well-founded + stable models.
+pub proof fn ta_t0(p: ckc_spec::ta::GProgram, l: Set<ckc_spec::term::Term>)
+    requires
+        ckc_spec::ta::wf(p),
+        ckc_spec::ta::envelope(p, l),
+    ensures
+        ckc_spec::ta::lower(p) == ckc_spec::ta::lower(ckc_spec::ta::pruned(p, l)),
+        ckc_spec::ta::upper(p) == ckc_spec::ta::upper(ckc_spec::ta::pruned(p, l)),
+        forall|m: Set<ckc_spec::term::Term>| #[trigger]
+            ckc_spec::ta::stable(p, m) == ckc_spec::ta::stable(ckc_spec::ta::pruned(p, l), m),
+{
+    assert(false);
+}
+
+// TA-T1 (D2's interface): F encloses the envelope, reads + produces are sound, the edges = those F
+// induces ⇒ every signed dependency of P_L maps to an edge.
+pub proof fn ta_t1<A>(
+    p: ckc_spec::ta::GProgram,
+    l: Set<ckc_spec::term::Term>,
+    origin: Seq<int>,
+    abs: spec_fn(ckc_spec::term::Term) -> A,
+    f: ISet<A>,
+    reads: spec_fn(int, bool, A) -> bool,
+    produces: spec_fn(int, A) -> bool,
+    g: ckc_spec::ta::Graph,
+)
+    requires
+        ckc_spec::ta::wf(p),
+        ckc_spec::ta::envelope(p, l),
+        origin.len() == p.rules.len(),
+        ckc_spec::ta::encloses(l, abs, f),
+        ckc_spec::ta::reads_sound(p, l, origin, abs, reads),
+        ckc_spec::ta::produces_sound(p, l, origin, abs, produces),
+        ckc_spec::ta::induced(g, f, reads, produces),
+        forall|i: int|
+            0 <= i < p.rules.len() && ckc_spec::ta::live(#[trigger] p.rules[i], l)
+                ==> g.nodes.contains(origin[i]),
+    ensures
+        ckc_spec::ta::clause_coverage(
+            ckc_spec::ta::pruned(p, l),
+            g,
+            ckc_spec::ta::pruned_origin(p, l, origin),
+        ),
+{
+    assert(false);
+}
+
+// TA-T1, growth: under a closed source hint every concrete growth dependency = a growth edge.
+pub proof fn ta_t1_growth<T>(
+    rules: Seq<ckc_spec::ta::Rule>,
+    types: spec_fn(int, nat) -> Set<T>,
+    binder: spec_fn(int, nat) -> (int, int),
+    may: spec_fn(int, int, int) -> bool,
+    ty: spec_fn(ckc_spec::ta::Value) -> T,
+    ctor: spec_fn(int, Seq<T>) -> T,
+    fits: spec_fn(int, nat, T) -> bool,
+    i: int,
+    val: Seq<ckc_spec::ta::Value>,
+    depth: nat,
+    k: int,
+    sym: int,
+    deps: Seq<nat>,
+    e: int,
+)
+    requires
+        ckc_spec::ta::compositional(ty, ctor),
+        ckc_spec::ta::bound(rules, binder),
+        ckc_spec::ta::may_sound(rules, may),
+        ckc_spec::ta::fits_sound(rules, fits, ty),
+        ckc_spec::ta::closed_hint(rules, types, binder, may, ty, ctor, fits),
+        0 <= i < rules.len(),
+        ckc_spec::ta::body_derived(rules, i, val, depth),
+        0 <= k < rules[i].head.args.len(),
+        rules[i].head.args[k] == ckc_spec::ta::FTerm::Construct(sym, deps),
+        0 <= e < deps.len(),
+    ensures
+        ckc_spec::ta::growth_edge(
+            rules,
+            types,
+            ctor,
+            ty(ckc_spec::ta::value(rules[i].head.args[k], val)),
+            ty(val[deps[e] as int]),
+        ),
+{
+    assert(false);
+}
+
+// TA-T2: a covered program whose clause graph carries a D5 rank ⇒ locally stratified ⇒ its unique
+// stable model = its two-valued well-founded model.
+pub proof fn ta_t2(
+    q: ckc_spec::ta::GProgram,
+    g: ckc_spec::ta::Graph,
+    origin: Seq<int>,
+    r: spec_fn(int) -> nat,
+)
+    requires
+        ckc_spec::ta::wf(q),
+        ckc_spec::ta::graph_wf(g),
+        ckc_spec::ta::clause_coverage(q, g, origin),
+        ckc_spec::ta::ranked(g, r),
+    ensures
+        ckc_spec::ta::lower(q) == ckc_spec::ta::upper(q),
+        ckc_spec::ta::stable(q, ckc_spec::ta::lower(q)),
+        forall|m: Set<ckc_spec::term::Term>| #[trigger]
+            ckc_spec::ta::stable(q, m) ==> m == ckc_spec::ta::lower(q),
+{
+    assert(false);
+}
+
+// TA-T3: no growth cycle ⇒ finite substitution-closed grounding.
+pub proof fn ta_t3(
+    s: ckc_spec::ta::Signature,
+    clauses: Seq<ckc_spec::ta::GClause>,
+    eval: spec_fn(int, Seq<ckc_spec::ta::Value>) -> ckc_spec::ta::Value,
+)
+    requires
+        ckc_spec::ta::signature_wf(s),
+        forall|i: int| 0 <= i < clauses.len() ==> ckc_spec::ta::clause_wf(s, #[trigger] clauses[i]),
+    ensures
+        ckc_spec::ta::all_legal_instances(s, clauses, eval).finite(),
+        ckc_spec::ta::all_legal_instances(s, clauses, eval) == ckc_spec::ta::ground_instances(
+            s,
+            clauses,
+            eval,
+        ).to_iset(),
+        forall|i: int, v: Seq<ckc_spec::ta::Value>, j: int|
+            0 <= i < clauses.len() && ckc_spec::ta::valuation_ok(s, clauses[i], eval, v) && 0 <= j
+                < clauses[i].terms.len() ==> ckc_spec::ta::global_values(s, eval).contains(
+                #[trigger] ckc_spec::ta::instantiate(clauses[i], v, eval)[j],
+            ),
+{
+    assert(false);
+}
+
+// TA-T4: a forward-closed clause selection whose atom slice holds the operators + every goal's
+// reads ⇒ both programs two-valued, equal operator enumerations + goal answers.
+pub proof fn ta_t4(
+    p: ckc_spec::ta::GProgram,
+    l: Set<ckc_spec::term::Term>,
+    g: ckc_spec::ta::Graph,
+    origin: Seq<int>,
+    r: spec_fn(int) -> nat,
+    chosen: Set<int>,
+    operators: Set<ckc_spec::term::Term>,
+    valuations: Set<int>,
+    goals: spec_fn(int) -> ckc_spec::ta::Instance,
+)
+    requires
+        ckc_spec::ta::wf(p),
+        ckc_spec::ta::envelope(p, l),
+        origin.len() == p.rules.len(),
+        ckc_spec::ta::graph_wf(g),
+        ckc_spec::ta::clause_coverage(
+            ckc_spec::ta::pruned(p, l),
+            g,
+            ckc_spec::ta::pruned_origin(p, l, origin),
+        ),
+        ckc_spec::ta::ranked(g, r),
+        ckc_spec::ta::forward_closed(g, chosen),
+        operators.subset_of(
+            ckc_spec::ta::atom_slice(
+                ckc_spec::ta::pruned(p, l),
+                ckc_spec::ta::pruned_origin(p, l, origin),
+                chosen,
+            ),
+        ),
+        forall|id: int| #[trigger]
+            valuations.contains(id) ==> ckc_spec::ta::reads_inside(
+                goals(id),
+                ckc_spec::ta::atom_slice(
+                    ckc_spec::ta::pruned(p, l),
+                    ckc_spec::ta::pruned_origin(p, l, origin),
+                    chosen,
+                ),
+            ),
+    ensures
+        ckc_spec::ta::lower(p) == ckc_spec::ta::upper(p),
+        ckc_spec::ta::lower(ckc_spec::ta::select(p, origin, chosen)) == ckc_spec::ta::upper(
+            ckc_spec::ta::select(p, origin, chosen),
+        ),
+        ckc_spec::ta::enumerate(ckc_spec::ta::lower(p), operators) == ckc_spec::ta::enumerate(
+            ckc_spec::ta::lower(ckc_spec::ta::select(p, origin, chosen)),
+            operators,
+        ),
+        ckc_spec::ta::goal_answers(ckc_spec::ta::lower(p), valuations, goals)
+            == ckc_spec::ta::goal_answers(
+            ckc_spec::ta::lower(ckc_spec::ta::select(p, origin, chosen)),
+            valuations,
+            goals,
+        ),
+{
+    assert(false);
+}
+
+// Fixpoint soundness (D2): F closed under the abstract transfer ⇒ F encloses the least envelope.
+pub proof fn ta_fix<A>(
+    p: ckc_spec::ta::GProgram,
+    abs: spec_fn(ckc_spec::term::Term) -> A,
+    f: ISet<A>,
+)
+    requires
+        ckc_spec::ta::wf(p),
+        ckc_spec::ta::abs_closed(p, abs, f),
+    ensures
+        ckc_spec::ta::envelope(p, ckc_spec::ta::least_envelope(p)),
+        ckc_spec::ta::encloses(ckc_spec::ta::least_envelope(p), abs, f),
+{
+    assert(false);
+}
+
+// The patient extension: knowledge instances closed under F + patient facts abstracting into F
+// (patient-top) + the edges F induces ⇒ those edges cover every such extension's P_L.
+pub proof fn ta_patient<A>(
+    k: ckc_spec::ta::GProgram,
+    e: Seq<ckc_spec::term::Term>,
+    origin: Seq<int>,
+    abs: spec_fn(ckc_spec::term::Term) -> A,
+    f: ISet<A>,
+    reads: spec_fn(int, bool, A) -> bool,
+    produces: spec_fn(int, A) -> bool,
+    g: ckc_spec::ta::Graph,
+)
+    requires
+        ckc_spec::ta::wf(k),
+        ckc_spec::ta::abs_closed(k, abs, f),
+        forall|j: int| 0 <= j < e.len() ==> f.contains(abs(#[trigger] e[j])),
+        origin.len() == k.rules.len() + e.len(),
+        ckc_spec::ta::reads_sound(
+            ckc_spec::ta::extend(k, e),
+            ckc_spec::ta::least_envelope(ckc_spec::ta::extend(k, e)),
+            origin,
+            abs,
+            reads,
+        ),
+        ckc_spec::ta::produces_sound(
+            ckc_spec::ta::extend(k, e),
+            ckc_spec::ta::least_envelope(ckc_spec::ta::extend(k, e)),
+            origin,
+            abs,
+            produces,
+        ),
+        ckc_spec::ta::induced(g, f, reads, produces),
+        forall|i: int| 0 <= i < origin.len() ==> g.nodes.contains(#[trigger] origin[i]),
+    ensures
+        ckc_spec::ta::wf(ckc_spec::ta::extend(k, e)),
+        ckc_spec::ta::encloses(ckc_spec::ta::least_envelope(ckc_spec::ta::extend(k, e)), abs, f),
+        ckc_spec::ta::clause_coverage(
+            ckc_spec::ta::pruned(
+                ckc_spec::ta::extend(k, e),
+                ckc_spec::ta::least_envelope(ckc_spec::ta::extend(k, e)),
+            ),
+            g,
+            ckc_spec::ta::pruned_origin(
+                ckc_spec::ta::extend(k, e),
+                ckc_spec::ta::least_envelope(ckc_spec::ta::extend(k, e)),
+                origin,
+            ),
+        ),
+{
+    assert(false);
+}
+
+// Valuations over the typed may-ground universe: each type's values lie in the global universe,
+// its depth from the type-flow graph alone (no finiteness premise).
+pub proof fn ta_valuations(
+    s: ckc_spec::ta::Signature,
+    eval: spec_fn(int, Seq<ckc_spec::ta::Value>) -> ckc_spec::ta::Value,
+    ty: int,
+)
+    ensures
+        ckc_spec::ta::type_values(s, eval, ty).subset_of(ckc_spec::ta::global_values(s, eval)),
+{
+    assert(false);
+}
+
+// TA-MCBRIDGE: a grounding of p complete for its envelope ⇒ MC's alternating fixpoint over p = the
+// ground program's.
+pub proof fn ta_mcbridge(
+    p: ckc_spec::model::Program,
+    g: ckc_spec::ta::GProgram,
+    origin: Seq<int>,
+    vals: Seq<Map<nat, ckc_spec::term::Term>>,
+)
+    requires
+        ckc_spec::ta::wf(g),
+        ckc_spec::ta::grounds(p, g, origin, vals),
+    ensures
+        ckc_spec::model::lower(p) == ckc_spec::ta::lower(g).to_iset(),
+        ckc_spec::model::upper(p) == ckc_spec::ta::upper(g).to_iset(),
+{
+    assert(false);
+}
+
+// TA-QBRIDGE: a question's complete indexed grounding over m ⇒ MC's answer terms = the projections
+// of the goal answers.
+pub proof fn ta_qbridge(
+    q: ckc_spec::model::Question,
+    m: Set<ckc_spec::term::Term>,
+    domain: Set<int>,
+    vals: spec_fn(int) -> Map<nat, ckc_spec::term::Term>,
+    goals: spec_fn(int) -> ckc_spec::ta::Instance,
+)
+    requires
+        ckc_spec::ta::grounds_question(q, m, domain, vals, goals),
+    ensures
+        ckc_spec::model::answer_terms(m.to_iset(), q) == ISet::new(
+            |t: ckc_spec::term::Term|
+                exists|id: int| #[trigger]
+                    ckc_spec::ta::goal_answers(m, domain, goals).contains(id) && t
+                        == ckc_spec::model::apply(
+                        ckc_spec::model::question_clause(q).head,
+                        vals(id),
+                    ),
+        ),
+{
+    assert(false);
+}
+
+// TA-SELIDS: MC's selection grounds as the ground selection, original ids, provenance + root
+// identity kept.
+pub proof fn ta_selids(
+    p: ckc_spec::model::Program,
+    g: ckc_spec::ta::GProgram,
+    origin: Seq<int>,
+    vals: Seq<Map<nat, ckc_spec::term::Term>>,
+    chosen: Set<int>,
+)
+    requires
+        ckc_spec::ta::wf(g),
+        ckc_spec::ta::grounds(p, g, origin, vals),
+    ensures
+        ckc_spec::ta::grounds(
+            ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)),
+            ckc_spec::ta::select(g, origin, chosen),
+            origin.filter_index(|i: int| chosen.contains(origin[i])),
+            vals.filter_index(|i: int| chosen.contains(origin[i])),
+        ),
+        ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)).clauses == p.clauses,
+        ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)).doc == p.doc,
+        ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)).docids == p.docids,
+        ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)).patient == p.patient,
+        ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)).identity == p.identity,
+{
+    assert(false);
+}
+
 } // verus!
