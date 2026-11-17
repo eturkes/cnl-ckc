@@ -8,6 +8,7 @@
 // reader (mc D5) are wired; MP-AMENDMENT marks what stays open (the deadline default, SWI's limit
 // flags, the question's slice input form).
 use ckc_kernel::contract;
+use ckc_kernel::contract::EEnvelopeFail;
 use ckc_kernel::{EMcInput, EOut, EProducerKind, EResource, ESrc};
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
@@ -376,8 +377,9 @@ fn identity(docs: &Vec<Vec<u8>>) -> String {
     crate::trust::sha256_hex(&frame)
 }
 
-// mc D5 (spike): the envelope reader, then the kernel's verdict binding; a question = its answers
-// over every clause (MP-AMENDMENT: the slice form, ta D7).
+// mc D5 (spike): the raw-file verdict bindings (the envelope reader inside: MC-T2c) | a question
+// over every clause (MP-AMENDMENT: the slice form, ta D7); the envelope's refusal + number-size
+// rows rendered here (MP-AMENDMENT: McRefusal::Envelope in the kernel).
 fn decide(
     docs: &Vec<Vec<u8>>,
     query: &Option<ESrc>,
@@ -386,45 +388,47 @@ fn decide(
     check: bool,
 ) -> EOut {
     let id = identity(docs);
-    let (lines, c, n) = match contract::mc_read_envelope(docs, &Vec::new(), model, cert) {
-        Ok(x) => x,
-        Err((_, 0, _)) => return row(UNDECODABLE),
-        Err((_, _, true)) => return contract::mp_indeterminate(&EResource::NumberSize),
-        Err((file, line, false)) => {
-            let kind = if file { "certificate" } else { "model" };
-            return EOut {
+    let none = Vec::new();
+    let r = match query {
+        _ if check => {
+            contract::mp_model_check_raw(docs, &none, docs.len(), id.as_bytes(), model, cert)
+        }
+        None => contract::mp_model_raw(docs, &none, docs.len(), id.as_bytes(), model, cert),
+        Some(q) => match contract::mc_read_envelope(docs, &none, model, cert) {
+            Err(e) => Err(e),
+            Ok((lines, c, n)) => {
+                let all: Vec<usize> = (0..n).collect();
+                let qsha = match q {
+                    ESrc::Bytes(b) => crate::trust::sha256_hex(b),
+                    _ => String::new(),
+                };
+                contract::mp_answer(
+                    docs,
+                    &none,
+                    docs.len(),
+                    id.as_bytes(),
+                    &all,
+                    &lines,
+                    &c,
+                    q,
+                    qsha.as_bytes(),
+                )
+                .map_err(EEnvelopeFail::Input)
+            }
+        },
+    };
+    match r {
+        Ok(o) | Err(EEnvelopeFail::Input(EMcInput::Query(o))) => o,
+        Err(EEnvelopeFail::Input(_)) => row(UNDECODABLE),
+        Err(EEnvelopeFail::NumberSize) => contract::mp_indeterminate(&EResource::NumberSize),
+        Err(EEnvelopeFail::Envelope { certificate, line }) => {
+            let kind = if certificate { "certificate" } else { "model" };
+            EOut {
                 rc: 1,
                 out: Vec::new(),
                 err: format!("ace_to_pl_error(proof,envelope({kind}({line}))).\n").into_bytes(),
-            };
+            }
         }
-    };
-    let none = Vec::new();
-    let r = match query {
-        _ if check => contract::mp_model_check(docs, &none, docs.len(), id.as_bytes(), &lines, &c),
-        Some(q) => {
-            let all: Vec<usize> = (0..n).collect();
-            let qsha = match q {
-                ESrc::Bytes(b) => crate::trust::sha256_hex(b),
-                _ => String::new(),
-            };
-            contract::mp_answer(
-                docs,
-                &none,
-                docs.len(),
-                id.as_bytes(),
-                &all,
-                &lines,
-                &c,
-                q,
-                qsha.as_bytes(),
-            )
-        }
-        None => contract::mp_model(docs, &none, docs.len(), id.as_bytes(), &lines, &c),
-    };
-    match r {
-        Ok(o) | Err(EMcInput::Query(o)) => o,
-        Err(_) => row(UNDECODABLE),
     }
 }
 

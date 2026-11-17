@@ -890,16 +890,146 @@ pub fn mc_facts_block(facts: &Vec<Vec<u8>>) -> (out: Vec<u8>)
     crate::mc_identity::facts_text(facts)
 }
 
+// Spike (mc D9 envelope stage): why raw files did not reach the checker.
+pub enum EEnvelopeFail {
+    Input(ckc_spec::model::EMcInput),  // a document or fact undecodable (load)
+    Envelope { certificate: bool, line: usize },  // the first failing item: file + 1-based line
+    NumberSize,  // a natural past the implementation's range (mc D9: indeterminate(size))
+}
+
 // Spike (mc D5): the model file + certificate envelope v1 over the composition's documents +
-// facts → the core's inputs (model texts, certificate, clause count); Err((certificate?, line,
-// past u64?)).
+// facts → the core's inputs (model texts, certificate, clause count); the model file = the
+// canonical encoding of the texts (T2b).
 pub fn mc_read_envelope(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
     model: &Vec<u8>,
     cert: &Vec<u8>,
-) -> (r: Result<(Vec<Vec<u8>>, ckc_spec::model::EMcCertificate, usize), (bool, usize, bool)>) {
+) -> (r: Result<(Vec<Vec<u8>>, ckc_spec::model::EMcCertificate, usize), EEnvelopeFail>)
+    ensures
+        r matches Ok((lines, c, n)) ==> model@ == ckc_spec::model::model_file(
+            ckc_spec::model::bytes_seq(lines@),
+        ),
+{
     crate::mc_envelope::read_envelope(docs, facts, model, cert)
+}
+
+// Spike (MC-T2c at the MP surface): `model-check` over the raw files. Any certificate the core
+// accepts witnesses M = WFM(P), so soundness needs the model file's T2b alone: rc 0 ⇒ the file =
+// the canonical encoding of model texts verified with some certificate decoded from the envelope.
+pub fn mp_model_check_raw(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    model: &Vec<u8>,
+    cert: &Vec<u8>,
+) -> (r: Result<ckc_spec::replay::EOut, EEnvelopeFail>)
+    ensures
+        r matches Result::Ok(o) ==> ckc_spec::mp::d2_row(o@) && (o.rc == 0 ==> exists|
+            texts: Seq<Seq<u8>>,
+            ct: ckc_spec::model::CertText,
+        |
+            #![trigger ckc_spec::model::model_file(texts), ckc_spec::mp::model_check_verified(ckc_spec::model::bytes_seq(docs@), ckc_spec::model::bytes_seq(facts@), patient as nat, identity@, texts, ct, o@)]
+            model@ == ckc_spec::model::model_file(texts) && ckc_spec::mp::model_check_verified(
+                ckc_spec::model::bytes_seq(docs@),
+                ckc_spec::model::bytes_seq(facts@),
+                patient as nat,
+                identity@,
+                texts,
+                ct,
+                o@,
+            )),
+{
+    match crate::mc_envelope::read_envelope(docs, facts, model, cert) {
+        Err(e) => Err(e),
+        Ok((lines, c, _)) => match crate::mp_kernel::model_check_impl(
+            docs,
+            facts,
+            patient,
+            identity,
+            &lines,
+            &c,
+        ) {
+            Ok(o) => {
+                proof {
+                    if o.rc == 0 {
+                        let texts = ckc_spec::model::bytes_seq(lines@);
+                        assert(model@ == ckc_spec::model::model_file(texts));
+                        assert(ckc_spec::mp::model_check_verified(
+                            ckc_spec::model::bytes_seq(docs@),
+                            ckc_spec::model::bytes_seq(facts@),
+                            patient as nat,
+                            identity@,
+                            texts,
+                            c@,
+                            o@,
+                        ));
+                    }
+                }
+                Ok(o)
+            },
+            Err(e) => Err(EEnvelopeFail::Input(e)),
+        },
+    }
+}
+
+// Spike (MC-T2c at the MP surface): `ckc v1 model`'s check of the producer's raw files.
+pub fn mp_model_raw(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    model: &Vec<u8>,
+    cert: &Vec<u8>,
+) -> (r: Result<ckc_spec::replay::EOut, EEnvelopeFail>)
+    ensures
+        r matches Result::Ok(o) ==> ckc_spec::mp::d2_row(o@) && (o.rc == 0 ==> exists|
+            texts: Seq<Seq<u8>>,
+            ct: ckc_spec::model::CertText,
+        |
+            #![trigger ckc_spec::model::model_file(texts), ckc_spec::mp::model_verified(ckc_spec::model::bytes_seq(docs@), ckc_spec::model::bytes_seq(facts@), patient as nat, identity@, texts, ct, o@)]
+            model@ == ckc_spec::model::model_file(texts) && ckc_spec::mp::model_verified(
+                ckc_spec::model::bytes_seq(docs@),
+                ckc_spec::model::bytes_seq(facts@),
+                patient as nat,
+                identity@,
+                texts,
+                ct,
+                o@,
+            )),
+{
+    match crate::mc_envelope::read_envelope(docs, facts, model, cert) {
+        Err(e) => Err(e),
+        Ok((lines, c, _)) => match crate::mp_kernel::model_impl(
+            docs,
+            facts,
+            patient,
+            identity,
+            &lines,
+            &c,
+        ) {
+            Ok(o) => {
+                proof {
+                    if o.rc == 0 {
+                        let texts = ckc_spec::model::bytes_seq(lines@);
+                        assert(model@ == ckc_spec::model::model_file(texts));
+                        assert(ckc_spec::mp::model_verified(
+                            ckc_spec::model::bytes_seq(docs@),
+                            ckc_spec::model::bytes_seq(facts@),
+                            patient as nat,
+                            identity@,
+                            texts,
+                            c@,
+                            o@,
+                        ));
+                    }
+                }
+                Ok(o)
+            },
+            Err(e) => Err(EEnvelopeFail::Input(e)),
+        },
+    }
 }
 
 // MC-T3: a question (custody first: its rejects = its own Out) answered over the checked model of

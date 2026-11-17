@@ -1080,27 +1080,34 @@ pub fn read_cert(
 }
 
 // Spike entry: the composition's clause maps from a scratch load, then both files (+ the
-// program's clause count); Err((file, line, big)): file false = model (line 0 = the documents
-// fail to load), true = certificate; big = a natural past u64 (mc D9: indeterminate(size)).
+// program's clause count); T2b of the model file carried out.
 pub fn read_envelope(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
     model: &Vec<u8>,
     cert: &Vec<u8>,
-) -> (r: Result<(Vec<Vec<u8>>, EMcCertificate, usize), (bool, usize, bool)>) {
+) -> (r: Result<(Vec<Vec<u8>>, EMcCertificate, usize), crate::contract::EEnvelopeFail>)
+    ensures
+        r matches Ok((lines, c, n)) ==> model@ == model_file(bytes_seq(lines@)),
+{
     let mut arena = crate::k2_reject::empty_arena();
     let prog = match crate::mc_load::load_program(&mut arena, docs, facts) {
         Ok(p) => p,
-        Err(_) => return Err((false, 0, false)),
+        Err(e) => return Err(crate::contract::EEnvelopeFail::Input(e)),
     };
     let maps = clause_maps(&arena, &prog);
     let lines = match read_model(&mut arena, model) {
         Ok((l, _)) => l,
-        Err(n) => return Err((false, n, false)),
+        Err(n) => return Err(
+            crate::contract::EEnvelopeFail::Envelope { certificate: false, line: n },
+        ),
     };
     let c = match read_cert(&mut arena, cert, &lines, &maps, prog.clauses.len()) {
         Ok((c, _)) => c,
-        Err((n, big)) => return Err((true, n, big)),
+        Err((_, true)) => return Err(crate::contract::EEnvelopeFail::NumberSize),
+        Err((n, false)) => return Err(
+            crate::contract::EEnvelopeFail::Envelope { certificate: true, line: n },
+        ),
     };
     Ok((lines, c, prog.clauses.len()))
 }

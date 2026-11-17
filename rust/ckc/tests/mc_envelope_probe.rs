@@ -44,10 +44,7 @@ fn mc_envelope_probe() {
     eprintln!("envelope-split: load+maps={load_s:.3}s model={model_s:.3}s claims={claims_s:.3}s");
     let (lines, c, _) = match r {
         Ok(x) => x,
-        Err((file, line, _)) => panic!(
-            "envelope refused: {} line {line}",
-            if file { "certificate" } else { "model" }
-        ),
+        Err(_) => panic!("envelope refused"),
     };
     let conv = String::from_utf8(read(format!("{dir}/out/claims.tsv"))).unwrap();
     let mut same = 0usize;
