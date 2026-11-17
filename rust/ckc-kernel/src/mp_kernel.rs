@@ -1216,6 +1216,93 @@ pub fn answer_impl(
     }
 }
 
+// R8: D1's load stage (the shell then reads `model-check`'s files, then asks `admit_impl`).
+pub fn load_impl(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ESrc>) -> (r: Option<EOut>)
+    requires
+        cells_ok(m@, srcs(pls@), srcs(pys@)),
+    ensures
+        r matches Some(o) ==> load_out(mpath@, m@, srcs(pls@), srcs(pys@)) == Some(o@),
+        r is None ==> load_out(mpath@, m@, srcs(pls@), srcs(pys@)) is None,
+{
+    let rows = match crate::k2_load::manifest_stage_exec(mpath, m, pls, pys) {
+        Err(out) => return Some(out),
+        Ok(rows) => rows,
+    };
+    let mut arena = empty_arena();
+    match crate::k2_load::composition_exec(&mut arena, &rows, pls) {
+        Err(out) => Some(out),
+        Ok(_) => None,
+    }
+}
+
+// R8: mc's stages over an empty model, certificate + slice. Admission, the question stage + the
+// kernel's term-size trip there end the run before the producer (D2's bytes); a later stage's
+// failure over those empty inputs says nothing of the producer's model ⇒ None.
+pub fn admit_impl(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    query: &Option<ESrc>,
+) -> (r: Result<Option<EOut>, EMcInput>)
+    ensures
+        r matches Ok(Some(o)) ==> d2_row(o@) && o.rc != 0,
+{
+    let mut arena = empty_arena();
+    let model: Vec<Vec<u8>> = Vec::new();
+    let cert = EMcCertificate { identity: Vec::new(), claims: Vec::new() };
+    let none: Vec<usize> = Vec::new();
+    let (d, f) = match query {
+        None => {
+            let slice = Some(none);
+            match crate::mc_check::check_model_core(
+                &mut arena,
+                docs,
+                facts,
+                patient,
+                identity,
+                &slice,
+                &model,
+                &cert,
+            ) {
+                Err(e) => return Err(e),
+                Ok(x) => x,
+            }
+        },
+        Some(q) => match crate::mc_check::answer_core(
+            &mut arena,
+            docs,
+            facts,
+            patient,
+            identity,
+            &none,
+            &model,
+            &cert,
+            q,
+        ) {
+            Err(e) => return Err(e),
+            Ok((_qy, _rows, d, Err(f))) => (d, Some(f)),
+            Ok((_qy, _rows, d, Ok(_root))) => (d, None),
+        },
+    };
+    match f {
+        Some(f) => {
+            let early = match &f {
+                crate::mc_check::EMcFail::Admission { .. } => true,
+                crate::mc_check::EMcFail::TermSize => true,
+                crate::mc_check::EMcFail::Question(_) => true,
+                _ => false,
+            };
+            if early {
+                Ok(Some(render_fail(&mut arena, &d, f)))
+            } else {
+                Ok(None)
+            }
+        },
+        None => Ok(None),
+    }
+}
+
 pub fn indeterminate_impl(k: &EResource) -> (o: EOut)
     ensures
         o@ == mp_out(MpOutcome::Indeterminate(k@)),

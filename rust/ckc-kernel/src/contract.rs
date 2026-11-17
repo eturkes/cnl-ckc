@@ -1410,4 +1410,47 @@ pub fn mp_producer(k: &ckc_spec::mp::EProducerKind) -> (o: ckc_spec::replay::EOu
     crate::mp_kernel::producer_impl(k)
 }
 
+// Contract mp R8: the stages before the producer. `mp_load` = D1's load stage, exactly
+// `mp::load_out` (a composition binding: `cells_ok`, as the six); `mp_admit` = custody (a
+// question's: its own Out, as `EMcInput::Query`) → admission → the question stage over the
+// documents the shell read once for every binding, a refusal = D2's bytes. The verdict bindings
+// re-run every stage: this seam decides only what refuses before the producer.
+pub fn mp_load(
+    mpath: &[u8],
+    m: &ckc_spec::replay::ESrc,
+    pls: &Vec<ckc_spec::replay::ESrc>,
+    pys: &Vec<ckc_spec::replay::ESrc>,
+) -> (r: Option<ckc_spec::replay::EOut>)
+    requires
+        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
+    ensures
+        r matches Option::Some(o) ==> ckc_spec::mp::load_out(
+            mpath@,
+            m@,
+            ckc_spec::replay::srcs(pls@),
+            ckc_spec::replay::srcs(pys@),
+        ) == Option::Some(o@),
+        r is None ==> ckc_spec::mp::load_out(
+            mpath@,
+            m@,
+            ckc_spec::replay::srcs(pls@),
+            ckc_spec::replay::srcs(pys@),
+        ) is None,
+{
+    crate::mp_kernel::load_impl(mpath, m, pls, pys)
+}
+
+pub fn mp_admit(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    query: &Option<ckc_spec::replay::ESrc>,
+) -> (r: Result<Option<ckc_spec::replay::EOut>, ckc_spec::model::EMcInput>)
+    ensures
+        r matches Result::Ok(Option::Some(o)) ==> ckc_spec::mp::d2_row(o@) && o.rc != 0,
+{
+    crate::mp_kernel::admit_impl(docs, facts, patient, identity, query)
+}
+
 } // verus!

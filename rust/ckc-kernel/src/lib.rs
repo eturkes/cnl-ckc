@@ -28,6 +28,7 @@
     clippy::manual_filter,
     clippy::manual_unwrap_or_default,
     clippy::manual_unwrap_or,
+    clippy::manual_ok_err,
     clippy::unnecessary_unwrap,
     clippy::if_same_then_else,
     clippy::collapsible_if,

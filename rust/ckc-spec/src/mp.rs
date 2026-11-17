@@ -193,6 +193,22 @@ pub open spec fn answers_verified(
     }
 }
 
+// --- R8: the stages before the producer ---
+// D1's load stage = the v1 composition law of `answer` + `aggregate-check`: the manifest + every
+// cell's read (stages 1a, 1b), each document canonical (stage 2), rows ↔ document records (stage
+// 3: `proof`, `document_records(<rows>,<n>)`); None = loaded.
+pub open spec fn load_out(mpath: Seq<u8>, manifest: Src, pls: Seq<Src>, pys: Seq<Src>) -> Option<
+    Out,
+> {
+    match manifest_stage(mpath, manifest, pls, pys) {
+        Result::Err(o) => Option::Some(o),
+        Result::Ok(rows) => match composition(rows, pls) {
+            Result::Err(o) => Option::Some(o),
+            Result::Ok(_docs) => Option::None,
+        },
+    }
+}
+
 // --- exec-facing mirrors ---
 pub enum EResource {
     Deadline,
