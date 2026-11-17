@@ -388,8 +388,9 @@ fn decide(
     let id = identity(docs);
     let (lines, c, n) = match contract::mc_read_envelope(docs, &Vec::new(), model, cert) {
         Ok(x) => x,
-        Err((_, 0)) => return row(UNDECODABLE),
-        Err((file, line)) => {
+        Err((_, 0, _)) => return row(UNDECODABLE),
+        Err((_, _, true)) => return contract::mp_indeterminate(&EResource::NumberSize),
+        Err((file, line, false)) => {
             let kind = if file { "certificate" } else { "model" };
             return EOut {
                 rc: 1,

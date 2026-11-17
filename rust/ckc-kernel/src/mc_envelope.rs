@@ -128,15 +128,17 @@ fn sub(b: &Vec<u8>, a: usize, e: usize) -> (out: Vec<u8>)
     out
 }
 
-// The decimal natural b[a..e] (no leading zero, `0` alone); None = malformed or past u64.
-fn nat_at(b: &Vec<u8>, a: usize, e: usize) -> (r: Option<u64>)
+// The decimal natural b[a..e] (no leading zero, `0` alone): Ok; Err(false) = malformed;
+// Err(true) = well-formed past u64 (mc D9: indeterminate(size), never a refusal).
+fn nat_at(b: &Vec<u8>, a: usize, e: usize) -> (r: Result<u64, bool>)
     requires
         a <= e <= b@.len(),
 {
     if a == e || (b[a] == 48u8 && e - a > 1) {
-        return None;
+        return Err(false);
     }
     let mut v: u64 = 0;
+    let mut big = false;
     let mut i = a;
     while i < e
         invariant
@@ -145,13 +147,22 @@ fn nat_at(b: &Vec<u8>, a: usize, e: usize) -> (r: Option<u64>)
         decreases e - i,
     {
         let c = b[i];
-        if c < 48u8 || c > 57u8 || v > 1844674407370955160u64 {
-            return None;
+        if c < 48u8 || c > 57u8 {
+            return Err(false);
         }
-        v = v * 10 + (c - 48u8) as u64;
+        let d = (c - 48u8) as u64;
+        if big || v > 1844674407370955161u64 || (v == 1844674407370955161u64 && d > 5) {
+            big = true;
+        } else {
+            v = v * 10 + d;
+        }
         i += 1;
     }
-    Some(v)
+    if big {
+        Err(true)
+    } else {
+        Ok(v)
+    }
 }
 
 fn same(a: &[u8], b: &[u8]) -> (r: bool)
@@ -272,16 +283,17 @@ pub fn clause_maps(arena: &ETermArena, prog: &EMcProgram) -> (out: EClauseMaps)
     EClauseMaps { offs, counts, nonlocal }
 }
 
-// The keys of c's non-local variables (in its head or a positive body item), ascending.
+// The keys of c's non-local variables, ascending: in its head or a positive body item, or in a
+// negation + any other body item (ckc-spec `nonlocal`).
 fn clause_nonlocal(arena: &ETermArena, c: &EClause) -> (out: Vec<usize>)
     requires
         crate::k2_term::arena_ok(arena),
         crate::k2_engine::clause_valid(arena.nodes@, c),
 {
     let mut outer: Vec<usize> = Vec::new();
-    let mut all: Vec<usize> = Vec::new();
+    let mut nafs: Vec<Vec<usize>> = Vec::new();
     outer.push(c.head);
-    all.push(c.head);
+    let mut n = 0usize;
     let mut j = 0usize;
     while j < c.body.len()
         invariant
@@ -289,7 +301,11 @@ fn clause_nonlocal(arena: &ETermArena, c: &EClause) -> (out: Vec<usize>)
             crate::k2_engine::clause_valid(arena.nodes@, c),
             j <= c.body@.len(),
             forall|q: int| 0 <= q < outer@.len() ==> #[trigger] outer@[q] < arena.nodes@.len(),
-            forall|q: int| 0 <= q < all@.len() ==> #[trigger] all@[q] < arena.nodes@.len(),
+            forall|q: int|
+                0 <= q < nafs@.len() ==> crate::k2_engine::roots_valid(
+                    arena.nodes@,
+                    (#[trigger] nafs@[q])@,
+                ),
         decreases c.body.len() - j,
     {
         proof {
@@ -298,48 +314,51 @@ fn clause_nonlocal(arena: &ETermArena, c: &EClause) -> (out: Vec<usize>)
         match &c.body[j] {
             EBodyItem::Pos { root } => {
                 outer.push(*root);
-                all.push(*root);
             },
             EBodyItem::Naf { roots } => {
-                let mut q = 0usize;
-                while q < roots.len()
-                    invariant
-                        crate::k2_term::arena_ok(arena),
-                        crate::k2_engine::clause_valid(arena.nodes@, c),
-                        j < c.body@.len(),
-                        q <= roots@.len(),
-                        crate::k2_engine::roots_valid(arena.nodes@, roots@),
-                        forall|z: int|
-                            0 <= z < outer@.len() ==> #[trigger] outer@[z] < arena.nodes@.len(),
-                        forall|z: int|
-                            0 <= z < all@.len() ==> #[trigger] all@[z] < arena.nodes@.len(),
-                    decreases roots.len() - q,
-                {
-                    all.push(roots[q]);
-                    q += 1;
-                }
+                nafs.push(roots.clone());
             },
         }
         j += 1;
     }
-    let mut n = 0usize;
-    let mut i = 0usize;
-    while i < all.len()
+    let mut q = 0usize;
+    while q < outer.len()
         invariant
             crate::k2_term::arena_ok(arena),
-            i <= all@.len(),
-            forall|q: int| 0 <= q < all@.len() ==> #[trigger] all@[q] < arena.nodes@.len(),
-        decreases all.len() - i,
+            q <= outer@.len(),
+            forall|z: int| 0 <= z < outer@.len() ==> #[trigger] outer@[z] < arena.nodes@.len(),
+        decreases outer.len() - q,
     {
-        match crate::k2_engine::max_var_root(arena, all[i]) {
-            Some(m) => {
-                if m >= n && m < usize::MAX {
-                    n = m + 1;
-                }
-            },
-            None => {},
+        n = bump(arena, outer[q], n);
+        q += 1;
+    }
+    let mut g = 0usize;
+    while g < nafs.len()
+        invariant
+            crate::k2_term::arena_ok(arena),
+            g <= nafs@.len(),
+            forall|z: int|
+                0 <= z < nafs@.len() ==> crate::k2_engine::roots_valid(
+                    arena.nodes@,
+                    (#[trigger] nafs@[z])@,
+                ),
+        decreases nafs.len() - g,
+    {
+        let rs = &nafs[g];
+        let mut r = 0usize;
+        while r < rs.len()
+            invariant
+                crate::k2_term::arena_ok(arena),
+                g < nafs@.len(),
+                rs == &nafs@[g as int],
+                crate::k2_engine::roots_valid(arena.nodes@, rs@),
+                r <= rs@.len(),
+            decreases rs.len() - r,
+        {
+            n = bump(arena, rs[r], n);
+            r += 1;
         }
-        i += 1;
+        g += 1;
     }
     let mut out: Vec<usize> = Vec::new();
     let mut x = 0usize;
@@ -347,22 +366,36 @@ fn clause_nonlocal(arena: &ETermArena, c: &EClause) -> (out: Vec<usize>)
         invariant
             crate::k2_term::arena_ok(arena),
             x <= n,
-            forall|q: int| 0 <= q < outer@.len() ==> #[trigger] outer@[q] < arena.nodes@.len(),
+            forall|z: int| 0 <= z < outer@.len() ==> #[trigger] outer@[z] < arena.nodes@.len(),
+            forall|z: int|
+                0 <= z < nafs@.len() ==> crate::k2_engine::roots_valid(
+                    arena.nodes@,
+                    (#[trigger] nafs@[z])@,
+                ),
         decreases n - x,
     {
-        let mut hit = false;
-        let mut r = 0usize;
-        while r < outer.len() && !hit
+        let mut hit = any_occurs(arena, x, &outer);
+        let mut seen = 0usize;
+        let mut g2 = 0usize;
+        while g2 < nafs.len() && !hit
             invariant
                 crate::k2_term::arena_ok(arena),
-                r <= outer@.len(),
-                forall|q: int| 0 <= q < outer@.len() ==> #[trigger] outer@[q] < arena.nodes@.len(),
-            decreases outer.len() - r,
+                g2 <= nafs@.len(),
+                seen <= g2,
+                forall|z: int|
+                    0 <= z < nafs@.len() ==> crate::k2_engine::roots_valid(
+                        arena.nodes@,
+                        (#[trigger] nafs@[z])@,
+                    ),
+            decreases nafs.len() - g2,
         {
-            if crate::k2_engine::occurs_root(arena, x, outer[r]) {
-                hit = true;
+            if any_occurs(arena, x, &nafs[g2]) {
+                seen += 1;
+                if seen >= 2 {
+                    hit = true;
+                }
             }
-            r += 1;
+            g2 += 1;
         }
         if hit {
             out.push(x);
@@ -370,6 +403,44 @@ fn clause_nonlocal(arena: &ETermArena, c: &EClause) -> (out: Vec<usize>)
         x += 1;
     }
     out
+}
+
+// max(n, 1 + the largest key in arena@[root]).
+fn bump(arena: &ETermArena, root: usize, n: usize) -> (out: usize)
+    requires
+        crate::k2_term::arena_ok(arena),
+        root < arena.nodes@.len(),
+{
+    match crate::k2_engine::max_var_root(arena, root) {
+        Some(m) => if m >= n && m < usize::MAX {
+            m + 1
+        } else {
+            n
+        },
+        None => n,
+    }
+}
+
+// Key x occurs in some term of roots.
+fn any_occurs(arena: &ETermArena, x: usize, roots: &Vec<usize>) -> (out: bool)
+    requires
+        crate::k2_term::arena_ok(arena),
+        crate::k2_engine::roots_valid(arena.nodes@, roots@),
+{
+    let mut r = 0usize;
+    while r < roots.len()
+        invariant
+            crate::k2_term::arena_ok(arena),
+            crate::k2_engine::roots_valid(arena.nodes@, roots@),
+            r <= roots@.len(),
+        decreases roots.len() - r,
+    {
+        if crate::k2_engine::occurs_root(arena, x, roots[r]) {
+            return true;
+        }
+        r += 1;
+    }
+    false
 }
 
 // The model file → its texts (`.` removed) + their facts (ghost), each decoded into arena;
@@ -521,12 +592,12 @@ fn clause_id(maps: &EClauseMaps, doc: u64, ord: u64, nclauses: usize) -> (g: usi
     o + k
 }
 
-// '='(v<k+1>, T) at h → (nl[k], T's canonical text).
-fn binding_of(arena: &ETermArena, h: usize, k: usize, nl: &Vec<usize>) -> (r: Option<EMcBinding>)
+// '='(v<k+1>, T) at h → (var, T's canonical text).
+fn binding_of(arena: &ETermArena, h: usize, k: usize, var: usize) -> (r: Option<EMcBinding>)
     requires
         crate::k2_term::arena_ok(arena),
         h < arena.nodes@.len(),
-        k < nl@.len(),
+        k < usize::MAX,
 {
     proof {
         assert(crate::k2_term::node_ok(arena.nodes@, h as int));
@@ -542,10 +613,6 @@ fn binding_of(arena: &ETermArena, h: usize, k: usize, nl: &Vec<usize>) -> (r: Op
             return None;
         },
     };
-    let nn = nl.len();
-    proof {
-        assert(k < nn);
-    }
     let want = key_bytes(k + 1);
     let ok = match &arena.nodes[kr].kind {
         ENodeKind::Atom { name } => same(name.as_slice(), want.as_slice()),
@@ -559,10 +626,12 @@ fn binding_of(arena: &ETermArena, h: usize, k: usize, nl: &Vec<usize>) -> (r: Op
     if n < 2 {
         return None;
     }
-    Some(EMcBinding { var: nl[k], term: sub(&line, 0, n - 2) })
+    Some(EMcBinding { var, term: sub(&line, 0, n - 2) })
 }
 
-// `[=(v1,T1),=(v2,T2),…]` (keys dense from v1, at most nl.len()) → the bindings.
+// `[=(v1,T1),=(v2,T2),…]` (keys dense from v1) → the bindings: key k ↦ nl[k − 1]; a key past nl
+// (or a clause out of range: nl empty) ↦ a variable no clause has (usize::MAX − k), so the claim
+// stage refuses it (mc D9's referential row), never the envelope.
 fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Option<
     Vec<EMcBinding>,
 >)
@@ -582,6 +651,8 @@ fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Opt
         invariant
             crate::k2_term::arena_ok(arena),
             cur < arena.nodes@.len(),
+            root < arena.nodes@.len(),
+            k + cur <= root,
         decreases cur,
     {
         proof {
@@ -605,10 +676,12 @@ fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Opt
                 return Some(out);
             },
             Some((h, t)) => {
-                if k >= nl.len() {
-                    return None;
-                }
-                match binding_of(arena, h, k, nl) {
+                let var = if k < nl.len() {
+                    nl[k]
+                } else {
+                    usize::MAX - k
+                };
+                match binding_of(arena, h, k, var) {
                     Some(b) => out.push(b),
                     None => {
                         return None;
@@ -621,14 +694,15 @@ fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Opt
     }
 }
 
-// `<model-line>\t<doc>:<ordinal>\t<valuation>\t<level>` → the core's claim.
+// `<model-line>\t<doc>:<ordinal>\t<valuation>\t<level>` → the core's claim, fields in mc D9's
+// order (model line, doc:ordinal, valuation, level); Err(true) = a natural past u64.
 fn claim_of(
     arena: &mut ETermArena,
     l: &Vec<u8>,
     model: &Vec<Vec<u8>>,
     maps: &EClauseMaps,
     nclauses: usize,
-) -> (r: Option<EMcClaim>)
+) -> (r: Result<EMcClaim, bool>)
     requires
         crate::k2_term::arena_ok(old(arena)),
     ensures
@@ -637,48 +711,44 @@ fn claim_of(
     let n = l.len();
     let t1 = match find(l, 9u8, 0) {
         Some(i) => i,
-        None => return None,
+        None => return Err(false),
     };
     let t2 = match find(l, 9u8, t1 + 1) {
         Some(i) => i,
-        None => return None,
+        None => return Err(false),
     };
     let t3 = match find(l, 9u8, t2 + 1) {
         Some(i) => i,
-        None => return None,
+        None => return Err(false),
     };
     match find(l, 9u8, t3 + 1) {
         Some(_) => {
-            return None;
+            return Err(false);
         },
         None => {},
     }
     let line = match nat_at(l, 0, t1) {
-        Some(v) => v,
-        None => return None,
+        Ok(v) => v,
+        Err(big) => return Err(big),
     };
     if line == 0 || line > model.len() as u64 {
-        return None;
+        return Err(false);
     }
     let fact = model[(line - 1) as usize].clone();
     let colon = match find(l, 58u8, t1 + 1) {
         Some(i) => i,
-        None => return None,
+        None => return Err(false),
     };
     if colon >= t2 {
-        return None;
+        return Err(false);
     }
     let doc = match nat_at(l, t1 + 1, colon) {
-        Some(v) => v,
-        None => return None,
+        Ok(v) => v,
+        Err(big) => return Err(big),
     };
     let ord = match nat_at(l, colon + 1, t2) {
-        Some(v) => v,
-        None => return None,
-    };
-    let level = match nat_at(l, t3 + 1, n) {
-        Some(v) => v,
-        None => return None,
+        Ok(v) => v,
+        Err(big) => return Err(big),
     };
     let clause = clause_id(maps, doc, ord, nclauses);
     let nl: Vec<usize> = if clause < maps.nonlocal.len() {
@@ -689,18 +759,23 @@ fn claim_of(
     let val = sub(l, t2 + 1, t3);
     let valuation = match valuation_of(arena, &val, &nl) {
         Some(v) => v,
-        None => return None,
+        None => return Err(false),
     };
-    Some(EMcClaim { fact, clause, valuation, level })
+    let level = match nat_at(l, t3 + 1, n) {
+        Ok(v) => v,
+        Err(big) => return Err(big),
+    };
+    Ok(EMcClaim { fact, clause, valuation, level })
 }
 
+// Err((line, big)): the first failing certificate line; big = a natural past u64 there.
 pub fn read_cert(
     arena: &mut ETermArena,
     b: &Vec<u8>,
     model: &Vec<Vec<u8>>,
     maps: &EClauseMaps,
     nclauses: usize,
-) -> (r: Result<EMcCertificate, usize>)
+) -> (r: Result<EMcCertificate, (usize, bool)>)
     requires
         crate::k2_term::arena_ok(old(arena)),
     ensures
@@ -708,18 +783,18 @@ pub fn read_cert(
 {
     let lines = match split_lines(b) {
         Ok(l) => l,
-        Err(n) => return Err(n),
+        Err(n) => return Err((n, false)),
     };
     let l1: &[u8] = b"ckc-model-certificate v1";
     if lines.len() < 1 || !same(lines[0].as_slice(), l1) {
-        return Err(1);
+        return Err((1, false));
     }
     if lines.len() < 2 {
-        return Err(2);
+        return Err((2, false));
     }
     let identity = match composition_of(&lines[1]) {
         Some(h) => h,
-        None => return Err(2),
+        None => return Err((2, false)),
     };
     let mut claims: Vec<EMcClaim> = Vec::new();
     let mut k = 2usize;
@@ -730,9 +805,9 @@ pub fn read_cert(
         decreases lines.len() - k,
     {
         match claim_of(arena, &lines[k], model, maps, nclauses) {
-            Some(c) => claims.push(c),
-            None => {
-                return Err(k + 1);
+            Ok(c) => claims.push(c),
+            Err(big) => {
+                return Err((k + 1, big));
             },
         }
         k += 1;
@@ -741,27 +816,27 @@ pub fn read_cert(
 }
 
 // Spike entry: the composition's clause maps from a scratch load, then both files (+ the
-// program's clause count); Err((file, line)): file false = model (line 0 = the documents fail to
-// load), true = certificate.
+// program's clause count); Err((file, line, big)): file false = model (line 0 = the documents
+// fail to load), true = certificate; big = a natural past u64 (mc D9: indeterminate(size)).
 pub fn read_envelope(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
     model: &Vec<u8>,
     cert: &Vec<u8>,
-) -> (r: Result<(Vec<Vec<u8>>, EMcCertificate, usize), (bool, usize)>) {
+) -> (r: Result<(Vec<Vec<u8>>, EMcCertificate, usize), (bool, usize, bool)>) {
     let mut arena = crate::k2_reject::empty_arena();
     let prog = match crate::mc_load::load_program(&mut arena, docs, facts) {
         Ok(p) => p,
-        Err(_) => return Err((false, 0)),
+        Err(_) => return Err((false, 0, false)),
     };
     let maps = clause_maps(&arena, &prog);
     let lines = match read_model(&mut arena, model) {
         Ok((l, _)) => l,
-        Err(n) => return Err((false, n)),
+        Err(n) => return Err((false, n, false)),
     };
     let c = match read_cert(&mut arena, cert, &lines, &maps, prog.clauses.len()) {
         Ok(c) => c,
-        Err(n) => return Err((true, n)),
+        Err((n, big)) => return Err((true, n, big)),
     };
     Ok((lines, c, prog.clauses.len()))
 }

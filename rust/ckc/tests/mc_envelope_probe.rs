@@ -23,12 +23,28 @@ fn mc_envelope_probe() {
     assert!(raw.starts_with(old));
     let mut cert = b"ckc-model-certificate v1\n".to_vec();
     cert.extend_from_slice(&raw[old.len()..]);
+    // Read split: (a) load + clause maps (empty model, header-only certificate), (b) + the model
+    // file, (c) + the claims (the full read).
+    let head: Vec<u8> = cert
+        .split_inclusive(|&c| c == b'\n')
+        .take(2)
+        .flatten()
+        .copied()
+        .collect();
+    let t = Instant::now();
+    let _ = contract::mc_read_envelope(&docs, &vec![], &vec![], &head);
+    let load_s = t.elapsed().as_secs_f64();
+    let t = Instant::now();
+    let _ = contract::mc_read_envelope(&docs, &vec![], &model, &head);
+    let model_s = t.elapsed().as_secs_f64() - load_s;
     let t = Instant::now();
     let r = contract::mc_read_envelope(&docs, &vec![], &model, &cert);
     let read_s = t.elapsed().as_secs_f64();
+    let claims_s = read_s - load_s - model_s;
+    eprintln!("envelope-split: load+maps={load_s:.3}s model={model_s:.3}s claims={claims_s:.3}s");
     let (lines, c, _) = match r {
         Ok(x) => x,
-        Err((file, line)) => panic!(
+        Err((file, line, _)) => panic!(
             "envelope refused: {} line {line}",
             if file { "certificate" } else { "model" }
         ),

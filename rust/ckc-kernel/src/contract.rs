@@ -891,13 +891,14 @@ pub fn mc_facts_block(facts: &Vec<Vec<u8>>) -> (out: Vec<u8>)
 }
 
 // Spike (mc D5): the model file + certificate envelope v1 over the composition's documents +
-// facts → the core's inputs (model texts, certificate, clause count); Err((certificate?, line)).
+// facts → the core's inputs (model texts, certificate, clause count); Err((certificate?, line,
+// past u64?)).
 pub fn mc_read_envelope(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
     model: &Vec<u8>,
     cert: &Vec<u8>,
-) -> (r: Result<(Vec<Vec<u8>>, ckc_spec::model::EMcCertificate, usize), (bool, usize)>) {
+) -> (r: Result<(Vec<Vec<u8>>, ckc_spec::model::EMcCertificate, usize), (bool, usize, bool)>) {
     crate::mc_envelope::read_envelope(docs, facts, model, cert)
 }
 
