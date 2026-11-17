@@ -805,6 +805,57 @@ pub open spec fn model_file(texts: Seq<Seq<u8>>) -> Seq<u8>
     }
 }
 
+// mc D5 (amendment spike): the certificate envelope v1's wire value + its canonical bytes (T2b):
+// line 1 `ckc-model-certificate v1`, line 2 `composition <hex>`, then one claim per line
+// `<line>\t<doc>:<ordinal>\t<valuation>\t<level>`, valuation `[=(v1,T1),=(v2,T2),…]`, every
+// natural in canonical decimal. A wire claim keeps its coordinates (a ClauseId alone cannot
+// tell `999:1` from `1:99999`); mapping it onto the program = the claim stage's business.
+pub ghost struct WireClaim {
+    pub line: nat,
+    pub doc: nat,
+    pub ord: nat,
+    pub cells: Seq<Term>,
+    pub level: nat,
+}
+
+pub open spec fn key_atom(k: nat) -> Term {
+    Term::Atom(seq![118u8] + udec_bytes(k))
+}
+
+pub open spec fn binding_term(k: nat, t: Term) -> Term {
+    Term::Comp(seq![61u8], seq![key_atom(k), t])
+}
+
+pub open spec fn binding_terms(cells: Seq<Term>) -> Seq<Term>
+    decreases cells.len(),
+{
+    if cells.len() == 0 {
+        Seq::empty()
+    } else {
+        binding_terms(cells.drop_last()).push(binding_term(cells.len() as nat, cells.last()))
+    }
+}
+
+pub open spec fn wire_line(w: WireClaim) -> Seq<u8> {
+    udec_bytes(w.line) + seq![9u8] + udec_bytes(w.doc) + seq![58u8] + udec_bytes(w.ord) + seq![9u8]
+        + term_bytes(list_term(binding_terms(w.cells))) + seq![9u8] + udec_bytes(w.level)
+}
+
+pub open spec fn wire_lines(ws: Seq<WireClaim>) -> Seq<u8>
+    decreases ws.len(),
+{
+    if ws.len() == 0 {
+        Seq::empty()
+    } else {
+        wire_lines(ws.drop_last()) + wire_line(ws.last()) + seq![10u8]
+    }
+}
+
+pub open spec fn cert_file(hex: Seq<u8>, ws: Seq<WireClaim>) -> Seq<u8> {
+    ascii("ckc-model-certificate v1"@) + seq![10u8] + ascii("composition "@) + hex + seq![10u8]
+        + wire_lines(ws)
+}
+
 pub open spec fn strictly_sorted(ms: Seq<Term>) -> bool {
     forall|k: int| 0 <= k < ms.len() - 1 ==> term_lt(#[trigger] ms[k], ms[k + 1])
 }

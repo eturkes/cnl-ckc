@@ -2595,7 +2595,7 @@ proof fn decimal_positive(s: Seq<u8>)
     }
 }
 
-proof fn canonical_decimal_roundtrip(s: Seq<u8>)
+pub proof fn canonical_decimal_roundtrip(s: Seq<u8>)
     requires
         canonical_decimal(s),
     ensures

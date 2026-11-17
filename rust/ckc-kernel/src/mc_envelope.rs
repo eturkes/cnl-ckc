@@ -2,11 +2,18 @@ use crate::k2_engine::{EBodyItem, EClause};
 use crate::k2_term::{ENodeKind, ETermArena};
 use crate::mc_load::EMcProgram;
 #[cfg(verus_keep_ghost)]
+use ckc_spec::engine::list_term;
+#[cfg(verus_keep_ghost)]
 use ckc_spec::engine::term_lt;
+use ckc_spec::model::WireClaim;
 use ckc_spec::model::{EMcBinding, EMcCertificate, EMcClaim};
+#[cfg(verus_keep_ghost)]
+use ckc_spec::model::{binding_term, binding_terms, cert_file, key_atom, wire_line, wire_lines};
 #[cfg(verus_keep_ghost)]
 use ckc_spec::model::{bytes_seq, model_file, strictly_sorted, term_decodes, terms_decode};
 use ckc_spec::term::Term;
+#[cfg(verus_keep_ghost)]
+use ckc_spec::v1text::{ascii, cons_name, term_bytes, udec_bytes};
 use vstd::prelude::*;
 
 verus! {
@@ -128,11 +135,13 @@ fn sub(b: &Vec<u8>, a: usize, e: usize) -> (out: Vec<u8>)
     out
 }
 
-// The decimal natural b[a..e] (no leading zero, `0` alone): Ok; Err(false) = malformed;
-// Err(true) = well-formed past u64 (mc D9: indeterminate(size), never a refusal).
+// The decimal natural b[a..e] (no leading zero, `0` alone): Ok(v) ⇒ the field = udec_bytes(v);
+// Err(false) = malformed; Err(true) = well-formed past u64 (mc D9: indeterminate(size)).
 fn nat_at(b: &Vec<u8>, a: usize, e: usize) -> (r: Result<u64, bool>)
     requires
         a <= e <= b@.len(),
+    ensures
+        r matches Ok(v) ==> b@.subrange(a as int, e as int) == udec_bytes(v as nat),
 {
     if a == e || (b[a] == 48u8 && e - a > 1) {
         return Err(false);
@@ -142,8 +151,13 @@ fn nat_at(b: &Vec<u8>, a: usize, e: usize) -> (r: Result<u64, bool>)
     let mut i = a;
     while i < e
         invariant
+            a < e <= b@.len(),
             a <= i <= e,
-            e <= b@.len(),
+            !(b@[a as int] == 48u8 && e - a > 1),
+            forall|j: int| a <= j < i ==> ckc_spec::v1text::is_digit_b(#[trigger] b@[j]),
+            !big ==> v as nat == crate::v1_term_impl::decimal_value(
+                b@.subrange(a as int, i as int),
+            ),
         decreases e - i,
     {
         let c = b[i];
@@ -154,6 +168,14 @@ fn nat_at(b: &Vec<u8>, a: usize, e: usize) -> (r: Result<u64, bool>)
         if big || v > 1844674407370955161u64 || (v == 1844674407370955161u64 && d > 5) {
             big = true;
         } else {
+            proof {
+                let s1 = b@.subrange(a as int, i + 1);
+                assert(s1.drop_last() =~= b@.subrange(a as int, i as int));
+                assert(s1.last() == c);
+                assert(crate::v1_term_impl::decimal_value(s1) == crate::v1_term_impl::decimal_value(
+                    s1.drop_last(),
+                ) * 10 + crate::v1_term_impl::decimal_digit(c));
+            }
             v = v * 10 + d;
         }
         i += 1;
@@ -161,6 +183,17 @@ fn nat_at(b: &Vec<u8>, a: usize, e: usize) -> (r: Result<u64, bool>)
     if big {
         Err(true)
     } else {
+        proof {
+            let s = b@.subrange(a as int, e as int);
+            assert(crate::v1_term_impl::canonical_decimal(s)) by {
+                assert forall|j: int| 0 <= j < s.len() implies ckc_spec::v1text::is_digit_b(
+                    s[j],
+                ) by {
+                    assert(s[j] == b@[a + j]);
+                }
+            }
+            crate::v1_term_impl::canonical_decimal_roundtrip(s);
+        }
         Ok(v)
     }
 }
@@ -194,7 +227,7 @@ fn same(a: &[u8], b: &[u8]) -> (r: bool)
 // The first index ≥ a holding byte c.
 fn find(l: &Vec<u8>, c: u8, a: usize) -> (r: Option<usize>)
     ensures
-        r matches Some(i) ==> a <= i < l@.len(),
+        r matches Some(i) ==> a <= i < l@.len() && l@[i as int] == c,
 {
     let mut i = a;
     while i < l.len()
@@ -211,30 +244,85 @@ fn find(l: &Vec<u8>, c: u8, a: usize) -> (r: Option<usize>)
 }
 
 // `v<n>`, n in decimal.
-fn key_bytes(n: usize) -> (out: Vec<u8>) {
-    let mut digits: Vec<u8> = Vec::new();
-    let mut m = n;
-    if m == 0 {
-        digits.push(48u8);
-    }
-    while m > 0
-        decreases m,
-    {
-        digits.push(48u8 + (m % 10) as u8);
-        m = m / 10;
-    }
+fn key_bytes(n: u64) -> (out: Vec<u8>)
+    ensures
+        out@ == seq![118u8] + udec_bytes(n as nat),
+{
     let mut out: Vec<u8> = Vec::new();
     out.push(118u8);
-    let mut i = digits.len();
-    while i > 0
-        invariant
-            i <= digits@.len(),
-        decreases i,
-    {
-        i -= 1;
-        out.push(digits[i]);
+    let d = crate::k5_bytes::nat_bytes(n);
+    crate::k5_bytes::append(&mut out, d.as_slice());
+    proof {
+        assert(out@ =~= seq![118u8] + udec_bytes(n as nat));
     }
     out
+}
+
+// list_term with an open tail: the exec list walk extends its prefix one cell at a time.
+pub open spec fn list_with_tail(ts: Seq<Term>, tail: Term) -> Term
+    decreases ts.len(),
+{
+    if ts.len() == 0 {
+        tail
+    } else {
+        Term::Comp(cons_name(), seq![ts[0], list_with_tail(ts.drop_first(), tail)])
+    }
+}
+
+proof fn list_tail_nil(ts: Seq<Term>)
+    ensures
+        list_with_tail(ts, Term::Nil) == list_term(ts),
+    decreases ts.len(),
+{
+    if ts.len() > 0 {
+        list_tail_nil(ts.drop_first());
+    }
+}
+
+proof fn list_tail_push(ts: Seq<Term>, h: Term, t: Term)
+    ensures
+        list_with_tail(ts.push(h), t) == list_with_tail(ts, Term::Comp(cons_name(), seq![h, t])),
+    decreases ts.len(),
+{
+    let c = Term::Comp(cons_name(), seq![h, t]);
+    if ts.len() > 0 {
+        assert(ts.push(h).drop_first() =~= ts.drop_first().push(h));
+        assert(ts.push(h)[0] == ts[0]);
+        list_tail_push(ts.drop_first(), h, t);
+        assert(list_with_tail(ts.push(h), t) == Term::Comp(
+            cons_name(),
+            seq![ts[0], list_with_tail(ts.drop_first().push(h), t)],
+        ));
+        assert(list_with_tail(ts, c) == Term::Comp(
+            cons_name(),
+            seq![ts[0], list_with_tail(ts.drop_first(), c)],
+        ));
+    } else {
+        assert(ts.push(h).drop_first() =~= Seq::<Term>::empty());
+        assert(ts.push(h)[0] == h);
+        assert(list_with_tail(ts.push(h).drop_first(), t) == t);
+        assert(list_with_tail(ts.push(h), t) == Term::Comp(
+            cons_name(),
+            seq![h, list_with_tail(ts.push(h).drop_first(), t)],
+        ));
+        assert(seq![h, t] =~= seq![h, list_with_tail(ts.push(h).drop_first(), t)]);
+    }
+}
+
+proof fn lines_file_append(a: Seq<Seq<u8>>, b: Seq<Seq<u8>>)
+    ensures
+        lines_file(a + b) == lines_file(a) + lines_file(b),
+    decreases b.len(),
+{
+    if b.len() == 0 {
+        assert(a + b =~= a);
+        assert(lines_file(a) + Seq::<u8>::empty() =~= lines_file(a));
+    } else {
+        assert((a + b).drop_last() =~= a + b.drop_last());
+        assert((a + b).last() == b.last());
+        lines_file_append(a, b.drop_last());
+        assert(lines_file(a + b) =~= lines_file(a) + lines_file(b));
+    }
 }
 
 // Clause coordinates (mc D5): per document its first original ClauseId + clause count (the
@@ -553,8 +641,17 @@ pub fn read_model(arena: &mut ETermArena, b: &Vec<u8>) -> (r: Result<
 }
 
 // `composition <64 lowercase hex>` → the hex bytes.
-fn composition_of(l: &Vec<u8>) -> (r: Option<Vec<u8>>) {
+fn composition_of(l: &Vec<u8>) -> (r: Option<Vec<u8>>)
+    ensures
+        r matches Some(h) ==> l@ == ascii("composition "@) + h@,
+{
     let p: &[u8] = b"composition ";
+    proof {
+        reveal_byteslit(b"composition ");
+        reveal_strlit("composition ");
+        reveal(ckc_spec::v1text::ascii);
+        assert(p@ == ascii("composition "@));
+    }
     if l.len() != 76 || !same(sub(l, 0, 12).as_slice(), p) {
         return None;
     }
@@ -571,7 +668,11 @@ fn composition_of(l: &Vec<u8>) -> (r: Option<Vec<u8>>) {
         }
         i += 1;
     }
-    Some(sub(l, 12, 76))
+    let h = sub(l, 12, 76);
+    proof {
+        assert(l@ =~= l@.subrange(0, 12) + l@.subrange(12, 76));
+    }
+    Some(h)
 }
 
 // doc:ordinal (1-based) → the original ClauseId; out of range → nclauses (the claim stage
@@ -592,12 +693,20 @@ fn clause_id(maps: &EClauseMaps, doc: u64, ord: u64, nclauses: usize) -> (g: usi
     o + k
 }
 
-// '='(v<k+1>, T) at h → (var, T's canonical text).
-fn binding_of(arena: &ETermArena, h: usize, k: usize, var: usize) -> (r: Option<EMcBinding>)
+// '='(v<k+1>, T) at h → (var, T's canonical text) + T (ghost).
+fn binding_of(arena: &ETermArena, h: usize, k: usize, var: usize) -> (r: Option<
+    (EMcBinding, Ghost<Term>),
+>)
     requires
         crate::k2_term::arena_ok(arena),
         h < arena.nodes@.len(),
         k < usize::MAX,
+    ensures
+        r matches Some((bd, cell)) ==> {
+            &&& arena@[h as int] == binding_term((k + 1) as nat, cell@)
+            &&& bd.var == var
+            &&& bd.term@ == term_bytes(cell@)
+        },
 {
     proof {
         assert(crate::k2_term::node_ok(arena.nodes@, h as int));
@@ -607,15 +716,38 @@ fn binding_of(arena: &ETermArena, h: usize, k: usize, var: usize) -> (r: Option<
             if name.len() != 1 || name[0] != 61u8 || child_roots.len() != 2 {
                 return None;
             }
+            proof {
+                assert(name@ =~= seq![61u8]);
+                assert(arena@[h as int] == Term::Comp(
+                    seq![61u8],
+                    seq![arena@[child_roots@[0] as int], arena@[child_roots@[1] as int]],
+                )) by {
+                    assert(crate::k2_term::child_terms(arena.nodes@, child_roots@) =~= seq![
+                        arena@[child_roots@[0] as int],
+                        arena@[child_roots@[1] as int],
+                    ]);
+                }
+            }
             (child_roots[0], child_roots[1])
         },
         _ => {
             return None;
         },
     };
-    let want = key_bytes(k + 1);
+    let want = key_bytes((k + 1) as u64);
+    proof {
+        assert(crate::k2_term::node_ok(arena.nodes@, kr as int));
+    }
     let ok = match &arena.nodes[kr].kind {
-        ENodeKind::Atom { name } => same(name.as_slice(), want.as_slice()),
+        ENodeKind::Atom { name } => {
+            let same_key = same(name.as_slice(), want.as_slice());
+            proof {
+                if same_key {
+                    assert(arena@[kr as int] == key_atom((k + 1) as nat));
+                }
+            }
+            same_key
+        },
         _ => false,
     };
     if !ok {
@@ -623,36 +755,72 @@ fn binding_of(arena: &ETermArena, h: usize, k: usize, var: usize) -> (r: Option<
     }
     let line = crate::k2_term::term_line(arena, vr);
     let n = line.len();
+    proof {
+        reveal_strlit(".\n");
+        reveal(ckc_spec::v1text::ascii);
+        assert(ascii(".\n"@).len() == 2);
+    }
     if n < 2 {
         return None;
     }
-    Some(EMcBinding { var, term: sub(&line, 0, n - 2) })
+    let text = sub(&line, 0, n - 2);
+    proof {
+        assert(text@ =~= term_bytes(arena@[vr as int]));
+    }
+    Some((EMcBinding { var, term: text }, Ghost(arena@[vr as int])))
 }
 
-// `[=(v1,T1),=(v2,T2),…]` (keys dense from v1) → the bindings: key k ↦ nl[k − 1]; a key past nl
-// (or a clause out of range: nl empty) ↦ a variable no clause has (usize::MAX − k), so the claim
-// stage refuses it (mc D9's referential row), never the envelope.
+// `[=(v1,T1),=(v2,T2),…]` (keys dense from v1) → the bindings + the cells (ghost): f = the
+// canonical bytes of that list; key k ↦ nl[k − 1]; a key past nl (or a clause out of range: nl
+// empty) ↦ a variable no clause has (usize::MAX − k), so the claim stage refuses it (mc D9's
+// referential row), never the envelope.
 fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Option<
-    Vec<EMcBinding>,
+    (Vec<EMcBinding>, Ghost<Seq<Term>>),
 >)
     requires
         crate::k2_term::arena_ok(old(arena)),
     ensures
         crate::k2_term::arena_ok(final(arena)),
+        r matches Some((bs, cells)) ==> {
+            &&& f@ == term_bytes(list_term(binding_terms(cells@)))
+            &&& bs@.len() == cells@.len()
+            &&& forall|k: int|
+                0 <= k < bs@.len() ==> (#[trigger] bs@[k]).term@ == term_bytes(cells@[k])
+                    && bs@[k].var == if k < nl@.len() {
+                    nl@[k]
+                } else {
+                    (usize::MAX - k) as usize
+                }
+        },
 {
     let root = match crate::mc_term::decode_term(arena, f.as_slice()) {
         Some(r) => r,
         None => return None,
     };
     let mut out: Vec<EMcBinding> = Vec::new();
+    let ghost mut cells: Seq<Term> = Seq::empty();
     let mut cur = root;
     let mut k = 0usize;
+    proof {
+        assert(binding_terms(cells) =~= Seq::<Term>::empty());
+    }
     loop
         invariant
             crate::k2_term::arena_ok(arena),
             cur < arena.nodes@.len(),
             root < arena.nodes@.len(),
             k + cur <= root,
+            f@ == term_bytes(arena@[root as int]),
+            cells.len() == k,
+            out@.len() == k,
+            arena@[root as int] == list_with_tail(binding_terms(cells), arena@[cur as int]),
+            forall|q: int|
+                0 <= q < out@.len() ==> (#[trigger] out@[q]).term@ == term_bytes(cells[q])
+                    && out@[q].var == if q < nl@.len() {
+                    nl@[q]
+                } else {
+                    (usize::MAX - q) as usize
+                },
         decreases cur,
     {
         proof {
@@ -665,6 +833,13 @@ fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Opt
                     || child_roots.len() != 2 {
                     return None;
                 }
+                proof {
+                    assert(name@ =~= cons_name());
+                    assert(crate::k2_term::child_terms(arena.nodes@, child_roots@) =~= seq![
+                        arena@[child_roots@[0] as int],
+                        arena@[child_roots@[1] as int],
+                    ]);
+                }
                 Some((child_roots[0], child_roots[1]))
             },
             _ => {
@@ -673,7 +848,11 @@ fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Opt
         };
         match cell {
             None => {
-                return Some(out);
+                proof {
+                    assert(arena@[cur as int] == Term::Nil);
+                    list_tail_nil(binding_terms(cells));
+                }
+                return Some((out, Ghost(cells)));
             },
             Some((h, t)) => {
                 let var = if k < nl.len() {
@@ -682,7 +861,31 @@ fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Opt
                     usize::MAX - k
                 };
                 match binding_of(arena, h, k, var) {
-                    Some(b) => out.push(b),
+                    Some((b, c)) => {
+                        let ghost c0 = cells;
+                        let ghost o0 = out@;
+                        out.push(b);
+                        proof {
+                            cells = cells.push(c@);
+                            assert(cells.drop_last() =~= c0);
+                            assert(binding_terms(cells) == binding_terms(c0).push(
+                                binding_term((k + 1) as nat, c@),
+                            ));
+                            list_tail_push(binding_terms(c0), arena@[h as int], arena@[t as int]);
+                            assert forall|q: int| 0 <= q < out@.len() implies (
+                            #[trigger] out@[q]).term@ == term_bytes(cells[q]) && out@[q].var == if q
+                                < nl@.len() {
+                                nl@[q]
+                            } else {
+                                (usize::MAX - q) as usize
+                            } by {
+                                if q < k {
+                                    assert(out@[q] == o0[q]);
+                                    assert(cells[q] == c0[q]);
+                                }
+                            }
+                        }
+                    },
                     None => {
                         return None;
                     },
@@ -694,19 +897,21 @@ fn valuation_of(arena: &mut ETermArena, f: &Vec<u8>, nl: &Vec<usize>) -> (r: Opt
     }
 }
 
-// `<model-line>\t<doc>:<ordinal>\t<valuation>\t<level>` → the core's claim, fields in mc D9's
-// order (model line, doc:ordinal, valuation, level); Err(true) = a natural past u64.
+// `<model-line>\t<doc>:<ordinal>\t<valuation>\t<level>` → the core's claim + its wire value
+// (ghost: the line = wire_line(w)); fields in mc D9's order (model line, doc:ordinal, valuation,
+// level); Err(true) = a natural past u64.
 fn claim_of(
     arena: &mut ETermArena,
     l: &Vec<u8>,
     model: &Vec<Vec<u8>>,
     maps: &EClauseMaps,
     nclauses: usize,
-) -> (r: Result<EMcClaim, bool>)
+) -> (r: Result<(EMcClaim, Ghost<WireClaim>), bool>)
     requires
         crate::k2_term::arena_ok(old(arena)),
     ensures
         crate::k2_term::arena_ok(final(arena)),
+        r matches Ok((c, w)) ==> l@ == wire_line(w@),
 {
     let n = l.len();
     let t1 = match find(l, 9u8, 0) {
@@ -757,7 +962,7 @@ fn claim_of(
         Vec::new()
     };
     let val = sub(l, t2 + 1, t3);
-    let valuation = match valuation_of(arena, &val, &nl) {
+    let (valuation, cells) = match valuation_of(arena, &val, &nl) {
         Some(v) => v,
         None => return Err(false),
     };
@@ -765,27 +970,51 @@ fn claim_of(
         Ok(v) => v,
         Err(big) => return Err(big),
     };
-    Ok(EMcClaim { fact, clause, valuation, level })
+    let ghost w = WireClaim {
+        line: line as nat,
+        doc: doc as nat,
+        ord: ord as nat,
+        cells: cells@,
+        level: level as nat,
+    };
+    proof {
+        let ls = l@;
+        assert(ls =~= ls.subrange(0, t1 as int) + seq![9u8] + ls.subrange(t1 + 1, colon as int)
+            + seq![58u8] + ls.subrange(colon + 1, t2 as int) + seq![9u8] + ls.subrange(
+            t2 + 1,
+            t3 as int,
+        ) + seq![9u8] + ls.subrange(t3 + 1, n as int));
+        assert(ls =~= wire_line(w));
+    }
+    Ok((EMcClaim { fact, clause, valuation, level }, Ghost(w)))
 }
 
-// Err((line, big)): the first failing certificate line; big = a natural past u64 there.
+// Err((line, big)): the first failing certificate line; big = a natural past u64 there. T2b:
+// Ok ⇒ b = cert_file(identity, ws) over the claims' wire values (ghost).
 pub fn read_cert(
     arena: &mut ETermArena,
     b: &Vec<u8>,
     model: &Vec<Vec<u8>>,
     maps: &EClauseMaps,
     nclauses: usize,
-) -> (r: Result<EMcCertificate, (usize, bool)>)
+) -> (r: Result<(EMcCertificate, Ghost<Seq<WireClaim>>), (usize, bool)>)
     requires
         crate::k2_term::arena_ok(old(arena)),
     ensures
         crate::k2_term::arena_ok(final(arena)),
+        r matches Ok((c, ws)) ==> b@ == cert_file(c.identity@, ws@),
 {
     let lines = match split_lines(b) {
         Ok(l) => l,
         Err(n) => return Err((n, false)),
     };
     let l1: &[u8] = b"ckc-model-certificate v1";
+    proof {
+        reveal_byteslit(b"ckc-model-certificate v1");
+        reveal_strlit("ckc-model-certificate v1");
+        reveal(ckc_spec::v1text::ascii);
+        assert(l1@ == ascii("ckc-model-certificate v1"@));
+    }
     if lines.len() < 1 || !same(lines[0].as_slice(), l1) {
         return Err((1, false));
     }
@@ -796,23 +1025,58 @@ pub fn read_cert(
         Some(h) => h,
         None => return Err((2, false)),
     };
+    let ghost ls = bytes_seq(lines@);
     let mut claims: Vec<EMcClaim> = Vec::new();
+    let ghost mut ws: Seq<WireClaim> = Seq::empty();
     let mut k = 2usize;
+    proof {
+        assert(ls.subrange(2, 2) =~= Seq::<Seq<u8>>::empty());
+        assert(wire_lines(ws) =~= Seq::<u8>::empty());
+    }
     while k < lines.len()
         invariant
             crate::k2_term::arena_ok(arena),
+            ls == bytes_seq(lines@),
             2 <= k <= lines@.len(),
+            ws.len() == k - 2,
+            lines_file(ls.subrange(2, k as int)) == wire_lines(ws),
         decreases lines.len() - k,
     {
         match claim_of(arena, &lines[k], model, maps, nclauses) {
-            Ok(c) => claims.push(c),
+            Ok((c, w)) => {
+                let ghost w0 = ws;
+                claims.push(c);
+                proof {
+                    ws = ws.push(w@);
+                    assert(ls.subrange(2, k + 1).drop_last() =~= ls.subrange(2, k as int));
+                    assert(ls.subrange(2, k + 1).last() == lines@[k as int]@);
+                    assert(ws.drop_last() =~= w0);
+                    assert(lines_file(ls.subrange(2, k + 1)) == wire_lines(ws));
+                }
+            },
             Err(big) => {
                 return Err((k + 1, big));
             },
         }
         k += 1;
     }
-    Ok(EMcCertificate { identity, claims })
+    proof {
+        let head = seq![ls[0], ls[1]];
+        assert(ls =~= head + ls.subrange(2, ls.len() as int));
+        lines_file_append(head, ls.subrange(2, ls.len() as int));
+        let one = seq![ls[0]];
+        assert(head.drop_last() =~= one);
+        assert(head.last() == ls[1]);
+        assert(one.drop_last() =~= Seq::<Seq<u8>>::empty());
+        assert(one.last() == ls[0]);
+        assert(lines_file(Seq::<Seq<u8>>::empty()) == Seq::<u8>::empty());
+        assert(lines_file(one) == lines_file(Seq::<Seq<u8>>::empty()) + ls[0] + seq![10u8]);
+        assert(lines_file(one) =~= ls[0] + seq![10u8]);
+        assert(lines_file(head) == lines_file(one) + ls[1] + seq![10u8]);
+        assert(lines_file(head) =~= ls[0] + seq![10u8] + ls[1] + seq![10u8]);
+        assert(b@ =~= cert_file(identity@, ws));
+    }
+    Ok((EMcCertificate { identity, claims }, Ghost(ws)))
 }
 
 // Spike entry: the composition's clause maps from a scratch load, then both files (+ the
@@ -835,7 +1099,7 @@ pub fn read_envelope(
         Err(n) => return Err((false, n, false)),
     };
     let c = match read_cert(&mut arena, cert, &lines, &maps, prog.clauses.len()) {
-        Ok(c) => c,
+        Ok((c, _)) => c,
         Err((n, big)) => return Err((true, n, big)),
     };
     Ok((lines, c, prog.clauses.len()))
