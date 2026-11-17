@@ -95,6 +95,23 @@ fn hash_bytes(h0: u64, bs: &Vec<u8>) -> (h: u64)
     h
 }
 
+fn mix(h: u64, x: u64) -> (o: u64)
+    requires
+        h < HP,
+        x < HP,
+    ensures
+        o < HP,
+        o as nat == mixn(h as nat, x as nat),
+{
+    proof {
+        assert(h * 31 <= 2147483646 * 31) by (nonlinear_arith)
+            requires
+                h < 2147483647,
+        ;
+    }
+    (h * 31 + x) % HP
+}
+
 // th(arena@[root], d), d levels deep at most.
 pub fn term_hash(arena: &ETermArena, root: usize, d: u64) -> (h: u64)
     requires
@@ -568,7 +585,8 @@ pub open spec fn arg_of(t: Term, p: int) -> Option<Term> {
     }
 }
 
-// The model's tables: whole facts (rtab), functors (th at depth 1), argument positions < AMAX.
+// The model's tables: whole facts (rtab), functors (th at depth 1), argument positions < AMAX
+// (key = mixn(functor key, th of the argument) ⇒ a bucket holds one predicate's facts).
 pub struct EMcIndex {
     pub whole: ERootTable,
     pub functor: EChains,
@@ -585,7 +603,7 @@ pub open spec fn index_ok(ms: Seq<Term>, x: &EMcIndex) -> bool {
     &&& forall|i: int, p: int|
         0 <= i < ms.len() && 0 <= p < AMAX && (#[trigger] arg_of(ms[i], p)) is Some ==> has(
             &x.args@[p],
-            bucket(th(arg_of(ms[i], p)->Some_0, HD as nat), x.whole.nb),
+            bucket(mixn(th(ms[i], 1), th(arg_of(ms[i], p)->Some_0, HD as nat)), x.whole.nb),
             i as nat,
         )
 }
@@ -639,7 +657,10 @@ fn arg_keys(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<Term>>,
         keys@.len() == ms.len(),
         forall|i: int|
             0 <= i < ms.len() && (#[trigger] arg_of(ms[i], p as int)) is Some ==> keys@[i] is Some
-                && keys@[i]->Some_0 as nat == th(arg_of(ms[i], p as int)->Some_0, HD as nat),
+                && keys@[i]->Some_0 as nat == mixn(
+                th(ms[i], 1),
+                th(arg_of(ms[i], p as int)->Some_0, HD as nat),
+            ),
 {
     let mut keys: Vec<Option<u64>> = Vec::new();
     let mut i = 0usize;
@@ -651,7 +672,10 @@ fn arg_keys(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<Term>>,
             keys@.len() == i,
             forall|e: int|
                 0 <= e < i && (#[trigger] arg_of(ms[e], p as int)) is Some ==> keys@[e] is Some
-                    && keys@[e]->Some_0 as nat == th(arg_of(ms[e], p as int)->Some_0, HD as nat),
+                    && keys@[e]->Some_0 as nat == mixn(
+                    th(ms[e], 1),
+                    th(arg_of(ms[e], p as int)->Some_0, HD as nat),
+                ),
         decreases facts.len() - i,
     {
         let r = facts[i];
@@ -668,8 +692,11 @@ fn arg_keys(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<Term>>,
                         assert(arg_of(ms[i as int], p as int) == Some(
                             arena@[child_roots@[p as int] as int],
                         ));
+                        assert(arena@[r as int] == ms[i as int]);
                     }
-                    Some(term_hash(arena, child_roots[p], HD))
+                    let fh = term_hash(arena, r, 1);
+                    let ah = term_hash(arena, child_roots[p], HD);
+                    Some(mix(fh, ah))
                 } else {
                     proof {
                         assert(arg_of(ms[i as int], p as int) is None);
@@ -726,7 +753,7 @@ pub fn build_index(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<
             forall|i: int, q: int|
                 0 <= i < ms.len() && 0 <= q < p && (#[trigger] arg_of(ms[i], q)) is Some ==> has(
                     &args@[q],
-                    bucket(th(arg_of(ms[i], q)->Some_0, HD as nat), nb),
+                    bucket(mixn(th(ms[i], 1), th(arg_of(ms[i], q)->Some_0, HD as nat)), nb),
                     i as nat,
                 ),
         decreases AMAX - p,
@@ -742,7 +769,7 @@ pub fn build_index(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<
                     q,
                 )) is Some implies has(
                 &args@[q],
-                bucket(th(arg_of(ms[i], q)->Some_0, HD as nat), nb),
+                bucket(mixn(th(ms[i], 1), th(arg_of(ms[i], q)->Some_0, HD as nat)), nb),
                 i as nat,
             ) by {
                 if q == p {
@@ -816,6 +843,7 @@ pub fn candidates(
             proof {
                 assert(l == Term::Comp(name@, largs));
             }
+            let fh = term_hash(arena, root, 1);
             let mut best: Option<Vec<usize>> = None;
             let mut p = 0usize;
             while p < child_roots.len() && p < AMAX
@@ -827,6 +855,8 @@ pub fn candidates(
                     l == arena@[root as int],
                     index_ok(ms, x),
                     nb == x.whole.nb,
+                    fh < HP,
+                    fh as nat == th(l, 1),
                     crate::mc_subst::sub_ok(arena.nodes@, sub@, tb),
                     p <= child_roots@.len(),
                     best matches Some(v) ==> {
@@ -868,7 +898,8 @@ pub fn candidates(
                         _ => None,
                     }
                 };
-                if let Some(h) = key {
+                if let Some(h0) = key {
+                    let h = mix(fh, h0);
                     let b = (h % (nb as u64)) as usize;
                     proof {
                         assert(b as int == bucket(h as nat, nb));
@@ -898,7 +929,11 @@ pub fn candidates(
                                 assert(ai == tb[k]);
                                 assert(tb[k] == arena@[sub@[k as int]->Some_0 as int]);
                             }
-                            assert(th(ai, HD as nat) == h as nat);
+                            assert(th(ai, HD as nat) == h0 as nat);
+                            let aa = ckc_spec::model::apply_all(largs, t3);
+                            assert(ms[i] == Term::Comp(name@, aa));
+                            hargs_zero(hbytes(5, name@), aa, largs);
+                            assert(th(ms[i], 1) == th(l, 1));
                             assert(has(&x.args@[p as int], bucket(h as nat, nb), i as nat));
                         }
                     }
@@ -915,7 +950,7 @@ pub fn candidates(
             match best {
                 Some(v) => v,
                 None => {
-                    let h = term_hash(arena, root, 1);
+                    let h = fh;
                     let b = (h % (nb as u64)) as usize;
                     proof {
                         assert(b as int == bucket(h as nat, nb));

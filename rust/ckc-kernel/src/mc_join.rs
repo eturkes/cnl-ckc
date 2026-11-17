@@ -47,6 +47,8 @@ pub open spec fn bound_in(t: Term, th: Map<nat, Term>) -> bool {
 }
 
 // The unique extension of th under which built-in goal arena@[r] holds, if any (most general).
+// Own solver instance: the module's other queries tipped its shared-session rlimit (spike D8e).
+#[verifier::spinoff_prover]
 pub fn builtin_step(
     arena: &mut ETermArena,
     r: usize,
