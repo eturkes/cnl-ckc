@@ -41,21 +41,21 @@ ACC `wt/tester-3` D4–D6 (13 tests, `rust/ckc/tests/imp_acceptance_ta.rs`, from
 
 ## Obligation table (D10)
 
-Command per row = `cargo verus focus -p ckc-kernel --locked --offline -- --no-cheating --verify-module <module>` (the merge's `just ci ta` = the selector-free run); Last checked = the spike's `prototype/sb1/spike/verify.sh` at 6fa189bc (124 verified, `evidence/verify.json`) where a spike module carries the abstract form, else open.
+Command per row = `cargo verus focus -p ckc-kernel --locked --offline -- --no-cheating --verify-module <module>` (the merge's `just ci ta` = the selector-free run); Last checked = the commit whose tree the focused run verified (G rows: `wt/ta` f200ea3b, the 14 `ta_*` modules + `contract` = 214 verified, 0 errors); I rows = the amendment's.
 
 | Obligation | Where (spike → production) | Depends on | Last checked | Next | Stage |
 |---|---|---|---|---|---|
-| TA-T0 / D9a: WFM(P) = WFM(P_L), SM(P) = SM(P_L); certified ⇒ WFM; selected queries | `envelope.rs` (`prune_*`, `pruned_gamma`, …), `afp.rs` → `ta.rs` + `ta_envelope` | AFP antitonicity (`afp.rs`) | spike 6fa189bc | port | G |
-| TA-T1 coverage of P_L under D2's interface (any origin map, sound may relation, closed hint; `fits_sound`) | `origins.rs`, `rank.rs`, `flow.rs` → `ta_cover` | D2, D4, D6 | spike 6fa189bc | port | G |
-| TA-T2 rank ⇒ local stratification ⇒ unique stable = two-valued WFM | `rank.rs`, `stratified.rs`, `origins.rs` → `ta_rank` | TA-T1 | spike 6fa189bc | port | G |
-| TA-T3 no growth cycle ⇒ finite substitution-closed grounding | `grounding.rs` → `ta_ground` | D6 | spike 6fa189bc | port | G |
-| TA-T4 forward-closed selection inside P_L's atom slice ⇒ query equivalence | `slice.rs`, `selection.rs` → `ta_slice` | TA-T0 | spike 6fa189bc | port (root rules + CSR = the amendment) | G |
-| Fixpoint soundness: seeds + closure ⇒ F ⊒ α(L) (any monotone over-approximating transfer) | → `ta_fix` | D2 | open | prove | G |
-| Patient extension: coverage under patient-top ⇒ every admitted finite extension | → `ta_patient` | D2, mc G3 | open | prove | G |
-| Valuations over a typed may-ground universe (no finiteness circularity) | `grounding.rs` (`type_bounded`) → `ta_ground` | TA-T3 | spike (abstract) | prove | G |
-| TA-MCBRIDGE relative to a complete finite ground universe | → `ta_bridge` | `model::{lfp, lower, upper}`, TA-T0 | open | prove | G |
-| TA-QBRIDGE | → `ta_bridge` | MC-T3 (R4 valuations), TA-T4 | open | prove | G |
-| TA-SELIDS | `selection.rs` (`selected_source_index`, `selection_exact`) → `ta_slice` | `model::select` | spike 6fa189bc | port | G |
+| TA-T0 / D9a: WFM(P) = WFM(P_L), SM(P) = SM(P_L); certified ⇒ WFM; selected queries | `envelope.rs` (`prune_*`, `pruned_gamma`, …), `afp.rs` → `ta.rs` + `ta_envelope` | AFP antitonicity (`afp.rs`) | wt/ta f200ea3b | proved: `ta_proof::ta_t0`; selector-free run at the merge | G |
+| TA-T1 coverage of P_L under D2's interface (any origin map, sound may relation, closed hint; `fits_sound`) | `origins.rs`, `rank.rs`, `flow.rs` → `ta_cover` | D2, D4, D6 | wt/ta f200ea3b | proved: `ta_proof::ta_t1 + ta_t1_growth`; selector-free run at the merge | G |
+| TA-T2 rank ⇒ local stratification ⇒ unique stable = two-valued WFM | `rank.rs`, `stratified.rs`, `origins.rs` → `ta_rank` | TA-T1 | wt/ta f200ea3b | proved: `ta_proof::ta_t2`; selector-free run at the merge | G |
+| TA-T3 no growth cycle ⇒ finite substitution-closed grounding | `grounding.rs` → `ta_ground` | D6 | wt/ta f200ea3b | proved: `ta_proof::ta_t3`; selector-free run at the merge | G |
+| TA-T4 forward-closed selection inside P_L's atom slice ⇒ query equivalence | `slice.rs`, `selection.rs` → `ta_slice` | TA-T0 | wt/ta f200ea3b | proved: `ta_proof::ta_t4`; selector-free run at the merge | G |
+| Fixpoint soundness: seeds + closure ⇒ F ⊒ α(L) (any monotone over-approximating transfer) | → `ta_fix` | D2 | wt/ta f200ea3b | proved: `ta_proof::ta_fix`; selector-free run at the merge | G |
+| Patient extension: coverage under patient-top ⇒ every admitted finite extension | → `ta_patient` | D2, mc G3 | wt/ta f200ea3b | proved: `ta_proof::ta_patient`; selector-free run at the merge | G |
+| Valuations over a typed may-ground universe (no finiteness circularity) | `grounding.rs` (`type_bounded`) → `ta_ground` | TA-T3 | wt/ta f200ea3b | proved: `ta_proof::ta_valuations`; selector-free run at the merge | G |
+| TA-MCBRIDGE relative to a complete finite ground universe | → `ta_bridge` | `model::{lfp, lower, upper}`, TA-T0 | wt/ta f200ea3b | proved: `ta_bridge::ta_mcbridge`; selector-free run at the merge | G |
+| TA-QBRIDGE | → `ta_bridge` | MC-T3 (R4 valuations), TA-T4 | wt/ta f200ea3b | proved: `ta_bridge::ta_qbridge`; selector-free run at the merge | G |
+| TA-SELIDS | `selection.rs` (`selected_source_index`, `selection_exact`) → `ta_slice` | `model::select` | wt/ta f200ea3b | proved: `ta_bridge::ta_selids`; selector-free run at the merge | G |
 | Instance: the production abstraction, transfer + edge predicate satisfy D2's interface (TA-T1 + fixpoint soundness instantiated) | → `ta_cover`, `ta_fix` | the amendment's instance | — | at the amendment | I |
 | Complete tag/variant typing | → `ta_typing` | the instance, D6's recipe | — | at the amendment | I |
 | Patient-top instance | → `ta_patient` | the instance | — | at the amendment | I |
