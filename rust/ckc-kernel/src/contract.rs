@@ -962,7 +962,7 @@ pub proof fn ta_t0(p: ckc_spec::ta::GProgram, l: Set<ckc_spec::term::Term>)
         forall|m: Set<ckc_spec::term::Term>| #[trigger]
             ckc_spec::ta::stable(p, m) == ckc_spec::ta::stable(ckc_spec::ta::pruned(p, l), m),
 {
-    assert(false);
+    crate::ta_proof::ta_t0(p, l);
 }
 
 // TA-T1 (D2's interface): F encloses the envelope, reads + produces are sound, the edges = those F
@@ -995,7 +995,7 @@ pub proof fn ta_t1<A>(
             ckc_spec::ta::pruned_origin(p, l, origin),
         ),
 {
-    assert(false);
+    crate::ta_proof::ta_t1(p, l, origin, abs, f, reads, produces, g);
 }
 
 // TA-T1, growth: under a closed source hint every concrete growth dependency = a growth edge.
@@ -1035,7 +1035,22 @@ pub proof fn ta_t1_growth<T>(
             ty(val[deps[e] as int]),
         ),
 {
-    assert(false);
+    crate::ta_proof::ta_t1_growth(
+        rules,
+        types,
+        binder,
+        may,
+        ty,
+        ctor,
+        fits,
+        i,
+        val,
+        depth,
+        k,
+        sym,
+        deps,
+        e,
+    );
 }
 
 // TA-T2: a covered program whose clause graph carries a D5 rank ⇒ locally stratified ⇒ its unique
@@ -1057,7 +1072,7 @@ pub proof fn ta_t2(
         forall|m: Set<ckc_spec::term::Term>| #[trigger]
             ckc_spec::ta::stable(q, m) ==> m == ckc_spec::ta::lower(q),
 {
-    assert(false);
+    crate::ta_proof::ta_t2(q, g, origin, r);
 }
 
 // TA-T3: no growth cycle ⇒ finite substitution-closed grounding.
@@ -1082,7 +1097,7 @@ pub proof fn ta_t3(
                 #[trigger] ckc_spec::ta::instantiate(clauses[i], v, eval)[j],
             ),
 {
-    assert(false);
+    crate::ta_proof::ta_t3(s, clauses, eval);
 }
 
 // TA-T4: a forward-closed clause selection whose atom slice holds the operators + every goal's
@@ -1142,7 +1157,7 @@ pub proof fn ta_t4(
             goals,
         ),
 {
-    assert(false);
+    crate::ta_proof::ta_t4(p, l, g, origin, r, chosen, operators, valuations, goals);
 }
 
 // Fixpoint soundness (D2): F closed under the abstract transfer ⇒ F encloses the least envelope.
@@ -1158,7 +1173,7 @@ pub proof fn ta_fix<A>(
         ckc_spec::ta::envelope(p, ckc_spec::ta::least_envelope(p)),
         ckc_spec::ta::encloses(ckc_spec::ta::least_envelope(p), abs, f),
 {
-    assert(false);
+    crate::ta_proof::ta_fix(p, abs, f);
 }
 
 // The patient extension: knowledge instances closed under F + patient facts abstracting into F
@@ -1210,7 +1225,7 @@ pub proof fn ta_patient<A>(
             ),
         ),
 {
-    assert(false);
+    crate::ta_proof::ta_patient(k, e, origin, abs, f, reads, produces, g);
 }
 
 // Valuations over the typed may-ground universe: each type's values lie in the global universe,
@@ -1223,7 +1238,7 @@ pub proof fn ta_valuations(
     ensures
         ckc_spec::ta::type_values(s, eval, ty).subset_of(ckc_spec::ta::global_values(s, eval)),
 {
-    assert(false);
+    crate::ta_proof::ta_valuations(s, eval, ty);
 }
 
 // TA-MCBRIDGE: a grounding of p complete for its envelope ⇒ MC's alternating fixpoint over p = the

@@ -654,13 +654,6 @@ pub open spec fn growth_edge<T>(
 }
 
 // --- MC bridges (TA-MCBRIDGE, TA-QBRIDGE, TA-SELIDS) ---
-pub open spec fn schema_item(it: BodyItem) -> bool {
-    match it {
-        BodyItem::Pos(l) => !crate::model::builtin(l),
-        BodyItem::Naf(_) => false,
-    }
-}
-
 pub open spec fn naf_item(it: BodyItem) -> bool {
     it is Naf
 }
@@ -679,18 +672,23 @@ pub open spec fn item_goals(it: BodyItem) -> Seq<Term> {
     }
 }
 
-// Clause c under θ: its schema atoms; its positive built-ins' truth; its NAF items (body order).
-pub open spec fn body_atoms(c: DocClause, th: Map<nat, Term>) -> Set<Term> {
-    c.body.filter(|it: BodyItem| schema_item(it)).map_values(
+// Clause c under θ: its positive literals applied (body order); their schema atoms + the
+// built-ins' truth, each literal classified after θ as `model::holds` classifies it.
+pub open spec fn pos_lits(c: DocClause, th: Map<nat, Term>) -> Seq<Term> {
+    c.body.filter(|it: BodyItem| it is Pos).map_values(
         |it: BodyItem| crate::model::apply(item_lit(it), th),
-    ).to_set()
+    )
+}
+
+pub open spec fn body_atoms(c: DocClause, th: Map<nat, Term>) -> Set<Term> {
+    pos_lits(c, th).filter(|a: Term| !crate::model::builtin(a)).to_set()
 }
 
 pub open spec fn builtins_hold(c: DocClause, th: Map<nat, Term>) -> bool {
-    forall|j: int|
-        #![trigger c.body[j]]
-        0 <= j < c.body.len() && c.body[j] is Pos && crate::model::builtin(item_lit(c.body[j]))
-            ==> crate::model::holds(ISet::empty(), crate::model::apply(item_lit(c.body[j]), th))
+    forall|k: int|
+        #![trigger pos_lits(c, th)[k]]
+        0 <= k < pos_lits(c, th).len() && crate::model::builtin(pos_lits(c, th)[k])
+            ==> crate::model::holds(ISet::empty(), pos_lits(c, th)[k])
 }
 
 pub open spec fn naf_items(c: DocClause) -> Seq<Seq<Term>> {
