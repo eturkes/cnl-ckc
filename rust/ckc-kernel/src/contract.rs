@@ -857,6 +857,17 @@ pub fn mc_check_model(
     crate::mc_check::check_model_impl(docs, facts, patient, identity, slice, model, cert)
 }
 
+// Spike (mc D5): the model file + certificate envelope v1 over the composition's documents +
+// facts → the core's inputs (model texts, certificate); Err((certificate?, 1-based line)).
+pub fn mc_read_envelope(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    model: &Vec<u8>,
+    cert: &Vec<u8>,
+) -> (r: Result<(Vec<Vec<u8>>, ckc_spec::model::EMcCertificate), (bool, usize)>) {
+    crate::mc_envelope::read_envelope(docs, facts, model, cert)
+}
+
 // MC-T3: a question (custody first: its rejects = its own Out) answered over the checked model of
 // the slice; the result = the canonical bytes of yes | no(finite_failure) | solutions(L).
 pub fn mc_answer(

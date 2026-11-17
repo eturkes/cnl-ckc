@@ -224,6 +224,7 @@ mod mc_answer;
 mod mc_cert;
 mod mc_check;
 mod mc_closure;
+mod mc_envelope;
 mod mc_g1;
 mod mc_index;
 mod mc_join;
