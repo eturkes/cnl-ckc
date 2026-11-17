@@ -405,11 +405,48 @@ pub proof fn naf_of_no_witness(m: ISet<Term>, gs: Seq<Term>, th: Map<nat, Term>)
     }
 }
 
+// The claims' facts, keyed like the model's facts (contract mc D8 spike: one bucket per lookup).
+pub open spec fn claim_facts(c: Certificate) -> Seq<Term> {
+    Seq::new(c.claims.len(), |q: int| c.claims[q].fact)
+}
+
+pub fn claims_table(arena: &ETermArena, ds: &Vec<EMcDClaim>, Ghost(c): Ghost<Certificate>) -> (t:
+    crate::mc_index::ERootTable)
+    requires
+        crate::k2_term::arena_ok(arena),
+        dcert_ok(arena.nodes@, ds@, c),
+    ensures
+        crate::mc_index::rtab_ok(claim_facts(c), &t),
+{
+    let mut roots: Vec<usize> = Vec::new();
+    let mut k = 0usize;
+    while k < ds.len()
+        invariant
+            crate::k2_term::arena_ok(arena),
+            dcert_ok(arena.nodes@, ds@, c),
+            k <= ds@.len(),
+            roots@.len() == k,
+            forall|q: int| 0 <= q < k ==> #[trigger] roots@[q] == ds@[q].fact,
+        decreases ds.len() - k,
+    {
+        roots.push(ds[k].fact);
+        k += 1;
+    }
+    proof {
+        assert forall|q: int| 0 <= q < roots@.len() implies #[trigger] roots@[q]
+            < arena.nodes@.len() && arena.nodes@[roots@[q] as int].term@ == claim_facts(c)[q] by {
+            assert(dclaim_ok(arena.nodes@, ds@[q], c.claims[q]));
+        }
+    }
+    crate::mc_index::build_rtab(arena, &roots, Ghost(claim_facts(c)))
+}
+
 // Some claim names f at a level below `level`.
 fn claimed_below_exec(
     arena: &ETermArena,
     ds: &Vec<EMcDClaim>,
     Ghost(c): Ghost<Certificate>,
+    ctab: &crate::mc_index::ERootTable,
     root: usize,
     level: u64,
 ) -> (out: bool)
@@ -417,19 +454,24 @@ fn claimed_below_exec(
         crate::k2_term::root_ok(arena, root),
         ckc_spec::term::ground(arena@[root as int]),
         dcert_ok(arena.nodes@, ds@, c),
+        crate::mc_index::rtab_ok(claim_facts(c), ctab),
     ensures
         out ==> ckc_spec::model::claimed_below(c, arena@[root as int], level as nat),
 {
-    let mut q = 0usize;
-    while q < ds.len()
+    let list = crate::mc_index::rtab_find(arena, ctab, Ghost(claim_facts(c)), root);
+    let mut x = 0usize;
+    while x < list.len()
         invariant
             crate::k2_term::root_ok(arena, root),
             ckc_spec::term::ground(arena@[root as int]),
             dcert_ok(arena.nodes@, ds@, c),
-            q <= ds@.len(),
-        decreases ds.len() - q,
+            forall|q: int| 0 <= q < list@.len() ==> #[trigger] list@[q] < claim_facts(c).len(),
+            x <= list@.len(),
+        decreases list.len() - x,
     {
+        let q = list[x];
         proof {
+            assert(q < ds@.len());
             assert(dclaim_ok(arena.nodes@, ds@[q as int], c.claims[q as int]));
         }
         if ds[q].level < level && crate::k2_sort::term_equal(arena, ds[q].fact, root) {
@@ -438,7 +480,7 @@ fn claimed_below_exec(
             }
             return true;
         }
-        q += 1;
+        x += 1;
     }
     false
 }
@@ -451,6 +493,7 @@ pub fn claim_ok(
     m: &EMcModel,
     ds: &Vec<EMcDClaim>,
     Ghost(c): Ghost<Certificate>,
+    ctab: &crate::mc_index::ERootTable,
     Ghost(p): Ghost<ckc_spec::model::Program>,
     k: usize,
 ) -> (out: bool)
@@ -466,6 +509,7 @@ pub fn claim_ok(
                 && ckc_spec::model::safe_clause(p.clauses[ci]),
         crate::mc_model::model_ok(old(arena).nodes@, m),
         dcert_ok(old(arena).nodes@, ds@, c),
+        crate::mc_index::rtab_ok(claim_facts(c), ctab),
         k < ds@.len(),
     ensures
         crate::k2_term::arena_ok(final(arena)),
@@ -654,6 +698,7 @@ pub fn claim_ok(
             crate::mc_subst::sub_ok(arena.nodes@, sub@, th),
             crate::mc_model::model_ok(arena.nodes@, m),
             dcert_ok(arena.nodes@, ds@, c),
+            crate::mc_index::rtab_ok(claim_facts(c), ctab),
             mm == m.ms@.to_iset(),
             ckc_spec::model::valuation(cc, th),
             ckc_spec::model::g1_clause(cc),
@@ -763,7 +808,7 @@ pub fn claim_ok(
                         }
                         return false;
                     }
-                    if !claimed_below_exec(arena, ds, Ghost(c), inst, level) {
+                    if !claimed_below_exec(arena, ds, Ghost(c), ctab, inst, level) {
                         proof {
                             crate::k2_load::prefix_chain(origin, before, arena.nodes@);
                         }
@@ -856,22 +901,29 @@ pub fn coverage_check(
     m: &EMcModel,
     ds: &Vec<EMcDClaim>,
     Ghost(c): Ghost<Certificate>,
+    ctab: &crate::mc_index::ERootTable,
 ) -> (out: Result<(), ECov>)
     requires
         crate::k2_term::arena_ok(arena),
         crate::mc_model::model_ok(arena.nodes@, m),
         dcert_ok(arena.nodes@, ds@, c),
+        crate::mc_index::rtab_ok(claim_facts(c), ctab),
     ensures
         out is Ok ==> ckc_spec::model::covers(m.ms@.to_iset(), c),
         out matches Err(ECov::Unclaimed(i)) ==> i < m.facts@.len(),
 {
     let ghost mm = m.ms@.to_iset();
+    let ghost cf = claim_facts(c);
+    let nclaims = ds.len();
     let mut k = 0usize;
     while k < ds.len()
         invariant
             crate::k2_term::arena_ok(arena),
             crate::mc_model::model_ok(arena.nodes@, m),
             dcert_ok(arena.nodes@, ds@, c),
+            cf == claim_facts(c),
+            crate::mc_index::rtab_ok(cf, ctab),
+            nclaims as int == ds@.len(),
             mm == m.ms@.to_iset(),
             k <= ds@.len(),
             forall|q: int| 0 <= q < k ==> mm.contains((#[trigger] c.claims[q]).fact),
@@ -885,25 +937,53 @@ pub fn coverage_check(
         if !crate::mc_model::in_model(arena, m, ds[k].fact) {
             return Err(ECov::ClaimAt(k));
         }
-        let mut q = 0usize;
-        while q < k
+        let list = crate::mc_index::rtab_find(arena, ctab, Ghost(cf), ds[k].fact);
+        let mut x = 0usize;
+        while x < list.len()
             invariant
                 crate::k2_term::arena_ok(arena),
                 dcert_ok(arena.nodes@, ds@, c),
+                cf == claim_facts(c),
+                nclaims as int == ds@.len(),
                 k < ds@.len(),
-                q <= k,
-                forall|q2: int|
-                    0 <= q2 < q ==> (#[trigger] c.claims[q2]).fact != c.claims[k as int].fact,
-            decreases k - q,
+                forall|q: int| 0 <= q < list@.len() ==> #[trigger] list@[q] < cf.len(),
+                forall|j: int|
+                    0 <= j < cf.len() && #[trigger] cf[j] == arena@[ds@[k as int].fact as int]
+                        ==> list@.contains(j as usize),
+                x <= list@.len(),
+                forall|y: int|
+                    0 <= y < x ==> !((#[trigger] list@[y]) < k && cf[list@[y] as int]
+                        == c.claims[k as int].fact),
+            decreases list.len() - x,
         {
+            let q = list[x];
             proof {
+                assert(q < ds@.len());
                 assert(dclaim_ok(arena.nodes@, ds@[q as int], c.claims[q as int]));
                 assert(dclaim_ok(arena.nodes@, ds@[k as int], c.claims[k as int]));
             }
-            if crate::k2_sort::term_equal(arena, ds[q].fact, ds[k].fact) {
+            if q < k && crate::k2_sort::term_equal(arena, ds[q].fact, ds[k].fact) {
                 return Err(ECov::ClaimAt(k));
             }
-            q += 1;
+            proof {
+                assert(cf[q as int] == c.claims[q as int].fact);
+            }
+            x += 1;
+        }
+        proof {
+            assert forall|q: int, l: int| 0 <= q < l < k + 1 implies (#[trigger] c.claims[q]).fact
+                != (#[trigger] c.claims[l]).fact by {
+                if l == k && c.claims[q].fact == c.claims[k as int].fact {
+                    assert(dclaim_ok(arena.nodes@, ds@[k as int], c.claims[k as int]));
+                    assert(cf[q] == c.claims[q].fact);
+                    assert(cf[q] == arena@[ds@[k as int].fact as int]);
+                    assert(list@.contains(q as usize));
+                    let y = choose|y: int| 0 <= y < list@.len() && list@[y] == q as usize;
+                    assert(q < nclaims as int);
+                    assert(list@[y] as int == q);
+                    assert(cf[list@[y] as int] == c.claims[k as int].fact);
+                }
+            }
         }
         k += 1;
     }
@@ -913,23 +993,33 @@ pub fn coverage_check(
             crate::k2_term::arena_ok(arena),
             crate::mc_model::model_ok(arena.nodes@, m),
             dcert_ok(arena.nodes@, ds@, c),
+            cf == claim_facts(c),
+            crate::mc_index::rtab_ok(cf, ctab),
             i <= m.facts@.len(),
             forall|i2: int| 0 <= i2 < i ==> #[trigger] claimed_fact(c, m.ms@[i2]),
         decreases m.facts.len() - i,
     {
-        let mut q = 0usize;
+        proof {
+            assert(m.facts@[i as int] < arena.nodes@.len());
+        }
+        let list = crate::mc_index::rtab_find(arena, ctab, Ghost(cf), m.facts[i]);
+        let mut x = 0usize;
         let mut hit = false;
-        while q < ds.len() && !hit
+        while x < list.len() && !hit
             invariant
                 crate::k2_term::arena_ok(arena),
                 crate::mc_model::model_ok(arena.nodes@, m),
                 dcert_ok(arena.nodes@, ds@, c),
+                cf == claim_facts(c),
                 i < m.facts@.len(),
-                q <= ds@.len(),
+                forall|q: int| 0 <= q < list@.len() ==> #[trigger] list@[q] < cf.len(),
+                x <= list@.len(),
                 hit ==> claimed_fact(c, m.ms@[i as int]),
-            decreases ds.len() - q,
+            decreases list.len() - x,
         {
+            let q = list[x];
             proof {
+                assert(q < ds@.len());
                 assert(dclaim_ok(arena.nodes@, ds@[q as int], c.claims[q as int]));
             }
             if crate::k2_sort::term_equal(arena, ds[q].fact, m.facts[i]) {
@@ -939,7 +1029,7 @@ pub fn coverage_check(
                     assert(claimed_fact(c, m.ms@[i as int]));
                 }
             }
-            q += 1;
+            x += 1;
         }
         if !hit {
             return Err(ECov::Unclaimed(i));

@@ -554,10 +554,17 @@ pub fn witness_from(
             },
         }
     }
-    // A schema literal: one extension per model fact it matches.
+    // A schema literal: one extension per model fact it matches (contract mc D8 spike: only the
+    // index's candidates can match, so the scan visits them alone).
 
-    let mut i = 0usize;
-    while i < m.facts.len()
+    proof {
+        assert(arena.nodes@[r as int] == origin[r as int]);
+        assert(arena@[r as int] is Comp);
+    }
+    let cands = crate::mc_index::candidates(arena, m.ms, &m.idx, r, sub, Ghost(th));
+    let nfacts = m.facts.len();
+    let mut ci = 0usize;
+    while ci < cands.len()
         invariant
             crate::k2_term::arena_ok(arena),
             origin == old(arena).nodes@,
@@ -583,13 +590,26 @@ pub fn witness_from(
                 0 <= q < roots@.len() && #[trigger] ckc_spec::engine::occurs(x, gs[q]) ==> x
                     < sub@.len(),
             forall|q: int| 0 <= q < roots@.len() ==> (#[trigger] gs[q]) is Comp,
-            i <= m.facts@.len(),
+            nfacts as int == m.facts@.len(),
+            forall|q: int| 0 <= q < cands@.len() ==> #[trigger] cands@[q] < m.ms@.len(),
+            forall|i2: int, t3: Map<nat, Term>|
+                #![trigger m.ms@[i2], ckc_spec::model::apply(g, t3)]
+                0 <= i2 < m.ms@.len() && crate::mc_subst::extends(t3, th) && m.ms@[i2]
+                    == ckc_spec::model::apply(g, t3) ==> cands@.contains(i2 as usize),
+            ci <= cands@.len(),
             forall|t3: Map<nat, Term>|
                 crate::mc_subst::extends(t3, th) && crate::mc_model::goals_sat(mm, gs, k as int, t3)
-                    ==> !exists|i2: int|
-                    0 <= i2 < i && #[trigger] m.ms@[i2] == ckc_spec::model::apply(g, t3),
-        decreases m.facts.len() - i,
+                    ==> !exists|q: int|
+                    0 <= q < ci && #[trigger] m.ms@[cands@[q] as int] == ckc_spec::model::apply(
+                        g,
+                        t3,
+                    ),
+        decreases cands.len() - ci,
     {
+        let i = cands[ci];
+        proof {
+            assert(i < m.ms@.len());
+        }
         let ghost before = arena.nodes@;
         let mut s2 = sub.clone();
         proof {
@@ -671,8 +691,11 @@ pub fn witness_from(
                         gs,
                         k as int,
                         t3,
-                    ) implies !exists|i2: int|
-                    0 <= i2 < i + 1 && #[trigger] m.ms@[i2] == ckc_spec::model::apply(g, t3) by {
+                    ) implies !exists|q: int|
+                    0 <= q < ci + 1 && #[trigger] m.ms@[cands@[q] as int] == ckc_spec::model::apply(
+                        g,
+                        t3,
+                    ) by {
                     if m.ms@[i as int] == ckc_spec::model::apply(g, t3) {
                         assert(before[m.facts@[i as int] as int].term@ == m.ms@[i as int]);
                         assert(crate::mc_subst::extends(t3, th2@));
@@ -688,13 +711,16 @@ pub fn witness_from(
                         gs,
                         k as int,
                         t3,
-                    ) implies !exists|i2: int|
-                    0 <= i2 < i + 1 && #[trigger] m.ms@[i2] == ckc_spec::model::apply(g, t3) by {
+                    ) implies !exists|q: int|
+                    0 <= q < ci + 1 && #[trigger] m.ms@[cands@[q] as int] == ckc_spec::model::apply(
+                        g,
+                        t3,
+                    ) by {
                     assert(before[m.facts@[i as int] as int].term@ == m.ms@[i as int]);
                 }
             }
         }
-        i += 1;
+        ci += 1;
     }
     proof {
         assert forall|t3: Map<nat, Term>|
@@ -709,6 +735,11 @@ pub fn witness_from(
             crate::mc_model::iset_of_seq(m.ms@, ckc_spec::model::apply(g, t3));
             let i2 = choose|i2: int|
                 0 <= i2 < m.ms@.len() && m.ms@[i2] == ckc_spec::model::apply(g, t3);
+            assert(cands@.contains(i2 as usize));
+            let q = choose|q: int| 0 <= q < cands@.len() && cands@[q] == i2 as usize;
+            assert(i2 < nfacts as int);
+            assert(cands@[q] as int == i2);
+            assert(m.ms@[cands@[q] as int] == ckc_spec::model::apply(g, t3));
         }
     }
     false

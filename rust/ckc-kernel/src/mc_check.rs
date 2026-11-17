@@ -304,7 +304,10 @@ fn accept_stages(
     if !crate::k3_front::bytes_equal(&cert.identity, identity) {
         return Some(EMcFail::Identity);
     }
-    match crate::mc_cert::coverage_check(arena, &d.m, &d.ds, d.c) {
+    // contract mc D8 (spike): the claims' facts keyed once for coverage + every claim's levels.
+
+    let ctab = crate::mc_cert::claims_table(arena, &d.ds, d.c);
+    match crate::mc_cert::coverage_check(arena, &d.m, &d.ds, d.c, &ctab) {
         Err(crate::mc_cert::ECov::Unclaimed(i)) => {
             return Some(EMcFail::Unclaimed(i));
         },
@@ -331,11 +334,12 @@ fn accept_stages(
                 0 <= ci < p.clauses.len() ==> ckc_spec::model::g1_clause(#[trigger] p.clauses[ci])
                     && ckc_spec::model::safe_clause(p.clauses[ci]),
             k <= d.ds@.len(),
+            crate::mc_index::rtab_ok(crate::mc_cert::claim_facts(d.c@), &ctab),
             forall|q: int| 0 <= q < k ==> #[trigger] claim_valid(p, mm, d.c@, q),
         decreases d.ds.len() - k,
     {
         let ghost before = arena.nodes@;
-        if !crate::mc_cert::claim_ok(arena, &d.prog, active, &d.m, &d.ds, d.c, Ghost(p), k) {
+        if !crate::mc_cert::claim_ok(arena, &d.prog, active, &d.m, &d.ds, d.c, &ctab, Ghost(p), k) {
             proof {
                 crate::k2_load::prefix_chain(a3, before, arena.nodes@);
             }

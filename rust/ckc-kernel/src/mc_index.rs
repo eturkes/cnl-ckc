@@ -1,4 +1,4 @@
-use crate::k2_term::{ENodeKind, ETermArena};
+use crate::k2_term::{ENode, ENodeKind, ETermArena};
 use ckc_spec::term::Term;
 use vstd::prelude::*;
 
@@ -448,6 +448,506 @@ pub fn bucket_list(ch: &EChains, b: usize) -> (out: Vec<usize>)
         }
     }
     out
+}
+
+// roots[j] holds terms[j].
+pub open spec fn roots_hold(nodes: Seq<ENode>, roots: Seq<usize>, terms: Seq<Term>) -> bool {
+    &&& roots.len() == terms.len()
+    &&& forall|j: int|
+        0 <= j < roots.len() ==> #[trigger] roots[j] < nodes.len() && nodes[roots[j] as int].term@
+            == terms[j]
+}
+
+// A table over terms[0..n] keyed by th(term, HD).
+pub struct ERootTable {
+    pub nb: usize,
+    pub ch: EChains,
+}
+
+pub open spec fn rtab_ok(terms: Seq<Term>, t: &ERootTable) -> bool {
+    &&& t.nb > 0
+    &&& tab_ok(&t.ch, t.nb, terms.len())
+    &&& forall|j: int|
+        0 <= j < terms.len() ==> #[trigger] has(
+            &t.ch,
+            bucket(th(terms[j], HD as nat), t.nb),
+            j as nat,
+        )
+}
+
+pub fn build_rtab(arena: &ETermArena, roots: &Vec<usize>, Ghost(terms): Ghost<Seq<Term>>) -> (t:
+    ERootTable)
+    requires
+        crate::k2_term::arena_ok(arena),
+        roots_hold(arena.nodes@, roots@, terms),
+    ensures
+        rtab_ok(terms, &t),
+{
+    let mut keys: Vec<Option<u64>> = Vec::new();
+    let mut j = 0usize;
+    while j < roots.len()
+        invariant
+            crate::k2_term::arena_ok(arena),
+            roots_hold(arena.nodes@, roots@, terms),
+            j <= roots@.len(),
+            keys@.len() == j,
+            forall|e: int|
+                0 <= e < j ==> (#[trigger] keys@[e]) is Some && keys@[e]->Some_0 as nat == th(
+                    terms[e],
+                    HD as nat,
+                ),
+        decreases roots.len() - j,
+    {
+        proof {
+            assert(roots@[j as int] < arena.nodes@.len());
+            assert(arena@[roots@[j as int] as int] == terms[j as int]);
+        }
+        let h = term_hash(arena, roots[j], HD);
+        keys.push(Some(h));
+        j += 1;
+    }
+    let nb = if roots.len() == 0 {
+        1
+    } else {
+        roots.len()
+    };
+    let ch = build_chains(&keys, nb);
+    proof {
+        assert forall|e: int| 0 <= e < terms.len() implies #[trigger] has(
+            &ch,
+            bucket(th(terms[e], HD as nat), nb),
+            e as nat,
+        ) by {
+            assert(keys@[e] is Some);
+        }
+    }
+    ERootTable { nb, ch }
+}
+
+// Every position whose term equals arena@[root] is in the result.
+pub fn rtab_find(
+    arena: &ETermArena,
+    t: &ERootTable,
+    Ghost(terms): Ghost<Seq<Term>>,
+    root: usize,
+) -> (out: Vec<usize>)
+    requires
+        crate::k2_term::root_ok(arena, root),
+        rtab_ok(terms, t),
+    ensures
+        forall|j: int|
+            0 <= j < terms.len() && #[trigger] terms[j] == arena@[root as int] ==> out@.contains(
+                j as usize,
+            ),
+        forall|q: int| 0 <= q < out@.len() ==> #[trigger] out@[q] < terms.len(),
+{
+    let h = term_hash(arena, root, HD);
+    let b = (h % (t.nb as u64)) as usize;
+    proof {
+        assert(b as int == bucket(h as nat, t.nb));
+    }
+    let out = bucket_list(&t.ch, b);
+    proof {
+        assert forall|j: int|
+            0 <= j < terms.len() && #[trigger] terms[j]
+                == arena@[root as int] implies out@.contains(j as usize) by {
+            assert(has(&t.ch, bucket(th(terms[j], HD as nat), t.nb), j as nat));
+        }
+    }
+    out
+}
+
+pub open spec fn arg_of(t: Term, p: int) -> Option<Term> {
+    match t {
+        Term::Comp(_, a) => if 0 <= p < a.len() {
+            Some(a[p])
+        } else {
+            None
+        },
+        _ => None,
+    }
+}
+
+// The model's tables: whole facts (rtab), functors (th at depth 1), argument positions < AMAX.
+pub struct EMcIndex {
+    pub whole: ERootTable,
+    pub functor: EChains,
+    pub args: Vec<EChains>,
+}
+
+pub open spec fn index_ok(ms: Seq<Term>, x: &EMcIndex) -> bool {
+    &&& rtab_ok(ms, &x.whole)
+    &&& tab_ok(&x.functor, x.whole.nb, ms.len())
+    &&& x.args@.len() == AMAX
+    &&& forall|p: int| 0 <= p < AMAX ==> #[trigger] tab_ok(&x.args@[p], x.whole.nb, ms.len())
+    &&& forall|i: int|
+        0 <= i < ms.len() ==> #[trigger] has(&x.functor, bucket(th(ms[i], 1), x.whole.nb), i as nat)
+    &&& forall|i: int, p: int|
+        0 <= i < ms.len() && 0 <= p < AMAX && (#[trigger] arg_of(ms[i], p)) is Some ==> has(
+            &x.args@[p],
+            bucket(th(arg_of(ms[i], p)->Some_0, HD as nat), x.whole.nb),
+            i as nat,
+        )
+}
+
+fn functor_keys(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<Term>>) -> (keys: Vec<
+    Option<u64>,
+>)
+    requires
+        crate::k2_term::arena_ok(arena),
+        roots_hold(arena.nodes@, facts@, ms),
+    ensures
+        keys@.len() == ms.len(),
+        forall|i: int|
+            0 <= i < ms.len() ==> (#[trigger] keys@[i]) is Some && keys@[i]->Some_0 as nat == th(
+                ms[i],
+                1,
+            ),
+{
+    let mut keys: Vec<Option<u64>> = Vec::new();
+    let mut i = 0usize;
+    while i < facts.len()
+        invariant
+            crate::k2_term::arena_ok(arena),
+            roots_hold(arena.nodes@, facts@, ms),
+            i <= facts@.len(),
+            keys@.len() == i,
+            forall|e: int|
+                0 <= e < i ==> (#[trigger] keys@[e]) is Some && keys@[e]->Some_0 as nat == th(
+                    ms[e],
+                    1,
+                ),
+        decreases facts.len() - i,
+    {
+        proof {
+            assert(facts@[i as int] < arena.nodes@.len());
+            assert(arena@[facts@[i as int] as int] == ms[i as int]);
+        }
+        let h = term_hash(arena, facts[i], 1);
+        keys.push(Some(h));
+        i += 1;
+    }
+    keys
+}
+
+fn arg_keys(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<Term>>, p: usize) -> (keys:
+    Vec<Option<u64>>)
+    requires
+        crate::k2_term::arena_ok(arena),
+        roots_hold(arena.nodes@, facts@, ms),
+    ensures
+        keys@.len() == ms.len(),
+        forall|i: int|
+            0 <= i < ms.len() && (#[trigger] arg_of(ms[i], p as int)) is Some ==> keys@[i] is Some
+                && keys@[i]->Some_0 as nat == th(arg_of(ms[i], p as int)->Some_0, HD as nat),
+{
+    let mut keys: Vec<Option<u64>> = Vec::new();
+    let mut i = 0usize;
+    while i < facts.len()
+        invariant
+            crate::k2_term::arena_ok(arena),
+            roots_hold(arena.nodes@, facts@, ms),
+            i <= facts@.len(),
+            keys@.len() == i,
+            forall|e: int|
+                0 <= e < i && (#[trigger] arg_of(ms[e], p as int)) is Some ==> keys@[e] is Some
+                    && keys@[e]->Some_0 as nat == th(arg_of(ms[e], p as int)->Some_0, HD as nat),
+        decreases facts.len() - i,
+    {
+        let r = facts[i];
+        proof {
+            assert(r < arena.nodes@.len());
+            assert(arena.nodes@[r as int].term@ == ms[i as int]);
+            assert(crate::k2_term::node_ok(arena.nodes@, r as int));
+        }
+        let k = match &arena.nodes[r].kind {
+            ENodeKind::Comp { child_roots, .. } => {
+                if p < child_roots.len() {
+                    proof {
+                        assert(child_roots@[p as int] < arena.nodes@.len());
+                        assert(arg_of(ms[i as int], p as int) == Some(
+                            arena@[child_roots@[p as int] as int],
+                        ));
+                    }
+                    Some(term_hash(arena, child_roots[p], HD))
+                } else {
+                    proof {
+                        assert(arg_of(ms[i as int], p as int) is None);
+                    }
+                    None
+                }
+            },
+            _ => {
+                proof {
+                    assert(!(ms[i as int] is Comp));
+                    assert(arg_of(ms[i as int], p as int) is None);
+                }
+                None
+            },
+        };
+        keys.push(k);
+        i += 1;
+    }
+    keys
+}
+
+pub fn build_index(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<Term>>) -> (x:
+    EMcIndex)
+    requires
+        crate::k2_term::arena_ok(arena),
+        roots_hold(arena.nodes@, facts@, ms),
+    ensures
+        index_ok(ms, &x),
+{
+    let whole = build_rtab(arena, facts, Ghost(ms));
+    let nb = whole.nb;
+    let fk = functor_keys(arena, facts, Ghost(ms));
+    let functor = build_chains(&fk, nb);
+    proof {
+        assert forall|i: int| 0 <= i < ms.len() implies #[trigger] has(
+            &functor,
+            bucket(th(ms[i], 1), nb),
+            i as nat,
+        ) by {
+            assert(fk@[i] is Some);
+        }
+    }
+    let mut args: Vec<EChains> = Vec::new();
+    let mut p = 0usize;
+    while p < AMAX
+        invariant
+            crate::k2_term::arena_ok(arena),
+            roots_hold(arena.nodes@, facts@, ms),
+            nb == whole.nb,
+            nb > 0,
+            p <= AMAX,
+            args@.len() == p,
+            forall|q: int| 0 <= q < p ==> #[trigger] tab_ok(&args@[q], nb, ms.len()),
+            forall|i: int, q: int|
+                0 <= i < ms.len() && 0 <= q < p && (#[trigger] arg_of(ms[i], q)) is Some ==> has(
+                    &args@[q],
+                    bucket(th(arg_of(ms[i], q)->Some_0, HD as nat), nb),
+                    i as nat,
+                ),
+        decreases AMAX - p,
+    {
+        let ak = arg_keys(arena, facts, Ghost(ms), p);
+        let ch = build_chains(&ak, nb);
+        let ghost before = args@;
+        args.push(ch);
+        proof {
+            assert forall|i: int, q: int|
+                0 <= i < ms.len() && 0 <= q < p + 1 && (#[trigger] arg_of(
+                    ms[i],
+                    q,
+                )) is Some implies has(
+                &args@[q],
+                bucket(th(arg_of(ms[i], q)->Some_0, HD as nat), nb),
+                i as nat,
+            ) by {
+                if q == p {
+                    assert(ak@[i] is Some);
+                } else {
+                    assert(args@[q] == before[q]);
+                }
+            }
+            assert forall|q: int| 0 <= q < p + 1 implies #[trigger] tab_ok(
+                &args@[q],
+                nb,
+                ms.len(),
+            ) by {
+                if q < p {
+                    assert(args@[q] == before[q]);
+                }
+            }
+        }
+        p += 1;
+    }
+    EMcIndex { whole, functor, args }
+}
+
+// th at depth 0 is constant ⇒ hargs at depth 0 reads only the length.
+proof fn hargs_zero(h: nat, a: Seq<Term>, b: Seq<Term>)
+    requires
+        a.len() == b.len(),
+    ensures
+        hargs(h, a, 0) == hargs(h, b, 0),
+    decreases a.len(),
+{
+    if a.len() > 0 {
+        hargs_zero(h, a.drop_last(), b.drop_last());
+        assert(th(a.last(), 0) == 0);
+        assert(th(b.last(), 0) == 0);
+        assert(hargs(h, a, 0) == mixn(hargs(h, a.drop_last(), 0), th(a.last(), 0)));
+        assert(hargs(h, b, 0) == mixn(hargs(h, b.drop_last(), 0), th(b.last(), 0)));
+    }
+}
+
+// Every model fact an instance of the pattern arena@[root] under an extension of tb can equal.
+pub fn candidates(
+    arena: &ETermArena,
+    Ghost(ms): Ghost<Seq<Term>>,
+    x: &EMcIndex,
+    root: usize,
+    sub: &Vec<Option<usize>>,
+    Ghost(tb): Ghost<Map<nat, Term>>,
+) -> (out: Vec<usize>)
+    requires
+        crate::k2_term::arena_ok(arena),
+        root < arena.nodes@.len(),
+        arena@[root as int] is Comp,
+        index_ok(ms, x),
+        crate::mc_subst::sub_ok(arena.nodes@, sub@, tb),
+    ensures
+        forall|q: int| 0 <= q < out@.len() ==> #[trigger] out@[q] < ms.len(),
+        forall|i: int, t3: Map<nat, Term>|
+            #![trigger ms[i], ckc_spec::model::apply(arena@[root as int], t3)]
+            0 <= i < ms.len() && crate::mc_subst::extends(t3, tb) && ms[i]
+                == ckc_spec::model::apply(arena@[root as int], t3) ==> out@.contains(i as usize),
+{
+    proof {
+        assert(crate::k2_term::node_ok(arena.nodes@, root as int));
+    }
+    let nb = x.whole.nb;
+    let ghost l = arena@[root as int];
+    match &arena.nodes[root].kind {
+        ENodeKind::Comp { name, child_roots, .. } => {
+            let ghost largs = crate::k2_term::child_terms(arena.nodes@, child_roots@);
+            proof {
+                assert(l == Term::Comp(name@, largs));
+            }
+            let mut best: Option<Vec<usize>> = None;
+            let mut p = 0usize;
+            while p < child_roots.len() && p < AMAX
+                invariant
+                    crate::k2_term::arena_ok(arena),
+                    crate::k2_term::child_roots_valid(arena.nodes@, child_roots@),
+                    largs == crate::k2_term::child_terms(arena.nodes@, child_roots@),
+                    l == Term::Comp(name@, largs),
+                    l == arena@[root as int],
+                    index_ok(ms, x),
+                    nb == x.whole.nb,
+                    crate::mc_subst::sub_ok(arena.nodes@, sub@, tb),
+                    p <= child_roots@.len(),
+                    best matches Some(v) ==> {
+                        &&& forall|q: int| 0 <= q < v@.len() ==> #[trigger] v@[q] < ms.len()
+                        &&& forall|i: int, t3: Map<nat, Term>|
+                            #![trigger ms[i], ckc_spec::model::apply(l, t3)]
+                            0 <= i < ms.len() && crate::mc_subst::extends(t3, tb) && ms[i]
+                                == ckc_spec::model::apply(l, t3) ==> v@.contains(i as usize)
+                    },
+                decreases child_roots.len() - p,
+            {
+                let c = child_roots[p];
+                proof {
+                    assert(c < arena.nodes@.len());
+                    assert(largs[p as int] == arena@[c as int]);
+                    assert(crate::k2_term::node_ok(arena.nodes@, c as int));
+                }
+                // key = th of the argument every matching instance carries at p, when it is fixed
+                let key: Option<u64> = if crate::k2_walk::ground_root(arena, c) {
+                    Some(term_hash(arena, c, HD))
+                } else {
+                    match &arena.nodes[c].kind {
+                        ENodeKind::Var { key, .. } => {
+                            if *key < sub.len() {
+                                match sub[*key] {
+                                    Some(v) => {
+                                        proof {
+                                            assert(tb.contains_key(*key as nat));
+                                            assert(v < arena.nodes@.len());
+                                        }
+                                        Some(term_hash(arena, v, HD))
+                                    },
+                                    None => None,
+                                }
+                            } else {
+                                None
+                            }
+                        },
+                        _ => None,
+                    }
+                };
+                if let Some(h) = key {
+                    let b = (h % (nb as u64)) as usize;
+                    proof {
+                        assert(b as int == bucket(h as nat, nb));
+                        assert(tab_ok(&x.args@[p as int], nb, ms.len()));
+                    }
+                    let list = bucket_list(&x.args[p], b);
+                    proof {
+                        assert forall|i: int, t3: Map<nat, Term>|
+                            #![trigger ms[i], ckc_spec::model::apply(l, t3)]
+                            0 <= i < ms.len() && crate::mc_subst::extends(t3, tb) && ms[i]
+                                == ckc_spec::model::apply(l, t3) implies list@.contains(
+                            i as usize,
+                        ) by {
+                            crate::mc_subst::apply_all_index(largs, t3);
+                            let ai = ckc_spec::model::apply(largs[p as int], t3);
+                            assert(arg_of(ms[i], p as int) == Some(ai));
+                            if crate::k2_term::node_ok(arena.nodes@, c as int)
+                                && ckc_spec::term::ground(arena@[c as int]) {
+                            }
+                            if ckc_spec::term::ground(largs[p as int]) {
+                                crate::mc_subst::apply_of_ground(largs[p as int], t3);
+                                assert(ai == arena@[c as int]);
+                            } else {
+                                let k = arena@[c as int]->Var_0;
+                                assert(arena@[c as int] == Term::Var(k));
+                                assert(tb.contains_key(k));
+                                assert(ai == tb[k]);
+                                assert(tb[k] == arena@[sub@[k as int]->Some_0 as int]);
+                            }
+                            assert(th(ai, HD as nat) == h as nat);
+                            assert(has(&x.args@[p as int], bucket(h as nat, nb), i as nat));
+                        }
+                    }
+                    let better = match &best {
+                        None => true,
+                        Some(v) => list.len() < v.len(),
+                    };
+                    if better {
+                        best = Some(list);
+                    }
+                }
+                p += 1;
+            }
+            match best {
+                Some(v) => v,
+                None => {
+                    let h = term_hash(arena, root, 1);
+                    let b = (h % (nb as u64)) as usize;
+                    proof {
+                        assert(b as int == bucket(h as nat, nb));
+                    }
+                    let list = bucket_list(&x.functor, b);
+                    proof {
+                        assert forall|i: int, t3: Map<nat, Term>|
+                            #![trigger ms[i], ckc_spec::model::apply(arena@[root as int], t3)]
+                            0 <= i < ms.len() && crate::mc_subst::extends(t3, tb) && ms[i]
+                                == ckc_spec::model::apply(
+                                arena@[root as int],
+                                t3,
+                            ) implies list@.contains(i as usize) by {
+                            crate::mc_subst::apply_all_index(largs, t3);
+                            let aa = ckc_spec::model::apply_all(largs, t3);
+                            assert(ms[i] == Term::Comp(name@, aa));
+                            hargs_zero(hbytes(5, name@), aa, largs);
+                            assert(th(ms[i], 1) == th(l, 1));
+                            assert(has(&x.functor, bucket(th(ms[i], 1), nb), i as nat));
+                        }
+                    }
+                    list
+                },
+            }
+        },
+        _ => {
+            proof {
+                assert(!(arena@[root as int] is Comp));
+            }
+            Vec::new()
+        },
+    }
 }
 
 } // verus!

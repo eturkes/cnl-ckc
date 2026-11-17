@@ -300,8 +300,15 @@ pub fn close_items(
                     },
                 }
             } else {
-                let mut i = 0usize;
-                while i < m.facts.len()
+                // contract mc D8 (spike): only the index's candidates can match l.
+                proof {
+                    assert(arena.nodes@[root as int] == origin[root as int]);
+                    assert(arena@[root as int] is Comp);
+                }
+                let cands = crate::mc_index::candidates(arena, m.ms, &m.idx, root, sub, Ghost(th));
+                let nfacts = m.facts.len();
+                let mut ci = 0usize;
+                while ci < cands.len()
                     invariant
                         crate::k2_term::arena_ok(arena),
                         origin == old(arena).nodes@,
@@ -327,16 +334,26 @@ pub fn close_items(
                         ),
                         crate::mc_model::model_ok(arena.nodes@, m),
                         mm == m.ms@.to_iset(),
-                        i <= m.facts@.len(),
+                        nfacts as int == m.facts@.len(),
+                        forall|q: int| 0 <= q < cands@.len() ==> #[trigger] cands@[q] < m.ms@.len(),
+                        forall|i2: int, t3: Map<nat, Term>|
+                            #![trigger m.ms@[i2], ckc_spec::model::apply(l, t3)]
+                            0 <= i2 < m.ms@.len() && crate::mc_subst::extends(t3, th) && m.ms@[i2]
+                                == ckc_spec::model::apply(l, t3) ==> cands@.contains(i2 as usize),
+                        ci <= cands@.len(),
                         forall|t3: Map<nat, Term>|
                             ckc_spec::model::valuation(cc, t3) && crate::mc_subst::extends(t3, th)
-                                && items_from(mm, cc, j as int, t3) && (exists|i2: int|
-                                0 <= i2 < i && #[trigger] m.ms@[i2] == ckc_spec::model::apply(
-                                    l,
-                                    t3,
-                                )) ==> mm.contains(ckc_spec::model::apply(cc.head, t3)),
-                    decreases m.facts.len() - i,
+                                && items_from(mm, cc, j as int, t3) && (exists|q: int|
+                                0 <= q < ci && #[trigger] m.ms@[cands@[q] as int]
+                                    == ckc_spec::model::apply(l, t3)) ==> mm.contains(
+                                ckc_spec::model::apply(cc.head, t3),
+                            ),
+                    decreases cands.len() - ci,
                 {
+                    let i = cands[ci];
+                    proof {
+                        assert(i < m.ms@.len());
+                    }
                     let ghost before = arena.nodes@;
                     let mut s2 = sub.clone();
                     proof {
@@ -386,8 +403,8 @@ pub fn close_items(
                                 ckc_spec::model::valuation(cc, t3) && crate::mc_subst::extends(
                                     t3,
                                     th,
-                                ) && items_from(mm, cc, j as int, t3) && (exists|i2: int|
-                                    0 <= i2 < i + 1 && #[trigger] m.ms@[i2]
+                                ) && items_from(mm, cc, j as int, t3) && (exists|q: int|
+                                    0 <= q < ci + 1 && #[trigger] m.ms@[cands@[q] as int]
                                         == ckc_spec::model::apply(l, t3)) implies mm.contains(
                                 ckc_spec::model::apply(cc.head, t3),
                             ) by {
@@ -405,8 +422,8 @@ pub fn close_items(
                                 ckc_spec::model::valuation(cc, t3) && crate::mc_subst::extends(
                                     t3,
                                     th,
-                                ) && items_from(mm, cc, j as int, t3) && (exists|i2: int|
-                                    0 <= i2 < i + 1 && #[trigger] m.ms@[i2]
+                                ) && items_from(mm, cc, j as int, t3) && (exists|q: int|
+                                    0 <= q < ci + 1 && #[trigger] m.ms@[cands@[q] as int]
                                         == ckc_spec::model::apply(l, t3)) implies mm.contains(
                                 ckc_spec::model::apply(cc.head, t3),
                             ) by {
@@ -414,7 +431,7 @@ pub fn close_items(
                             }
                         }
                     }
-                    i += 1;
+                    ci += 1;
                 }
                 proof {
                     assert forall|t3: Map<nat, Term>|
@@ -427,6 +444,11 @@ pub fn close_items(
                         crate::mc_model::iset_of_seq(m.ms@, ckc_spec::model::apply(l, t3));
                         let i2 = choose|i2: int|
                             0 <= i2 < m.ms@.len() && m.ms@[i2] == ckc_spec::model::apply(l, t3);
+                        assert(cands@.contains(i2 as usize));
+                        let q = choose|q: int| 0 <= q < cands@.len() && cands@[q] == i2 as usize;
+                        assert(i2 < nfacts as int);
+                        assert(cands@[q] as int == i2);
+                        assert(m.ms@[cands@[q] as int] == ckc_spec::model::apply(l, t3));
                     }
                 }
                 Ok(())

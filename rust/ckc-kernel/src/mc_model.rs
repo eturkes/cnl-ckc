@@ -8,10 +8,12 @@ verus! {
 pub struct EMcModel {
     pub facts: Vec<usize>,
     pub ms: Ghost<Seq<Term>>,
+    pub idx: crate::mc_index::EMcIndex,
 }
 
 pub open spec fn model_ok(nodes: Seq<ENode>, m: &EMcModel) -> bool {
     &&& m.facts@.len() == m.ms@.len()
+    &&& crate::mc_index::index_ok(m.ms@, &m.idx)
     &&& forall|i: int|
         0 <= i < m.facts@.len() ==> {
             &&& #[trigger] m.facts@[i] < nodes.len()
@@ -55,18 +57,27 @@ pub fn in_model(arena: &ETermArena, m: &EMcModel, root: usize) -> (out: bool)
     proof {
         iset_of_seq(m.ms@, arena@[root as int]);
     }
-    let mut i = 0usize;
-    while i < m.facts.len()
+    // contract mc D8 (spike): the facts equal to arena@[root] all sit in one whole-fact bucket.
+    let cands = crate::mc_index::rtab_find(arena, &m.idx.whole, m.ms, root);
+    let nfacts = m.facts.len();
+    let mut k = 0usize;
+    while k < cands.len()
         invariant
             crate::k2_term::root_ok(arena, root),
             ckc_spec::term::ground(arena@[root as int]),
             model_ok(arena.nodes@, m),
             m.ms@.to_iset().contains(arena@[root as int]) == m.ms@.contains(arena@[root as int]),
-            i <= m.facts@.len(),
-            forall|q: int| 0 <= q < i ==> #[trigger] m.ms@[q] != arena@[root as int],
-        decreases m.facts.len() - i,
+            forall|j: int|
+                0 <= j < m.ms@.len() && #[trigger] m.ms@[j] == arena@[root as int]
+                    ==> cands@.contains(j as usize),
+            forall|q: int| 0 <= q < cands@.len() ==> #[trigger] cands@[q] < m.ms@.len(),
+            k <= cands@.len(),
+            forall|q: int| 0 <= q < k ==> m.ms@[#[trigger] cands@[q] as int] != arena@[root as int],
+        decreases cands.len() - k,
     {
+        let i = cands[k];
         proof {
+            assert(i < m.ms@.len());
             assert(m.facts@[i as int] < arena.nodes@.len());
         }
         if crate::k2_sort::term_equal(arena, root, m.facts[i]) {
@@ -75,7 +86,23 @@ pub fn in_model(arena: &ETermArena, m: &EMcModel, root: usize) -> (out: bool)
             }
             return true;
         }
-        i += 1;
+        k += 1;
+    }
+    proof {
+        assert(k == cands@.len());
+        if m.ms@.contains(arena@[root as int]) {
+            let j = choose|j: int| 0 <= j < m.ms@.len() && m.ms@[j] == arena@[root as int];
+            assert(m.ms@[j] == arena@[root as int]);
+            assert(j < nfacts as int);
+            assert((j as usize) as int == j);
+            assert(cands@.contains(j as usize));
+            let q = choose|q: int| 0 <= q < cands@.len() && cands@[q] == j as usize;
+            assert(cands@[q] as int == j);
+            assert(m.ms@[cands@[q] as int] != arena@[root as int]);
+            assert(false);
+        }
+        assert(!m.ms@.contains(arena@[root as int]));
+        assert(!m.ms@.to_iset().contains(arena@[root as int]));
     }
     false
 }
@@ -310,7 +337,11 @@ pub fn decode_model(arena: &mut ETermArena, model: &Vec<Vec<u8>>) -> (out: Resul
             assert(ckc_spec::model::bytes_seq(model@)[q] == model@[q]@);
         }
     }
-    Ok(EMcModel { facts, ms: Ghost(ms) })
+    proof {
+        assert(crate::mc_index::roots_hold(arena.nodes@, facts@, ms));
+    }
+    let idx = crate::mc_index::build_index(arena, &facts, Ghost(ms));
+    Ok(EMcModel { facts, ms: Ghost(ms), idx })
 }
 
 } // verus!
