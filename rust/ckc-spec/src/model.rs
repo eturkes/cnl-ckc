@@ -793,6 +793,22 @@ pub open spec fn identity_frame(
     }
 }
 
+// mc D5 (amendment spike): the model file = each model text + ".\n" in order; its facts in
+// standard order without duplicates (MC-T2's model decoder: T2b).
+pub open spec fn model_file(texts: Seq<Seq<u8>>) -> Seq<u8>
+    decreases texts.len(),
+{
+    if texts.len() == 0 {
+        Seq::empty()
+    } else {
+        model_file(texts.drop_last()) + texts.last() + seq![46u8, 10u8]
+    }
+}
+
+pub open spec fn strictly_sorted(ms: Seq<Term>) -> bool {
+    forall|k: int| 0 <= k < ms.len() - 1 ==> term_lt(#[trigger] ms[k], ms[k + 1])
+}
+
 // MC-T2 (core half) at the test + bench surface: a verified check = the whole composition
 // admitted + the spec's acceptance over the decoded values (on the slice when one is named).
 pub open spec fn check_verified(

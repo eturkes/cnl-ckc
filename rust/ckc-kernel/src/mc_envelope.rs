@@ -1,7 +1,12 @@
 use crate::k2_engine::{EBodyItem, EClause};
 use crate::k2_term::{ENodeKind, ETermArena};
 use crate::mc_load::EMcProgram;
+#[cfg(verus_keep_ghost)]
+use ckc_spec::engine::term_lt;
 use ckc_spec::model::{EMcBinding, EMcCertificate, EMcClaim};
+#[cfg(verus_keep_ghost)]
+use ckc_spec::model::{bytes_seq, model_file, strictly_sorted, term_decodes, terms_decode};
+use ckc_spec::term::Term;
 use vstd::prelude::*;
 
 verus! {
@@ -10,8 +15,29 @@ verus! {
 // inputs (model texts, EMcCertificate). Behavior on real bytes first: T2a/T2b + D9's item order
 // (envelope vs claim for referential errors) = later rows. Err(n) = the first failing item's
 // 1-based line in its file.
+pub open spec fn lines_file(ls: Seq<Seq<u8>>) -> Seq<u8>
+    decreases ls.len(),
+{
+    if ls.len() == 0 {
+        Seq::empty()
+    } else {
+        lines_file(ls.drop_last()) + ls.last() + seq![10u8]
+    }
+}
+
+pub open spec fn plain(l: Seq<u8>) -> bool {
+    forall|j: int| 0 <= j < l.len() ==> l[j] != 10u8 && l[j] != 13u8
+}
+
 // LF-terminated lines, each LF removed; Err(n): line n holds a CR, is blank or lacks its LF.
-fn split_lines(b: &Vec<u8>) -> (r: Result<Vec<Vec<u8>>, usize>) {
+fn split_lines(b: &Vec<u8>) -> (r: Result<Vec<Vec<u8>>, usize>)
+    ensures
+        r matches Ok(ls) ==> {
+            &&& b@ == lines_file(bytes_seq(ls@))
+            &&& forall|k: int|
+                0 <= k < ls@.len() ==> (#[trigger] ls@[k])@.len() > 0 && plain(ls@[k]@)
+        },
+{
     let mut out: Vec<Vec<u8>> = Vec::new();
     let mut cur: Vec<u8> = Vec::new();
     let mut i = 0usize;
@@ -19,24 +45,58 @@ fn split_lines(b: &Vec<u8>) -> (r: Result<Vec<Vec<u8>>, usize>) {
         invariant
             i <= b@.len(),
             out@.len() + cur@.len() <= i,
+            b@.take(i as int) == lines_file(bytes_seq(out@)) + cur@,
+            plain(cur@),
+            forall|k: int|
+                0 <= k < out@.len() ==> (#[trigger] out@[k])@.len() > 0 && plain(out@[k]@),
         decreases b.len() - i,
     {
         let c = b[i];
+        let ghost o0 = out@;
+        let ghost c0 = cur@;
+        proof {
+            assert(b@.take(i + 1) =~= b@.take(i as int).push(c));
+        }
         if c == 10u8 {
             if cur.len() == 0 {
                 return Err(out.len() + 1);
             }
             out.push(cur);
             cur = Vec::new();
+            proof {
+                assert(bytes_seq(out@).drop_last() =~= bytes_seq(o0));
+                assert(bytes_seq(out@).last() == c0);
+                assert(b@.take(i + 1) =~= lines_file(bytes_seq(out@)) + cur@);
+                assert forall|k: int| 0 <= k < out@.len() implies (#[trigger] out@[k])@.len() > 0
+                    && plain(out@[k]@) by {
+                    if k < o0.len() {
+                        assert(out@[k] == o0[k]);
+                    }
+                }
+            }
         } else if c == 13u8 {
             return Err(out.len() + 1);
         } else {
             cur.push(c);
+            proof {
+                assert(cur@ =~= c0.push(c));
+                assert(b@.take(i + 1) =~= lines_file(bytes_seq(out@)) + cur@);
+                assert forall|j: int| 0 <= j < cur@.len() implies cur@[j] != 10u8 && cur@[j]
+                    != 13u8 by {
+                    if j < c0.len() {
+                        assert(cur@[j] == c0[j]);
+                    }
+                }
+            }
         }
         i += 1;
     }
     if cur.len() > 0 {
         return Err(out.len() + 1);
+    }
+    proof {
+        assert(b@.take(b@.len() as int) =~= b@);
+        assert(b@ =~= lines_file(bytes_seq(out@)));
     }
     Ok(out)
 }
@@ -312,28 +372,53 @@ fn clause_nonlocal(arena: &ETermArena, c: &EClause) -> (out: Vec<usize>)
     out
 }
 
-// The model file → its texts (`.` removed), each decoded into arena: ground, consecutive facts in
-// strictly increasing standard order (no duplicates).
-pub fn read_model(arena: &mut ETermArena, b: &Vec<u8>) -> (r: Result<Vec<Vec<u8>>, usize>)
+// The model file → its texts (`.` removed) + their facts (ghost), each decoded into arena;
+// consecutive facts strictly increasing in standard order (no duplicates). T2b: an accepted file =
+// the canonical encoding of its texts (term_decodes = canonical spelling).
+pub fn read_model(arena: &mut ETermArena, b: &Vec<u8>) -> (r: Result<
+    (Vec<Vec<u8>>, Ghost<Seq<Term>>),
+    usize,
+>)
     requires
         crate::k2_term::arena_ok(old(arena)),
     ensures
         crate::k2_term::arena_ok(final(arena)),
+        r matches Ok((texts, ms)) ==> {
+            &&& b@ == model_file(bytes_seq(texts@))
+            &&& terms_decode(bytes_seq(texts@), ms@)
+            &&& strictly_sorted(ms@)
+        },
 {
     let lines = match split_lines(b) {
         Ok(l) => l,
         Err(n) => return Err(n),
     };
+    let ghost ls = bytes_seq(lines@);
     let mut out: Vec<Vec<u8>> = Vec::new();
+    let ghost mut ms: Seq<Term> = Seq::empty();
     let mut prev: Option<usize> = None;
     let mut k = 0usize;
+    proof {
+        assert(ls.take(0) =~= Seq::<Seq<u8>>::empty());
+        assert(bytes_seq(out@) =~= Seq::<Seq<u8>>::empty());
+    }
     while k < lines.len()
         invariant
             crate::k2_term::arena_ok(arena),
+            ls == bytes_seq(lines@),
+            b@ == lines_file(ls),
             k <= lines@.len(),
-            prev matches Some(p) ==> p < arena.nodes@.len() && ckc_spec::term::ground(
-                arena@[p as int],
-            ),
+            out@.len() == k,
+            ms.len() == k,
+            model_file(bytes_seq(out@)) == lines_file(ls.take(k as int)),
+            terms_decode(bytes_seq(out@), ms),
+            strictly_sorted(ms),
+            prev is None ==> k == 0,
+            prev matches Some(p) ==> {
+                &&& k > 0
+                &&& p < arena.nodes@.len()
+                &&& arena@[p as int] == ms.last()
+            },
         decreases lines.len() - k,
     {
         let l = &lines[k];
@@ -347,23 +432,53 @@ pub fn read_model(arena: &mut ETermArena, b: &Vec<u8>) -> (r: Result<Vec<Vec<u8>
             Some(r) => r,
             None => return Err(k + 1),
         };
-        if !crate::k2_walk::ground_root(arena, root) {
-            return Err(k + 1);
-        }
+        let ghost x = arena@[root as int];
         if let Some(p) = prev {
             proof {
                 assert(before[p as int] == arena.nodes@[p as int]);
-                assert(arena@[p as int] == arena.nodes@[p as int].term@);
+                assert(arena@[p as int] == ms.last());
+                assert(term_decodes(bytes_seq(out@)[k - 1], ms[k - 1]));
             }
             if !crate::k2_term::term_lt(arena, p, root) {
                 return Err(k + 1);
             }
         }
+        let ghost o0 = out@;
+        let ghost m0 = ms;
         prev = Some(root);
         out.push(t);
+        proof {
+            ms = ms.push(x);
+            assert(l@ =~= t@.push(46u8));
+            assert(ls.take(k + 1).drop_last() =~= ls.take(k as int));
+            assert(ls.take(k + 1).last() == l@);
+            assert(bytes_seq(out@).drop_last() =~= bytes_seq(o0));
+            assert(bytes_seq(out@).last() == t@);
+            assert(model_file(bytes_seq(out@)) =~= lines_file(ls.take(k + 1)));
+            assert forall|q: int| 0 <= q < bytes_seq(out@).len() implies term_decodes(
+                #[trigger] bytes_seq(out@)[q],
+                ms[q],
+            ) by {
+                if q < k {
+                    assert(bytes_seq(out@)[q] == bytes_seq(o0)[q]);
+                    assert(ms[q] == m0[q]);
+                }
+            }
+            assert forall|q: int| 0 <= q < ms.len() - 1 implies term_lt(
+                #[trigger] ms[q],
+                ms[q + 1],
+            ) by {
+                if q < k - 1 {
+                    assert(ms[q] == m0[q] && ms[q + 1] == m0[q + 1]);
+                }
+            }
+        }
         k += 1;
     }
-    Ok(out)
+    proof {
+        assert(ls.take(ls.len() as int) =~= ls);
+    }
+    Ok((out, Ghost(ms)))
 }
 
 // `composition <64 lowercase hex>` → the hex bytes.
@@ -641,7 +756,7 @@ pub fn read_envelope(
     };
     let maps = clause_maps(&arena, &prog);
     let lines = match read_model(&mut arena, model) {
-        Ok(l) => l,
+        Ok((l, _)) => l,
         Err(n) => return Err((false, n)),
     };
     let c = match read_cert(&mut arena, cert, &lines, &maps, prog.clauses.len()) {
