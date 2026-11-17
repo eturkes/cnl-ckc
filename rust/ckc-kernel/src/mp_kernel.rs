@@ -296,8 +296,738 @@ fn producer_kind_root(arena: &mut ETermArena, k: &EProducerKind) -> (root: usize
     }
 }
 
+// clause(<docid>, <ordinal>) (ta D1(a) clause_term).
+fn clause_root(arena: &mut ETermArena, docid: &Vec<u8>, ordinal: usize) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        arena_ok(final(arena)),
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
+        root_ok(final(arena), root),
+        final(arena)@[root as int] == clause_term(
+            ClauseRef { docid: docid@, ordinal: ordinal as nat },
+        ),
+{
+    let ghost a0 = arena.nodes@;
+    let name = push_atom_bytes(arena, docid);
+    let ghost a1 = arena.nodes@;
+    let number = push_usize_int(arena, ordinal);
+    let ghost a2 = arena.nodes@;
+    proof {
+        reveal(root_ok);
+        assert(arena@[name as int] == Term::Atom(docid@));
+    }
+    let ghost name_term = Term::Atom(docid@);
+    let ghost number_term = Term::Int(ordinal as int);
+    let children = two_children(arena, name, number, Ghost(name_term), Ghost(number_term));
+    let lit: &[u8] = b"clause";
+    proof {
+        reveal_strlit("clause");
+        reveal_byteslit(b"clause");
+        assert(lit@ =~= ckc_spec::v1text::ascii("clause"@));
+    }
+    let ghost fname = ckc_spec::v1text::ascii("clause"@);
+    let ghost args = seq![name_term, number_term];
+    let root = push_named_comp(arena, lit, Ghost(fname), children, Ghost(args));
+    proof {
+        reveal(root_ok);
+        reveal(clause_term);
+        crate::k2_load::prefix_chain(a0, a1, a2);
+        crate::k2_load::prefix_chain(a0, a2, arena.nodes@);
+    }
+    root
+}
+
+fn push_atom_bytes(arena: &mut ETermArena, name: &Vec<u8>) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        arena_ok(final(arena)),
+        final(arena).nodes@ == old(arena).nodes@.push(final(arena).nodes@[root as int]),
+        root == old(arena).nodes@.len(),
+        final(arena)@[root as int] == Term::Atom(name@),
+{
+    crate::k2_term::push_atom(arena, name.clone())
+}
+
+// f(a, b) for a literal functor f over two roots.
+fn push_literal_comp2(
+    arena: &mut ETermArena,
+    bytes: &[u8],
+    f: Ghost<Seq<char>>,
+    left: usize,
+    right: usize,
+    left_term: Ghost<Term>,
+    right_term: Ghost<Term>,
+) -> (root: usize)
+    requires
+        root_ok(old(arena), left),
+        root_ok(old(arena), right),
+        old(arena)@[left as int] == left_term@,
+        old(arena)@[right as int] == right_term@,
+        bytes@ == ckc_spec::v1text::ascii(f@),
+    ensures
+        arena_ok(final(arena)),
+        final(arena).nodes@ == old(arena).nodes@.push(final(arena).nodes@[root as int]),
+        root_ok(final(arena), root),
+        final(arena)@[root as int] == Term::Comp(
+            ckc_spec::v1text::ascii(f@),
+            seq![left_term@, right_term@],
+        ),
+{
+    let children = two_children(arena, left, right, left_term, right_term);
+    let ghost name = ckc_spec::v1text::ascii(f@);
+    let ghost args = seq![left_term@, right_term@];
+    let root = push_named_comp(arena, bytes, Ghost(name), children, Ghost(args));
+    proof {
+        reveal(root_ok);
+    }
+    root
+}
+
+// error_line over a detail root already in a working arena.
+fn error_line_at(
+    arena: &mut ETermArena,
+    root: usize,
+    class_bytes: &[u8],
+    class: Ghost<Seq<char>>,
+    detail: Ghost<Term>,
+) -> (err: Vec<u8>)
+    requires
+        root_ok(old(arena), root),
+        old(arena)@[root as int] == detail@,
+        class_bytes@ == ckc_spec::v1text::ascii(class@),
+    ensures
+        arena_ok(final(arena)),
+        err@ == error_line(class@, detail@),
+{
+    let class_root = push_literal_atom(arena, class_bytes, class);
+    let outer_bytes: &[u8] = b"ace_to_pl_error";
+    proof {
+        reveal_strlit("ace_to_pl_error");
+        reveal_byteslit(b"ace_to_pl_error");
+        assert(outer_bytes@ =~= ckc_spec::v1text::ascii("ace_to_pl_error"@));
+        reveal(root_ok);
+        assert(arena@[root as int] == detail@);
+    }
+    let top = push_literal_comp2(
+        arena,
+        outer_bytes,
+        Ghost("ace_to_pl_error"@),
+        class_root,
+        root,
+        Ghost(atom(class@)),
+        detail,
+    );
+    let err = term_line(arena, top);
+    proof {
+        reveal(error_line);
+    }
+    err
+}
+
+// rc 1, stderr line 1 = error_line("proof", detail).
+fn proof_out(arena: &mut ETermArena, root: usize, detail: Ghost<Term>) -> (o: EOut)
+    requires
+        root_ok(old(arena), root),
+        old(arena)@[root as int] == detail@,
+    ensures
+        o@ == proof_fail(detail@),
+{
+    let lit: &[u8] = b"proof";
+    proof {
+        reveal_strlit("proof");
+        reveal_byteslit(b"proof");
+        assert(lit@ =~= ckc_spec::v1text::ascii("proof"@));
+    }
+    let err = error_line_at(arena, root, lit, Ghost("proof"@), detail);
+    proof {
+        reveal(proof_fail);
+        reveal(reject);
+    }
+    EOut { rc: 1, out: Vec::new(), err }
+}
+
+// Every model fact's root, valid + ground in the checked arena.
+proof fn facts_ground(arena: &ETermArena, d: &crate::mc_check::EMcDecoded)
+    requires
+        arena_ok(arena),
+        crate::mc_check::decoded_ok(arena.nodes@, d),
+    ensures
+        crate::k2_sort::roots_ok(arena, d.m.facts@),
+        crate::k2_sort::roots_ground(arena, d.m.facts@),
+        crate::k2_sort::root_terms(arena, d.m.facts@) == d.m.ms@,
+{
+    assert(crate::mc_model::model_ok(arena.nodes@, &d.m));
+    assert forall|i: int| 0 <= i < d.m.facts@.len() implies d.m.facts@[i] < arena.nodes@.len()
+        && arena@[d.m.facts@[i] as int] == d.m.ms@[i] by {
+        assert(arena.nodes@[d.m.facts@[i] as int].term@ == d.m.ms@[i]);
+    }
+    assert(crate::k2_sort::root_terms(arena, d.m.facts@) =~= d.m.ms@);
+}
+
+// M's listing (D3): the model fact roots sorted unique in the standard order.
+fn listing(arena: &ETermArena, d: &crate::mc_check::EMcDecoded) -> (sorted: Vec<usize>)
+    requires
+        arena_ok(arena),
+        crate::mc_check::decoded_ok(arena.nodes@, d),
+    ensures
+        crate::k2_sort::roots_ok(arena, sorted@),
+        canonical_model(crate::k2_sort::root_terms(arena, sorted@), d.m.ms@.to_iset()),
+{
+    proof {
+        facts_ground(arena, d);
+    }
+    let sorted = crate::k2_sort::sort_unique(arena, &d.m.facts);
+    proof {
+        let ms = d.m.ms@;
+        let rr = crate::k2_sort::root_terms(arena, sorted@);
+        assert(rr == ckc_spec::engine::sort_unique(ms));
+        crate::mc_order::sort_unique_canonical(ms);
+        assert forall|t: Term| #[trigger] rr.to_iset().contains(t) == ms.to_iset().contains(t) by {
+            crate::mc_model::iset_of_seq(rr, t);
+            crate::mc_model::iset_of_seq(ms, t);
+        }
+        assert(rr.to_iset() =~= ms.to_iset());
+    }
+    sorted
+}
+
+// D3's lines: term_line per listed fact.
+fn lines_out(arena: &ETermArena, sorted: &Vec<usize>) -> (out: Vec<u8>)
+    requires
+        crate::k2_sort::roots_ok(arena, sorted@),
+    ensures
+        out@ == lines_bytes(crate::k2_sort::root_terms(arena, sorted@)),
+{
+    let ghost rr = crate::k2_sort::root_terms(arena, sorted@);
+    let mut out: Vec<u8> = Vec::new();
+    let mut i = 0usize;
+    proof {
+        assert(rr.skip(0) =~= rr);
+    }
+    while i < sorted.len()
+        invariant
+            crate::k2_sort::roots_ok(arena, sorted@),
+            rr == crate::k2_sort::root_terms(arena, sorted@),
+            i <= sorted@.len(),
+            out@ + lines_bytes(rr.skip(i as int)) == lines_bytes(rr),
+        decreases sorted.len() - i,
+    {
+        proof {
+            reveal(root_ok);
+            assert(rr.skip(i as int).drop_first() =~= rr.skip(i as int + 1));
+            assert(rr.skip(i as int)[0] == arena@[sorted@[i as int] as int]);
+            reveal_with_fuel(lines_bytes, 2);
+        }
+        let mut line = term_line(arena, sorted[i]);
+        let ghost before = out@;
+        out.append(&mut line);
+        proof {
+            assert(lines_bytes(rr.skip(i as int)) == ckc_spec::v1text::term_line(
+                rr.skip(i as int)[0],
+            ) + lines_bytes(rr.skip(i as int).drop_first()));
+            assert(out@ == before + ckc_spec::v1text::term_line(rr.skip(i as int)[0]));
+            assert(out@ + lines_bytes(rr.skip(i as int + 1)) =~= before + lines_bytes(
+                rr.skip(i as int),
+            ));
+        }
+        i += 1;
+    }
+    proof {
+        assert(rr.skip(sorted@.len() as int) =~= Seq::<Term>::empty());
+        reveal_with_fuel(lines_bytes, 1);
+        assert(out@ + Seq::<u8>::empty() =~= out@);
+    }
+    out
+}
+
+// `ace_to_pl model ok <n> documents <m> facts` + LF.
+fn meter_out(n: usize, m: usize) -> (out: Vec<u8>)
+    ensures
+        out@ == meter_line(n as nat, m as nat),
+{
+    let a: &[u8] = b"ace_to_pl model ok ";
+    let b: &[u8] = b" documents ";
+    let c: &[u8] = b" facts\n";
+    proof {
+        reveal_strlit("ace_to_pl model ok ");
+        reveal_byteslit(b"ace_to_pl model ok ");
+        reveal_strlit(" documents ");
+        reveal_byteslit(b" documents ");
+        reveal_strlit(" facts\n");
+        reveal_byteslit(b" facts\n");
+        assert(a@ =~= ckc_spec::v1text::ascii("ace_to_pl model ok "@));
+        assert(b@ =~= ckc_spec::v1text::ascii(" documents "@));
+        assert(c@ =~= ckc_spec::v1text::ascii(" facts\n"@));
+    }
+    let mut out = vstd::slice::slice_to_vec(a);
+    let mut nb = udec_vec(n);
+    out.append(&mut nb);
+    let mut bb = vstd::slice::slice_to_vec(b);
+    out.append(&mut bb);
+    let mut mb = udec_vec(m);
+    out.append(&mut mb);
+    let mut cb = vstd::slice::slice_to_vec(c);
+    out.append(&mut cb);
+    proof {
+        reveal(ckc_spec::check::nat_bytes);
+        reveal(meter_line);
+    }
+    out
+}
+
+// A root kept across pushes: its index stays valid + its term unchanged.
+proof fn kept(before: Seq<crate::k2_term::ENode>, after: &ETermArena, root: usize)
+    requires
+        before.is_prefix_of(after.nodes@),
+        root < before.len(),
+        arena_ok(after),
+    ensures
+        root_ok(after, root),
+        after@[root as int] == before[root as int].term@,
+{
+    reveal(root_ok);
+    assert(after.nodes@[root as int] == before[root as int]);
+}
+
+fn docid_of(d: &crate::mc_check::EMcDecoded, doc: usize) -> (out: Vec<u8>) {
+    if doc < d.prog.docids.len() {
+        d.prog.docids[doc].clone()
+    } else {
+        Vec::new()
+    }
+}
+
+fn plus_one(k: usize) -> (out: usize) {
+    if k < usize::MAX {
+        k + 1
+    } else {
+        k
+    }
+}
+
+// question(goal(<n>)) | question(row(<n>)) | identity(composition) | coverage(…) | claim(<k>):
+// a comp1 chain over one leaf → its D2 line.
+fn mc_out(arena: &mut ETermArena, root: usize, r: Ghost<McRefusal>) -> (o: EOut)
+    requires
+        root_ok(old(arena), root),
+        old(arena)@[root as int] == mc_refusal_term(r@),
+    ensures
+        o@ == mp_out(MpOutcome::RefusedMc(r@)),
+        o.rc != 0,
+{
+    let o = proof_out(arena, root, Ghost(mc_refusal_term(r@)));
+    proof {
+        reveal(mp_out);
+    }
+    o
+}
+
+fn ta_out(arena: &mut ETermArena, root: usize, r: Ghost<Refusal>) -> (o: EOut)
+    requires
+        root_ok(old(arena), root),
+        old(arena)@[root as int] == refusal_term(r@),
+    ensures
+        o@ == mp_out(MpOutcome::Refused(r@)),
+        o.rc != 0,
+{
+    let o = proof_out(arena, root, Ghost(refusal_term(r@)));
+    proof {
+        reveal(mp_out);
+        reveal(refused);
+    }
+    o
+}
+
+// <n> wrapped twice: outer(inner(<n>)).
+fn int_in(arena: &mut ETermArena, n: usize, inner: &[u8], inner_s: Ghost<Seq<char>>) -> (root:
+    usize)
+    requires
+        arena_ok(old(arena)),
+        inner@ == ckc_spec::v1text::ascii(inner_s@),
+    ensures
+        arena_ok(final(arena)),
+        root_ok(final(arena), root),
+        final(arena)@[root as int] == comp1(inner_s@, Term::Int(n as int)),
+{
+    let leaf = push_usize_int(arena, n);
+    proof {
+        reveal(root_ok);
+    }
+    push_literal_comp1(arena, inner, inner_s, leaf, Ghost(Term::Int(n as int)))
+}
+
+// D2's rendering of a failing stage (mc D9 + ta D1(a) + R6) over the checked arena.
+fn render_fail(
+    arena: &mut ETermArena,
+    d: &crate::mc_check::EMcDecoded,
+    f: crate::mc_check::EMcFail,
+) -> (o: EOut)
+    requires
+        arena_ok(old(arena)),
+        crate::mc_check::decoded_ok(old(arena).nodes@, d),
+        f matches crate::mc_check::EMcFail::Unclaimed(i) ==> i < d.m.facts@.len(),
+        f matches crate::mc_check::EMcFail::Closure { head, .. } ==> root_ok(old(arena), head),
+    ensures
+        d2_row(o@),
+        o.rc != 0,
+{
+    proof {
+        reveal(ckc_spec::v1text::ascii);
+        reveal(comp1);
+        reveal(atom);
+        reveal(mc_refusal_term);
+        reveal(refusal_term);
+    }
+    match f {
+        crate::mc_check::EMcFail::Admission { doc, ordinal, kind } => {
+            let docid = docid_of(d, doc);
+            let c = clause_root(arena, &docid, ordinal);
+            let ghost cref = ClauseRef { docid: docid@, ordinal: ordinal as nat };
+            match kind {
+                crate::mc_admit::EAdmitKind::Shape => {
+                    proof {
+                        reveal_strlit("shape");
+                        reveal_byteslit(b"shape");
+                        assert(b"shape"@ =~= ckc_spec::v1text::ascii("shape"@));
+                        reveal_strlit("admission");
+                        reveal_byteslit(b"admission");
+                        assert(b"admission"@ =~= ckc_spec::v1text::ascii("admission"@));
+                    }
+                    let k = push_literal_atom(arena, b"shape", Ghost("shape"@));
+                    proof {
+                        reveal(root_ok);
+                    }
+                    let root = push_literal_comp2(
+                        arena,
+                        b"admission",
+                        Ghost("admission"@),
+                        k,
+                        c,
+                        Ghost(atom("shape"@)),
+                        Ghost(clause_term(cref)),
+                    );
+                    let ghost r = Refusal::Admission(true, cref);
+                    let o = ta_out(arena, root, Ghost(r));
+                    proof {
+                        assert(mp_out(MpOutcome::Refused(r)) == o@);
+                    }
+                    o
+                },
+                crate::mc_admit::EAdmitKind::Safety => {
+                    proof {
+                        reveal_strlit("safety");
+                        reveal_byteslit(b"safety");
+                        assert(b"safety"@ =~= ckc_spec::v1text::ascii("safety"@));
+                        reveal_strlit("admission");
+                        reveal_byteslit(b"admission");
+                        assert(b"admission"@ =~= ckc_spec::v1text::ascii("admission"@));
+                    }
+                    let k = push_literal_atom(arena, b"safety", Ghost("safety"@));
+                    proof {
+                        reveal(root_ok);
+                    }
+                    let root = push_literal_comp2(
+                        arena,
+                        b"admission",
+                        Ghost("admission"@),
+                        k,
+                        c,
+                        Ghost(atom("safety"@)),
+                        Ghost(clause_term(cref)),
+                    );
+                    let ghost r = Refusal::Admission(false, cref);
+                    let o = ta_out(arena, root, Ghost(r));
+                    proof {
+                        assert(mp_out(MpOutcome::Refused(r)) == o@);
+                    }
+                    o
+                },
+                crate::mc_admit::EAdmitKind::Patient => {
+                    proof {
+                        reveal_strlit("namespace_collision");
+                        reveal_byteslit(b"namespace_collision");
+                        assert(b"namespace_collision"@ =~= ckc_spec::v1text::ascii(
+                            "namespace_collision"@,
+                        ));
+                    }
+                    let root = push_literal_comp1(
+                        arena,
+                        b"namespace_collision",
+                        Ghost("namespace_collision"@),
+                        c,
+                        Ghost(clause_term(cref)),
+                    );
+                    let ghost r = Refusal::NamespaceCollision(cref);
+                    let o = ta_out(arena, root, Ghost(r));
+                    proof {
+                        assert(mp_out(MpOutcome::Refused(r)) == o@);
+                    }
+                    o
+                },
+            }
+        },
+        crate::mc_check::EMcFail::TermSize => {
+            let k = EResource::TermSize;
+            let root = resource_root(arena, &k);
+            proof {
+                reveal_strlit("indeterminate");
+                reveal_byteslit(b"indeterminate");
+                assert(b"indeterminate"@ =~= ckc_spec::v1text::ascii("indeterminate"@));
+            }
+            let err = error_line_at(
+                arena,
+                root,
+                b"indeterminate",
+                Ghost("indeterminate"@),
+                Ghost(resource_term(Resource::TermSize)),
+            );
+            let o = EOut { rc: 3, out: Vec::new(), err };
+            proof {
+                reveal(mp_out);
+                reveal(indeterminate);
+                reveal(reject);
+                assert(mp_out(MpOutcome::Indeterminate(Resource::TermSize)) == o@);
+            }
+            o
+        },
+        crate::mc_check::EMcFail::Question(item) => {
+            let (n, is_row) = match item {
+                EMcItem::Row(n) => (n, true),
+                EMcItem::Goal(n) => (n, false),
+                _ => (0usize, false),
+            };
+            proof {
+                reveal_strlit("question");
+                reveal_byteslit(b"question");
+                assert(b"question"@ =~= ckc_spec::v1text::ascii("question"@));
+                reveal_strlit("row");
+                reveal_byteslit(b"row");
+                assert(b"row"@ =~= ckc_spec::v1text::ascii("row"@));
+                reveal_strlit("goal");
+                reveal_byteslit(b"goal");
+                assert(b"goal"@ =~= ckc_spec::v1text::ascii("goal"@));
+            }
+            if is_row {
+                let inner = int_in(arena, n, b"row", Ghost("row"@));
+                let ghost it = comp1("row"@, Term::Int(n as int));
+                let root = push_literal_comp1(
+                    arena,
+                    b"question",
+                    Ghost("question"@),
+                    inner,
+                    Ghost(it),
+                );
+                let ghost r = McRefusal::Row(n as nat);
+                let o = mc_out(arena, root, Ghost(r));
+                proof {
+                    assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                }
+                o
+            } else {
+                let inner = int_in(arena, n, b"goal", Ghost("goal"@));
+                let ghost it = comp1("goal"@, Term::Int(n as int));
+                let root = push_literal_comp1(
+                    arena,
+                    b"question",
+                    Ghost("question"@),
+                    inner,
+                    Ghost(it),
+                );
+                let ghost r = McRefusal::Goal(n as nat);
+                let o = mc_out(arena, root, Ghost(r));
+                proof {
+                    assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                }
+                o
+            }
+        },
+        crate::mc_check::EMcFail::Identity => {
+            proof {
+                reveal_strlit("composition");
+                reveal_byteslit(b"composition");
+                assert(b"composition"@ =~= ckc_spec::v1text::ascii("composition"@));
+                reveal_strlit("identity");
+                reveal_byteslit(b"identity");
+                assert(b"identity"@ =~= ckc_spec::v1text::ascii("identity"@));
+            }
+            let leaf = push_literal_atom(arena, b"composition", Ghost("composition"@));
+            let root = push_literal_comp1(
+                arena,
+                b"identity",
+                Ghost("identity"@),
+                leaf,
+                Ghost(atom("composition"@)),
+            );
+            let ghost r = McRefusal::Identity;
+            let o = mc_out(arena, root, Ghost(r));
+            proof {
+                assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+            }
+            o
+        },
+        crate::mc_check::EMcFail::Unclaimed(i) => {
+            let fact = d.m.facts[i];
+            proof {
+                assert(crate::mc_model::model_ok(arena.nodes@, &d.m));
+                reveal(root_ok);
+            }
+            let ghost ft = arena@[fact as int];
+            proof {
+                reveal_strlit("fact");
+                reveal_byteslit(b"fact");
+                assert(b"fact"@ =~= ckc_spec::v1text::ascii("fact"@));
+                reveal_strlit("coverage");
+                reveal_byteslit(b"coverage");
+                assert(b"coverage"@ =~= ckc_spec::v1text::ascii("coverage"@));
+            }
+            let inner = push_literal_comp1(arena, b"fact", Ghost("fact"@), fact, Ghost(ft));
+            let root = push_literal_comp1(
+                arena,
+                b"coverage",
+                Ghost("coverage"@),
+                inner,
+                Ghost(comp1("fact"@, ft)),
+            );
+            let ghost r = McRefusal::UnclaimedFact(ft);
+            let o = mc_out(arena, root, Ghost(r));
+            proof {
+                assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+            }
+            o
+        },
+        crate::mc_check::EMcFail::ClaimOutside(k) => {
+            let k1 = plus_one(k);
+            proof {
+                reveal_strlit("claim");
+                reveal_byteslit(b"claim");
+                assert(b"claim"@ =~= ckc_spec::v1text::ascii("claim"@));
+                reveal_strlit("coverage");
+                reveal_byteslit(b"coverage");
+                assert(b"coverage"@ =~= ckc_spec::v1text::ascii("coverage"@));
+            }
+            let inner = int_in(arena, k1, b"claim", Ghost("claim"@));
+            let root = push_literal_comp1(
+                arena,
+                b"coverage",
+                Ghost("coverage"@),
+                inner,
+                Ghost(comp1("claim"@, Term::Int(k1 as int))),
+            );
+            let ghost r = McRefusal::ClaimOutside(k1 as nat);
+            let o = mc_out(arena, root, Ghost(r));
+            proof {
+                assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+            }
+            o
+        },
+        crate::mc_check::EMcFail::Claim(k) => {
+            let k1 = plus_one(k);
+            proof {
+                reveal_strlit("claim");
+                reveal_byteslit(b"claim");
+                assert(b"claim"@ =~= ckc_spec::v1text::ascii("claim"@));
+            }
+            let root = int_in(arena, k1, b"claim", Ghost("claim"@));
+            let ghost r = McRefusal::Claim(k1 as nat);
+            let o = mc_out(arena, root, Ghost(r));
+            proof {
+                assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+            }
+            o
+        },
+        crate::mc_check::EMcFail::Closure { clause, head } => {
+            let ghost a0 = arena.nodes@;
+            let ghost ht = arena@[head as int];
+            let (docid, ordinal) = if clause < d.prog.doc.len() && clause < d.prog.ordinal.len() {
+                (docid_of(d, d.prog.doc[clause]), d.prog.ordinal[clause])
+            } else {
+                (Vec::new(), 0usize)
+            };
+            let c = clause_root(arena, &docid, ordinal);
+            let ghost cref = ClauseRef { docid: docid@, ordinal: ordinal as nat };
+            proof {
+                reveal(root_ok);
+                kept(a0, arena, head);
+                reveal_strlit("closure");
+                reveal_byteslit(b"closure");
+                assert(b"closure"@ =~= ckc_spec::v1text::ascii("closure"@));
+            }
+            let root = push_literal_comp2(
+                arena,
+                b"closure",
+                Ghost("closure"@),
+                c,
+                head,
+                Ghost(clause_term(cref)),
+                Ghost(ht),
+            );
+            let ghost r = McRefusal::Closure(cref, ht);
+            let o = mc_out(arena, root, Ghost(r));
+            proof {
+                assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+            }
+            o
+        },
+    }
+}
+
+// answers_verified from its witnesses (mc_check::answer_verified_intro's pattern: custody's match
+// + the existential, out of the driver's context).
+proof fn answers_verified_intro(
+    docs: Seq<Seq<u8>>,
+    facts: Seq<Seq<u8>>,
+    patient: nat,
+    identity: Seq<u8>,
+    slice: ISet<nat>,
+    model: Seq<Seq<u8>>,
+    cert: CertText,
+    query: Src,
+    qsha: Seq<u8>,
+    o: Out,
+    qf: ckc_spec::v1text::QueryFile,
+    rows: Seq<Term>,
+    t: Term,
+)
+    requires
+        ckc_spec::answers::custody(query) == Result::<
+            (ckc_spec::v1text::QueryFile, Seq<Term>),
+            Out,
+        >::Ok((qf, rows)),
+        answer_verified(
+            docs,
+            facts,
+            patient,
+            identity,
+            slice,
+            model,
+            cert,
+            query,
+            ckc_spec::v1text::term_bytes(t),
+        ),
+        o == mp_out(
+            MpOutcome::Answers(ckc_spec::v1text::AnswersFile { qid: qf.qid, qsha, result: t }),
+        ),
+    ensures
+        answers_verified(docs, facts, patient, identity, slice, model, cert, query, qsha, o),
+{
+    assert(answer_verified(
+        docs,
+        facts,
+        patient,
+        identity,
+        slice,
+        model,
+        cert,
+        query,
+        ckc_spec::v1text::term_bytes(t),
+    ) && o == mp_out(
+        MpOutcome::Answers(ckc_spec::v1text::AnswersFile { qid: qf.qid, qsha, result: t }),
+    ));
+}
+
 // Contract mp (staged core): the kernel rows behind `contract::mp_*`.
-// Seed (rust.md kernel unit flow): each `assert(false)` = one open obligation.
 pub fn model_check_impl(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
@@ -317,10 +1047,41 @@ pub fn model_check_impl(
             o@,
         )),
 {
-    proof {
-        assert(false);
+    let mut arena = empty_arena();
+    let whole: Option<Vec<usize>> = None;
+    match crate::mc_check::check_model_core(
+        &mut arena,
+        docs,
+        facts,
+        patient,
+        identity,
+        &whole,
+        model,
+        cert,
+    ) {
+        Err(e) => Err(e),
+        Ok((d, Some(f))) => {
+            proof {
+                assert(crate::mc_model::model_ok(arena.nodes@, &d.m));
+            }
+            Ok(render_fail(&mut arena, &d, f))
+        },
+        Ok((d, None)) => {
+            let sorted = listing(&arena, &d);
+            let out = meter_out(docs.len(), sorted.len());
+            let o = EOut { rc: 0, out, err: Vec::new() };
+            proof {
+                let rr = crate::k2_sort::root_terms(&arena, sorted@);
+                assert(terms_decode(bytes_seq(model@), d.m.ms@));
+                assert(model_listing(bytes_seq(model@), rr));
+                assert(bytes_seq(docs@).len() == docs@.len());
+                reveal(mp_out);
+                reveal(ok);
+                assert(mp_out(MpOutcome::Meter(bytes_seq(docs@).len(), rr.len())) == o@);
+            }
+            Ok(o)
+        },
     }
-    Result::Err(EMcInput::Document(0))
 }
 
 pub fn model_impl(
@@ -342,10 +1103,40 @@ pub fn model_impl(
             o@,
         )),
 {
-    proof {
-        assert(false);
+    let mut arena = empty_arena();
+    let whole: Option<Vec<usize>> = None;
+    match crate::mc_check::check_model_core(
+        &mut arena,
+        docs,
+        facts,
+        patient,
+        identity,
+        &whole,
+        model,
+        cert,
+    ) {
+        Err(e) => Err(e),
+        Ok((d, Some(f))) => {
+            proof {
+                assert(crate::mc_model::model_ok(arena.nodes@, &d.m));
+            }
+            Ok(render_fail(&mut arena, &d, f))
+        },
+        Ok((d, None)) => {
+            let sorted = listing(&arena, &d);
+            let out = lines_out(&arena, &sorted);
+            let o = EOut { rc: 0, out, err: Vec::new() };
+            proof {
+                let rr = crate::k2_sort::root_terms(&arena, sorted@);
+                assert(terms_decode(bytes_seq(model@), d.m.ms@));
+                assert(model_listing(bytes_seq(model@), rr));
+                reveal(mp_out);
+                reveal(ok);
+                assert(mp_out(MpOutcome::Model(rr)) == o@);
+            }
+            Ok(o)
+        },
     }
-    Result::Err(EMcInput::Document(0))
 }
 
 pub fn answer_impl(
@@ -373,10 +1164,56 @@ pub fn answer_impl(
             o@,
         )),
 {
-    proof {
-        assert(false);
+    let mut arena = empty_arena();
+    match crate::mc_check::answer_core(
+        &mut arena,
+        docs,
+        facts,
+        patient,
+        identity,
+        slice,
+        model,
+        cert,
+        query,
+    ) {
+        Err(e) => Err(e),
+        Ok((_qy, _rows, d, Err(f))) => {
+            proof {
+                assert(crate::mc_model::model_ok(arena.nodes@, &d.m));
+            }
+            Ok(render_fail(&mut arena, &d, f))
+        },
+        Ok((qy, rows, _d, Ok(result))) => {
+            let ghost t = arena@[result as int];
+            let o = crate::k2_answers::print_answers_exec(
+                &mut arena,
+                qy.qid.as_slice(),
+                qsha,
+                result,
+            );
+            proof {
+                let a = ckc_spec::v1text::AnswersFile { qid: qy.file@.qid, qsha: qsha@, result: t };
+                reveal(mp_out);
+                assert(mp_out(MpOutcome::Answers(a)) == o@);
+                answers_verified_intro(
+                    bytes_seq(docs@),
+                    bytes_seq(facts@),
+                    patient as nat,
+                    identity@,
+                    slice_set(slice@),
+                    bytes_seq(model@),
+                    cert@,
+                    query@,
+                    qsha@,
+                    o@,
+                    qy.file@,
+                    rows@,
+                    t,
+                );
+            }
+            Ok(o)
+        },
     }
-    Result::Err(EMcInput::Document(0))
 }
 
 pub fn indeterminate_impl(k: &EResource) -> (o: EOut)

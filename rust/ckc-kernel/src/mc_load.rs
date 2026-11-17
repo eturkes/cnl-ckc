@@ -16,6 +16,8 @@ pub struct EMcProgram {
     pub clauses: Vec<EClause>,
     pub doc: Vec<usize>,
     pub ordinal: Vec<usize>,
+    // Per document its docid bytes (contract mp D2 renders a refusal's clause as its docid).
+    pub docids: Vec<Vec<u8>>,
     pub ds: Ghost<Seq<DocFile>>,
     pub fs: Ghost<Seq<Term>>,
 }
@@ -79,6 +81,7 @@ pub fn load_program(arena: &mut ETermArena, docs: &Vec<Vec<u8>>, facts: &Vec<Vec
         clauses: Vec::new(),
         doc: Vec::new(),
         ordinal: Vec::new(),
+        docids: Vec::new(),
         ds: Ghost(Seq::empty()),
         fs: Ghost(Seq::empty()),
     };
@@ -117,6 +120,7 @@ pub fn load_program(arena: &mut ETermArena, docs: &Vec<Vec<u8>>, facts: &Vec<Vec
             Some(parsed) => parsed,
             None => return Err(EMcInput::Document(i)),
         };
+        p.docids.push(parsed.docid.clone());
         proof {
             reveal(crate::v1_term_impl::parsed_metadata_ok);
             reveal(ckc_spec::v1text::accepts);

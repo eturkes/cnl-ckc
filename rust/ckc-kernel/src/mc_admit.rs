@@ -9,8 +9,15 @@ verus! {
 // per clause; the first failing clause's (document, ordinal) on refusal.
 pub enum EAdmit {
     Admitted,
-    Refused(usize, usize),
+    Refused(usize, usize, EAdmitKind),
     TermSize,
+}
+
+// Which of the refused clause's checks failed first (contract mp D2 + R6: the refusal's kind).
+pub enum EAdmitKind {
+    Shape,
+    Safety,
+    Patient,
 }
 
 fn g1_clause_exec(arena: &ETermArena, clause: &crate::k2_engine::EClause) -> (out: bool)
@@ -168,17 +175,21 @@ pub fn admit_exec(
             assert(p.doc[ci as int] == prog.doc@[ci as int] as nat);
         }
         if !g1_clause_exec(arena, clause) {
-            return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci]);
+            return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci], EAdmitKind::Shape);
         }
         match crate::mc_safe::safe_clause_exec(arena, clause) {
             None => return EAdmit::TermSize,
-            Some(false) => return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci]),
+            Some(false) => return EAdmit::Refused(
+                prog.doc[ci],
+                prog.ordinal[ci],
+                EAdmitKind::Safety,
+            ),
             Some(true) => {},
         }
         if prog.doc[ci] >= pb {
             if clause.body.len() != 0 || !crate::k2_walk::ground_root(arena, clause.head)
                 || !crate::mc_patient::clear_of(arena, clause.head, &ns) {
-                return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci]);
+                return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci], EAdmitKind::Patient);
             }
             proof {
                 assert(ckc_spec::model::patient_ok(p, ci as int));
