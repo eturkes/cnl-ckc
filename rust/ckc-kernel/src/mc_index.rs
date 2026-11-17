@@ -305,6 +305,34 @@ fn zeros(n: usize) -> (out: Vec<usize>)
     out
 }
 
+// out[b] = the keys falling in bucket b (saturating): a choice heuristic, never a premise.
+fn counts(keys: &Vec<Option<u64>>, nb: usize) -> (out: Vec<usize>)
+    requires
+        nb > 0,
+    ensures
+        out@.len() == nb,
+{
+    let mut out = zeros(nb);
+    let mut j = 0usize;
+    while j < keys.len()
+        invariant
+            out@.len() == nb,
+            nb > 0,
+            j <= keys@.len(),
+        decreases keys.len() - j,
+    {
+        if let Some(h) = keys[j] {
+            let b = (h % (nb as u64)) as usize;
+            if out[b] < usize::MAX {
+                let v = out[b] + 1;
+                out.set(b, v);
+            }
+        }
+        j += 1;
+    }
+    out
+}
+
 // keys[e] = Some(hash) ⇒ entry e lies in bucket hash % nb; None = entry left out.
 pub fn build_chains(keys: &Vec<Option<u64>>, nb: usize) -> (out: EChains)
     requires
@@ -591,6 +619,8 @@ pub struct EMcIndex {
     pub whole: ERootTable,
     pub functor: EChains,
     pub args: Vec<EChains>,
+    // acnt[p][b] = the size of argument bucket b at p: picks the bucket, never a premise.
+    pub acnt: Vec<Vec<usize>>,
 }
 
 pub open spec fn index_ok(ms: Seq<Term>, x: &EMcIndex) -> bool {
@@ -740,6 +770,7 @@ pub fn build_index(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<
         }
     }
     let mut args: Vec<EChains> = Vec::new();
+    let mut acnt: Vec<Vec<usize>> = Vec::new();
     let mut p = 0usize;
     while p < AMAX
         invariant
@@ -760,6 +791,7 @@ pub fn build_index(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<
     {
         let ak = arg_keys(arena, facts, Ghost(ms), p);
         let ch = build_chains(&ak, nb);
+        acnt.push(counts(&ak, nb));
         let ghost before = args@;
         args.push(ch);
         proof {
@@ -790,7 +822,7 @@ pub fn build_index(arena: &ETermArena, facts: &Vec<usize>, Ghost(ms): Ghost<Seq<
         }
         p += 1;
     }
-    EMcIndex { whole, functor, args }
+    EMcIndex { whole, functor, args, acnt }
 }
 
 // th at depth 0 is constant ⇒ hargs at depth 0 reads only the length.
@@ -844,7 +876,8 @@ pub fn candidates(
                 assert(l == Term::Comp(name@, largs));
             }
             let fh = term_hash(arena, root, 1);
-            let mut best: Option<Vec<usize>> = None;
+            let mut best: Option<(usize, usize)> = None;
+            let mut bestc: usize = 0;
             let mut p = 0usize;
             while p < child_roots.len() && p < AMAX
                 invariant
@@ -859,12 +892,17 @@ pub fn candidates(
                     fh as nat == th(l, 1),
                     crate::mc_subst::sub_ok(arena.nodes@, sub@, tb),
                     p <= child_roots@.len(),
-                    best matches Some(v) ==> {
-                        &&& forall|q: int| 0 <= q < v@.len() ==> #[trigger] v@[q] < ms.len()
+                    best matches Some((bp, bb)) ==> {
+                        &&& bp < AMAX
+                        &&& bb < nb
                         &&& forall|i: int, t3: Map<nat, Term>|
                             #![trigger ms[i], ckc_spec::model::apply(l, t3)]
                             0 <= i < ms.len() && crate::mc_subst::extends(t3, tb) && ms[i]
-                                == ckc_spec::model::apply(l, t3) ==> v@.contains(i as usize)
+                                == ckc_spec::model::apply(l, t3) ==> has(
+                                &x.args@[bp as int],
+                                bb as int,
+                                i as nat,
+                            )
                     },
                 decreases child_roots.len() - p,
             {
@@ -905,13 +943,14 @@ pub fn candidates(
                         assert(b as int == bucket(h as nat, nb));
                         assert(tab_ok(&x.args@[p as int], nb, ms.len()));
                     }
-                    let list = bucket_list(&x.args[p], b);
                     proof {
                         assert forall|i: int, t3: Map<nat, Term>|
                             #![trigger ms[i], ckc_spec::model::apply(l, t3)]
                             0 <= i < ms.len() && crate::mc_subst::extends(t3, tb) && ms[i]
-                                == ckc_spec::model::apply(l, t3) implies list@.contains(
-                            i as usize,
+                                == ckc_spec::model::apply(l, t3) implies has(
+                            &x.args@[p as int],
+                            b as int,
+                            i as nat,
                         ) by {
                             crate::mc_subst::apply_all_index(largs, t3);
                             let ai = ckc_spec::model::apply(largs[p as int], t3);
@@ -937,18 +976,40 @@ pub fn candidates(
                             assert(has(&x.args@[p as int], bucket(h as nat, nb), i as nat));
                         }
                     }
-                    let better = match &best {
+                    let c = if p < x.acnt.len() && b < x.acnt[p].len() {
+                        x.acnt[p][b]
+                    } else {
+                        usize::MAX
+                    };
+                    let better = match best {
                         None => true,
-                        Some(v) => list.len() < v.len(),
+                        Some(_) => c < bestc,
                     };
                     if better {
-                        best = Some(list);
+                        best = Some((p, b));
+                        bestc = c;
                     }
                 }
                 p += 1;
             }
             match best {
-                Some(v) => v,
+                Some((bp, bb)) => {
+                    proof {
+                        assert(tab_ok(&x.args@[bp as int], nb, ms.len()));
+                    }
+                    let list = bucket_list(&x.args[bp], bb);
+                    proof {
+                        assert forall|i: int, t3: Map<nat, Term>|
+                            #![trigger ms[i], ckc_spec::model::apply(l, t3)]
+                            0 <= i < ms.len() && crate::mc_subst::extends(t3, tb) && ms[i]
+                                == ckc_spec::model::apply(l, t3) implies list@.contains(
+                            i as usize,
+                        ) by {
+                            assert(has(&x.args@[bp as int], bb as int, i as nat));
+                        }
+                    }
+                    list
+                },
                 None => {
                     let h = fh;
                     let b = (h % (nb as u64)) as usize;
