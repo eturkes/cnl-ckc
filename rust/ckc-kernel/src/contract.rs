@@ -1256,7 +1256,7 @@ pub proof fn ta_mcbridge(
         ckc_spec::model::lower(p) == ckc_spec::ta::lower(g).to_iset(),
         ckc_spec::model::upper(p) == ckc_spec::ta::upper(g).to_iset(),
 {
-    assert(false);
+    crate::ta_bridge::ta_mcbridge(p, g, origin, vals);
 }
 
 // TA-QBRIDGE: a question's complete indexed grounding over m ⇒ MC's answer terms = the projections
@@ -1281,7 +1281,7 @@ pub proof fn ta_qbridge(
                     ),
         ),
 {
-    assert(false);
+    crate::ta_bridge::ta_qbridge(q, m, domain, vals, goals);
 }
 
 // TA-SELIDS: MC's selection grounds as the ground selection, original ids, provenance + root
@@ -1309,7 +1309,7 @@ pub proof fn ta_selids(
         ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)).patient == p.patient,
         ckc_spec::model::select(p, ckc_spec::ta::chosen_ids(chosen)).identity == p.identity,
 {
-    assert(false);
+    crate::ta_bridge::ta_selids(p, g, origin, vals, chosen);
 }
 
 } // verus!

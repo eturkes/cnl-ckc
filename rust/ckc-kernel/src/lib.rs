@@ -241,6 +241,7 @@ mod resolve_impl;
 mod resolve_text;
 mod ta_afp;
 mod ta_base;
+mod ta_bridge;
 mod ta_envelope;
 mod ta_flow;
 mod ta_grounding;
