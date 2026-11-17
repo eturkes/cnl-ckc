@@ -25,7 +25,8 @@ pub(crate) fn empty_arena() -> (arena: ETermArena)
     arena
 }
 
-fn push_named_atom(arena: &mut ETermArena, bytes: &[u8], name: Ghost<Seq<u8>>) -> (root: usize)
+pub(crate) fn push_named_atom(arena: &mut ETermArena, bytes: &[u8], name: Ghost<Seq<u8>>) -> (root:
+    usize)
     requires
         arena_ok(old(arena)),
         bytes@ == name@,
@@ -39,7 +40,7 @@ fn push_named_atom(arena: &mut ETermArena, bytes: &[u8], name: Ghost<Seq<u8>>) -
     push_atom(arena, name_vec)
 }
 
-fn push_named_comp(
+pub(crate) fn push_named_comp(
     arena: &mut ETermArena,
     bytes: &[u8],
     name: Ghost<Seq<u8>>,
@@ -80,7 +81,7 @@ pub(crate) fn push_usize_int(arena: &mut ETermArena, n: usize) -> (root: usize)
     push_int(arena, spelling, magnitude, false, Ghost(n as int))
 }
 
-fn one_child(arena: &ETermArena, child: usize, model: Ghost<Term>) -> (roots: Vec<usize>)
+pub(crate) fn one_child(arena: &ETermArena, child: usize, model: Ghost<Term>) -> (roots: Vec<usize>)
     requires
         root_ok(arena, child),
         arena@[child as int] == model@,
@@ -98,7 +99,7 @@ fn one_child(arena: &ETermArena, child: usize, model: Ghost<Term>) -> (roots: Ve
     roots
 }
 
-fn two_children(
+pub(crate) fn two_children(
     arena: &ETermArena,
     left: usize,
     right: usize,
