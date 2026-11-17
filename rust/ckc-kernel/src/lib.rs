@@ -225,6 +225,7 @@ mod mc_cert;
 mod mc_check;
 mod mc_closure;
 mod mc_g1;
+mod mc_index;
 mod mc_join;
 mod mc_lemma;
 mod mc_load;
