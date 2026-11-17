@@ -215,20 +215,37 @@ impl Drop for Scratch {
 fn executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
-pub(super) fn swipl() -> Result<PathBuf> {
-    let value = std::env::var_os("SWIPL").unwrap_or_else(|| "swipl".into());
+// `SWIPL` (a value holding `/` = that file, else a PATH lookup of the value) | `swipl` on PATH:
+// an executable regular file (`ckc check`, `certify`, `v1 model`'s producer: contract mp D4).
+pub(crate) fn locate_swipl() -> Option<PathBuf> {
+    let value = swipl_value();
     let wanted = PathBuf::from(&value);
-    let found = if value.as_encoded_bytes().contains(&b'/') {
+    if value.as_encoded_bytes().contains(&b'/') {
         executable(&wanted).then_some(wanted)
     } else {
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .map(|p| p.join(&value))
             .find(|p| executable(p))
-    };
-    let path = found.ok_or_else(|| {
+    }
+}
+fn swipl_value() -> std::ffi::OsString {
+    std::env::var_os("SWIPL").unwrap_or_else(|| "swipl".into())
+}
+// The 10.0.2 guard: the probe's first three whitespace-separated stdout words.
+pub(crate) fn version_guard(stdout: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stdout);
+    let words: Vec<&str> = text
+        .split(super::text::space)
+        .filter(|s| !s.is_empty())
+        .take(3)
+        .collect();
+    words == ["SWI-Prolog", "version", "10.0.2"]
+}
+pub(super) fn swipl() -> Result<PathBuf> {
+    let path = locate_swipl().ok_or_else(|| {
         fail(
             "swipl-exec",
-            format!("not executable: {}", value.to_string_lossy()),
+            format!("not executable: {}", swipl_value().to_string_lossy()),
         )
     })?;
     let out = Command::new(&path).arg("--version").output().map_err(|_| {
@@ -243,15 +260,13 @@ pub(super) fn swipl() -> Result<PathBuf> {
             format!("version probe failed: {}", show(&path)),
         ));
     }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let words: Vec<&str> = text
-        .split(super::text::space)
-        .filter(|s| !s.is_empty())
-        .collect();
-    if words.len() < 3 || words[..3] != ["SWI-Prolog", "version", "10.0.2"] {
+    if !version_guard(&out.stdout) {
         return Err(fail(
             "swipl-version",
-            format!("expected 10.0.2, found: {}", super::text::strip(&text)),
+            format!(
+                "expected 10.0.2, found: {}",
+                super::text::strip(&String::from_utf8_lossy(&out.stdout))
+            ),
         ));
     }
     Ok(path)

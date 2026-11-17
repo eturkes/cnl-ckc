@@ -27,6 +27,10 @@ ckc-spec/src/check.rs	external	1	"# format: id<TAB>file<TAB>page<TAB>section<TAB
 ckc-spec/src/check.rs	external	1	||| c == ascii("external"@)
 ckc-spec/src/v1text.rs	admit	1	// Traces admit '$VAR'/1 as an ordinary compound: their writer runs
 ckc/src/check/adjudication.rs	external	1	const PRE_INEXPRESSIBLE_HEADER: &[u8] = b"# format: id<TAB>file<TAB>page<TAB>section<TAB>status\n# status: ace(<docid>) | restates(<id>) | uncovered(<class>: <one-clause reason>) | pending\n# uncovered classes: heading | process | external | aim | descriptive | notice\n";
+ckc/src/model_cli.rs	unsafe	1	if unsafe { signal(n, record as extern "C" fn(i32) as usize) } == SIG_IGN {
+ckc/src/model_cli.rs	unsafe	1	unsafe extern "C" {
+ckc/src/model_cli.rs	unsafe	1	unsafe { signal(n, SIG_DFL) };
+ckc/src/model_cli.rs	unsafe	1	unsafe { signal(n, SIG_IGN) };
 ckc/src/trust.rs	#[path	1	"#[path",
 ckc/src/trust.rs	#[path	1	("#[path", false),
 ckc/src/trust.rs	accept_recursive_types	1	"accept_recursive_types",

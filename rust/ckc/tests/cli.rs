@@ -68,7 +68,7 @@ fn usage_without_arguments_is_rc2() {
 
 #[test]
 fn v1_trace_arities_dispatch_on_the_mode_word() {
-    const USAGE: &[u8] = b"usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl>\n";
+    const USAGE: &[u8] = b"usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl> | ckc v1 model <manifest> [<query.pl>] | ckc v1 model-check <manifest> <model> <certificate>\n";
     for args in [
         &["v1", "answer", "m", "q", "a"][..],
         &["v1", "answer", "m", "q", "a", "t"],
