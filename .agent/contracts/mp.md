@@ -78,6 +78,8 @@ ACC `wt/tester-2` (24 tests, `rust/ckc/tests/imp_acceptance_model.rs`): its answ
 - The staging matrix's prose names (`producer`, `output`, `residual`, `phases`) → the contract's (`model_producer`, `protocol`, `undefined`; no phases file), sealed rows unchanged.
 - R6 (a direct fact's `clause('', <i>)`; every G3 failure of the patient suffix = `namespace_collision`) settles spellings ta D1(a)'s table owns ⇒ ta's amendment adopts or overrules it once (tester-10's namespace row = pending to it).
 - D2's load row reads "rc 2, the existing `check_load` lines"; R8 reads D1's load stage as the v1 composition law, whose Stage 3 adds rc 1 `proof`, `document_records(<rows>,<n>)` ⇒ the freeze rewords the row to both lines, or rules Stage 3 out (a non-document row then needs its own line).
+- D5 (f) leaves open a read error on a regular producer file that only the capture reads (a failed producer's `model` | `certificate`): the core shell = the capture's failure (`ckc: capture: cannot write`, rc 2: a capture that cannot complete prevents the verdict); where the kernel needs the file (rc 0, empty pipes) = D2's host row `ckc: producer: cannot read output`, with or without capture ⇒ the freeze adopts or overrules.
+- D5 (e)'s sweep tests liveness by `/proc/<pid>` in ckc's pid namespace: a `$TMPDIR` shared across pid namespaces can hold a live caller's scratch under a pid this namespace lacks ⇒ the scratch-placement clause (amendment) settles it (a private `$TMPDIR` per namespace, or a lock its owner holds).
 
 ## Deferred to the D11 amendment
 
