@@ -1312,4 +1312,102 @@ pub proof fn ta_selids(
     crate::ta_bridge::ta_selids(p, g, origin, vals, chosen);
 }
 
+// Contract mp (staged core) D2 + D3: the kernel rows of `ckc v1 model` + `ckc v1 model-check` over
+// mc D1's decoded composition (the CLI's: every manifest document knowledge, no direct facts: R1;
+// the whole program without a question). Every output = D2's rendering of an outcome; verified ⇒
+// mc's acceptance + the printed bytes. Which refusal + item = mc D9 + mp D2, graded by tests (mc
+// R3). Undecodable inputs keep their `EMcInput` (the load stage, the question's custody, the D11
+// amendment's `envelope` stage).
+pub fn mp_model_check(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    model: &Vec<Vec<u8>>,
+    cert: &ckc_spec::model::EMcCertificate,
+) -> (r: Result<ckc_spec::replay::EOut, ckc_spec::model::EMcInput>)
+    ensures
+        r matches Result::Ok(o) ==> ckc_spec::mp::d2_row(o@) && (o.rc == 0
+            ==> ckc_spec::mp::model_check_verified(
+            ckc_spec::model::bytes_seq(docs@),
+            ckc_spec::model::bytes_seq(facts@),
+            patient as nat,
+            identity@,
+            ckc_spec::model::bytes_seq(model@),
+            cert@,
+            o@,
+        )),
+{
+    crate::mp_kernel::model_check_impl(docs, facts, patient, identity, model, cert)
+}
+
+pub fn mp_model(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    model: &Vec<Vec<u8>>,
+    cert: &ckc_spec::model::EMcCertificate,
+) -> (r: Result<ckc_spec::replay::EOut, ckc_spec::model::EMcInput>)
+    ensures
+        r matches Result::Ok(o) ==> ckc_spec::mp::d2_row(o@) && (o.rc == 0
+            ==> ckc_spec::mp::model_verified(
+            ckc_spec::model::bytes_seq(docs@),
+            ckc_spec::model::bytes_seq(facts@),
+            patient as nat,
+            identity@,
+            ckc_spec::model::bytes_seq(model@),
+            cert@,
+            o@,
+        )),
+{
+    crate::mp_kernel::model_impl(docs, facts, patient, identity, model, cert)
+}
+
+// A question over its slice (custody first: its rejects = its own Out, as `EMcInput::Query`);
+// qsha = sha256 of the raw question bytes, hashed by the shell (as `v1_answer`).
+pub fn mp_answer(
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    slice: &Vec<usize>,
+    model: &Vec<Vec<u8>>,
+    cert: &ckc_spec::model::EMcCertificate,
+    query: &ckc_spec::replay::ESrc,
+    qsha: &[u8],
+) -> (r: Result<ckc_spec::replay::EOut, ckc_spec::model::EMcInput>)
+    ensures
+        r matches Result::Ok(o) ==> ckc_spec::mp::d2_row(o@) && (o.rc == 0
+            ==> ckc_spec::mp::answers_verified(
+            ckc_spec::model::bytes_seq(docs@),
+            ckc_spec::model::bytes_seq(facts@),
+            patient as nat,
+            identity@,
+            ckc_spec::model::slice_set(slice@),
+            ckc_spec::model::bytes_seq(model@),
+            cert@,
+            query@,
+            qsha@,
+            o@,
+        )),
+{
+    crate::mp_kernel::answer_impl(docs, facts, patient, identity, slice, model, cert, query, qsha)
+}
+
+// The rows the shell observes (its deadline; the producer's process), rendered by the kernel.
+pub fn mp_indeterminate(k: &ckc_spec::mp::EResource) -> (o: ckc_spec::replay::EOut)
+    ensures
+        o@ == ckc_spec::mp::mp_out(ckc_spec::mp::MpOutcome::Indeterminate(k@)),
+{
+    crate::mp_kernel::indeterminate_impl(k)
+}
+
+pub fn mp_producer(k: &ckc_spec::mp::EProducerKind) -> (o: ckc_spec::replay::EOut)
+    ensures
+        o@ == ckc_spec::mp::mp_out(ckc_spec::mp::MpOutcome::Producer(k@)),
+{
+    crate::mp_kernel::producer_impl(k)
+}
+
 } // verus!

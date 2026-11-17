@@ -234,6 +234,7 @@ mod mc_proof;
 mod mc_safe;
 mod mc_subst;
 mod mc_term;
+mod mp_kernel;
 mod release_impl;
 mod release_rows;
 mod resolve_data;
@@ -263,6 +264,7 @@ pub use ckc_spec::check::{
 pub use ckc_spec::model::{
     EMcBinding, EMcCertificate, EMcClaim, EMcInput, EMcItem, EMcOutcome, EMcReason, EMcStage,
 };
+pub use ckc_spec::mp::{EProducerKind, EResource};
 pub use ckc_spec::release::EMember;
 pub use ckc_spec::replay::{EOut, ERow, ESrc};
 pub use ckc_spec::ui::{
