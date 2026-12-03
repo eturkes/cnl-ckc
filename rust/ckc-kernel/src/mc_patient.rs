@@ -484,11 +484,19 @@ pub fn kb_names(arena: &ETermArena, prog: &crate::mc_load::EMcProgram, pb: usize
     ns
 }
 
-// No subterm of arena@[root] (ground) is a term ns holds.
-pub fn clear_of(arena: &ETermArena, root: usize, ns: &Vec<usize>) -> (out: bool)
+// No subterm of arena@[root] (ground) is a term ns holds; nt = ns's terms by hash (contract mc D8
+// (spike): one bucket per subterm, where a scan of every KB namespace occurrence per patient
+// subterm grew with the knowledge base).
+pub fn clear_of(
+    arena: &ETermArena,
+    root: usize,
+    ns: &Vec<usize>,
+    nt: &crate::mc_index::ERootTable,
+) -> (out: bool)
     requires
         crate::k2_term::root_ok(arena, root),
         crate::k2_engine::roots_valid(arena.nodes@, ns@),
+        crate::mc_index::rtab_ok(crate::k2_engine::root_terms(arena.nodes@, ns@), nt),
         ckc_spec::term::ground(arena@[root as int]),
     ensures
         out == forall|s: Term| #[trigger]
@@ -499,24 +507,36 @@ pub fn clear_of(arena: &ETermArena, root: usize, ns: &Vec<usize>) -> (out: bool)
     decreases root,
 {
     let ghost t = arena@[root as int];
+    let ghost nts = crate::k2_engine::root_terms(arena.nodes@, ns@);
+    let nns = ns.len();
+    let cands = crate::mc_index::rtab_find(arena, nt, Ghost(nts), root);
     let mut i = 0usize;
-    while i < ns.len()
+    while i < cands.len()
         invariant
             crate::k2_term::root_ok(arena, root),
             crate::k2_engine::roots_valid(arena.nodes@, ns@),
+            nts == crate::k2_engine::root_terms(arena.nodes@, ns@),
             ckc_spec::term::ground(t),
             t == arena@[root as int],
-            i <= ns@.len(),
-            forall|q: int| 0 <= q < i ==> #[trigger] arena.nodes@[ns@[q] as int].term@ != t,
-        decreases ns.len() - i,
+            forall|j: int|
+                0 <= j < nts.len() && #[trigger] nts[j] == t ==> cands@.contains(j as usize),
+            forall|q: int| 0 <= q < cands@.len() ==> #[trigger] cands@[q] < nts.len(),
+            i <= cands@.len(),
+            forall|q: int| 0 <= q < i ==> nts[#[trigger] cands@[q] as int] != t,
+        decreases cands.len() - i,
     {
-        if crate::k2_walk::ground_root(arena, ns[i]) && crate::k2_sort::term_equal(
+        let c = cands[i];
+        proof {
+            assert(c < nts.len());
+            assert(nts[c as int] == arena.nodes@[ns@[c as int] as int].term@);
+        }
+        if crate::k2_walk::ground_root(arena, ns[c]) && crate::k2_sort::term_equal(
             arena,
             root,
-            ns[i],
+            ns[c],
         ) {
             proof {
-                assert(arena.nodes@[ns@[i as int] as int].term@ == t);
+                assert(arena.nodes@[ns@[c as int] as int].term@ == t);
                 assert(held(arena.nodes@, ns@).contains(t));
                 if let Term::Comp(_, args) = t {
                     assert(ckc_spec::model::subterms(t) == set![t].union(
@@ -532,6 +552,18 @@ pub fn clear_of(arena: &ETermArena, root: usize, ns: &Vec<usize>) -> (out: bool)
         i += 1;
     }
     proof {
+        if held(arena.nodes@, ns@).contains(t) {
+            let j = choose|j: int|
+                0 <= j < ns@.len() && #[trigger] arena.nodes@[ns@[j] as int].term@ == t;
+            assert(nts[j] == t);
+            assert(j < nns as int);
+            assert((j as usize) as int == j);
+            assert(cands@.contains(j as usize));
+            let q = choose|q: int| 0 <= q < cands@.len() && cands@[q] == j as usize;
+            assert(cands@[q] as int == j);
+            assert(nts[cands@[q] as int] != t);
+            assert(false);
+        }
         assert(!held(arena.nodes@, ns@).contains(t));
         assert(crate::k2_term::node_ok(arena.nodes@, root as int));
     }
@@ -549,6 +581,7 @@ pub fn clear_of(arena: &ETermArena, root: usize, ns: &Vec<usize>) -> (out: bool)
                     crate::k2_term::child_roots_valid(arena.nodes@, child_roots@),
                     args == crate::k2_term::child_terms(arena.nodes@, child_roots@),
                     crate::k2_engine::roots_valid(arena.nodes@, ns@),
+                    crate::mc_index::rtab_ok(crate::k2_engine::root_terms(arena.nodes@, ns@), nt),
                     t == Term::Comp(name@, args),
                     t == arena@[root as int],
                     ckc_spec::term::ground(t),
@@ -562,7 +595,7 @@ pub fn clear_of(arena: &ETermArena, root: usize, ns: &Vec<usize>) -> (out: bool)
                     assert(args[k as int] == arena@[child_roots@[k as int] as int]);
                     ground_all_at(args, k as int);
                 }
-                if !clear_of(arena, child_roots[k], ns) {
+                if !clear_of(arena, child_roots[k], ns, nt) {
                     proof {
                         let s = choose|s: Term| #[trigger]
                             ckc_spec::model::subterms(args[k as int]).contains(s) && held(

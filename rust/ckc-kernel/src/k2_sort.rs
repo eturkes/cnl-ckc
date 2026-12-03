@@ -67,62 +67,46 @@ proof fn root_terms_subrange(arena: &ETermArena, roots: Seq<usize>, start: int, 
     );
 }
 
-proof fn root_terms_insert(arena: &ETermArena, roots: Seq<usize>, i: int, root: usize)
-    requires
-        0 <= i <= roots.len(),
+proof fn root_terms_push(arena: &ETermArena, roots: Seq<usize>, root: usize)
     ensures
-        root_terms(arena, roots.insert(i, root)) == root_terms(arena, roots).insert(
-            i,
-            arena@[root as int],
-        ),
+        root_terms(arena, roots.push(root)) == root_terms(arena, roots).push(arena@[root as int]),
 {
     reveal(root_terms);
     assert_seqs_equal!(
-        root_terms(arena, roots.insert(i, root))
-            == root_terms(arena, roots).insert(i, arena@[root as int])
+        root_terms(arena, roots.push(root)) == root_terms(arena, roots).push(arena@[root as int])
     );
 }
 
-proof fn roots_ok_insert(arena: &ETermArena, roots: Seq<usize>, i: int, root: usize)
+proof fn roots_ok_push(arena: &ETermArena, roots: Seq<usize>, root: usize)
     requires
         roots_ok(arena, roots),
         root_ok(arena, root),
-        0 <= i <= roots.len(),
     ensures
-        roots_ok(arena, roots.insert(i, root)),
+        roots_ok(arena, roots.push(root)),
 {
     reveal(roots_ok);
     reveal(root_ok);
-    assert forall|j: int| 0 <= j < roots.insert(i, root).len() implies roots.insert(i, root)[j]
+    assert forall|j: int| 0 <= j < roots.push(root).len() implies roots.push(root)[j]
         < arena.nodes@.len() by {
-        if j < i {
-            assert(roots.insert(i, root)[j] == roots[j]);
-        } else if j == i {
-            assert(roots.insert(i, root)[j] == root);
-        } else {
-            assert(roots.insert(i, root)[j] == roots[j - 1]);
+        if j < roots.len() {
+            assert(roots.push(root)[j] == roots[j]);
         }
     }
 }
 
-proof fn roots_ground_insert(arena: &ETermArena, roots: Seq<usize>, i: int, root: usize)
+proof fn roots_ground_push(arena: &ETermArena, roots: Seq<usize>, root: usize)
     requires
         roots_ground(arena, roots),
         ckc_spec::term::ground(arena@[root as int]),
-        0 <= i <= roots.len(),
     ensures
-        roots_ground(arena, roots.insert(i, root)),
+        roots_ground(arena, roots.push(root)),
 {
     reveal(roots_ground);
-    assert forall|j: int| 0 <= j < roots.insert(i, root).len() implies ckc_spec::term::ground(
-        arena@[roots.insert(i, root)[j] as int],
+    assert forall|j: int| 0 <= j < roots.push(root).len() implies ckc_spec::term::ground(
+        arena@[roots.push(root)[j] as int],
     ) by {
-        if j < i {
-            assert(roots.insert(i, root)[j] == roots[j]);
-        } else if j == i {
-            assert(roots.insert(i, root)[j] == root);
-        } else {
-            assert(roots.insert(i, root)[j] == roots[j - 1]);
+        if j < roots.len() {
+            assert(roots.push(root)[j] == roots[j]);
         }
     }
 }
@@ -230,105 +214,190 @@ pub fn term_equal(arena: &ETermArena, left: usize, right: usize) -> (equal: bool
     }
 }
 
-proof fn insert_sorted_at(x: Term, s: Seq<Term>, i: nat)
+// Contract mc D8 (spike): a merge sort behind msort's insertion-sort spec (a sorted permutation of
+// the input = that spec: mc_order::msort_unique); O(n log n), where one insertion per root was
+// quadratic in the answer list (31,984 q-all rows at F3 x100).
+fn merge(arena: &ETermArena, l: &Vec<usize>, r: &Vec<usize>) -> (out: Vec<usize>)
     requires
-        i <= s.len(),
-        forall|j: int| 0 <= j < i ==> ckc_spec::engine::term_lt(s[j], x),
-        i == s.len() || !ckc_spec::engine::term_lt(s[i as int], x),
+        roots_ok(arena, l@),
+        roots_ground(arena, l@),
+        roots_ok(arena, r@),
+        roots_ground(arena, r@),
+        crate::mc_order::sorted(root_terms(arena, l@)),
+        crate::mc_order::sorted(root_terms(arena, r@)),
     ensures
-        ckc_spec::engine::insert_sorted(x, s) == s.insert(i as int, x),
-    decreases i,
-{
-    reveal_with_fuel(ckc_spec::engine::insert_sorted, 2);
-    if i == 0 {
-        assert_seqs_equal!(s.insert(0, x) == seq![x] + s);
-    } else {
-        assert(s.len() > 0);
-        assert(ckc_spec::engine::term_lt(s[0], x));
-        assert forall|j: int| 0 <= j < i - 1 implies ckc_spec::engine::term_lt(
-            s.drop_first()[j],
-            x,
-        ) by {
-            assert(s.drop_first()[j] == s[j + 1]);
-        }
-        if i < s.len() {
-            assert(s.drop_first()[(i - 1) as int] == s[i as int]);
-        }
-        insert_sorted_at(x, s.drop_first(), (i - 1) as nat);
-        assert_seqs_equal!(
-            s.insert(i as int, x)
-                == seq![s[0]] + s.drop_first().insert((i - 1) as int, x)
-        );
-    }
-}
-
-#[verifier::rlimit(5000)]
-fn insert_root(arena: &ETermArena, root: usize, sorted: &mut Vec<usize>)
-    requires
-        root_ok(arena, root),
-        ckc_spec::term::ground(arena@[root as int]),
-        roots_ok(arena, old(sorted)@),
-        roots_ground(arena, old(sorted)@),
-    ensures
-        roots_ok(arena, final(sorted)@),
-        roots_ground(arena, final(sorted)@),
-        root_terms(arena, final(sorted)@) == ckc_spec::engine::insert_sorted(
-            arena@[root as int],
-            root_terms(arena, old(sorted)@),
+        roots_ok(arena, out@),
+        roots_ground(arena, out@),
+        crate::mc_order::sorted(root_terms(arena, out@)),
+        root_terms(arena, out@).to_multiset() == root_terms(arena, l@).to_multiset().add(
+            root_terms(arena, r@).to_multiset(),
         ),
 {
-    let ghost before = sorted@;
+    let ghost lt = root_terms(arena, l@);
+    let ghost rt = root_terms(arena, r@);
+    let mut out: Vec<usize> = Vec::new();
     let mut i = 0usize;
-    let mut stopped = false;
-    while i < sorted.len() && !stopped
+    let mut j = 0usize;
+    proof {
+        reveal(roots_ok);
+        reveal(roots_ground);
+        reveal(root_terms);
+        assert(root_terms(arena, out@) =~= Seq::<Term>::empty());
+        assert(lt.subrange(0, 0) =~= Seq::<Term>::empty());
+        assert(rt.subrange(0, 0) =~= Seq::<Term>::empty());
+        crate::mc_order::ms_empty();
+    }
+    while i < l.len() || j < r.len()
         invariant
-            sorted@ == before,
-            roots_ok(arena, sorted@),
-            roots_ground(arena, sorted@),
-            root_ok(arena, root),
-            ckc_spec::term::ground(arena@[root as int]),
-            i <= sorted@.len(),
-            stopped ==> i < sorted@.len() && !ckc_spec::engine::term_lt(
-                root_terms(arena, sorted@)[i as int],
-                arena@[root as int],
+            roots_ok(arena, l@),
+            roots_ground(arena, l@),
+            roots_ok(arena, r@),
+            roots_ground(arena, r@),
+            lt == root_terms(arena, l@),
+            rt == root_terms(arena, r@),
+            crate::mc_order::sorted(lt),
+            crate::mc_order::sorted(rt),
+            i <= l@.len(),
+            j <= r@.len(),
+            roots_ok(arena, out@),
+            roots_ground(arena, out@),
+            crate::mc_order::sorted(root_terms(arena, out@)),
+            root_terms(arena, out@).to_multiset() == lt.subrange(0, i as int).to_multiset().add(
+                rt.subrange(0, j as int).to_multiset(),
             ),
-            forall|j: int|
-                0 <= j < i ==> ckc_spec::engine::term_lt(
-                    root_terms(arena, sorted@)[j],
-                    arena@[root as int],
-                ),
-        decreases
-                sorted.len() - i,
-                if stopped {
-                    0int
-                } else {
-                    1int
-                },
+            out@.len() > 0 && i < l@.len() ==> crate::mc_order::le(
+                root_terms(arena, out@).last(),
+                lt[i as int],
+            ),
+            out@.len() > 0 && j < r@.len() ==> crate::mc_order::le(
+                root_terms(arena, out@).last(),
+                rt[j as int],
+            ),
+        decreases l@.len() + r@.len() - i - j,
     {
-        proof {
-            roots_ok_index(arena, sorted@, i as int);
-            roots_ground_index(arena, sorted@, i as int);
-            root_terms_index(arena, sorted@, i as int);
+        let ghost ob = out@;
+        let ghost o = root_terms(arena, ob);
+        let ghost i0 = i as int;
+        let ghost j0 = j as int;
+        if i < l.len() {
+            proof {
+                roots_ok_index(arena, l@, i0);
+                roots_ground_index(arena, l@, i0);
+                root_terms_index(arena, l@, i0);
+            }
         }
-        if term_lt(arena, sorted[i], root) {
+        if j < r.len() {
+            proof {
+                roots_ok_index(arena, r@, j0);
+                roots_ground_index(arena, r@, j0);
+                root_terms_index(arena, r@, j0);
+            }
+        }
+        let take_l = if i < l.len() && j < r.len() {
+            !term_lt(arena, r[j], l[i])
+        } else {
+            i < l.len()
+        };
+        let x = if take_l {
+            l[i]
+        } else {
+            r[j]
+        };
+        out.push(x);
+        proof {
+            let xt = arena@[x as int];
+            root_terms_push(arena, ob, x);
+            roots_ok_push(arena, ob, x);
+            roots_ground_push(arena, ob, x);
+            if take_l {
+                assert(xt == lt[i0]);
+                if j0 < r@.len() {
+                    term_order_total(lt[i0], rt[j0]);
+                    assert(crate::mc_order::le(xt, rt[j0]));
+                }
+                if i0 + 1 < l@.len() {
+                    assert(crate::mc_order::le(lt[i0], lt[i0 + 1]));
+                }
+                crate::mc_order::ms_step_left(o, lt.subrange(0, i0), rt.subrange(0, j0), xt);
+                assert(lt.subrange(0, i0 + 1) =~= lt.subrange(0, i0).push(xt));
+            } else {
+                assert(xt == rt[j0]);
+                if i0 < l@.len() {
+                    assert(crate::mc_order::le(xt, lt[i0]));
+                }
+                if j0 + 1 < r@.len() {
+                    assert(crate::mc_order::le(rt[j0], rt[j0 + 1]));
+                }
+                crate::mc_order::ms_step_right(o, lt.subrange(0, i0), rt.subrange(0, j0), xt);
+                assert(rt.subrange(0, j0 + 1) =~= rt.subrange(0, j0).push(xt));
+            }
+            crate::mc_order::sorted_push(o, xt);
+        }
+        if take_l {
             i += 1;
         } else {
-            stopped = true;
+            j += 1;
         }
     }
     proof {
-        if i < sorted@.len() {
-            root_terms_index(arena, sorted@, i as int);
-        }
-        insert_sorted_at(arena@[root as int], root_terms(arena, before), i as nat);
-        root_terms_insert(arena, before, i as int, root);
-        roots_ok_insert(arena, before, i as int, root);
-        roots_ground_insert(arena, before, i as int, root);
+        assert(lt.subrange(0, l@.len() as int) =~= lt);
+        assert(rt.subrange(0, r@.len() as int) =~= rt);
     }
-    sorted.insert(i, root);
+    out
 }
 
-#[verifier::rlimit(5000)]
+fn msort_range(arena: &ETermArena, roots: &Vec<usize>, lo: usize, hi: usize) -> (out: Vec<usize>)
+    requires
+        roots_ok(arena, roots@),
+        roots_ground(arena, roots@),
+        lo <= hi <= roots@.len(),
+    ensures
+        roots_ok(arena, out@),
+        roots_ground(arena, out@),
+        crate::mc_order::sorted(root_terms(arena, out@)),
+        root_terms(arena, out@).to_multiset() == root_terms(arena, roots@).subrange(
+            lo as int,
+            hi as int,
+        ).to_multiset(),
+    decreases hi - lo,
+{
+    if hi - lo <= 1 {
+        let mut out: Vec<usize> = Vec::new();
+        if lo < hi {
+            proof {
+                roots_ok_index(arena, roots@, lo as int);
+                roots_ground_index(arena, roots@, lo as int);
+            }
+            out.push(roots[lo]);
+        }
+        proof {
+            reveal(roots_ok);
+            reveal(roots_ground);
+            reveal(root_terms);
+            assert(root_terms(arena, out@) =~= root_terms(arena, roots@).subrange(
+                lo as int,
+                hi as int,
+            ));
+        }
+        out
+    } else {
+        let mid = lo + (hi - lo) / 2;
+        let l = msort_range(arena, roots, lo, mid);
+        let r = msort_range(arena, roots, mid, hi);
+        let out = merge(arena, &l, &r);
+        proof {
+            let t = root_terms(arena, roots@);
+            assert(t.subrange(lo as int, hi as int) =~= t.subrange(lo as int, mid as int)
+                + t.subrange(mid as int, hi as int));
+            vstd::seq_lib::lemma_multiset_commutative(
+                t.subrange(lo as int, mid as int),
+                t.subrange(mid as int, hi as int),
+            );
+        }
+        out
+    }
+}
+
 pub fn msort(arena: &ETermArena, roots: &Vec<usize>) -> (out: Vec<usize>)
     requires
         roots_ok(arena, roots@),
@@ -338,53 +407,11 @@ pub fn msort(arena: &ETermArena, roots: &Vec<usize>) -> (out: Vec<usize>)
         roots_ground(arena, out@),
         root_terms(arena, out@) == ckc_spec::engine::msort(root_terms(arena, roots@)),
 {
-    let mut out = Vec::new();
-    let mut i = roots.len();
+    let out = msort_range(arena, roots, 0, roots.len());
     proof {
-        root_terms_subrange(arena, roots@, i as int, roots@.len() as int);
-        reveal_with_fuel(ckc_spec::engine::msort, 2);
-        reveal(roots_ok);
-        reveal(roots_ground);
-    }
-    while i > 0
-        invariant
-            roots_ok(arena, roots@),
-            roots_ground(arena, roots@),
-            roots_ok(arena, out@),
-            roots_ground(arena, out@),
-            i <= roots@.len(),
-            root_terms(arena, out@) == ckc_spec::engine::msort(
-                root_terms(arena, roots@).subrange(i as int, roots@.len() as int),
-            ),
-        decreases i,
-    {
-        i -= 1;
-        proof {
-            roots_ok_index(arena, roots@, i as int);
-            roots_ground_index(arena, roots@, i as int);
-            root_terms_index(arena, roots@, i as int);
-        }
-        insert_root(arena, roots[i], &mut out);
-        proof {
-            root_terms_subrange(arena, roots@, i as int, roots@.len() as int);
-            root_terms_subrange(arena, roots@, i as int + 1, roots@.len() as int);
-            assert(root_terms(arena, roots@).subrange(i as int, roots@.len() as int)[0]
-                == root_terms(arena, roots@)[i as int]);
-            assert_seqs_equal!(
-                root_terms(arena, roots@).subrange(i as int, roots@.len() as int).drop_first()
-                    == root_terms(arena, roots@).subrange(
-                        i as int + 1,
-                        roots@.len() as int,
-                    )
-            );
-            reveal_with_fuel(ckc_spec::engine::msort, 2);
-        }
-    }
-    proof {
-        assert_seqs_equal!(
-            root_terms(arena, roots@).subrange(0, roots@.len() as int)
-                == root_terms(arena, roots@)
-        );
+        let t = root_terms(arena, roots@);
+        assert(t.subrange(0, roots@.len() as int) =~= t);
+        crate::mc_order::msort_unique(t, root_terms(arena, out@));
     }
     out
 }
@@ -405,7 +432,14 @@ proof fn dedup_step(x: Term, tail: Seq<Term>)
     }
 }
 
-#[verifier::rlimit(5000)]
+// r = d reversed.
+pub open spec fn reversed(r: Seq<Term>, d: Seq<Term>) -> bool {
+    &&& r.len() == d.len()
+    &&& forall|k: int| 0 <= k < d.len() ==> #[trigger] r[k] == d[d.len() - 1 - k]
+}
+
+// Contract mc D8 (spike): the kept roots collect last-first, then one reversal (a front insert
+// per kept root was quadratic).
 fn dedup_roots(arena: &ETermArena, sorted: &Vec<usize>) -> (out: Vec<usize>)
     requires
         roots_ok(arena, sorted@),
@@ -415,23 +449,30 @@ fn dedup_roots(arena: &ETermArena, sorted: &Vec<usize>) -> (out: Vec<usize>)
         roots_ground(arena, out@),
         root_terms(arena, out@) == ckc_spec::engine::dedup(root_terms(arena, sorted@)),
 {
-    let mut out = Vec::new();
-    let mut i = sorted.len();
+    let ghost t = root_terms(arena, sorted@);
+    let n = sorted.len();
+    let mut rev: Vec<usize> = Vec::new();
+    let mut i = n;
     proof {
-        root_terms_subrange(arena, sorted@, i as int, sorted@.len() as int);
         reveal_with_fuel(ckc_spec::engine::dedup, 2);
         reveal(roots_ok);
         reveal(roots_ground);
+        reveal(root_terms);
+        assert(t.subrange(n as int, n as int) =~= Seq::<Term>::empty());
+        assert(root_terms(arena, rev@) =~= Seq::<Term>::empty());
     }
     while i > 0
         invariant
             roots_ok(arena, sorted@),
             roots_ground(arena, sorted@),
-            roots_ok(arena, out@),
-            roots_ground(arena, out@),
-            i <= sorted@.len(),
-            root_terms(arena, out@) == ckc_spec::engine::dedup(
-                root_terms(arena, sorted@).subrange(i as int, sorted@.len() as int),
+            roots_ok(arena, rev@),
+            roots_ground(arena, rev@),
+            t == root_terms(arena, sorted@),
+            n == sorted@.len(),
+            i <= n,
+            reversed(
+                root_terms(arena, rev@),
+                ckc_spec::engine::dedup(t.subrange(i as int, n as int)),
             ),
         decreases i,
     {
@@ -440,46 +481,97 @@ fn dedup_roots(arena: &ETermArena, sorted: &Vec<usize>) -> (out: Vec<usize>)
             roots_ok_index(arena, sorted@, i as int);
             roots_ground_index(arena, sorted@, i as int);
             root_terms_index(arena, sorted@, i as int);
-            root_terms_subrange(arena, sorted@, i as int, sorted@.len() as int);
-            root_terms_subrange(arena, sorted@, i as int + 1, sorted@.len() as int);
         }
-        let keep = if i + 1 == sorted.len() {
+        let keep = if i + 1 == n {
             true
         } else {
             proof {
                 roots_ok_index(arena, sorted@, i as int + 1);
                 roots_ground_index(arena, sorted@, i as int + 1);
+                root_terms_index(arena, sorted@, i as int + 1);
             }
             !term_equal(arena, sorted[i], sorted[i + 1])
         };
+        let ghost rb = rev@;
         if keep {
-            let ghost before = out@;
-            proof {
-                root_terms_insert(arena, before, 0, sorted@[i as int]);
-                roots_ok_insert(arena, before, 0, sorted@[i as int]);
-                roots_ground_insert(arena, before, 0, sorted@[i as int]);
-            }
-            out.insert(0, sorted[i]);
+            rev.push(sorted[i]);
         }
         proof {
-            let suffix = root_terms(arena, sorted@).subrange(i as int + 1, sorted@.len() as int);
-            assert(root_terms(arena, sorted@).subrange(i as int, sorted@.len() as int)[0]
-                == root_terms(arena, sorted@)[i as int]);
-            assert_seqs_equal!(
-                root_terms(arena, sorted@).subrange(i as int, sorted@.len() as int)
-                    == seq![root_terms(arena, sorted@)[i as int]] + suffix
-            );
-            dedup_step(root_terms(arena, sorted@)[i as int], suffix);
+            let x = t[i as int];
+            let suffix = t.subrange(i as int + 1, n as int);
+            let d = ckc_spec::engine::dedup(suffix);
+            let d2 = ckc_spec::engine::dedup(t.subrange(i as int, n as int));
+            let r0 = root_terms(arena, rb);
+            assert(t.subrange(i as int, n as int) =~= seq![x] + suffix);
+            dedup_step(x, suffix);
             if suffix.len() > 0 {
-                assert(suffix[0] == root_terms(arena, sorted@)[i as int + 1]);
+                assert(suffix[0] == t[i as int + 1]);
+            }
+            if keep {
+                root_terms_push(arena, rb, sorted@[i as int]);
+                roots_ok_push(arena, rb, sorted@[i as int]);
+                roots_ground_push(arena, rb, sorted@[i as int]);
+                assert(d2 == seq![x] + d) by {
+                    if suffix.len() == 0 {
+                        reveal_with_fuel(ckc_spec::engine::dedup, 1);
+                        assert(d == suffix);
+                        assert(seq![x] + d =~= seq![x]);
+                    }
+                }
+                assert forall|k: int| 0 <= k < d2.len() implies #[trigger] r0.push(x)[k]
+                    == d2[d2.len() - 1 - k] by {
+                    if k < r0.len() {
+                        assert(r0.push(x)[k] == r0[k]);
+                        assert(r0[k] == d[d.len() - 1 - k]);
+                        assert(d2[d2.len() - 1 - k] == d[d.len() - 1 - k]);
+                    } else {
+                        assert(r0.push(x)[k] == x);
+                        assert(d2[d2.len() - 1 - k] == d2[0]);
+                    }
+                }
+                assert(reversed(r0.push(x), d2));
+            } else {
+                assert(d2 == d);
             }
         }
     }
+    let ghost dd = ckc_spec::engine::dedup(t);
+    let mut out: Vec<usize> = Vec::new();
+    let mut k = 0usize;
     proof {
-        assert_seqs_equal!(
-            root_terms(arena, sorted@).subrange(0, sorted@.len() as int)
-                == root_terms(arena, sorted@)
-        );
+        assert(t.subrange(0, n as int) =~= t);
+        assert(root_terms(arena, out@) =~= dd.subrange(0, 0));
+    }
+    while k < rev.len()
+        invariant
+            roots_ok(arena, rev@),
+            roots_ground(arena, rev@),
+            roots_ok(arena, out@),
+            roots_ground(arena, out@),
+            reversed(root_terms(arena, rev@), dd),
+            k <= rev@.len(),
+            root_terms(arena, out@) == dd.subrange(0, k as int),
+        decreases rev.len() - k,
+    {
+        let p = rev.len() - 1 - k;
+        proof {
+            roots_ok_index(arena, rev@, p as int);
+            roots_ground_index(arena, rev@, p as int);
+            root_terms_index(arena, rev@, p as int);
+        }
+        let ghost ob = out@;
+        out.push(rev[p]);
+        proof {
+            root_terms_push(arena, ob, rev@[p as int]);
+            roots_ok_push(arena, ob, rev@[p as int]);
+            roots_ground_push(arena, ob, rev@[p as int]);
+            assert(root_terms(arena, rev@)[p as int] == dd[dd.len() - 1 - p]);
+            assert(dd.subrange(0, k as int + 1) =~= dd.subrange(0, k as int).push(dd[k as int]));
+        }
+        k += 1;
+    }
+    proof {
+        assert(dd.subrange(0, rev@.len() as int) =~= dd);
     }
     out
 }

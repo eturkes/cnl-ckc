@@ -124,6 +124,11 @@ pub fn admit_exec(
     let ghost p = ckc_spec::model::program_of(prog.ds@, prog.fs@, pb as nat, identity);
     let ghost p0 = ckc_spec::model::program_of(prog.ds@, prog.fs@, 0, Seq::empty());
     let ns = crate::mc_patient::kb_names(arena, prog, pb);
+    let ghost nts = crate::k2_engine::root_terms(arena.nodes@, ns@);
+    proof {
+        assert(crate::mc_index::roots_hold(arena.nodes@, ns@, nts));
+    }
+    let nt = crate::mc_index::build_rtab(arena, &ns, Ghost(nts));
     proof {
         let pn = ckc_spec::model::program_of(prog.ds@, prog.fs@, pb as nat, Seq::empty());
         assert(p.clauses == p0.clauses && p.doc == p0.doc && p.patient == pb as nat);
@@ -162,6 +167,7 @@ pub fn admit_exec(
             crate::mc_load::nats(prog.doc@) == p.doc,
             p.patient == pb as nat,
             crate::k2_engine::roots_valid(arena.nodes@, ns@),
+            crate::mc_index::rtab_ok(crate::k2_engine::root_terms(arena.nodes@, ns@), &nt),
             crate::mc_patient::held(arena.nodes@, ns@) == ckc_spec::model::kb_namespaces(p),
             ci <= prog.clauses@.len(),
             forall|q: int| 0 <= q < ci ==> #[trigger] ckc_spec::model::admitted_clause(p, q),
@@ -188,7 +194,7 @@ pub fn admit_exec(
         }
         if prog.doc[ci] >= pb {
             if clause.body.len() != 0 || !crate::k2_walk::ground_root(arena, clause.head)
-                || !crate::mc_patient::clear_of(arena, clause.head, &ns) {
+                || !crate::mc_patient::clear_of(arena, clause.head, &ns, &nt) {
                 return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci], EAdmitKind::Patient);
             }
             proof {

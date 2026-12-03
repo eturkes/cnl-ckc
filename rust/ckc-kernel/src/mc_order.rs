@@ -333,4 +333,184 @@ pub proof fn sort_unique_canonical(s: Seq<Term>)
     }
 }
 
+// Contract mc D8 (spike): k2_sort's merge sort meets the insertion-sort spec msort, since any
+// sorted permutation of s equals msort(s).
+pub proof fn ms_empty()
+    ensures
+        Seq::<Term>::empty().to_multiset() == Seq::<Term>::empty().to_multiset().add(
+            Seq::<Term>::empty().to_multiset(),
+        ),
+{
+    broadcast use vstd::multiset::group_multiset_axioms;
+    broadcast use vstd::seq_lib::group_to_multiset_ensures;
+
+    let e = Seq::<Term>::empty().to_multiset();
+    assert(e.len() == 0);
+    vstd::multiset::lemma_multiset_empty_len(e);
+    assert(e =~= e.add(e));
+}
+
+pub proof fn ms_step_left(o: Seq<Term>, a: Seq<Term>, b: Seq<Term>, x: Term)
+    requires
+        o.to_multiset() == a.to_multiset().add(b.to_multiset()),
+    ensures
+        o.push(x).to_multiset() == a.push(x).to_multiset().add(b.to_multiset()),
+{
+    broadcast use vstd::multiset::group_multiset_axioms;
+    broadcast use vstd::seq_lib::group_to_multiset_ensures;
+
+    assert(o.push(x).to_multiset() =~= a.push(x).to_multiset().add(b.to_multiset()));
+}
+
+pub proof fn ms_step_right(o: Seq<Term>, a: Seq<Term>, b: Seq<Term>, x: Term)
+    requires
+        o.to_multiset() == a.to_multiset().add(b.to_multiset()),
+    ensures
+        o.push(x).to_multiset() == a.to_multiset().add(b.push(x).to_multiset()),
+{
+    broadcast use vstd::multiset::group_multiset_axioms;
+    broadcast use vstd::seq_lib::group_to_multiset_ensures;
+
+    assert(o.push(x).to_multiset() =~= a.to_multiset().add(b.push(x).to_multiset()));
+}
+
+pub proof fn sorted_push(s: Seq<Term>, x: Term)
+    requires
+        sorted(s),
+        s.len() == 0 || le(s.last(), x),
+    ensures
+        sorted(s.push(x)),
+{
+    let r = s.push(x);
+    assert forall|i: int, j: int| 0 <= i < j < r.len() implies le(
+        #[trigger] r[i],
+        #[trigger] r[j],
+    ) by {
+        assert(r[i] == s[i]);
+        if j < s.len() {
+            assert(r[j] == s[j]);
+        } else {
+            assert(r[j] == x);
+            if i < s.len() - 1 {
+                assert(le(s[i], s[s.len() - 1]));
+                le_trans(s[i], s[s.len() - 1], x);
+            }
+        }
+    }
+}
+
+proof fn insert_sorted_multiset(x: Term, s: Seq<Term>)
+    ensures
+        insert_sorted(x, s).to_multiset() == s.to_multiset().insert(x),
+    decreases s.len(),
+{
+    broadcast use vstd::multiset::group_multiset_axioms;
+    broadcast use vstd::seq_lib::group_to_multiset_ensures;
+
+    reveal_with_fuel(insert_sorted, 1);
+    if s.len() > 0 && term_lt(s[0], x) {
+        let rest = s.drop_first();
+        insert_sorted_multiset(x, rest);
+        let tail = insert_sorted(x, rest);
+        assert(insert_sorted(x, s) =~= tail.insert(0, s[0]));
+        assert(s =~= rest.insert(0, s[0]));
+        assert(tail.insert(0, s[0]).to_multiset() == tail.to_multiset().insert(s[0]));
+        assert(rest.insert(0, s[0]).to_multiset() == rest.to_multiset().insert(s[0]));
+        assert(insert_sorted(x, s).to_multiset() =~= s.to_multiset().insert(x));
+    } else {
+        assert(insert_sorted(x, s) =~= s.insert(0, x));
+        assert(s.insert(0, x).to_multiset() == s.to_multiset().insert(x));
+    }
+}
+
+proof fn msort_multiset(s: Seq<Term>)
+    ensures
+        msort(s).to_multiset() == s.to_multiset(),
+    decreases s.len(),
+{
+    broadcast use vstd::multiset::group_multiset_axioms;
+    broadcast use vstd::seq_lib::group_to_multiset_ensures;
+
+    reveal_with_fuel(msort, 1);
+    if s.len() > 0 {
+        let rest = s.drop_first();
+        msort_multiset(rest);
+        insert_sorted_multiset(s[0], msort(rest));
+        assert(s =~= rest.insert(0, s[0]));
+        assert(rest.insert(0, s[0]).to_multiset() == rest.to_multiset().insert(s[0]));
+        assert(msort(s).to_multiset() =~= s.to_multiset());
+    } else {
+        assert(msort(s) =~= s);
+    }
+}
+
+proof fn sorted_perm_unique(a: Seq<Term>, b: Seq<Term>)
+    requires
+        sorted(a),
+        sorted(b),
+        a.to_multiset() == b.to_multiset(),
+    ensures
+        a == b,
+    decreases a.len(),
+{
+    broadcast use vstd::multiset::group_multiset_axioms;
+    broadcast use vstd::seq_lib::group_to_multiset_ensures;
+
+    vstd::seq_lib::to_multiset_len(a);
+    vstd::seq_lib::to_multiset_len(b);
+    assert(a.len() == b.len());
+    if a.len() == 0 {
+        assert(a =~= b);
+    } else {
+        let a0 = a[0];
+        let b0 = b[0];
+        assert(a.contains(a0));
+        assert(a.to_multiset().count(a0) > 0);
+        assert(b.to_multiset().count(a0) > 0);
+        assert(b.contains(a0));
+        let k = choose|k: int| 0 <= k < b.len() && b[k] == a0;
+        if k > 0 {
+            assert(le(b[0], b[k]));
+        }
+        assert(le(b0, a0));
+        assert(b.contains(b0));
+        assert(b.to_multiset().count(b0) > 0);
+        assert(a.to_multiset().count(b0) > 0);
+        assert(a.contains(b0));
+        let m = choose|m: int| 0 <= m < a.len() && a[m] == b0;
+        if m > 0 {
+            assert(le(a[0], a[m]));
+        }
+        assert(le(a0, b0));
+        if a0 != b0 {
+            term_lt_trans(a0, b0, a0);
+            crate::k2_term::term_lt_irreflexive(a0);
+        }
+        let ra = a.drop_first();
+        let rb = b.drop_first();
+        assert(a.remove(0) =~= ra);
+        assert(b.remove(0) =~= rb);
+        assert(a.remove(0).to_multiset() == a.to_multiset().remove(a[0]));
+        assert(b.remove(0).to_multiset() == b.to_multiset().remove(b[0]));
+        sorted_rest(a);
+        sorted_rest(b);
+        sorted_perm_unique(ra, rb);
+        assert(a =~= seq![a0] + ra);
+        assert(b =~= seq![b0] + rb);
+    }
+}
+
+// A sorted permutation of s is msort(s).
+pub proof fn msort_unique(s: Seq<Term>, r: Seq<Term>)
+    requires
+        sorted(r),
+        r.to_multiset() == s.to_multiset(),
+    ensures
+        r == msort(s),
+{
+    msort_sorted(s);
+    msort_multiset(s);
+    sorted_perm_unique(r, msort(s));
+}
+
 } // verus!
