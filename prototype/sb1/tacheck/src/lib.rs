@@ -26,3 +26,5 @@ mod qualification_tests;
 mod root_tests;
 #[cfg(test)]
 mod runtime_tests;
+#[cfg(test)]
+mod source_run_tests;
