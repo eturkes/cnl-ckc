@@ -28,7 +28,7 @@
 # preflight.tsv). host-diag.tsv + unit-roster.tsv = diagnostics beside the grader's input, never graded:
 # memory + CPU pressure (PSI) + MemFree + MemAvailable, and each process of the unit's cgroup per
 # sample (pid, start ticks, VmRSS, VmHWM, comm); capsule.txt = the unit's memory.max + memory.swap.max.
-# `census` = the same unit around probe.py over one instance (the C4w argv, `--receipt-host pool`)
+# `census` = the same unit around probe.py over one instance (the C4w argv, `--receipt-host` = SB1_RECEIPT_HOST, default pool)
 # inside the census capsule (MemoryMax=28G, MemorySwapMax=0, OOMPolicy=continue): one receipt per
 # knowledge identity in <receipt-dir>, the run's tables in <base>/runs/<id>.
 # SB1_TA_RECEIPTS + SB1_ONLY_BLOCKS + SB1_TA_RUN + SB1_LOAD_DEADLINE_MS pass through to the chunk
@@ -186,7 +186,7 @@ if [[ $mode == census ]]; then
   # The workstation C4w argv (probe adds --dc), the pool's receipt host + this unit's name.
   args=(--ta "$seal" --root "$root" --composition "$instance/composition.tsv" --out "$base/runs/$id"
     --patient last --redesign --seconds 43200 --service-unit "$unit"
-    --receipt-dir "$receipts" --ta-source-commit "$commit" --receipt-host pool)
+    --receipt-dir "$receipts" --ta-source-commit "$commit" --receipt-host "${SB1_RECEIPT_HOST:-pool}")
 fi
 [[ -z ${SB1_CENSOR_S:-} || $SB1_CENSOR_S =~ ^[1-9][0-9]*$ ]] || { printf 'sb-campaign-unit: SB1_CENSOR_S must be whole seconds\n' >&2; exit 2; }
 case ${SB1_CAPSULE:-} in

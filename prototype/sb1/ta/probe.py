@@ -191,7 +191,7 @@ def main():
     p.add_argument('--seconds', type=int, default=7200)
     p.add_argument('--receipt-dir', type=Path)
     p.add_argument('--ta-source-commit')
-    p.add_argument('--receipt-host', choices=['pool', 'workstation'])
+    p.add_argument('--receipt-host', choices=['pool', 'workstation', 't460p'])
     p.add_argument('--service-unit', help='run inside this already-capped detached user service')
     a = p.parse_args()
     if a.redesign and (a.reference or a.features_only or a.compare_reference
