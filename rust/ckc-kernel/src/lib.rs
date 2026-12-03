@@ -226,6 +226,7 @@ mod mc_check;
 mod mc_closure;
 mod mc_envelope;
 mod mc_g1;
+mod mc_hcons;
 mod mc_identity;
 mod mc_index;
 mod mc_join;
