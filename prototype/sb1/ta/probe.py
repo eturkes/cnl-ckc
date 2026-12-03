@@ -45,10 +45,14 @@ def identities(root, composition, out, patient):
     return paths[-n:] if n else []
 
 
+# The hosts a receipt may name (the decide join compares its --host with this field).
+RECEIPT_HOSTS = ['pool', 'workstation', 't460p']
+
+
 def receipt(out, directory, source_commit, binary_sha, host, command, rc):
     if not re.fullmatch('[0-9a-f]{40}', source_commit):
         raise ValueError('receipt source commit must be a full SHA')
-    if host not in ['pool', 'workstation']:
+    if host not in RECEIPT_HOSTS:
         raise ValueError('receipt host')
     identity = (out / 'knowledge-identity.txt').read_text().strip()
     if not re.fullmatch('[0-9a-f]{64}', identity) or not re.fullmatch('[0-9a-f]{64}', binary_sha):
@@ -191,7 +195,7 @@ def main():
     p.add_argument('--seconds', type=int, default=7200)
     p.add_argument('--receipt-dir', type=Path)
     p.add_argument('--ta-source-commit')
-    p.add_argument('--receipt-host', choices=['pool', 'workstation', 't460p'])
+    p.add_argument('--receipt-host', choices=RECEIPT_HOSTS)
     p.add_argument('--service-unit', help='run inside this already-capped detached user service')
     a = p.parse_args()
     if a.redesign and (a.reference or a.features_only or a.compare_reference
