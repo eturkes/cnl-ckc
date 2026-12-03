@@ -9,23 +9,23 @@ vulnerabilities:
     purls:
       - pkg:deb/debian/libbrotli1
     statement: brotli decoder out-of-bounds write; fixed in libbrotli1 1.0.9-2+deb12u1; CI-only container, nothing ships from it
-    expired_at: 2026-11-27
+    expired_at: 2027-01-02
   - id: CVE-2025-59375
     purls:
       - pkg:deb/debian/libexpat1
     statement: expat large allocations from a small document; fixed in libexpat1 2.5.0-1+deb12u5; CI-only container, nothing ships from it
-    expired_at: 2026-11-27
+    expired_at: 2027-01-02
   - id: CVE-2026-77214
     purls:
       - pkg:deb/debian/libexpat1
     statement: expat heap buffer over-read in XML_ParseBuffer; fixed in libexpat1 2.5.0-1+deb12u5; CI-only container, nothing ships from it
-    expired_at: 2026-11-27
+    expired_at: 2027-01-02
   - id: CVE-2026-84782
     purls:
       - pkg:deb/debian/libssl3
       - pkg:deb/debian/openssl
     statement: openssl information disclosure via DTLS handshake retransmission; fixed in libssl3 + openssl 3.0.22-1~deb12u2; CI-only container, nothing ships from it
-    expired_at: 2026-11-27
+    expired_at: 2027-01-02
   - id: CVE-2026-109518
     purls:
       - pkg:deb/debian/apt
@@ -192,3 +192,21 @@ vulnerabilities:
       - pkg:deb/debian/libpq5
     statement: postgresql arbitrary code execution via SQL injection in extension-script substitutions; fixed in libpq5 15.20-0+deb12u1; CI-only container, nothing ships from it
     expired_at: 2026-12-17
+  - id: CVE-2025-6020
+    purls:
+      - pkg:deb/debian/libpam-modules
+      - pkg:deb/debian/libpam-modules-bin
+      - pkg:deb/debian/libpam-runtime
+      - pkg:deb/debian/libpam0g
+    statement: linux-pam directory traversal; fixed in the libpam packages 1.5.2-6+deb12u3; CI-only container, nothing ships from it
+    expired_at: 2027-01-02
+  - id: CVE-2026-124851
+    purls:
+      - pkg:deb/debian/libzstd1
+    statement: zstd information disclosure via uninitialized memory; fixed in libzstd1 1.5.4+dfsg2-5+deb12u1; CI-only container, nothing ships from it
+    expired_at: 2027-01-02
+  - id: CVE-2026-85091
+    purls:
+      - pkg:deb/debian/zlib1g
+    statement: zlib heap buffer overflow in gz_vacate(); fixed in zlib1g 1:1.2.13.dfsg-1+deb12u1; CI-only container, nothing ships from it
+    expired_at: 2027-01-02
