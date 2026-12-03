@@ -7,13 +7,34 @@ if (( $# != 7 && $# != 9 )); then
   printf 'usage: tools/sb-campaign-chunk <repo> <instance-dir> <out-dir> <blocks> <seed> <ckc> <checker> [--r-pair <G1-instance-dir>]\n' >&2
   exit 2
 fi
-root=$(readlink -f -- "$1")
-instance=$(readlink -f -- "$2")
+# Fork-free up to the exec: inside a capsule unit the 1 s roster must see no process beside the unit
+# main + the harness tree (decide's P2-6 refuses an unresolved one: a `$(readlink -f …)` child caught
+# by a sample). Paths resolve in this shell = readlink -f's result for every path the campaign passes;
+# a symlink naming a file is refused.
+unset CDPATH
+start=$PWD
+canon() {
+  local p=$1
+  if [[ -d $p ]]; then
+    cd -P -- "$p" || exit 2
+    REPLY=$PWD
+  elif [[ -L $p ]]; then
+    printf 'sb-campaign-chunk: symlinked file %s\n' "$p" >&2
+    exit 2
+  else
+    [[ $p == */* ]] || p=./$p
+    cd -P -- "${p%/*}/" || exit 2
+    REPLY=${PWD%/}/${p##*/}
+  fi
+  cd -- "$start" || exit 2
+}
+canon "$1"; root=$REPLY
+canon "$2"; instance=$REPLY
 out=$3
 blocks=$4
 seed=$5
-ckc=$(readlink -f -- "$6")
-checker=$(readlink -f -- "$7")
+canon "$6"; ckc=$REPLY
+canon "$7"; checker=$REPLY
 # SB1_TA_RECEIPTS=none = census verdicts pending (the exploratory pilot): the server records
 # `receipt unchecked` + `kb_identity` in load.tsv; D11 joins admitted receipts by identity.
 # SB1_TA_RUN=<census seal> = the integrated load (the server runs the census itself, `--ta-run`) in
@@ -26,7 +47,7 @@ load_deadline=${SB1_LOAD_DEADLINE_MS:-1800000}
 producer="$root/prototype/sb1/producer.prolog"
 required=("$instance/composition.tsv" "$ckc" "$checker" "$producer")
 if [[ -n $ta_run ]]; then
-  ta_run=$(readlink -f -- "$ta_run")
+  canon "$ta_run"; ta_run=$REPLY
   required+=("$ta_run")
   census=(--ta-run "$ta_run")
 else
@@ -44,7 +65,8 @@ paired=()
 if (( $# == 9 )); then
   [[ "$8" == --r-pair ]] || { printf 'sb-campaign-chunk: expected --r-pair\n' >&2; exit 2; }
   # R pairs start 30 s apart after both servers are ready (contract sb § Carried rulings).
-  paired=(--paired "$(readlink -f -- "$9")" --block-spacing-ms 30000)
+  canon "$9"
+  paired=(--paired "$REPLY" --block-spacing-ms 30000)
   queries=(--query q-one)
 fi
 # SB1_ONLY_BLOCKS=<b>,… = a replacement replay: the full plan's draws, those blocks alone.
