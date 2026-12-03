@@ -196,8 +196,10 @@ case ${SB1_CAPSULE:-} in
 esac
 taskset -cp "$host_cpus" "$$" >/dev/null 2>&1 || printf 'sb-campaign-unit: wrapper left unpinned (taskset)\n' >&2
 # A system unit as the campaign user in the campaign's slice (sudo = the pool host's wheel rule).
+# MemoryAccounting=yes: X2 reads the unit's memory.swap.current, absent on a host whose
+# DefaultMemoryAccounting=no (openSUSE) for a unit without a memory limit (the static chunks).
 unit_run() {
-  sudo -n systemd-run --quiet --expand-environment=no --collect --slice="$slice" --uid="$(id -u)" --gid="$(id -g)" \
+  sudo -n systemd-run --quiet --expand-environment=no --collect --slice="$slice" --uid="$(id -u)" --gid="$(id -g)" -p MemoryAccounting=yes \
     -E PATH="$PATH" -E HOME="$HOME" -E LANG=C.UTF-8 "$@"
 }
 host() {
