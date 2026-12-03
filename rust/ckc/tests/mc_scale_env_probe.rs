@@ -142,3 +142,70 @@ fn mc_scale_env_probe() {
         );
     }
 }
+
+// Spike census (never merged): the KB load's arena canonicalized bottom-up by (kind, name,
+// canonical children) = the node count a hash-consed store holds, beside today's one node per
+// occurrence; name + child-slot totals for the A/B/C memory projections (joint-freeze D8 package).
+#[test]
+#[ignore]
+fn mc_dag_census() {
+    use ckc_kernel::k2_term::{ENode, ENodeKind, ETermArena};
+    use std::collections::{HashMap, HashSet};
+    let comp = std::env::var("MC_COMP").expect("MC_COMP");
+    let root = std::env::var("MC_ROOT").expect("MC_ROOT");
+    let docs: Vec<Vec<u8>> = std::fs::read_to_string(&comp)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(|l| std::fs::read(format!("{root}/{l}")).unwrap())
+        .collect();
+    let mut arena = ETermArena { nodes: Vec::new() };
+    assert!(ckc_kernel::mc_load::load_program(&mut arena, &docs, &vec![]).is_ok());
+    let n = arena.nodes.len();
+    let mut canon: Vec<u32> = Vec::with_capacity(n);
+    let mut map: HashMap<(u8, Vec<u8>, Vec<u32>), u32> = HashMap::new();
+    let mut names: HashSet<Vec<u8>> = HashSet::new();
+    let (mut name_occ, mut slots_occ, mut comps, mut vars) = (0usize, 0usize, 0usize, 0usize);
+    for node in &arena.nodes {
+        let key = match &node.kind {
+            ENodeKind::Var { key, .. } => {
+                vars += 1;
+                (0u8, key.to_le_bytes().to_vec(), Vec::new())
+            }
+            ENodeKind::Int { spelling, .. } => (1, spelling.clone(), Vec::new()),
+            ENodeKind::Nil => (2, Vec::new(), Vec::new()),
+            ENodeKind::Atom { name } => {
+                name_occ += name.len();
+                names.insert(name.clone());
+                (3, name.clone(), Vec::new())
+            }
+            ENodeKind::Comp {
+                name, child_roots, ..
+            } => {
+                comps += 1;
+                name_occ += name.len();
+                slots_occ += child_roots.len();
+                names.insert(name.clone());
+                (
+                    4,
+                    name.clone(),
+                    child_roots.iter().map(|&c| canon[c]).collect(),
+                )
+            }
+        };
+        let next = map.len() as u32;
+        canon.push(*map.entry(key).or_insert(next));
+    }
+    let name_distinct: usize = names.iter().map(|k| k.len()).sum();
+    let slots_distinct: usize = map.keys().map(|k| k.2.len()).sum();
+    eprintln!(
+        "dag-census: docs={} doc_bytes={} nodes={n} comps={comps} vars={vars} distinct={} \
+         names={} name_bytes_occ={name_occ} name_bytes_distinct={name_distinct} \
+         child_slots_occ={slots_occ} child_slots_distinct={slots_distinct} enode_size={}",
+        docs.len(),
+        docs.iter().map(|d| d.len()).sum::<usize>(),
+        map.len(),
+        names.len(),
+        std::mem::size_of::<ENode>()
+    );
+}
