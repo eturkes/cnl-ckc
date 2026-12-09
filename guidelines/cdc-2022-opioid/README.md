@@ -135,7 +135,7 @@ conclusion of the sentence from sample facts that satisfy its
 conditions, for the document alone and with the rest of the corpus
 loaded. This replay check finds clauses that do not carry their
 sentence. It does not show that a sentence states the guideline
-correctly: the clinician review checks that.
+correctly: the human review checks that.
 
 ## Coverage
 

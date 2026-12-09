@@ -2,32 +2,33 @@
 
 cnl-ckc (Controlled Natural Language - Clinical Knowledge Compiler)
 turns published clinical guidelines into a computable knowledge base
-with a complete audit trail. Every guideline statement
-is written in Attempto Controlled English (ACE): sentences that read
-as plain English and also parse as formal logic. A compiler turns them
-into plain Prolog that any standard engine can load and query.
-Clinicians review each statement beside the exact guideline passage
-that it came from, and every decision stays on record.
+and records each step from a source passage to its compiled clauses.
+Each covered guideline passage is written in Attempto Controlled
+English (ACE): sentences that read as plain English and also parse as
+formal logic. A compiler turns them into plain Prolog that a standard
+Prolog engine can load and query. A reviewer checks each ACE document
+beside the exact passage that it came from, every decision stays on
+record, and each release states who reviewed it.
 
 ## Design
 
-- **One readable source of truth.** Each guideline passage becomes a
-  short ACE document. The sentences that a clinician reviews are the
-  same source that the compiler consumes — there is no second,
+- **One readable source of truth.** Each covered guideline passage
+  becomes a short ACE document. The sentences that a reviewer reads are
+  the same source that the compiler consumes — there is no second,
   hidden encoding to trust.
 - **Plain Prolog as the product.** The compiled knowledge base is
   ordinary Prolog clauses over a small, fixed vocabulary. Modality
   ("should", "must") and negation are recorded as data, not buried in
-  code, and any conforming engine can load the result. The file
-  `guidelines/schema.pl` defines the numeric comparisons of the
-  conditions. Load it with the documents.
+  code, and a standard Prolog engine can load the result; the project
+  tests SWI-Prolog 10.0.2. The file `guidelines/schema.pl` defines the
+  numeric comparisons of the conditions. Load it with the documents.
 - **Checked compilation.** For every sentence, the compiler makes
   sample facts that satisfy the conditions of the sentence. Before it
   emits anything, it checks that the emitted clauses derive the
   conclusion of the sentence from these facts, for the document alone
   and with the whole guideline loaded. This check finds clauses that do
   not carry their sentence. It does not show that a sentence states
-  its passage correctly: the clinician review checks that. Committed
+  its passage correctly: the human review checks that. Committed
   questions ship with answers and proof traces that name the exact
   clause lines used.
 - **Certified compilation.** `ckc certify` parses every committed
@@ -39,17 +40,20 @@ that it came from, and every decision stays on record.
   document beside its original passage and its compiled Prolog. A
   decision binds to the precise version judged; a later change marks
   it outdated, and no decision is ever deleted.
-- **A small trusted base.** Everything a human must read is controlled
-  English, a direct compilation of it, or the short formal
-  specification in `rust/ckc-spec/`. The program that checks, answers,
-  traces, and renders the knowledge base is machine-verified against
-  the committed specification under a pinned verifier. The verifier
-  and its toolchain are part of the trusted base.
+- **A named trusted base.** The formal specification
+  (`rust/ckc-spec/` with the kernel bindings; `ckc trust-audit` counts
+  about 18,000 lines) states what the program must do. An AI model
+  wrote it, and no human has reviewed it yet. The aim is to make it as
+  short as possible and to have a human review it. The kernel of the
+  `ckc` program is machine-verified against the specification under a
+  pinned verifier. "Audit story" in `docs/REFERENCE.md` lists every
+  trusted part and states what the proof shows and what it does not
+  show.
 
 ## What the repository holds
 
 The original guideline files, stored unchanged with their retrieval
-records; the ACE documents, one per guideline passage; the compiled
+records; the ACE documents, one for each covered guideline passage; the compiled
 Prolog; and every review decision. The first guideline in the
 collection is the CDC Clinical Practice Guideline for Prescribing
 Opioids for Pain (2022). The `rust/` directory holds the `ckc`
@@ -59,10 +63,20 @@ program, its formal specification, and its proofs.
 
 - The knowledge base reports what the loaded guidelines state. It is
   not clinical advice, and it does not interpret a guideline for a
-  patient.
+  patient. The CDC guideline itself states: "Recommendations should
+  not be applied as inflexible standards of care across patient
+  populations." The document `cdc2022-opioid-s3-02` carries this
+  statement.
 - Each ACE document is a deliberately simplified projection of its
   passage, not a complete copy. The review pages put the original text
   beside it so that the simplification is always visible.
+- Many conditions need clinical judgment, for example whether the
+  benefits of a treatment outweigh its risks. The knowledge base reads
+  such a condition as an input that the software must supply. It does
+  not make the judgment.
+- When the loaded facts lack a fact that a condition needs, the rule
+  derives nothing, the same as when the fact is false. The exception is
+  a condition with "does not provably", described below.
 - The stored questions and answers are prepared demonstrations, not a
   clinical search service.
 - A condition with a number, such as "at least 50 MME/day", matches a
@@ -93,7 +107,7 @@ program, its formal specification, and its proofs.
   names the content of the box. A standard Prolog engine searches the
   same clauses from left to right. For the documents in this
   repository, both orders give the same answers when both searches
-  end.
+  end. This rests on an argument, not on a machine-checked proof.
 - To query the knowledge base with the facts of a patient in a
   standard Prolog engine, declare the schema predicates as tabled
   before you load the documents. `docs/REFERENCE.md` states the
@@ -103,6 +117,12 @@ program, its formal specification, and its proofs.
   per day ends without it. The `ckc` program answers the stored
   questions and that tested question. A broad question about a patient
   can stop at its search limit with `indeterminate(limit)`.
+- A computable form of this guideline for electronic health records
+  also exists: the "2022 CDC Clinical Practice Guideline for
+  Prescribing Opioids Implementation Guide"
+  (https://fhir.org/guides/cdc/opioid-cds/), an HL7 FHIR
+  implementation guide that CDC publishes with Security Risk
+  Solutions. cnl-ckc does not replace it.
 
 ## Install
 
