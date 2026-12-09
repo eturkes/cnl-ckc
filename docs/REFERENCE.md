@@ -4,7 +4,7 @@ This file is the technical reference for developers and for the agents
 that maintain the corpus. The root `README.md` is the simplified
 overview.
 
-cnl-ckc is a minimal, fully auditable pipeline. It turns clinical
+cnl-ckc is a minimal pipeline. It turns clinical
 guidelines into executable Prolog through controlled natural language:
 
 1. **Fetch** — acquire a guideline source document and record it under
@@ -27,8 +27,8 @@ A Claude Code session drives all three steps from one pasted prompt
 ## Audit story
 
 Every program artifact that a human must read is controlled natural
-language, a direct compilation of it, or part of one small named
-compiler base:
+language, a direct compilation of it, or part of one named compiler
+base:
 
 - **ACE → Prolog, certified.** All guideline Prolog (`guidelines/*/pl/`)
   compiles from ACE. A compiled file quotes each source sentence beside
@@ -51,11 +51,15 @@ compiler base:
   `tests/certify/cases.tsv` holds hostile edits of committed
   artifacts that the certifier must reject; `just certify` runs the
   corpus certification and that battery.
-- **A verified kernel checks every logical step.** All first-party program logic except the ACE emitter (`vendor/ape/prolog/ace_to_pl.pl`, whose output `ckc certify` certifies) lives in `rust/`: a short, human-read formal
+- **A verified kernel checks every logical step.** All first-party program logic except the ACE emitter (`vendor/ape/prolog/ace_to_pl.pl`, whose output `ckc certify` certifies) lives in `rust/`: a formal
   specification (`rust/ckc-spec/`), an implementation with
   machine-checked proofs (`rust/ckc-kernel/`, never read by a human),
   and a thin shell (`rust/ckc/`) that moves bytes between the file
-  system, SWI-Prolog, the loopback socket, and the kernel.
+  system, SWI-Prolog, the loopback socket, and the kernel. With the
+  kernel bindings in `rust/ckc-kernel/src/contract.rs`, `ckc trust-audit`
+  counts about 20,000 lines of specification. An AI model wrote it, and
+  no human has reviewed it yet; the aim is to make it as short as
+  possible and to have a human review it.
   `cargo verus verify --workspace -- --no-cheating` (`just verify`) under the pinned verifier
   (`rust/verus.lock`) proves every kernel entry point against its
   specification: clause-file acceptance, the composition modes, query
@@ -65,7 +69,7 @@ compiler base:
   (`rust/trust/spec-manifest.tsv`), enumerates every escape site, and
   rejects any dependency outside the allowlist. The claim is
   "machine-verified against the committed specification under a
-  pinned verifier TCB", nothing stronger: git, the file system, subprocesses, the clock, the loopback socket and HTTP request plumbing, archive assembly, the process and legal validators (fork-notice policy, compendium format, rights profiles), the pinned dependencies and SWI-Prolog stay trusted software under fixture gates. The trace theorem certifies each negation leaf by the finite failure of the negated goal exactly as it was called. The trace prover cuts a negation call that is not safe, so such a call never becomes a leaf.
+  pinned verifier TCB", nothing stronger: git, the file system, subprocesses, the clock, the loopback socket and HTTP request plumbing, archive assembly, the process and legal validators (fork-notice policy, compendium format, rights profiles), the pinned dependencies and SWI-Prolog stay trusted software under fixture gates. The proof shows that the kernel meets the specification; whether the specification states the right thing, and whether an ACE document states its passage correctly, stays a human judgment. The trace theorem certifies each negation leaf by the finite failure of the negated goal exactly as it was called. The trace prover cuts a negation call that is not safe, so such a call never becomes a leaf.
 - **Review is recorded, not asserted.** A reviewer decision names the
   exact bytes it judged. Each ledger row pins a bundle digest over the
   document's ACE text, its coverage row, its source region payload, and
@@ -75,8 +79,8 @@ compiler base:
 - **The compiler base is closed and named.** One vendored fork performs
   the ACE compilation, and a human must read only its upstream parser.
   `vendor/ape/` holds the ACE parser plus the
-  first-party `prolog/ace_to_pl.pl` emitter. The emitter is outside the
-  human-read trust story: `ckc certify` certifies its output against
+  first-party `prolog/ace_to_pl.pl` emitter. No human needs to read the
+  emitter: `ckc certify` certifies its output against
   `rust/ckc-spec/src/emit.rs`, and the trusted part of that tree is the
   upstream parser, run as a separate pinned SWI-Prolog process by the
   thin driver `rust/ckc/prolog/drs_dump.pl`, which never loads the
@@ -1887,6 +1891,9 @@ To release the line:
     a reader who does not know the project. First state what the
     knowledge base is, which files to download and how to check them,
     what the archive holds, how to load it, and the status of the tag.
+    The status names who reviewed the content, gives the review counts
+    with the number of documents, and says whether a clinician has
+    reviewed it.
     Then state the identifier, the date, the signer and the key
     fingerprint, the names of the archive and of its checksum file, the
     `<SHA-256>  <file name>` line of the archive at

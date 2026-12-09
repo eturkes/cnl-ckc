@@ -9,7 +9,7 @@ repository-code: "https://github.com/eturkes/cnl-ckc"
 license-url: "https://github.com/eturkes/cnl-ckc/blob/main/LICENSE"
 abstract: >-
   cnl-ckc compiles published clinical guidelines into an executable Prolog
-  knowledge base through Attempto Controlled English that clinicians review
+  knowledge base through Attempto Controlled English that a reviewer checks
   beside each source passage. The compiled output is certified against a
   formal specification under a machine-verified kernel. The first knowledge
   base covers the CDC Clinical Practice Guideline for Prescribing Opioids for
