@@ -79,6 +79,14 @@ program, its formal specification, and its proofs.
   a condition with "does not provably", described below.
 - The stored questions and answers are prepared demonstrations, not a
   clinical search service.
+- In a test with 60 patient cases whose expected answers a GPT
+  model wrote, the knowledge base of release candidate
+  `kb-2026-10-29-rc.1` gave the expected answer in 26 of the 35 cases
+  that the study could state in ACE (21 of them cases where the model
+  expected no recommendation) and no answer in the other 9. Software
+  must state patient facts with the guideline's category words. The
+  test measures agreement with one model's reading, not clinical
+  correctness.
 - A condition with a number, such as "at least 50 MME/day", matches a
   stated value that meets it: 60 meets it, and "at most 70" does not. A
   plain number in a statement means at least that many. To state a
