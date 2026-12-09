@@ -1,0 +1,4 @@
+# NUM one-time audit (corpus at 310fd5e1 = the release line's ACE)
+
+- Result: every numeral of the 492 CDC ACE documents appears in its passage (digits; thousands groups + decimals joined) or carries a derivation row; every `exactly|at least|more than|at most|less than N` carries MAIN's reading of its passage span: 216 numerals, 176 in the passage, 150 comparisons; `numbers.tsv` = 149 rows: 97 readings, 44 derived, 8 leads (4 distinct = spec Tasks PR8's numeral leads: rec07 `within 1–4 weeks` ×3, rec07-imp04 30 days ×2, s31-04 60 + 30 mg, s44-17 30%).
+- Grammar + method = `.agent/archive/contracts/num.md` (D1–D5); the checker that graded this file green on main + the line = local tag `archive/num-check` (`ckc numbers cdc-2022-opioid`). Not a gate: dropped by user ruling (`.agent/spec.md` Decisions `Announcement`).

@@ -1,0 +1,150 @@
+# format: docid	line	item	source	class	reason
+cdc2022-opioid-rec01-imp03	2	exactly 5	hydrocodone 5 mg/acetaminophen 325 mg	eq	-
+cdc2022-opioid-rec01-imp03	2	exactly 325	hydrocodone 5 mg/acetaminophen 325 mg	eq	-
+cdc2022-opioid-rec01-imp03	2	exactly 1	one tablet not more frequently than every 4 hours	derived	spelled number (one tablet)
+cdc2022-opioid-rec01-imp03	2	at least 4	tablet not more frequently than every 4 hours as needed for	geq	-
+cdc2022-opioid-rec01-imp03	3	exactly 1	one tablet every 4 hours	derived	spelled number (one tablet)
+cdc2022-opioid-rec01-imp03	3	exactly 4	one tablet every 4 hours	eq	-
+cdc2022-opioid-rec02-imp07	1	at least 2	multiple joints	derived	multiple = at least 2
+cdc2022-opioid-rec02-imp20	1	at least 30	treated with opioid therapy for ≥30 days	geq	-
+cdc2022-opioid-rec02-imp21	1	30	at this point	derived	at this point = after the 30 days of the preceding passage (rec02-imp20: ≥30 days)
+cdc2022-opioid-rec04-imp07	1	at least 50	increasing total opioid dosage to ≥50 MME/day	geq	-
+cdc2022-opioid-rec05-imp08	1	at most 1	at least monthly	derived	at least monthly = an interval of at most 1 month
+cdc2022-opioid-rec05-imp12	1	at least 1	for ≥1 year	geq	-
+cdc2022-opioid-rec05-imp12	2	at least 1	for ≥1 year	geq	-
+cdc2022-opioid-rec05-imp18	2	more than 1	less frequently than once a day	derived	once a day = an interval of 1 day; less frequently = a longer interval
+cdc2022-opioid-rec05-imp27	1	at least 1	for ≥1 year	geq	-
+cdc2022-opioid-rec06-imp07	1	at most 2	should be evaluated at least every 2 weeks if they continue	leq	-
+cdc2022-opioid-rec07-imp02	3	at least 50	total daily opioid dosage is ≥50 MME/day	geq	-
+cdc2022-opioid-rec07-imp03	1	less than 50	opioids at a dosage of <50 MME/day	lt	-
+cdc2022-opioid-rec07-imp04	1	at least 30	treated with opioid therapy for 30 days	lead	plain 30 days read as at least 30, as rec02-imp20 states ≥30 days for the same follow-up; PR8 lead
+cdc2022-opioid-rec07-imp04	2	at least 30	treated with opioid therapy for 30 days	lead	plain 30 days read as at least 30, as rec02-imp20 states ≥30 days for the same follow-up; PR8 lead
+cdc2022-opioid-rec07-imp06	3	at most 3	with a suggested interval of every 3 months or more frequently	leq	-
+cdc2022-opioid-rec07-imp08	5	at least 50	a history of overdose, taking ≥50 MME/day	geq	-
+cdc2022-opioid-rec07-imp08	7	less than 3	more frequently than every 3 months	lt	-
+cdc2022-opioid-rec07-imp09	3	50	these conditions	derived	example noun at-least-50-MME-per-day-dosage-example: these conditions = the risk factors of the preceding passage (rec07-imp08: ≥50 MME/day)
+cdc2022-opioid-rec07-imp15	3	at least 50	dosages of ≥50 MME/day or opioids combined	geq	-
+cdc2022-opioid-rec07	2	at least 1	within 1–4 weeks of starting	lead	within 1–4 weeks read as a window opening at 1 week; PR8 lead (the passage can mean no later than 4 weeks)
+cdc2022-opioid-rec07	2	at most 4	and risks with patients within 1–4 weeks of starting opioid	range-high	-
+cdc2022-opioid-rec07	3	at least 1	within 1–4 weeks of starting	lead	within 1–4 weeks read as a window opening at 1 week; PR8 lead (the passage can mean no later than 4 weeks)
+cdc2022-opioid-rec07	3	at most 4	and risks with patients within 1–4 weeks of starting opioid	range-high	-
+cdc2022-opioid-rec07	4	at least 1	within 1–4 weeks of starting	lead	within 1–4 weeks read as a window opening at 1 week; PR8 lead (the passage can mean no later than 4 weeks)
+cdc2022-opioid-rec07	4	at most 4	and risks with patients within 1–4 weeks of starting opioid	range-high	-
+cdc2022-opioid-rec08-imp03	5	at least 50	≥50 MME/day	geq	-
+cdc2022-opioid-rec08-imp12	3	at least 65	insufficiency and for patients aged ≥65 years	geq	-
+cdc2022-opioid-rec09-imp03	2	at most 3	initial opioid prescription and then every 3 months or more frequently	leq	-
+cdc2022-opioid-rec09-imp12	1	at least 2	overlapping prescription opioids from multiple clinicians	derived	plural prescriptions + multiple clinicians = at least 2 each
+cdc2022-opioid-rec09-imp15	1	at least 2	concurrent opioid prescriptions	derived	plural = at least 2
+cdc2022-opioid-rec10-imp03	2	at most 1	at least annually	derived	at least annually = an interval of at most 1 year
+cdc2022-opioid-s10-04	1	less than 18	in children or adolescents aged <18 years	lt	-
+cdc2022-opioid-s11-01	2	exactly 1	one recommendation on management	derived	spelled number
+cdc2022-opioid-s22-05	3	exactly 5	hydrocodone 5 mg/acetaminophen 325 mg	eq	-
+cdc2022-opioid-s22-05	3	exactly 325	hydrocodone 5 mg/acetaminophen 325 mg	eq	-
+cdc2022-opioid-s22-05	3	exactly 1	one tablet not more frequently than every 4 hours	derived	spelled number (one tablet)
+cdc2022-opioid-s22-05	3	at least 4	tablet not more frequently than every 4 hours as needed for	geq	-
+cdc2022-opioid-s22-05	4	exactly 1	one tablet every 4 hours	derived	spelled number (one tablet)
+cdc2022-opioid-s22-05	4	exactly 4	one tablet every 4 hours	eq	-
+cdc2022-opioid-s23-20	3	more than 4	if needed less frequently than every 4 hours and the prescription	gt	-
+cdc2022-opioid-s25-18	1	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	2	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	3	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	4	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	5	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	6	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	7	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	8	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	9	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	10	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	11	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	12	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	13	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	14	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	15	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	16	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	17	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	18	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	19	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	20	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s25-18	21	at least 1	function, or both for at least 1 month after delivery without	geq	-
+cdc2022-opioid-s27-02	1	at least 2	multiple joints	derived	multiple = at least 2
+cdc2022-opioid-s27-14	1	at least 65	aged ≥65 years	geq	-
+cdc2022-opioid-s30-07	2	exactly 2	two nonopioid medications	derived	spelled number
+cdc2022-opioid-s31-04	2	at least 1	for at least 1 week	geq	-
+cdc2022-opioid-s31-04	3	at least 60	60 mg daily of oral morphine	lead	the example dosage read as a minimum; PR8 lead
+cdc2022-opioid-s31-04	4	at least 30	30 mg daily of oral oxycodone	lead	the example dosage read as a minimum; PR8 lead
+cdc2022-opioid-s32-20	1	at least 5	to a single dose of approximately 5–10 MME or a	range-low	-
+cdc2022-opioid-s32-20	1	at most 10	a single dose of approximately 5–10 MME or a daily	range-high	-
+cdc2022-opioid-s32-20	2	at least 20	MME or a daily dosage of 20–30 MME/day	range-low	-
+cdc2022-opioid-s32-20	2	at most 30	or a daily dosage of 20–30 MME/day	range-high	-
+cdc2022-opioid-s32-21	1	at least 50	from increasing opioid dosages to ≥50 MME/day but are exposed	geq	-
+cdc2022-opioid-s32-22	1	more than 50	Additional dosage increases beyond 50 MME/day	gt	-
+cdc2022-opioid-s33-01	11	exactly 5	containing hydrocodone 5 mg and acetaminophen 325 mg taken four times	eq	-
+cdc2022-opioid-s33-01	11	exactly 325	containing hydrocodone 5 mg and acetaminophen 325 mg taken four times	eq	-
+cdc2022-opioid-s33-01	11	exactly 4	taken four times a day	derived	spelled number
+cdc2022-opioid-s33-01	14	exactly 10	extended-release tablets containing oxycodone 10 mg and taken twice	eq	-
+cdc2022-opioid-s33-01	14	exactly 2	taken twice a day	derived	spelled number
+cdc2022-opioid-s34-04	1	at least 65	initiating opioids for patients aged ≥65 years and patients with	geq	-
+cdc2022-opioid-s34-04	4	at least 65	initiating opioids for patients aged ≥65 years and patients with	geq	-
+cdc2022-opioid-s34-09	1	at least 50	increasing total opioid dosage to ≥50 MME/day	geq	-
+cdc2022-opioid-s34-09	2	more than 50	considering that dosage increases to >50 MME/day are unlikely to	gt	-
+cdc2022-opioid-s34-10	1	at least 50	reaches or exceeds 50 MME/day	geq	-
+cdc2022-opioid-s34-10	2	at least 50	reaches or exceeds 50 MME/day	geq	-
+cdc2022-opioid-s34-22	2	exactly 2500	hydrocodone bitartrate 2.5 mg	derived	2.5 mg = 2500 micrograms (ACE counts are integers)
+cdc2022-opioid-s34-22	2	exactly 325	hydrocodone bitartrate 2.5 mg/acetaminophen 325 mg	eq	-
+cdc2022-opioid-s37-10	1	at least 2	more than one respiratory depressant	derived	more than one = at least 2
+cdc2022-opioid-s38-03	5	more than 1	more than one opioid	derived	spelled number
+cdc2022-opioid-s39-01	2	1	a weekly decrease	derived	weekly = an interval of 1 week
+cdc2022-opioid-s40-01	1	at least 8	and patients should wait at least 8–12 hours after the	geq	-
+cdc2022-opioid-s40-01	3	at least 12	at least 12–24 hours after the	geq	-
+cdc2022-opioid-s40-14	1	at least 1	If opioids are continued for ≥1 month	geq	-
+cdc2022-opioid-s40-14	2	at least 1	If opioids are continued for ≥1 month	geq	-
+cdc2022-opioid-s40-16	4	at least 2	multiple times daily	derived	multiple = at least 2
+cdc2022-opioid-s40-16	4	1	multiple times daily	derived	daily = per 1 day
+cdc2022-opioid-s40-16	5	exactly 1	once-a-day dosing	derived	once a day = 1 dose per 1 day
+cdc2022-opioid-s40-16	5	1	once-a-day dosing	derived	once a day = per 1 day
+cdc2022-opioid-s42-15	1	0.5	reducing the daily dosage to 50%	derived	50% = a factor of 0.5
+cdc2022-opioid-s42-15	2	more than 3	opioids are used continuously for >3 days but for <1	gt	-
+cdc2022-opioid-s42-15	2	less than 1	for >3 days but for <1 week	lt	-
+cdc2022-opioid-s42-16	1	at least 1	have taken opioids continuously for ≥1 week but <1 month	geq	-
+cdc2022-opioid-s42-16	1	less than 1	continuously for ≥1 week but <1 month	lt	-
+cdc2022-opioid-s42-16	2	exactly 2	daily dosage by approximately 20% every 2 days	eq	-
+cdc2022-opioid-s44-04	3	at least 2	every 2–3 days for the	range-low	-
+cdc2022-opioid-s44-04	3	at most 3	every 2–3 days for the first	range-high	-
+cdc2022-opioid-s44-04	3	1	for the first week	derived	the first week = a window of 1 week
+cdc2022-opioid-s44-04	4	at least 2	every 2–3 days for the	range-low	-
+cdc2022-opioid-s44-04	4	at most 3	every 2–3 days for the first	range-high	-
+cdc2022-opioid-s44-04	4	1	for the first week	derived	the first week = a window of 1 week
+cdc2022-opioid-s44-17	6	at least 30	a 30% improvement in scores	lead	a 30% improvement read as at least 30 percent; PR8 lead
+cdc2022-opioid-s44-17	7	exactly 3	three-item PEG assessment scale	derived	spelled number
+cdc2022-opioid-s47-16	1	at least 72	should be observed for at least 72 hours	geq	-
+cdc2022-opioid-s47-16	2	at least 4	4–7 days if exposed	range-low	-
+cdc2022-opioid-s47-16	3	at least 4	4–7 days if exposed	range-low	-
+cdc2022-opioid-s47-16	4	at least 5	to buprenorphine or ER/LA opioids and 5–7 days if exposed	range-low	-
+cdc2022-opioid-s48-02	1	at least 65	especially important in patients aged ≥65 years to better assess	geq	-
+cdc2022-opioid-s48-02	2	at least 65	especially important in patients aged ≥65 years to better assess	geq	-
+cdc2022-opioid-s54-15	1	at least 2	repeatedly negative	derived	repeatedly = at least 2 tests
+cdc2022-opioid-s54-15	2	at least 2	repeatedly negative	derived	repeatedly = at least 2 tests
+cdc2022-opioid-s57-05	1	at least 2	at least two of 11 defined criteria	derived	spelled number
+cdc2022-opioid-s57-05	1	at most 1	within a year	derived	within a year = at most 1 year
+cdc2022-opioid-s57-07	1	exactly 2	mild (2–3 criteria)	derived	range enumerated: one rule per integer member
+cdc2022-opioid-s57-07	1	at most 1	-	derived	12-month window of the criteria passage (s57-05: within a year)
+cdc2022-opioid-s57-07	2	exactly 3	mild (2–3 criteria)	derived	range enumerated: one rule per integer member
+cdc2022-opioid-s57-07	2	at most 1	-	derived	12-month window of the criteria passage (s57-05: within a year)
+cdc2022-opioid-s57-07	3	exactly 4	moderate (4–5 criteria)	derived	range enumerated: one rule per integer member
+cdc2022-opioid-s57-07	3	at most 1	-	derived	12-month window of the criteria passage (s57-05: within a year)
+cdc2022-opioid-s57-07	4	exactly 5	moderate (4–5 criteria)	derived	range enumerated: one rule per integer member
+cdc2022-opioid-s57-07	4	at most 1	-	derived	12-month window of the criteria passage (s57-05: within a year)
+cdc2022-opioid-s57-07	5	at least 6	≥6 criteria	geq	-
+cdc2022-opioid-s57-07	5	at most 1	-	derived	12-month window of the criteria passage (s57-05: within a year)
+cdc2022-opioid-s59-12	1	at least 7	A minimum of 7–10 days free of	geq	-
+cdc2022-opioid-s60-14	2	2	twice per day	derived	twice = 2
+cdc2022-opioid-s60-14	2	1	twice per day	derived	per day = per 1 day
+cdc2022-opioid-s9-05	8	at least 18	pain care for outpatients aged ≥18 years with acute pain	geq	-
+cdc2022-opioid-s9-05	12	less than 1	duration of <1 month	lt	-
+cdc2022-opioid-s9-05	13	at least 1	duration of 1–3 months	range-low	-
+cdc2022-opioid-s9-05	13	at most 3	duration of 1–3 months	range-high	-
+cdc2022-opioid-s9-05	14	more than 3	duration of >3 months	gt	-
+cdc2022-opioid-s9-05	15	less than 1	duration of <1 month	lt	-
+cdc2022-opioid-s9-05	16	at least 1	duration of 1–3 months	range-low	-
+cdc2022-opioid-s9-05	16	at most 3	duration of 1–3 months	range-high	-
+cdc2022-opioid-s9-05	17	more than 3	duration of >3 months	gt	-
