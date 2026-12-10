@@ -47,6 +47,7 @@ pub fn append_db(arena: &ETermArena, target: &mut Vec<EClause>, mut rest: Vec<EC
             arena.nodes@,
             rest@,
         ),
+        old(target)@.is_prefix_of(final(target)@),
 {
     let ghost left = target@;
     let ghost right = rest@;
@@ -67,6 +68,7 @@ pub fn append_db(arena: &ETermArena, target: &mut Vec<EClause>, mut rest: Vec<EC
             if i < left.len() { assert(target@[i] == left[i]); }
             else { assert(target@[i] == right[i - left.len()]); }
         });
+        assert(target@.subrange(0, left.len() as int) =~= left);
     }
 }
 
