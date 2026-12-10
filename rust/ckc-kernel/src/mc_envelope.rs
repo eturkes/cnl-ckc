@@ -339,36 +339,43 @@ pub fn clause_maps(arena: &ETermArena, prog: &EMcProgram) -> (out: EClauseMaps)
         crate::k2_term::arena_ok(arena),
         crate::mc_load::mc_program_ok(arena.nodes@, prog),
 {
-    let mut offs: Vec<usize> = Vec::new();
-    let mut counts: Vec<usize> = Vec::new();
-    let mut nonlocal: Vec<Vec<usize>> = Vec::new();
-    let mut g = 0usize;
+    let mut maps = EClauseMaps { offs: Vec::new(), counts: Vec::new(), nonlocal: Vec::new() };
+    maps_extend(arena, prog, &mut maps, 0);
+    maps
+}
+
+// The coordinates of clauses g0.. appended (S6: a call's suffix over the base's maps, which the
+// epoch truncates back). Untrusted data: a claim's coordinates only pick the clause instance the
+// checker then checks, so no invariant ties them to the program.
+pub fn maps_extend(arena: &ETermArena, prog: &EMcProgram, maps: &mut EClauseMaps, g0: usize)
+    requires
+        crate::k2_term::arena_ok(arena),
+        crate::mc_load::mc_program_ok(arena.nodes@, prog),
+{
+    let mut g = g0;
     while g < prog.clauses.len()
         invariant
             crate::k2_term::arena_ok(arena),
             crate::mc_load::mc_program_ok(arena.nodes@, prog),
-            g <= prog.clauses@.len(),
-            offs@.len() == counts@.len(),
         decreases prog.clauses.len() - g,
     {
         let d = prog.doc[g];
-        if d == offs.len() {
-            offs.push(g);
-            counts.push(0);
+        if d == maps.offs.len() {
+            maps.offs.push(g);
+            maps.counts.push(0);
         }
-        if d < counts.len() {
-            let c = counts[d];
+        if d < maps.counts.len() {
+            let c = maps.counts[d];
             if c < usize::MAX {
-                counts.set(d, c + 1);
+                maps.counts.set(d, c + 1);
             }
         }
         proof {
             assert(crate::k2_engine::clause_valid(arena.nodes@, &prog.clauses@[g as int]));
         }
-        nonlocal.push(clause_nonlocal(arena, &prog.clauses[g]));
+        maps.nonlocal.push(clause_nonlocal(arena, &prog.clauses[g]));
         g += 1;
     }
-    EClauseMaps { offs, counts, nonlocal }
 }
 
 // The keys of c's non-local variables, ascending: in its head or a positive body item, or in a
@@ -1079,8 +1086,45 @@ pub fn read_cert(
     Ok((EMcCertificate { identity, claims }, Ghost(ws)))
 }
 
-// Spike entry: the composition's clause maps from a scratch load, then both files (+ the
-// program's clause count); T2b of the model file carried out.
+// The envelope over a loaded composition (S6 4b): the clause maps extended over clauses g0..
+// (the epoch truncates them back), then both files read in a scratch arena — their outputs are
+// owned bytes, so no root of that arena escapes and the composition's arena never grows; T2b of
+// the model file carried out.
+pub fn read_env(
+    arena: &ETermArena,
+    prog: &EMcProgram,
+    maps: &mut EClauseMaps,
+    g0: usize,
+    model: &Vec<u8>,
+    cert: &Vec<u8>,
+) -> (r: Result<(Vec<Vec<u8>>, EMcCertificate), crate::contract::EEnvelopeFail>)
+    requires
+        crate::k2_term::arena_ok(arena),
+        crate::mc_load::mc_program_ok(arena.nodes@, prog),
+    ensures
+        !(r matches Err(crate::contract::EEnvelopeFail::Input(_))),
+        r matches Ok((lines, c)) ==> model@ == model_file(bytes_seq(lines@)),
+{
+    maps_extend(arena, prog, maps, g0);
+    let mut scratch = crate::k2_reject::empty_arena();
+    let lines = match read_model(&mut scratch, model) {
+        Ok((l, _)) => l,
+        Err(n) => return Err(
+            crate::contract::EEnvelopeFail::Envelope { certificate: false, line: n },
+        ),
+    };
+    let c = match read_cert(&mut scratch, cert, &lines, maps, prog.clauses.len()) {
+        Ok((c, _)) => c,
+        Err((_, true)) => return Err(crate::contract::EEnvelopeFail::NumberSize),
+        Err((n, false)) => return Err(
+            crate::contract::EEnvelopeFail::Envelope { certificate: true, line: n },
+        ),
+    };
+    Ok((lines, c))
+}
+
+// Spike entry (the cold path): a scratch load of the composition, then the envelope over it (+ the
+// program's clause count).
 pub fn read_envelope(
     docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
@@ -1095,21 +1139,11 @@ pub fn read_envelope(
         Ok(p) => p,
         Err(e) => return Err(crate::contract::EEnvelopeFail::Input(e)),
     };
-    let maps = clause_maps(&arena, &prog);
-    let lines = match read_model(&mut arena, model) {
-        Ok((l, _)) => l,
-        Err(n) => return Err(
-            crate::contract::EEnvelopeFail::Envelope { certificate: false, line: n },
-        ),
-    };
-    let c = match read_cert(&mut arena, cert, &lines, &maps, prog.clauses.len()) {
-        Ok((c, _)) => c,
-        Err((_, true)) => return Err(crate::contract::EEnvelopeFail::NumberSize),
-        Err((n, false)) => return Err(
-            crate::contract::EEnvelopeFail::Envelope { certificate: true, line: n },
-        ),
-    };
-    Ok((lines, c, prog.clauses.len()))
+    let mut maps = EClauseMaps { offs: Vec::new(), counts: Vec::new(), nonlocal: Vec::new() };
+    match read_env(&arena, &prog, &mut maps, 0, model, cert) {
+        Ok((lines, c)) => Ok((lines, c, prog.clauses.len())),
+        Err(e) => Err(e),
+    }
 }
 
 } // verus!
