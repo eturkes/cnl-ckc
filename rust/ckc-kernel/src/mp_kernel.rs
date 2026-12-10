@@ -677,7 +677,7 @@ fn int_in(arena: &mut ETermArena, n: usize, inner: &[u8], inner_s: Ghost<Seq<cha
 }
 
 // D2's rendering of a failing stage (mc D9 + ta D1(a) + R6) over the checked arena.
-fn render_fail(
+pub fn render_fail(
     arena: &mut ETermArena,
     d: &crate::mc_check::EMcDecoded,
     f: crate::mc_check::EMcFail,
@@ -1035,9 +1035,85 @@ fn render_fail(
     }
 }
 
+// D3's verified rows over the checked composition: `model`'s listing lines | `model-check`'s
+// meter over n documents.
+pub fn verified_out(
+    arena: &ETermArena,
+    d: &crate::mc_check::EMcDecoded,
+    Ghost(model): Ghost<Seq<Seq<u8>>>,
+    meter: bool,
+    n: usize,
+) -> (r: (EOut, Ghost<Seq<Term>>))
+    requires
+        arena_ok(arena),
+        crate::mc_check::decoded_ok(arena.nodes@, d),
+        terms_decode(model, d.m.ms@),
+    ensures
+        r.0.rc == 0,
+        model_listing(model, r.1@),
+        meter ==> r.0@ == mp_out(MpOutcome::Meter(n as nat, r.1@.len())),
+        !meter ==> r.0@ == mp_out(MpOutcome::Model(r.1@)),
+{
+    let sorted = listing(arena, d);
+    let ghost rr = crate::k2_sort::root_terms(arena, sorted@);
+    let out = if meter {
+        meter_out(n, sorted.len())
+    } else {
+        lines_out(arena, &sorted)
+    };
+    let o = EOut { rc: 0, out, err: Vec::new() };
+    proof {
+        assert(terms_decode(model, d.m.ms@));
+        assert(model_listing(model, rr));
+        reveal(mp_out);
+        reveal(ok);
+        if meter {
+            assert(mp_out(MpOutcome::Meter(n as nat, rr.len())) == o@);
+        } else {
+            assert(mp_out(MpOutcome::Model(rr)) == o@);
+        }
+    }
+    (o, Ghost(rr))
+}
+
+// `model <question>`'s verified row: mc D7's answers file over the result root.
+pub fn answers_out(
+    arena: &mut ETermArena,
+    qy: &crate::k2_answers::EQuery,
+    qsha: &[u8],
+    result: usize,
+) -> (o: EOut)
+    requires
+        root_ok(old(arena), result),
+        qy.qid@ == qy.file@.qid,
+    ensures
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
+        o@ == mp_out(
+            MpOutcome::Answers(
+                ckc_spec::v1text::AnswersFile {
+                    qid: qy.file@.qid,
+                    qsha: qsha@,
+                    result: old(arena)@[result as int],
+                },
+            ),
+        ),
+{
+    let ghost t = arena@[result as int];
+    let o = crate::k2_answers::print_answers_exec(arena, qy.qid.as_slice(), qsha, result);
+    proof {
+        reveal(mp_out);
+        assert(mp_out(
+            MpOutcome::Answers(
+                ckc_spec::v1text::AnswersFile { qid: qy.file@.qid, qsha: qsha@, result: t },
+            ),
+        ) == o@);
+    }
+    o
+}
+
 // answers_verified from its witnesses (mc_check::answer_verified_intro's pattern: custody's match
 // + the existential, out of the driver's context).
-proof fn answers_verified_intro(
+pub proof fn answers_verified_intro(
     docs: Seq<Seq<u8>>,
     facts: Seq<Seq<u8>>,
     patient: nat,

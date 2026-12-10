@@ -6,7 +6,7 @@ use crate::mc_envelope::EClauseMaps;
 use crate::mc_index::ERootTable;
 use crate::mc_load::EMcProgram;
 use ckc_spec::model::{EMcCertificate, EMcInput, EMcOutcome, Program};
-use ckc_spec::replay::ESrc;
+use ckc_spec::replay::{EOut, ESrc};
 use ckc_spec::term::Term;
 use ckc_spec::v1text::{DocClause, DocFile};
 use vstd::prelude::*;
@@ -30,11 +30,21 @@ pub struct EMcBase {
     src: Ghost<Seq<Seq<u8>>>,
 }
 
-// A call's question: the certificate check over a slice (None = every clause) | a question's
-// answers over its slice.
+// A call's question: mc's certificate check over a slice (None = every clause) | mc's answer to a
+// question over its slice | mp's `model` listing | mp's `model-check` meter (both over the whole
+// program) | mp's answers file (slice, question, the question's sha256: the shell hashes).
 pub enum EAsk {
     Check(Option<Vec<usize>>),
     Answer(Vec<usize>, ESrc),
+    Model,
+    ModelCheck,
+    Answers(Vec<usize>, ESrc, Vec<u8>),
+}
+
+// A call's reply: mc's outcome (Check | Answer) | mp D2's row (Model | ModelCheck | Answers).
+pub enum EReply {
+    Mc(EMcOutcome),
+    Mp(EOut),
 }
 
 // A call's model + certificate: decoded texts (the library form) | the producer's two files (the
@@ -100,7 +110,54 @@ pub open spec fn answer_claim(
         )
 }
 
-// The cold bindings' own claims (mc_check_model | mc_answer) over the call's whole composition.
+// mp's verified rows over env (the whole program): `model`'s listing | `model-check`'s meter.
+pub open spec fn model_claim(
+    docs: Seq<Seq<u8>>,
+    facts: Seq<Seq<u8>>,
+    patient: nat,
+    identity: Seq<u8>,
+    meter: bool,
+    env: EEnv,
+    o: ckc_spec::replay::Out,
+) -> bool {
+    exists|texts: Seq<Seq<u8>>, ct: ckc_spec::model::CertText|
+        #![trigger env_claim(env, texts, ct)]
+        env_claim(env, texts, ct) && if meter {
+            ckc_spec::mp::model_check_verified(docs, facts, patient, identity, texts, ct, o)
+        } else {
+            ckc_spec::mp::model_verified(docs, facts, patient, identity, texts, ct, o)
+        }
+}
+
+pub open spec fn answers_claim(
+    docs: Seq<Seq<u8>>,
+    facts: Seq<Seq<u8>>,
+    patient: nat,
+    identity: Seq<u8>,
+    slice: Seq<usize>,
+    env: EEnv,
+    query: ESrc,
+    qsha: Seq<u8>,
+    o: ckc_spec::replay::Out,
+) -> bool {
+    exists|texts: Seq<Seq<u8>>, ct: ckc_spec::model::CertText|
+        #![trigger env_claim(env, texts, ct)]
+        env_claim(env, texts, ct) && ckc_spec::mp::answers_verified(
+            docs,
+            facts,
+            patient,
+            identity,
+            ckc_spec::model::slice_set(slice),
+            texts,
+            ct,
+            query@,
+            qsha,
+            o,
+        )
+}
+
+// The cold bindings' own claims over the call's whole composition: mc_check_model | mc_answer =
+// an Mc reply; mp_model | mp_model_check | mp_answer = an Mp reply holding a D2 row.
 pub open spec fn call_ok(
     ask: EAsk,
     docs: Seq<Seq<u8>>,
@@ -108,19 +165,66 @@ pub open spec fn call_ok(
     patient: nat,
     identity: Seq<u8>,
     env: EEnv,
-    out: Result<EMcOutcome, EEnvelopeFail>,
+    out: Result<EReply, EEnvelopeFail>,
 ) -> bool {
-    match ask {
-        EAsk::Check(slice) => out matches Ok(EMcOutcome::Verified) ==> check_claim(
-            docs,
-            facts,
-            patient,
-            identity,
-            slice,
-            env,
-        ),
-        EAsk::Answer(slice, query) => out matches Ok(EMcOutcome::VerifiedResult(b))
-            ==> answer_claim(docs, facts, patient, identity, slice@, env, query, b@),
+    out matches Ok(y) ==> match ask {
+        EAsk::Check(slice) => {
+            y matches EReply::Mc(o) && (o is Verified ==> check_claim(
+                docs,
+                facts,
+                patient,
+                identity,
+                slice,
+                env,
+            ))
+        },
+        EAsk::Answer(slice, query) => {
+            y matches EReply::Mc(o) && (o matches EMcOutcome::VerifiedResult(b) ==> answer_claim(
+                docs,
+                facts,
+                patient,
+                identity,
+                slice@,
+                env,
+                query,
+                b@,
+            ))
+        },
+        EAsk::Model => {
+            y matches EReply::Mp(o) && ckc_spec::mp::d2_row(o@) && (o.rc == 0 ==> model_claim(
+                docs,
+                facts,
+                patient,
+                identity,
+                false,
+                env,
+                o@,
+            ))
+        },
+        EAsk::ModelCheck => {
+            y matches EReply::Mp(o) && ckc_spec::mp::d2_row(o@) && (o.rc == 0 ==> model_claim(
+                docs,
+                facts,
+                patient,
+                identity,
+                true,
+                env,
+                o@,
+            ))
+        },
+        EAsk::Answers(slice, query, qsha) => {
+            y matches EReply::Mp(o) && ckc_spec::mp::d2_row(o@) && (o.rc == 0 ==> answers_claim(
+                docs,
+                facts,
+                patient,
+                identity,
+                slice@,
+                env,
+                query,
+                qsha@,
+                o@,
+            ))
+        },
     }
 }
 
@@ -180,8 +284,8 @@ impl EMcBase {
         self.src@
     }
 
-    // One call (S6 step 4): run_check | run_answer over the grown arena + program, the outcome
-    // rendered to owned bytes inside them; then the one A′ rewind — every vector the call grew
+    // One call (S6 step 4): run_check | run_answer over the grown arena + program, the reply
+    // rendered to owned bytes inside them (mc's outcome | mp's D2 row); then the one A′ rewind — every vector the call grew
     // truncated to its base length (the clause maps included), the ghost documents + facts
     // restored; ns, nt, the verdict + src never move. Document(i) indexes the call's patient
     // documents.
@@ -192,7 +296,7 @@ impl EMcBase {
         identity: &[u8],
         env: EEnv,
         ask: &EAsk,
-    ) -> (r: (EMcBase, Result<EMcOutcome, EEnvelopeFail>))
+    ) -> (r: (EMcBase, Result<EReply, EEnvelopeFail>))
         ensures
             r.0.kb() == self.kb(),
             r.0.src() == self.src(),
@@ -221,8 +325,8 @@ impl EMcBase {
         let mo = maps.offs.len();
         let mc = maps.counts.len();
         let mn = maps.nonlocal.len();
-        let (mut prog, out) = match ask {
-            EAsk::Check(slice) => run_check(
+        let (mut prog, out) = if is_question(ask) {
+            run_answer(
                 &mut arena,
                 prog,
                 &ns,
@@ -233,10 +337,11 @@ impl EMcBase {
                 facts,
                 identity,
                 env,
-                slice,
+                ask,
                 Ghost(src@),
-            ),
-            EAsk::Answer(slice, query) => run_answer(
+            )
+        } else {
+            run_check(
                 &mut arena,
                 prog,
                 &ns,
@@ -247,10 +352,9 @@ impl EMcBase {
                 facts,
                 identity,
                 env,
-                slice,
-                query,
+                ask,
                 Ghost(src@),
-            ),
+            )
         };
         arena.nodes.truncate(n0);
         prog.clauses.truncate(c0);
@@ -655,14 +759,10 @@ fn decode_admit(
     (
         Vec<Vec<u8>>,
         EMcCertificate,
-        Result<
-            (
-                crate::mc_model::EMcModel,
-                Vec<crate::mc_cert::EMcDClaim>,
-                Ghost<ckc_spec::model::Certificate>,
-            ),
-            EMcFail,
-        >,
+        crate::mc_model::EMcModel,
+        Vec<crate::mc_cert::EMcDClaim>,
+        Ghost<ckc_spec::model::Certificate>,
+        Option<EMcFail>,
     ),
     EEnvelopeFail,
 >)
@@ -673,29 +773,38 @@ fn decode_admit(
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         crate::mc_load::grown(old(prog), final(prog)),
         out matches Err(EEnvelopeFail::Input(EMcInput::Document(i))) ==> i < pdocs@.len(),
-        out matches Ok((model, cert, Err(f))) ==> (f is Admission || f is TermSize),
-        out matches Ok((model, cert, Ok((m, ds, c)))) ==> {
+        out matches Ok((model, cert, m, ds, c, f)) ==> {
             &&& env_claim(env, ckc_spec::model::bytes_seq(model@), cert@)
             &&& crate::mc_load::mc_program_ok(final(arena).nodes@, final(prog))
             &&& crate::mc_model::model_ok(final(arena).nodes@, &m)
             &&& crate::mc_cert::dcert_ok(final(arena).nodes@, ds@, c@)
-            &&& old(prog).ds@.is_prefix_of(final(prog).ds@)
-            &&& ckc_spec::model::docs_decode(
-                ckc_spec::model::bytes_seq(pdocs@),
-                final(prog).ds@.subrange(old(prog).ds@.len() as int, final(prog).ds@.len() as int),
-            )
-            &&& ckc_spec::model::terms_decode(ckc_spec::model::bytes_seq(facts@), final(prog).fs@)
-            &&& ckc_spec::model::terms_decode(ckc_spec::model::bytes_seq(model@), m.ms@)
-            &&& ckc_spec::model::cert_decodes(cert@, c@)
             &&& m.ms@.len() == model@.len()
-            &&& ckc_spec::model::admitted(
-                ckc_spec::model::program_of(
-                    final(prog).ds@,
+            &&& (f matches Some(g) ==> (g is Admission || g is TermSize))
+            &&& (f is None ==> {
+                &&& old(prog).ds@.is_prefix_of(final(prog).ds@)
+                &&& ckc_spec::model::docs_decode(
+                    ckc_spec::model::bytes_seq(pdocs@),
+                    final(prog).ds@.subrange(
+                        old(prog).ds@.len() as int,
+                        final(prog).ds@.len() as int,
+                    ),
+                )
+                &&& ckc_spec::model::terms_decode(
+                    ckc_spec::model::bytes_seq(facts@),
                     final(prog).fs@,
-                    old(prog).ds@.len() as nat,
-                    identity,
-                ),
-            )
+                )
+                &&& ckc_spec::model::terms_decode(ckc_spec::model::bytes_seq(model@), m.ms@)
+                &&& ckc_spec::model::cert_decodes(cert@, c@)
+                &&& final(prog).docids@.len() == final(prog).ds@.len()
+                &&& ckc_spec::model::admitted(
+                    ckc_spec::model::program_of(
+                        final(prog).ds@,
+                        final(prog).fs@,
+                        old(prog).ds@.len() as nat,
+                        identity,
+                    ),
+                )
+            })
         },
 {
     let ghost b = *prog;
@@ -786,6 +895,7 @@ fn decode_admit(
                             }
                         }
                         assert(ckc_spec::model::admitted(p));
+                        assert(prog.docids@.len() == prog.ds@.len());
                         assert forall|k: int|
                             0 <= k < pdocs@.len() implies ckc_spec::model::decode_doc(
                             #[trigger] ckc_spec::model::bytes_seq(pdocs@)[k],
@@ -794,17 +904,64 @@ fn decode_admit(
                             assert(pds[k] == prog.ds@[b.ds@.len() + k]);
                         }
                     }
-                    Ok((model, cert, Ok((m, ds, c))))
+                    Ok((model, cert, m, ds, c, None))
                 },
-                other => Ok((model, cert, Err(fail_of(other)))),
+                other => Ok((model, cert, m, ds, c, Some(fail_of(other)))),
             }
         },
-        _ => Ok((model, cert, Err(fail_of(admit_copy(verdict))))),
+        _ => Ok((model, cert, m, ds, c, Some(fail_of(admit_copy(verdict))))),
+    }
+}
+
+// Answer + Answers take the question path; Check, Model + ModelCheck the certificate check.
+fn is_question(ask: &EAsk) -> (b: bool)
+    ensures
+        b == (*ask is Answer || *ask is Answers),
+{
+    match ask {
+        EAsk::Answer(..) => true,
+        EAsk::Answers(..) => true,
+        _ => false,
+    }
+}
+
+// A failing stage's reply (an admission refusal, then any later stage): mc's outcome | mp D2's
+// row over the decoded composition (the docid, the model fact's root, the derivable head's root).
+fn fail_reply(
+    arena: &mut ETermArena,
+    d: &EMcDecoded,
+    f: EMcFail,
+    model: &Vec<Vec<u8>>,
+    mc: bool,
+) -> (y: EReply)
+    requires
+        crate::k2_term::arena_ok(old(arena)),
+        crate::mc_check::decoded_ok(old(arena).nodes@, d),
+        d.m.ms@.len() == model@.len(),
+        f matches EMcFail::Unclaimed(i) ==> i < model@.len(),
+        f matches EMcFail::Closure { head, .. } ==> crate::k2_term::root_ok(old(arena), head),
+    ensures
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
+        mc ==> (y matches EReply::Mc(o) && !(o is Verified) && !(o is VerifiedResult)),
+        !mc ==> (y matches EReply::Mp(o) && ckc_spec::mp::d2_row(o@) && o.rc != 0),
+{
+    if mc {
+        let o = crate::mc_check::outcome_of(arena, f, model);
+        proof {
+            let s = arena.nodes@;
+            assert(s.is_prefix_of(s)) by {
+                assert(s.take(s.len() as int) =~= s);
+            }
+        }
+        EReply::Mc(o)
+    } else {
+        EReply::Mp(crate::mp_kernel::render_fail(arena, d, f))
     }
 }
 
 // The certificate check of one call (S6 step 4): decoding + admission, then mc's accept stages
-// over the slice; the outcome rendered (owned) before the epoch's rewind.
+// over the slice (Check's; the whole program for Model + ModelCheck); the reply rendered to owned
+// bytes before the epoch's rewind (mc's outcome | mp D2's row).
 fn run_check(
     arena: &mut ETermArena,
     prog: EMcProgram,
@@ -816,30 +973,45 @@ fn run_check(
     facts: &Vec<Vec<u8>>,
     identity: &[u8],
     env: EEnv,
-    slice: &Option<Vec<usize>>,
+    ask: &EAsk,
     Ghost(src): Ghost<Seq<Seq<u8>>>,
-) -> (r: (EMcProgram, Result<EMcOutcome, EEnvelopeFail>))
+) -> (r: (EMcProgram, Result<EReply, EEnvelopeFail>))
     requires
         base_ok(old(arena), &prog, ns@, nt, *verdict),
         ckc_spec::model::docs_decode(src, prog.ds@),
+        *ask is Check || *ask is Model || *ask is ModelCheck,
     ensures
-        crate::k2_term::arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         crate::mc_load::grown(&prog, &r.0),
         r.1 matches Err(EEnvelopeFail::Input(EMcInput::Document(i))) ==> i < pdocs@.len(),
-        r.1 matches Ok(EMcOutcome::Verified) ==> check_claim(
+        call_ok(
+            *ask,
             src + ckc_spec::model::bytes_seq(pdocs@),
             ckc_spec::model::bytes_seq(facts@),
             prog.ds@.len() as nat,
             identity@,
-            *slice,
             env,
+            r.1,
         ),
 {
+    let whole: Option<Vec<usize>> = None;
+    let slice = match ask {
+        EAsk::Check(s) => s,
+        _ => &whole,
+    };
+    let mc = match ask {
+        EAsk::Check(_) => true,
+        _ => false,
+    };
+    let meter = match ask {
+        EAsk::ModelCheck => true,
+        _ => false,
+    };
     let mut p = prog;
     let ghost b = p;
     let ghost a0 = arena.nodes@;
     let ghost env0 = env;
+    let ghost docs = src + ckc_spec::model::bytes_seq(pdocs@);
     let dec = decode_admit(
         arena,
         &mut p,
@@ -852,20 +1024,26 @@ fn run_check(
         env,
         Ghost(identity@),
     );
+    let ghost a1 = arena.nodes@;
     match dec {
         Err(e) => (p, Err(e)),
-        Ok((model, cert, Err(f))) => {
-            let o = crate::mc_check::outcome_of(arena, f, &model);
-            (p, Ok(o))
+        Ok((model, cert, m, ds, c, Some(f))) => {
+            let d = EMcDecoded { prog: p, m, ds, c };
+            let y = fail_reply(arena, &d, f, &model, mc);
+            let EMcDecoded { prog: p2, .. } = d;
+            proof {
+                crate::k2_load::prefix_chain(a0, a1, arena.nodes@);
+            }
+            (p2, Ok(y))
         },
-        Ok((model, cert, Ok((m, ds, c)))) => {
+        Ok((model, cert, m, ds, c, None)) => {
             let ghost pb: nat = b.ds@.len() as nat;
             let ghost ms = m.ms@;
             let ghost cc = c@;
+            let ghost texts = ckc_spec::model::bytes_seq(model@);
             let ghost pfull = ckc_spec::model::program_of(p.ds@, p.fs@, pb, identity@);
             let ghost q = ckc_spec::model::under(pfull, ckc_spec::model::slice_view(*slice));
             let active = crate::mc_check::active_of(slice, p.clauses.len());
-            let ghost a1 = arena.nodes@;
             let d = EMcDecoded { prog: p, m, ds, c };
             proof {
                 let p0 = ckc_spec::model::program_of(d.prog.ds@, d.prog.fs@, 0, Seq::empty());
@@ -888,47 +1066,85 @@ fn run_check(
                 identity,
                 &model,
             );
-            let o = match f {
-                None => EMcOutcome::Verified,
-                Some(f) => crate::mc_check::outcome_of(arena, f, &model),
-            };
-            let EMcDecoded { prog: p2, .. } = d;
+            let ghost a2 = arena.nodes@;
             proof {
-                crate::k2_load::prefix_chain(a0, a1, arena.nodes@);
-                if o is Verified {
-                    let pds = p2.ds@.subrange(pb as int, p2.ds@.len() as int);
+                crate::mc_check::decoded_prefix(a1, a2, &d);
+                if f is None {
+                    let pds = d.prog.ds@.subrange(pb as int, d.prog.ds@.len() as int);
                     docs_decode_concat(src, b.ds@, ckc_spec::model::bytes_seq(pdocs@), pds);
-                    assert(b.ds@ + pds =~= p2.ds@);
-                    assert(ckc_spec::model::docs_decode(
-                        src + ckc_spec::model::bytes_seq(pdocs@),
-                        p2.ds@,
-                    ));
+                    assert(b.ds@ + pds =~= d.prog.ds@);
+                    assert(ckc_spec::model::docs_decode(docs, d.prog.ds@));
                     assert(ckc_spec::model::terms_decode(
                         ckc_spec::model::bytes_seq(facts@),
-                        p2.fs@,
+                        d.prog.fs@,
                     ));
-                    assert(ckc_spec::model::terms_decode(ckc_spec::model::bytes_seq(model@), ms));
+                    assert(ckc_spec::model::terms_decode(texts, ms));
                     assert(ckc_spec::model::cert_decodes(cert@, cc));
                     assert(ckc_spec::model::check_verified(
-                        src + ckc_spec::model::bytes_seq(pdocs@),
+                        docs,
                         ckc_spec::model::bytes_seq(facts@),
                         pb,
                         identity@,
                         ckc_spec::model::slice_view(*slice),
-                        ckc_spec::model::bytes_seq(model@),
+                        texts,
                         cert@,
                     ));
-                    assert(env_claim(env0, ckc_spec::model::bytes_seq(model@), cert@));
+                    assert(env_claim(env0, texts, cert@));
                 }
             }
-            (p2, Ok(o))
+            let y = match f {
+                Some(g) => fail_reply(arena, &d, g, &model, mc),
+                None => if mc {
+                    EReply::Mc(EMcOutcome::Verified)
+                } else {
+                    let n = d.prog.docids.len();
+                    let (o, gr) = crate::mp_kernel::verified_out(arena, &d, Ghost(texts), meter, n);
+                    proof {
+                        assert(n as nat == docs.len());
+                        assert(*slice is None);
+                        assert(ckc_spec::mp::model_listing(texts, gr@));
+                        if meter {
+                            assert(ckc_spec::mp::model_check_verified(
+                                docs,
+                                ckc_spec::model::bytes_seq(facts@),
+                                pb,
+                                identity@,
+                                texts,
+                                cert@,
+                                o@,
+                            ));
+                        } else {
+                            assert(ckc_spec::mp::model_verified(
+                                docs,
+                                ckc_spec::model::bytes_seq(facts@),
+                                pb,
+                                identity@,
+                                texts,
+                                cert@,
+                                o@,
+                            ));
+                        }
+                        assert(ckc_spec::mp::d2_row(o@));
+                    }
+                    EReply::Mp(o)
+                },
+            };
+            let EMcDecoded { prog: p2, .. } = d;
+            proof {
+                crate::k2_load::prefix_chain(a0, a1, a2);
+                assert(a2.is_prefix_of(arena.nodes@)) by {
+                    assert(a2.take(a2.len() as int) =~= a2);
+                }
+                crate::k2_load::prefix_chain(a0, a2, arena.nodes@);
+            }
+            (p2, Ok(y))
         },
     }
 }
 
 // A question over one call (S6 step 4): custody first (D9), then the call's decoding +
-// admission, then mc's question stage, accept stages + answers; the result's bytes rendered before
-// the epoch's rewind.
+// admission, then mc's question stage, accept stages + answers; the reply rendered to owned bytes
+// before the epoch's rewind (mc's result bytes | mp's answers file).
 fn run_answer(
     arena: &mut ETermArena,
     prog: EMcProgram,
@@ -940,34 +1156,42 @@ fn run_answer(
     facts: &Vec<Vec<u8>>,
     identity: &[u8],
     env: EEnv,
-    slice: &Vec<usize>,
-    query: &ESrc,
+    ask: &EAsk,
     Ghost(src): Ghost<Seq<Seq<u8>>>,
-) -> (r: (EMcProgram, Result<EMcOutcome, EEnvelopeFail>))
+) -> (r: (EMcProgram, Result<EReply, EEnvelopeFail>))
     requires
         base_ok(old(arena), &prog, ns@, nt, *verdict),
         ckc_spec::model::docs_decode(src, prog.ds@),
+        *ask is Answer || *ask is Answers,
     ensures
-        crate::k2_term::arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         crate::mc_load::grown(&prog, &r.0),
         r.1 matches Err(EEnvelopeFail::Input(EMcInput::Document(i))) ==> i < pdocs@.len(),
-        r.1 matches Ok(EMcOutcome::VerifiedResult(bytes)) ==> answer_claim(
+        call_ok(
+            *ask,
             src + ckc_spec::model::bytes_seq(pdocs@),
             ckc_spec::model::bytes_seq(facts@),
             prog.ds@.len() as nat,
             identity@,
-            slice@,
             env,
-            *query,
-            bytes@,
+            r.1,
         ),
 {
+    let (slice, query) = match ask {
+        EAsk::Answer(s, q) => (s, q),
+        EAsk::Answers(s, q, _) => (s, q),
+        _ => return (prog, Err(EEnvelopeFail::NumberSize)),
+    };
+    let mc = match ask {
+        EAsk::Answer(..) => true,
+        _ => false,
+    };
     let mut p = prog;
     let ghost b = p;
     let ghost s0 = *arena;
     let ghost a0 = arena.nodes@;
     let ghost env0 = env;
+    let ghost docs = src + ckc_spec::model::bytes_seq(pdocs@);
     proof {
         crate::mc_load::grown_refl(&p);
     }
@@ -1013,14 +1237,20 @@ fn run_answer(
     }
     match dec {
         Err(e) => (p, Err(e)),
-        Ok((model, cert, Err(f))) => {
-            let o = crate::mc_check::outcome_of(arena, f, &model);
-            (p, Ok(o))
+        Ok((model, cert, m, ds, c, Some(f))) => {
+            let d = EMcDecoded { prog: p, m, ds, c };
+            let y = fail_reply(arena, &d, f, &model, mc);
+            let EMcDecoded { prog: p2, .. } = d;
+            proof {
+                crate::k2_load::prefix_chain(a0, a3, arena.nodes@);
+            }
+            (p2, Ok(y))
         },
-        Ok((model, cert, Ok((m, ds, c)))) => {
+        Ok((model, cert, m, ds, c, None)) => {
             let ghost pb: nat = b.ds@.len() as nat;
             let ghost ms = m.ms@;
             let ghost cc = c@;
+            let ghost texts = ckc_spec::model::bytes_seq(model@);
             proof {
                 crate::mc_answer::question_ok_prefix(s2.nodes@, a3, &eq, q);
             }
@@ -1036,29 +1266,22 @@ fn run_answer(
                 &model,
                 &cert,
             );
-            let o = match res {
-                Err(f) => crate::mc_check::outcome_of(arena, f, &model),
+            let ghost a4 = arena.nodes@;
+            let y = match res {
+                Err(f) => fail_reply(arena, &d, f, &model, mc),
                 Ok(root) => {
                     let ghost t = arena@[root as int];
-                    let mut bytes = crate::k2_term::term_line(arena, root);
                     proof {
-                        reveal_strlit(".\n");
-                        assert(ckc_spec::v1text::ascii(".\n"@).len() == 2);
-                    }
-                    bytes.pop();
-                    bytes.pop();
-                    proof {
-                        assert(bytes@ =~= ckc_spec::v1text::term_bytes(t));
                         let pds = d.prog.ds@.subrange(pb as int, d.prog.ds@.len() as int);
                         docs_decode_concat(src, b.ds@, ckc_spec::model::bytes_seq(pdocs@), pds);
                         assert(b.ds@ + pds =~= d.prog.ds@);
                         crate::mc_check::answer_verified_intro(
-                            src + ckc_spec::model::bytes_seq(pdocs@),
+                            docs,
                             ckc_spec::model::bytes_seq(facts@),
                             pb,
                             identity@,
                             ckc_spec::model::slice_set(slice@),
-                            ckc_spec::model::bytes_seq(model@),
+                            texts,
                             cert@,
                             query@,
                             ckc_spec::v1text::term_bytes(t),
@@ -1070,16 +1293,61 @@ fn run_answer(
                             cc,
                             t,
                         );
-                        assert(env_claim(env0, ckc_spec::model::bytes_seq(model@), cert@));
+                        assert(env_claim(env0, texts, cert@));
                     }
-                    EMcOutcome::VerifiedResult(bytes)
+                    match ask {
+                        EAsk::Answers(_, _, qsha) => {
+                            let o = crate::mp_kernel::answers_out(
+                                arena,
+                                &qy,
+                                qsha.as_slice(),
+                                root,
+                            );
+                            proof {
+                                crate::mp_kernel::answers_verified_intro(
+                                    docs,
+                                    ckc_spec::model::bytes_seq(facts@),
+                                    pb,
+                                    identity@,
+                                    ckc_spec::model::slice_set(slice@),
+                                    texts,
+                                    cert@,
+                                    query@,
+                                    qsha@,
+                                    o@,
+                                    qy.file@,
+                                    rows,
+                                    t,
+                                );
+                                assert(ckc_spec::mp::d2_row(o@));
+                            }
+                            EReply::Mp(o)
+                        },
+                        _ => {
+                            let mut bytes = crate::k2_term::term_line(arena, root);
+                            proof {
+                                reveal_strlit(".\n");
+                                assert(ckc_spec::v1text::ascii(".\n"@).len() == 2);
+                            }
+                            bytes.pop();
+                            bytes.pop();
+                            proof {
+                                assert(bytes@ =~= ckc_spec::v1text::term_bytes(t));
+                            }
+                            EReply::Mc(EMcOutcome::VerifiedResult(bytes))
+                        },
+                    }
                 },
             };
             let EMcDecoded { prog: p2, .. } = d;
             proof {
-                crate::k2_load::prefix_chain(a0, a3, arena.nodes@);
+                crate::k2_load::prefix_chain(a0, a3, a4);
+                assert(a4.is_prefix_of(arena.nodes@)) by {
+                    assert(a4.take(a4.len() as int) =~= a4);
+                }
+                crate::k2_load::prefix_chain(a0, a4, arena.nodes@);
             }
-            (p2, Ok(o))
+            (p2, Ok(y))
         },
     }
 }
