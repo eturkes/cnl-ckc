@@ -1,0 +1,35 @@
+% Intent + Decisions Patient answers oracle: SWI's recipe/WFS, independent of ckc.
+imp_write(T) :-
+    write_term(T, [quoted(true), ignore_ops(true), numbervars(true), fullstop(true), nl(true)]).
+imp_read(File, Terms) :-
+    setup_call_cleanup(open(File, read, S), imp_read_stream(S, Terms), close(S)).
+imp_read_stream(S, Terms) :-
+    read_term(S, T, []),
+    ( T == end_of_file -> Terms = []
+    ; Terms = [T|Rest], imp_read_stream(S, Rest)
+    ).
+imp_ground(T) :-
+    ( ground(T) -> true ; throw(error(nonground_model_fact(T), imp)) ).
+imp_true(G) :-
+    call_delays(G, Delays),
+    ( Delays == true -> true ; throw(error(undefined_model_fact(G, Delays), imp)) ).
+imp_model(Indicators) :-
+    findall(G, (member(N/A, Indicators), functor(G, N, A), imp_true(G), imp_ground(G)), Raw),
+    sort(Raw, Model),
+    forall(member(Fact, Model), imp_write(Fact)).
+imp_enumeration(Op, File) :-
+    findall(sol([Box]), imp_true(guideline_operator(actual, Box, Op)), Raw),
+    sort(Raw, Solutions),
+    setup_call_cleanup(open(File, write, S),
+        with_output_to(S, imp_write(solutions(Solutions))), close(S)).
+imp_normalize(File) :-
+    imp_read(File, Raw), maplist(imp_ground, Raw), sort(Raw, Sorted),
+    forall(member(T, Sorted), imp_write(T)).
+imp_check_answers(File, Version, Qid, Digest, Expected) :-
+    imp_read(File, ['$guideline_answers'(Version, Qid, query_sha256(Digest), result(Result))]),
+    imp_ground(Result),
+    Result = solutions(Solutions), sort(Solutions, Solutions),
+    imp_read(Expected, [Want]),
+    ( Result == Want -> writeln(verified_answers)
+    ; throw(error(answer_set_mismatch(Qid, Result, Want), imp))
+    ).

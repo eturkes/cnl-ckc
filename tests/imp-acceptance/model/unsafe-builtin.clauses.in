@@ -1,0 +1,2 @@
+% S2: The arithmetic input is bound only after its use.
+guideline_cardinality(actual,patient,na,exactly,A) :- guideline_product(exactly,B,exactly,2,exactly,A), guideline_cardinality(actual,patient,na,exactly,B).

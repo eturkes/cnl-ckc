@@ -1,0 +1,19 @@
+% Independent SWI standard-order + tabled/WFS oracle; no ckc producer code.
+mp_write(T) :-
+    write_term(T, [quoted(true), ignore_ops(true), numbervars(true),
+                   character_escapes(true), fullstop(true), nl(true)]).
+mp_terms(S, Ts) :-
+    read_term(S, T, []),
+    ( T == end_of_file -> Ts = [] ; Ts = [T|Rest], mp_terms(S, Rest) ).
+mp_sort_file(File) :-
+    setup_call_cleanup(open(File, read, S), mp_terms(S, Raw), close(S)),
+    maplist(ground, Raw), msort(Raw, Ordered), list_to_set(Ordered, Unique),
+    forall(member(T, Unique), mp_write(T)).
+mp_model(Indicators) :-
+    findall(G,
+        ( member(N/A, Indicators), functor(G, N, A),
+          call_delays(G, Delay),
+          ( Delay == true -> true ; throw(error(undefined(G, Delay), mp_unit)) ),
+          ( ground(G) -> true ; throw(error(nonground(G), mp_unit)) ) ), Raw),
+    msort(Raw, Ordered), list_to_set(Ordered, Model),
+    forall(member(T, Model), mp_write(T)).

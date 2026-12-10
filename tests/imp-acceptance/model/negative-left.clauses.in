@@ -1,0 +1,2 @@
+% S2: A ground NAF dependency reaches the other document.
+guideline_exclusion(left) :- \+ guideline_exclusion(right).

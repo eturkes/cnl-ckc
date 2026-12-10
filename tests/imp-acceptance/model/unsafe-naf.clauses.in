@@ -1,0 +1,2 @@
+% S2: A NAF outer variable is bound only by a later goal.
+guideline_property(actual,A,eligible,pos) :- \+ guideline_entity(actual,A,cat,countable), guideline_entity(actual,A,patient,countable).

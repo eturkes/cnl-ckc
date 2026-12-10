@@ -1,0 +1,2 @@
+% S2: The head variable has no body binder.
+guideline_entity(actual,_,adult,countable) :- guideline_exclusion(absent).

@@ -1,0 +1,2 @@
+% S2: A generated referent can feed its own dependency slot.
+guideline_entity(actual,'$guideline_id'(product,'@DOC@',2,ref(1),[A]),patient,countable) :- guideline_entity(actual,A,patient,countable).

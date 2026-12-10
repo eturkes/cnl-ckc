@@ -1,0 +1,4 @@
+% S2: A computed cardinality feeds the same arithmetic input.
+guideline_cardinality(actual,patient,na,exactly,1).
+% S3: Each iteration doubles the count.
+guideline_cardinality(actual,patient,na,exactly,A) :- guideline_cardinality(actual,patient,na,exactly,B), guideline_product(exactly,B,exactly,2,exactly,A).
