@@ -221,6 +221,7 @@ mod m7_supersession;
 mod m7_temporal;
 mod mc_admit;
 mod mc_answer;
+mod mc_base;
 mod mc_cert;
 mod mc_check;
 mod mc_closure;

@@ -20,7 +20,7 @@ pub enum EAdmitKind {
     Patient,
 }
 
-fn g1_clause_exec(arena: &ETermArena, clause: &crate::k2_engine::EClause) -> (out: bool)
+pub fn g1_clause_exec(arena: &ETermArena, clause: &crate::k2_engine::EClause) -> (out: bool)
     requires
         crate::k2_term::arena_ok(arena),
         crate::k2_engine::clause_valid(arena.nodes@, clause),
