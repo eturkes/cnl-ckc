@@ -83,7 +83,7 @@ fn active_in(v: &Vec<usize>, n: usize) -> (out: Vec<bool>)
 }
 
 // The clause ids in play: every id, or the slice's.
-fn active_of(slice: &Option<Vec<usize>>, n: usize) -> (out: Vec<bool>)
+pub fn active_of(slice: &Option<Vec<usize>>, n: usize) -> (out: Vec<bool>)
     ensures
         out@.len() == n,
         forall|ci: int|
@@ -262,7 +262,7 @@ fn admission_stage(
 }
 
 // D9 identity → coverage → claims → closure over p (ids in play = `active`); None = accepted.
-fn accept_stages(
+pub fn accept_stages(
     arena: &mut ETermArena,
     d: &EMcDecoded,
     active: &Vec<bool>,
@@ -445,7 +445,7 @@ fn accept_stages(
 }
 
 // mc's binding view of a failing stage (D9 items; the closure head's canonical text).
-fn outcome_of(arena: &ETermArena, f: EMcFail, model: &Vec<Vec<u8>>) -> (o: EMcOutcome)
+pub fn outcome_of(arena: &ETermArena, f: EMcFail, model: &Vec<Vec<u8>>) -> (o: EMcOutcome)
     requires
         f matches EMcFail::Unclaimed(i) ==> i < model@.len(),
         f matches EMcFail::Closure { head, .. } ==> crate::k2_term::root_ok(arena, head),
@@ -577,7 +577,7 @@ pub fn check_model_impl(
 
 // answer_verified from its witnesses, in a context small enough for the solver to reach both
 // existentials through custody's match (the driver's own context left them unproved).
-proof fn answer_verified_intro(
+pub proof fn answer_verified_intro(
     docs: Seq<Seq<u8>>,
     facts: Seq<Seq<u8>>,
     patient: nat,
@@ -617,93 +617,62 @@ proof fn answer_verified_intro(
             == result);
 }
 
-// The answer path (D7 + D9) over a working arena: custody, the decoded composition + its failing
-// stage, else the verified result's root (kept for contract mp's answers file).
-pub fn answer_core(
+// The answer path after admission (D7 + D9: the question's stage, the accept stages, the answers)
+// over a decoded composition; answer_core (cold) + mc_base's epoch (warm) share it.
+pub fn answer_after(
     arena: &mut ETermArena,
-    docs: &Vec<Vec<u8>>,
-    facts: &Vec<Vec<u8>>,
-    patient: usize,
+    eq: &crate::mc_answer::EQuestion,
+    Ghost(q): Ghost<Question>,
+    d: &EMcDecoded,
+    Ghost(pb): Ghost<nat>,
     identity: &[u8],
     slice: &Vec<usize>,
     model: &Vec<Vec<u8>>,
     cert: &EMcCertificate,
-    query: &ESrc,
-) -> (r: Result<
-    (crate::k2_answers::EQuery, Ghost<Seq<Term>>, EMcDecoded, Result<usize, EMcFail>),
-    EMcInput,
->)
+) -> (out: Result<usize, EMcFail>)
     requires
         crate::k2_term::arena_ok(old(arena)),
+        crate::mc_answer::question_ok(old(arena).nodes@, eq, q),
+        forall|i: int| 0 <= i < q.goals.len() ==> (#[trigger] q.goals[i]) is Comp,
+        decoded_ok(old(arena).nodes@, d),
+        cert_decodes(cert@, d.c@),
+        d.m.ms@.len() == model@.len(),
+        admitted(program_of(d.prog.ds@, d.prog.fs@, pb, identity@)),
     ensures
         crate::k2_term::arena_ok(final(arena)),
-        r matches Ok((qy, rows, d, res)) ==> {
-            &&& decoded_ok(final(arena).nodes@, &d)
-            &&& d.m.ms@.len() == model@.len()
-            &&& (res matches Err(EMcFail::Unclaimed(i)) ==> i < model@.len())
-            &&& (res matches Err(EMcFail::Closure { head, .. }) ==> crate::k2_term::root_ok(
-                final(arena),
-                head,
-            ))
-            &&& (res matches Ok(root) ==> {
-                &&& crate::k2_term::root_ok(final(arena), root)
-                &&& qy.qid@ == qy.file@.qid
-                &&& ckc_spec::answers::custody(query@) == Result::<
-                    (ckc_spec::v1text::QueryFile, Seq<Term>),
-                    ckc_spec::replay::Out,
-                >::Ok((qy.file@, rows@))
-                &&& answer_verified(
-                    bytes_seq(docs@),
-                    bytes_seq(facts@),
-                    patient as nat,
-                    identity@,
-                    slice_set(slice@),
-                    bytes_seq(model@),
-                    cert@,
-                    query@,
-                    ckc_spec::v1text::term_bytes(final(arena)@[root as int]),
-                )
-            })
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
+        decoded_ok(final(arena).nodes@, d),
+        out matches Err(EMcFail::Unclaimed(i)) ==> i < model@.len(),
+        out matches Err(EMcFail::Closure { head, .. }) ==> crate::k2_term::root_ok(
+            final(arena),
+            head,
+        ),
+        out matches Ok(root) ==> {
+            &&& crate::k2_term::root_ok(final(arena), root)
+            &&& safe_question(q)
+            &&& accepted(
+                select(program_of(d.prog.ds@, d.prog.fs@, pb, identity@), slice_set(slice@)),
+                d.m.ms@.to_iset(),
+                d.c@,
+            )
+            &&& result_ok(d.m.ms@.to_iset(), q, final(arena)@[root as int])
         },
 {
-    let qy = match crate::k2_answers::custody_exec(arena, query) {
-        Ok(qy) => qy,
-        Err(out) => return Err(EMcInput::Query(out)),
-    };
-    let ghost a0 = arena.nodes@;
-    let ghost rows = crate::k2_engine::root_terms(a0, qy.rows@);
-    let ghost q = question_of(qy.file@, rows);
+    let ghost a2 = arena.nodes@;
     let ghost qc = question_clause(q);
     proof {
-        assert(ckc_spec::answers::custody(query@) == Result::<
-            (ckc_spec::v1text::QueryFile, Seq<Term>),
-            ckc_spec::replay::Out,
-        >::Ok((qy.file@, rows)));
-        assert(qy.qid@ == qy.file@.qid);
-        crate::mc_answer::custody_walk(query@, qy.file@, rows);
-        crate::mc_answer::walk_comp(qy.file@.goal);
-    }
-    let eq = crate::mc_answer::build_question(arena, &qy);
-    let ghost a1 = arena.nodes@;
-    let d = match decode_all(arena, docs, facts, model, cert) {
-        Ok(d) => d,
-        Err(e) => return Err(e),
-    };
-    let ghost a2 = arena.nodes@;
-    proof {
-        crate::mc_answer::question_ok_prefix(a1, a2, &eq, q);
-    }
-    if let Some(f) = admission_stage(arena, &d.prog, patient, docs.len(), Ghost(identity@)) {
-        return Ok((qy, Ghost(rows), d, Err(f)));
+        assert(a2.is_prefix_of(a2)) by {
+            assert(a2.take(a2.len() as int) =~= a2);
+        }
     }
     let n = match crate::mc_safe::clause_bound(arena, &eq.clause) {
         Some(n) => n,
-        None => return Ok((qy, Ghost(rows), d, Err(EMcFail::TermSize))),
+        None => return Err(EMcFail::TermSize),
     };
-    if let Err(item) = crate::mc_answer::question_check(arena, &eq, Ghost(q), n) {
-        return Ok((qy, Ghost(rows), d, Err(EMcFail::Question(item))));
+    if let Err(item) = crate::mc_answer::question_check(arena, eq, Ghost(q), n) {
+        return Err(EMcFail::Question(item));
     }
-    let ghost pfull = program_of(d.prog.ds@, d.prog.fs@, patient as nat, identity@);
+    let ghost pfull = program_of(d.prog.ds@, d.prog.fs@, pb, identity@);
     let ghost p = select(pfull, slice_set(slice@));
     let active = active_in(slice, d.prog.clauses.len());
     proof {
@@ -718,19 +687,19 @@ pub fn answer_core(
             assert(admitted_clause(pfull, ci));
         }
     }
-    if let Some(f) = accept_stages(arena, &d, &active, Ghost(p), cert, identity, model) {
+    if let Some(f) = accept_stages(arena, d, &active, Ghost(p), cert, identity, model) {
         proof {
-            decoded_prefix(a2, arena.nodes@, &d);
+            decoded_prefix(a2, arena.nodes@, d);
         }
-        return Ok((qy, Ghost(rows), d, Err(f)));
+        return Err(f);
     }
     let ghost a3 = arena.nodes@;
     let ghost mm = d.m.ms@.to_iset();
     let sub = none_sub(n);
     let mut out: Vec<usize> = Vec::new();
     proof {
-        crate::mc_answer::question_ok_prefix(a2, a3, &eq, q);
-        decoded_prefix(a2, a3, &d);
+        crate::mc_answer::question_ok_prefix(a2, a3, eq, q);
+        decoded_prefix(a2, a3, d);
         assert(crate::mc_safe::vars_below(qc, n as nat));
         assert(crate::mc_subst::sub_ok(a3, sub@, Map::<nat, Term>::empty()));
         assert(Map::<nat, Term>::empty().dom() =~= crate::mc_lemma::binds_upto(qc, 0));
@@ -810,28 +779,135 @@ pub fn answer_core(
             }
         }
         assert(result_ok(mm, q, t));
-        decoded_prefix(a3, a4, &d);
-        decoded_prefix(a4, arena.nodes@, &d);
-        answer_verified_intro(
-            bytes_seq(docs@),
-            bytes_seq(facts@),
-            patient as nat,
-            identity@,
-            slice_set(slice@),
-            bytes_seq(model@),
-            cert@,
-            query@,
-            ckc_spec::v1text::term_bytes(t),
-            qy.file@,
-            rows,
-            d.prog.ds@,
-            d.prog.fs@,
-            d.m.ms@,
-            d.c@,
-            t,
-        );
+        decoded_prefix(a3, a4, d);
+        decoded_prefix(a4, arena.nodes@, d);
     }
-    Ok((qy, Ghost(rows), d, Ok(result)))
+    proof {
+        crate::k2_load::prefix_chain(a2, a3, a4);
+        crate::k2_load::prefix_chain(a2, a4, arena.nodes@);
+    }
+    Ok(result)
+}
+
+// The answer path (D7 + D9) over a working arena: custody, the decoded composition + its failing
+// stage, else the verified result's root (kept for contract mp's answers file).
+pub fn answer_core(
+    arena: &mut ETermArena,
+    docs: &Vec<Vec<u8>>,
+    facts: &Vec<Vec<u8>>,
+    patient: usize,
+    identity: &[u8],
+    slice: &Vec<usize>,
+    model: &Vec<Vec<u8>>,
+    cert: &EMcCertificate,
+    query: &ESrc,
+) -> (r: Result<
+    (crate::k2_answers::EQuery, Ghost<Seq<Term>>, EMcDecoded, Result<usize, EMcFail>),
+    EMcInput,
+>)
+    requires
+        crate::k2_term::arena_ok(old(arena)),
+    ensures
+        crate::k2_term::arena_ok(final(arena)),
+        r matches Ok((qy, rows, d, res)) ==> {
+            &&& decoded_ok(final(arena).nodes@, &d)
+            &&& d.m.ms@.len() == model@.len()
+            &&& (res matches Err(EMcFail::Unclaimed(i)) ==> i < model@.len())
+            &&& (res matches Err(EMcFail::Closure { head, .. }) ==> crate::k2_term::root_ok(
+                final(arena),
+                head,
+            ))
+            &&& (res matches Ok(root) ==> {
+                &&& crate::k2_term::root_ok(final(arena), root)
+                &&& qy.qid@ == qy.file@.qid
+                &&& ckc_spec::answers::custody(query@) == Result::<
+                    (ckc_spec::v1text::QueryFile, Seq<Term>),
+                    ckc_spec::replay::Out,
+                >::Ok((qy.file@, rows@))
+                &&& answer_verified(
+                    bytes_seq(docs@),
+                    bytes_seq(facts@),
+                    patient as nat,
+                    identity@,
+                    slice_set(slice@),
+                    bytes_seq(model@),
+                    cert@,
+                    query@,
+                    ckc_spec::v1text::term_bytes(final(arena)@[root as int]),
+                )
+            })
+        },
+{
+    let qy = match crate::k2_answers::custody_exec(arena, query) {
+        Ok(qy) => qy,
+        Err(out) => return Err(EMcInput::Query(out)),
+    };
+    let ghost a0 = arena.nodes@;
+    let ghost rows = crate::k2_engine::root_terms(a0, qy.rows@);
+    let ghost q = question_of(qy.file@, rows);
+    let ghost qc = question_clause(q);
+    proof {
+        assert(ckc_spec::answers::custody(query@) == Result::<
+            (ckc_spec::v1text::QueryFile, Seq<Term>),
+            ckc_spec::replay::Out,
+        >::Ok((qy.file@, rows)));
+        assert(qy.qid@ == qy.file@.qid);
+        crate::mc_answer::custody_walk(query@, qy.file@, rows);
+        crate::mc_answer::walk_comp(qy.file@.goal);
+        assert forall|i: int| 0 <= i < q.goals.len() implies (#[trigger] q.goals[i]) is Comp by {
+            assert(q.goals == conj_goals(qy.file@.goal));
+        }
+    }
+    let eq = crate::mc_answer::build_question(arena, &qy);
+    let ghost a1 = arena.nodes@;
+    let d = match decode_all(arena, docs, facts, model, cert) {
+        Ok(d) => d,
+        Err(e) => return Err(e),
+    };
+    let ghost a2 = arena.nodes@;
+    proof {
+        crate::mc_answer::question_ok_prefix(a1, a2, &eq, q);
+    }
+    if let Some(f) = admission_stage(arena, &d.prog, patient, docs.len(), Ghost(identity@)) {
+        return Ok((qy, Ghost(rows), d, Err(f)));
+    }
+    match answer_after(
+        arena,
+        &eq,
+        Ghost(q),
+        &d,
+        Ghost(patient as nat),
+        identity,
+        slice,
+        model,
+        cert,
+    ) {
+        Err(f) => Ok((qy, Ghost(rows), d, Err(f))),
+        Ok(result) => {
+            let ghost t = arena@[result as int];
+            proof {
+                answer_verified_intro(
+                    bytes_seq(docs@),
+                    bytes_seq(facts@),
+                    patient as nat,
+                    identity@,
+                    slice_set(slice@),
+                    bytes_seq(model@),
+                    cert@,
+                    query@,
+                    ckc_spec::v1text::term_bytes(t),
+                    qy.file@,
+                    rows,
+                    d.prog.ds@,
+                    d.prog.fs@,
+                    d.m.ms@,
+                    d.c@,
+                    t,
+                );
+            }
+            Ok((qy, Ghost(rows), d, Ok(result)))
+        },
+    }
 }
 
 pub fn answer_impl(
