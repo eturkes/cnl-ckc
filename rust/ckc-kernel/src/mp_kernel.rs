@@ -122,9 +122,11 @@ fn resource_root(arena: &mut ETermArena, k: &EResource) -> (root: usize)
         arena_ok(old(arena)),
     ensures
         arena_ok(final(arena)),
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         root_ok(final(arena), root),
         final(arena)@[root as int] == resource_term(k@),
 {
+    let ghost a0 = arena.nodes@;
     let kind = match k {
         EResource::Deadline => {
             proof {
@@ -163,6 +165,7 @@ fn resource_root(arena: &mut ETermArena, k: &EResource) -> (root: usize)
             push_literal_atom(arena, b"number_size", Ghost("number_size"@))
         },
     };
+    let ghost a1 = arena.nodes@;
     let ghost kind_term = arena@[kind as int];
     proof {
         reveal_strlit("resource");
@@ -175,6 +178,7 @@ fn resource_root(arena: &mut ETermArena, k: &EResource) -> (root: usize)
         reveal(resource_term);
         reveal(comp1);
         reveal(atom);
+        crate::k2_load::prefix_chain(a0, a1, arena.nodes@);
     }
     root
 }
@@ -399,9 +403,12 @@ fn error_line_at(
         class_bytes@ == ckc_spec::v1text::ascii(class@),
     ensures
         arena_ok(final(arena)),
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         err@ == error_line(class@, detail@),
 {
+    let ghost a0 = arena.nodes@;
     let class_root = push_literal_atom(arena, class_bytes, class);
+    let ghost a1 = arena.nodes@;
     let outer_bytes: &[u8] = b"ace_to_pl_error";
     proof {
         reveal_strlit("ace_to_pl_error");
@@ -422,6 +429,7 @@ fn error_line_at(
     let err = term_line(arena, top);
     proof {
         reveal(error_line);
+        crate::k2_load::prefix_chain(a0, a1, arena.nodes@);
     }
     err
 }
@@ -432,6 +440,7 @@ fn proof_out(arena: &mut ETermArena, root: usize, detail: Ghost<Term>) -> (o: EO
         root_ok(old(arena), root),
         old(arena)@[root as int] == detail@,
     ensures
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         o@ == proof_fail(detail@),
 {
     let lit: &[u8] = b"proof";
@@ -614,6 +623,7 @@ fn mc_out(arena: &mut ETermArena, root: usize, r: Ghost<McRefusal>) -> (o: EOut)
         root_ok(old(arena), root),
         old(arena)@[root as int] == mc_refusal_term(r@),
     ensures
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         o@ == mp_out(MpOutcome::RefusedMc(r@)),
         o.rc != 0,
 {
@@ -629,6 +639,7 @@ fn ta_out(arena: &mut ETermArena, root: usize, r: Ghost<Refusal>) -> (o: EOut)
         root_ok(old(arena), root),
         old(arena)@[root as int] == refusal_term(r@),
     ensures
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         o@ == mp_out(MpOutcome::Refused(r@)),
         o.rc != 0,
 {
@@ -648,14 +659,21 @@ fn int_in(arena: &mut ETermArena, n: usize, inner: &[u8], inner_s: Ghost<Seq<cha
         inner@ == ckc_spec::v1text::ascii(inner_s@),
     ensures
         arena_ok(final(arena)),
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         root_ok(final(arena), root),
         final(arena)@[root as int] == comp1(inner_s@, Term::Int(n as int)),
 {
+    let ghost a0 = arena.nodes@;
     let leaf = push_usize_int(arena, n);
+    let ghost a1 = arena.nodes@;
     proof {
         reveal(root_ok);
     }
-    push_literal_comp1(arena, inner, inner_s, leaf, Ghost(Term::Int(n as int)))
+    let root = push_literal_comp1(arena, inner, inner_s, leaf, Ghost(Term::Int(n as int)));
+    proof {
+        crate::k2_load::prefix_chain(a0, a1, arena.nodes@);
+    }
+    root
 }
 
 // D2's rendering of a failing stage (mc D9 + ta D1(a) + R6) over the checked arena.
@@ -670,9 +688,11 @@ fn render_fail(
         f matches crate::mc_check::EMcFail::Unclaimed(i) ==> i < d.m.facts@.len(),
         f matches crate::mc_check::EMcFail::Closure { head, .. } ==> root_ok(old(arena), head),
     ensures
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         d2_row(o@),
         o.rc != 0,
 {
+    let ghost n0 = arena.nodes@;
     proof {
         reveal(ckc_spec::v1text::ascii);
         reveal(comp1);
@@ -684,6 +704,7 @@ fn render_fail(
         crate::mc_check::EMcFail::Admission { doc, ordinal, kind } => {
             let docid = docid_of(d, doc);
             let c = clause_root(arena, &docid, ordinal);
+            let ghost n1 = arena.nodes@;
             let ghost cref = ClauseRef { docid: docid@, ordinal: ordinal as nat };
             match kind {
                 crate::mc_admit::EAdmitKind::Shape => {
@@ -696,6 +717,7 @@ fn render_fail(
                         assert(b"admission"@ =~= ckc_spec::v1text::ascii("admission"@));
                     }
                     let k = push_literal_atom(arena, b"shape", Ghost("shape"@));
+                    let ghost n2 = arena.nodes@;
                     proof {
                         reveal(root_ok);
                     }
@@ -708,10 +730,14 @@ fn render_fail(
                         Ghost(atom("shape"@)),
                         Ghost(clause_term(cref)),
                     );
+                    let ghost n3 = arena.nodes@;
                     let ghost r = Refusal::Admission(true, cref);
                     let o = ta_out(arena, root, Ghost(r));
                     proof {
                         assert(mp_out(MpOutcome::Refused(r)) == o@);
+                        crate::k2_load::prefix_chain(n0, n1, n2);
+                        crate::k2_load::prefix_chain(n0, n2, n3);
+                        crate::k2_load::prefix_chain(n0, n3, arena.nodes@);
                     }
                     o
                 },
@@ -725,6 +751,7 @@ fn render_fail(
                         assert(b"admission"@ =~= ckc_spec::v1text::ascii("admission"@));
                     }
                     let k = push_literal_atom(arena, b"safety", Ghost("safety"@));
+                    let ghost n2 = arena.nodes@;
                     proof {
                         reveal(root_ok);
                     }
@@ -737,10 +764,14 @@ fn render_fail(
                         Ghost(atom("safety"@)),
                         Ghost(clause_term(cref)),
                     );
+                    let ghost n3 = arena.nodes@;
                     let ghost r = Refusal::Admission(false, cref);
                     let o = ta_out(arena, root, Ghost(r));
                     proof {
                         assert(mp_out(MpOutcome::Refused(r)) == o@);
+                        crate::k2_load::prefix_chain(n0, n1, n2);
+                        crate::k2_load::prefix_chain(n0, n2, n3);
+                        crate::k2_load::prefix_chain(n0, n3, arena.nodes@);
                     }
                     o
                 },
@@ -759,10 +790,13 @@ fn render_fail(
                         c,
                         Ghost(clause_term(cref)),
                     );
+                    let ghost n2 = arena.nodes@;
                     let ghost r = Refusal::NamespaceCollision(cref);
                     let o = ta_out(arena, root, Ghost(r));
                     proof {
                         assert(mp_out(MpOutcome::Refused(r)) == o@);
+                        crate::k2_load::prefix_chain(n0, n1, n2);
+                        crate::k2_load::prefix_chain(n0, n2, arena.nodes@);
                     }
                     o
                 },
@@ -771,6 +805,7 @@ fn render_fail(
         crate::mc_check::EMcFail::TermSize => {
             let k = EResource::TermSize;
             let root = resource_root(arena, &k);
+            let ghost n1 = arena.nodes@;
             proof {
                 reveal_strlit("indeterminate");
                 reveal_byteslit(b"indeterminate");
@@ -789,6 +824,7 @@ fn render_fail(
                 reveal(indeterminate);
                 reveal(reject);
                 assert(mp_out(MpOutcome::Indeterminate(Resource::TermSize)) == o@);
+                crate::k2_load::prefix_chain(n0, n1, arena.nodes@);
             }
             o
         },
@@ -811,6 +847,7 @@ fn render_fail(
             }
             if is_row {
                 let inner = int_in(arena, n, b"row", Ghost("row"@));
+                let ghost n1 = arena.nodes@;
                 let ghost it = comp1("row"@, Term::Int(n as int));
                 let root = push_literal_comp1(
                     arena,
@@ -819,14 +856,18 @@ fn render_fail(
                     inner,
                     Ghost(it),
                 );
+                let ghost n2 = arena.nodes@;
                 let ghost r = McRefusal::Row(n as nat);
                 let o = mc_out(arena, root, Ghost(r));
                 proof {
                     assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                    crate::k2_load::prefix_chain(n0, n1, n2);
+                    crate::k2_load::prefix_chain(n0, n2, arena.nodes@);
                 }
                 o
             } else {
                 let inner = int_in(arena, n, b"goal", Ghost("goal"@));
+                let ghost n1 = arena.nodes@;
                 let ghost it = comp1("goal"@, Term::Int(n as int));
                 let root = push_literal_comp1(
                     arena,
@@ -835,10 +876,13 @@ fn render_fail(
                     inner,
                     Ghost(it),
                 );
+                let ghost n2 = arena.nodes@;
                 let ghost r = McRefusal::Goal(n as nat);
                 let o = mc_out(arena, root, Ghost(r));
                 proof {
                     assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                    crate::k2_load::prefix_chain(n0, n1, n2);
+                    crate::k2_load::prefix_chain(n0, n2, arena.nodes@);
                 }
                 o
             }
@@ -853,6 +897,7 @@ fn render_fail(
                 assert(b"identity"@ =~= ckc_spec::v1text::ascii("identity"@));
             }
             let leaf = push_literal_atom(arena, b"composition", Ghost("composition"@));
+            let ghost n1 = arena.nodes@;
             let root = push_literal_comp1(
                 arena,
                 b"identity",
@@ -860,10 +905,13 @@ fn render_fail(
                 leaf,
                 Ghost(atom("composition"@)),
             );
+            let ghost n2 = arena.nodes@;
             let ghost r = McRefusal::Identity;
             let o = mc_out(arena, root, Ghost(r));
             proof {
                 assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                crate::k2_load::prefix_chain(n0, n1, n2);
+                crate::k2_load::prefix_chain(n0, n2, arena.nodes@);
             }
             o
         },
@@ -883,6 +931,7 @@ fn render_fail(
                 assert(b"coverage"@ =~= ckc_spec::v1text::ascii("coverage"@));
             }
             let inner = push_literal_comp1(arena, b"fact", Ghost("fact"@), fact, Ghost(ft));
+            let ghost n1 = arena.nodes@;
             let root = push_literal_comp1(
                 arena,
                 b"coverage",
@@ -890,10 +939,13 @@ fn render_fail(
                 inner,
                 Ghost(comp1("fact"@, ft)),
             );
+            let ghost n2 = arena.nodes@;
             let ghost r = McRefusal::UnclaimedFact(ft);
             let o = mc_out(arena, root, Ghost(r));
             proof {
                 assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                crate::k2_load::prefix_chain(n0, n1, n2);
+                crate::k2_load::prefix_chain(n0, n2, arena.nodes@);
             }
             o
         },
@@ -908,6 +960,7 @@ fn render_fail(
                 assert(b"coverage"@ =~= ckc_spec::v1text::ascii("coverage"@));
             }
             let inner = int_in(arena, k1, b"claim", Ghost("claim"@));
+            let ghost n1 = arena.nodes@;
             let root = push_literal_comp1(
                 arena,
                 b"coverage",
@@ -915,10 +968,13 @@ fn render_fail(
                 inner,
                 Ghost(comp1("claim"@, Term::Int(k1 as int))),
             );
+            let ghost n2 = arena.nodes@;
             let ghost r = McRefusal::ClaimOutside(k1 as nat);
             let o = mc_out(arena, root, Ghost(r));
             proof {
                 assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                crate::k2_load::prefix_chain(n0, n1, n2);
+                crate::k2_load::prefix_chain(n0, n2, arena.nodes@);
             }
             o
         },
@@ -930,10 +986,12 @@ fn render_fail(
                 assert(b"claim"@ =~= ckc_spec::v1text::ascii("claim"@));
             }
             let root = int_in(arena, k1, b"claim", Ghost("claim"@));
+            let ghost n1 = arena.nodes@;
             let ghost r = McRefusal::Claim(k1 as nat);
             let o = mc_out(arena, root, Ghost(r));
             proof {
                 assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                crate::k2_load::prefix_chain(n0, n1, arena.nodes@);
             }
             o
         },
@@ -946,6 +1004,7 @@ fn render_fail(
                 (Vec::new(), 0usize)
             };
             let c = clause_root(arena, &docid, ordinal);
+            let ghost n1 = arena.nodes@;
             let ghost cref = ClauseRef { docid: docid@, ordinal: ordinal as nat };
             proof {
                 reveal(root_ok);
@@ -963,10 +1022,13 @@ fn render_fail(
                 Ghost(clause_term(cref)),
                 Ghost(ht),
             );
+            let ghost n2 = arena.nodes@;
             let ghost r = McRefusal::Closure(cref, ht);
             let o = mc_out(arena, root, Ghost(r));
             proof {
                 assert(mp_out(MpOutcome::RefusedMc(r)) == o@);
+                crate::k2_load::prefix_chain(n0, n1, n2);
+                crate::k2_load::prefix_chain(n0, n2, arena.nodes@);
             }
             o
         },
