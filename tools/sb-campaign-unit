@@ -37,7 +37,9 @@
 # second slot to hold), recorded in sleeper.txt, which the grade's policy check refuses; SB1_CAPSULE=1 =
 # the TAS-P2 run unit: the census capsule + tools/sb-unit-main as its main process (no shell or sleep
 # beside the harness tree; its own terminal VmHWM in unit-main.tsv) + SB1_CENSOR_S=<s> = one
-# monotonic observation censor around the chunk (rc 124 on expiry; censor.txt). outer.tsv = the apparatus
+# monotonic observation censor around the chunk (rc 124 on expiry; censor.txt); SB1_NOSWAP=1 = a run unit
+# whose swap is off without a memory cap (MemorySwapMax=0: capsule.txt reads max + 0), never beside
+# SB1_CAPSULE: a page of the unit never swaps, so X2 cannot fire on it. outer.tsv = the apparatus
 # outside the unit (the wrapper, its sampler, the sleeper + each one's ancestors up to a shared
 # service): role, pid, start ticks, VmHWM kB, comm at its end — measured, never charged (TAS-P2 P2-6).
 set -euo pipefail
@@ -193,6 +195,14 @@ case ${SB1_CAPSULE:-} in
   '') ;;
   1) [[ $mode == run ]] && caps=(-p MemoryMax=28G -p MemorySwapMax=0 -p OOMPolicy=continue) ;;
   *) printf 'sb-campaign-unit: SB1_CAPSULE must be 1 or unset\n' >&2; exit 2 ;;
+esac
+case ${SB1_NOSWAP:-} in
+  '') ;;
+  1)
+    [[ $mode == run && -z ${SB1_CAPSULE:-} ]] || { printf 'sb-campaign-unit: SB1_NOSWAP=1 needs run mode without SB1_CAPSULE\n' >&2; exit 2; }
+    caps=(-p MemorySwapMax=0)
+    ;;
+  *) printf 'sb-campaign-unit: SB1_NOSWAP must be 1 or unset\n' >&2; exit 2 ;;
 esac
 taskset -cp "$host_cpus" "$$" >/dev/null 2>&1 || printf 'sb-campaign-unit: wrapper left unpinned (taskset)\n' >&2
 # A system unit as the campaign user in the campaign's slice (sudo = the pool host's wheel rule).
