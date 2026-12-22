@@ -1,4 +1,4 @@
-// Contrast law (`CLAUDE.md` UI quality floor, `.claude/rules/clinician-design.md`): the census
+// Contrast law (`.agent/law/design.md` quality floor, `.claude/rules/clinician-design.md`): the census
 // classes every color of the rendered stylesheet — text ≥ 4.5:1 on the background it sits on
 // (WCAG 2 AA), a border, focus ring, accent or underline cue ≥ 3:1, a separator in DECORATIVE
 // exempt — and fails on a color it cannot class, so a new rule must take a class. Each run grades

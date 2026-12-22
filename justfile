@@ -146,7 +146,7 @@ ledger:
                 s, runs[s], secs[s], red[s], cls[s, "product"], sole[s], cls[s, "gate"], cls[s, "flake"],
                 cls[s, "planted"], cls[s, "unclassified"]}}' "$l" "$l"
 
-# Rules one red row on the spot (CLAUDE.md `Execution` Gate usefulness): a gate defect or flake is a
+# Rules one red row on the spot (.agent/law/late.md `Gate` usefulness): a gate defect or flake is a
 # gate bug, its fix queued as the next unit. The arguments arrive as environment variables (`$`),
 # never spliced into the script; the note is free text, so a tab or newline in it is refused.
 [doc("Classify red row <line> of the step ledger as product, gate, flake or planted, with a note.")]
@@ -979,7 +979,7 @@ late-mutants:
     echo "gate: late-mutants ok"
 
 # A test that pins already-passing behavior earns credit once its run kills the mutants of the
-# files it imports or calls (CLAUDE.md `Engineering`). In place inside a disposable worktree
+# files it imports or calls (.agent/law/late.md `Engineering`). In place inside a disposable worktree
 # of HEAD: copy mode would copy rust/ alone, while suites read repo fixtures outside it. Target
 # words reach every cargo phase (the build phase otherwise compiles every test target);
 # --no-config keeps the default operators; cargo metadata ignores --cargo-arg, so CARGO_NET_OFFLINE

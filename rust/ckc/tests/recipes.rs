@@ -2289,7 +2289,7 @@ fn recipe_list_gives_every_recipe_a_sentence() {
     );
 }
 
-// The gate prints each step's wall-clock + verdict and the run's total (CLAUDE.md `Execution`):
+// The gate prints each step's wall-clock + verdict and the run's total (.agent/law/late.md `Gate`):
 // `_timed` over two steps (each a mocked nested `just`) prints both step lines + total; each line
 // is kept without its trailing `<s> s`.
 fn time_lines(out: &Output) -> Vec<String> {
@@ -2378,7 +2378,7 @@ fn ledger_rows(fx: &Fixture) -> Vec<Vec<String>> {
 
 const LEDGER_HEADER: &str = "date\ttree\tstep\tseconds\tverdict\tclass\tnote\n";
 
-// Every `_timed` run appends one row per step (CLAUDE.md `Execution` Gate command: date, tree,
+// Every `_timed` run appends one row per step (.agent/law/late.md `Gate` command: date, tree,
 // step, wall-clock, verdict) + prints it as a `gate-ledger` line. The tree = the working tree's
 // own id: HEAD's when clean; a dirty tree's id = the tree of the commit that records that content
 // (an oracle independent of the recipe's scratch index).
@@ -2498,7 +2498,7 @@ fn gate_steps_append_ledger_rows() {
     );
 }
 
-// `ledger-classify` rules one red row (CLAUDE.md `Execution` Gate usefulness): class + note
+// `ledger-classify` rules one red row (.agent/law/late.md `Gate` usefulness): class + note
 // written in place; a green row, the header, a row past the end, an unknown class and a note
 // holding a tab are refused with the ledger unchanged.
 #[test]
@@ -2605,7 +2605,7 @@ fn ledger_import_is_idempotent() {
     );
 }
 
-// CI runs every chain `just gate` runs (CLAUDE.md `Execution` CI gate): each component
+// CI runs every chain `just gate` runs (.agent/law/late.md `Gate`): each component
 // of the gate recipe has a `just <recipe>` step in ci.yml (RUST_STEPS = `just rust`).
 fn ci_gaps(justfile: &str, ci: &str) -> Vec<String> {
     let gate = justfile

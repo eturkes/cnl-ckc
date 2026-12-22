@@ -1,7 +1,7 @@
 use super::common::*;
 use std::path::Path;
-// Repository law a tool decides (CLAUDE.md `Engineering`: deterministic checks own each
-// rule a tool can decide): local + generated paths stay ignored, the spec is the sole
+// Repository law a tool decides (.agent/law/late.md `Engineering`: deterministic checks own
+// each rule a tool can decide): local + generated paths stay ignored, the spec is the sole
 // `@` import, every deferred row states its acceptance check, rule globs are quoted,
 // operational text names no machine path, one queue entry is in progress at a time.
 const IGNORED: [&str; 5] = [
@@ -54,6 +54,10 @@ pub(super) fn check() -> Result {
         "justfile".to_owned(),
         "README.md".to_owned(),
     ];
+    // The phase + design law CLAUDE.md sends its reader to.
+    for law in entries(Path::new(".agent/law"), "agent-law")? {
+        operational.push(show(&law));
+    }
     for rule in entries(Path::new(".claude/rules"), "agent-law")? {
         let name = show(&rule);
         if !name.ends_with(".md") {
