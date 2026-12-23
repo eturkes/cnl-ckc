@@ -111,7 +111,27 @@ pub fn decode_term(arena: &mut ETermArena, text: &[u8]) -> (r: Option<usize>)
             text@,
             final(arena)@[root as int],
         ),
+        r is None ==> !ckc_spec::wfm::reads_fact(text@),
 {
+    // The term the text spells, if it spells one: the parser then finds it.
+    let ghost guide = if ckc_spec::wfm::reads_fact(text@) {
+        Some(
+            GTermExpected {
+                term: choose|t: Term| ckc_spec::model::term_decodes(text@, t),
+                end: text.len(),
+            },
+        )
+    } else {
+        None
+    };
+    proof {
+        if let Some(e) = guide {
+            crate::v1_term_impl::term_bytes_nonempty(e.term);
+            crate::v1_term_impl::ground_term_keys_fit(e.term);
+            assert(text@.subrange(0, text@.len() as int) =~= text@);
+            assert(crate::v1_term_impl::term_at(text@, 0, e.end as int, e.term));
+        }
+    }
     if text.len() == 0 {
         return None;
     }
@@ -121,7 +141,7 @@ pub fn decode_term(arena: &mut ETermArena, text: &[u8]) -> (r: Option<usize>)
         text,
         0,
         arena,
-        Ghost(None),
+        Ghost(guide),
         Ghost(GTermExpected { term: Term::Nil, end: 0 }),
         Ghost(Seq::empty()),
         false,

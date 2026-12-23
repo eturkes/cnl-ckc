@@ -75,7 +75,7 @@ pub open spec fn terms_keys_fit(terms: Seq<Term>) -> bool
     }
 }
 
-proof fn ground_term_keys_fit(t: Term)
+pub proof fn ground_term_keys_fit(t: Term)
     requires
         ckc_spec::term::ground(t),
     ensures

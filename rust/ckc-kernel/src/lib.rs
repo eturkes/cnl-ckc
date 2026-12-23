@@ -220,13 +220,8 @@ mod m7_supersession;
 mod m7_temporal;
 mod mc_admit;
 mod mc_answer;
-mod mc_cert;
-mod mc_check;
-mod mc_closure;
 mod mc_g1;
 mod mc_join;
-mod mc_lemma;
-mod mc_load;
 mod mc_model;
 mod mc_order;
 mod mc_patient;
@@ -242,14 +237,38 @@ mod resolve_text;
 mod v1_impl;
 mod v1_read;
 mod v1_term_impl;
+mod wf_ask;
+mod wf_chains;
+mod wf_check;
+mod wf_compile;
+mod wf_eval;
+mod wf_inst;
+mod wf_join;
+mod wf_load;
+mod wf_model;
+mod wf_names;
+mod wf_order;
+mod wf_out;
+mod wf_patient;
+mod wf_plan;
+mod wf_rank;
+mod wf_rename;
+mod wf_rules;
+mod wf_run;
+mod wf_settled;
+mod wf_sorts;
+mod wf_stand;
+mod wf_standard;
+mod wf_terms;
+mod wf_verdict;
+mod wf_warm;
+mod wf_weigh;
 
 pub use ckc_spec::align::{ECheck, EModel, EResolve, EResolved, ESpan};
 pub use ckc_spec::check::{
     EBundle, ECoverage, ECoverageRow, EDecision, EEvidence, EFileSrc, ERendered, EStatus, EVerdict,
 };
-pub use ckc_spec::model::{
-    EMcBinding, EMcCertificate, EMcClaim, EMcInput, EMcItem, EMcOutcome, EMcReason, EMcStage,
-};
+pub use ckc_spec::model::EMcInput;
 pub use ckc_spec::release::EMember;
 pub use ckc_spec::replay::{EOut, ERow, ESrc};
 pub use ckc_spec::ui::{
@@ -257,3 +276,8 @@ pub use ckc_spec::ui::{
     EPostState, ERecord, ERequest, EResponse,
 };
 pub use ckc_spec::v1text::EV1Verdict;
+pub use ckc_spec::wfm::{EAsk, EResource, EWfOutcome};
+pub use wf_warm::EWarm;
+
+#[cfg(test)]
+mod wf_seam;

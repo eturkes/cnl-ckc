@@ -7,13 +7,12 @@ use vstd::prelude::*;
 
 verus! {
 
-// Trusted spec: the model checker (contract mc, staged core) over decoded values: a
-// composition's clause sequence, a set M of ground literals and a certificate with one claim per
-// fact of M. Normative text = bench/sb/semantics.md § Syntax, § Meaning, § Answers. Valuations
-// and negation witnesses range over every ground term (a ghost reading); the kernel decides each
-// predicate by joins over M, finite under left-to-right safety (D3). The identity's byte framing
-// + the certificate envelope = the D11 amendment. vstd's `Set` holds finite sets alone ⇒
-// interpretations, fixpoints, answer sets + selections = `ISet`; variable + subterm sets = `Set`.
+// Trusted spec: programs, their well-founded meaning and questions (contract wfc D1) over decoded
+// values: a composition's clause sequence, admission, the alternating fixpoint. Normative text =
+// bench/sb/semantics.md § Syntax, § Meaning, § Answers. Valuations and negation witnesses range
+// over every ground term (a ghost reading); the kernel decides by joins, finite under
+// left-to-right safety. vstd's `Set` holds finite sets alone ⇒ interpretations, fixpoints +
+// answer sets = `ISet`; variable + subterm sets = `Set`.
 // --- variables ---
 pub open spec fn vars(t: Term) -> Set<nat> {
     var_stream(t).to_set()
@@ -134,39 +133,22 @@ pub open spec fn body_holds(
     forall|j: int| 0 <= j < c.body.len() ==> #[trigger] item_holds(m, i, c.body[j], th)
 }
 
-// --- program + selection (contract mc D1) ---
-// Clause ids = positions in `clauses`: the composition's original clause sequence (knowledge
-// documents in load order, then the patient suffix). `active` = the ids in play: every id for
-// the whole program; a selection keeps every clause, id, document + the root identity.
+// --- program (contract wfc D1) ---
+// Clause ids = positions in `clauses`: the composition's clause sequence (knowledge documents in
+// load order, then the patient suffix).
 pub ghost struct Program {
     pub clauses: Seq<DocClause>,
-    pub active: ISet<nat>,
     pub doc: Seq<nat>,  // clause id ↦ document index
     pub docids: Seq<Seq<u8>>,  // document index ↦ docid
     pub patient: nat,  // documents from `patient` on = the patient suffix
-    pub identity: Seq<
-        u8,
-    >,  // abstract composition identity (bytes = the D11 amendment's D4)
-}
-
-pub open spec fn select(p: Program, s: ISet<nat>) -> Program {
-    Program {
-        clauses: p.clauses,
-        active: p.active.intersect(s),
-        doc: p.doc,
-        docids: p.docids,
-        patient: p.patient,
-        identity: p.identity,
-    }
 }
 
 pub open spec fn instance_of(p: Program, ci: int, th: Map<nat, Term>) -> bool {
     &&& 0 <= ci < p.clauses.len()
-    &&& p.active.contains(ci as nat)
     &&& valuation(p.clauses[ci], th)
 }
 
-// --- G1 program terms (contract mc D2) ---
+// --- G1 program terms (contract wfc D1) ---
 pub open spec fn id_name() -> Seq<u8> {
     ascii("$guideline_id"@)
 }
@@ -278,7 +260,7 @@ pub open spec fn g1_clause(c: DocClause) -> bool {
     &&& forall|j: int| 0 <= j < c.body.len() ==> #[trigger] g1_item(c.body[j])
 }
 
-// --- left-to-right safety (contract mc D3) ---
+// --- left-to-right safety (contract wfc D1) ---
 // Built-in argument modes: a comparison reads every argument; an arithmetic built-in reads its
 // first four and writes its last two (REFERENCE § Arithmetic built-ins).
 pub open spec fn builtin_inputs(l: Term) -> Seq<Term> {
@@ -366,7 +348,7 @@ pub open spec fn safe_clause(c: DocClause) -> bool {
     items_safe(c, 0, Set::empty()) && vars(c.head).subset_of(binders(c.body))
 }
 
-// --- the patient boundary (contract mc D2 G3) ---
+// --- the patient boundary (contract wfc D1, G3) ---
 // Every subterm of t, t included.
 pub open spec fn subterms(t: Term) -> Set<Term>
     decreases t,
@@ -437,19 +419,70 @@ pub open spec fn kb_namespaces(p: Program) -> ISet<Term> {
     )
 }
 
-// G3: a patient clause = a ground fact none of whose subterms is a knowledge-base namespace.
+// The argument positions that name an individual: an event, a thing, a person (contract wfc D6).
+pub open spec fn individual_positions(i: int) -> Seq<int> {
+    if i == 2 || i == 3 || i == 4 || i == 7 || i == 17 || i == 18 {
+        // entity, cardinality, event, property, qualifier, unit
+        seq![1]
+    } else if i == 5 || i == 6 || i == 12 {
+        // arg, pp, order
+        seq![1, 3]
+    } else if i == 9 {
+        // interval: event, quantity, anchor
+        seq![1, 3, 5]
+    } else if i == 10 || i == 14 {
+        // recurrence, range
+        seq![1, 2]
+    } else if i == 11 || i == 16 {
+        // frequency, preference
+        seq![1, 2, 3]
+    } else if i == 13 {
+        // recurrence_window: event, gap, anchor, length
+        seq![1, 2, 4, 5]
+    } else if i == 15 {
+        // grade: recommendation, label
+        seq![1, 4]
+    } else {
+        Seq::empty()
+    }
+}
+
+// The context constant `actual` names no individual.
+pub open spec fn individuals_ok(l: Term) -> bool {
+    match l {
+        Term::Comp(f, a) => forall|i: int, k: int|
+            0 <= i < indicator_count() && #[trigger] indicator(i) == (f, a.len())
+                && #[trigger] individual_positions(i).contains(k) ==> a[k] != Term::Atom(
+                ascii("actual"@),
+            ),
+        _ => false,
+    }
+}
+
+// G3: a patient clause = a ground fact that names no knowledge-base namespace in any subterm + no
+// context as an individual.
 pub open spec fn patient_ok(p: Program, ci: int) -> bool {
     &&& p.clauses[ci].body.len() == 0
     &&& ground(p.clauses[ci].head)
+    &&& individuals_ok(p.clauses[ci].head)
     &&& forall|s: Term| #[trigger]
         subterms(p.clauses[ci].head).contains(s) ==> !kb_namespaces(p).contains(s)
 }
 
-// --- admission (contract mc D3, MC half; TA adds the typed analysis) ---
+// --- admission (contract wfc D1) ---
+// The two records a document's header states: a direct fact never uses them.
+pub open spec fn header_row(l: Term) -> bool {
+    match l {
+        Term::Comp(f, a) => indicator(0) == (f, a.len()) || indicator(1) == (f, a.len()),
+        _ => false,
+    }
+}
+
 pub open spec fn admitted_clause(p: Program, ci: int) -> bool {
     &&& g1_clause(p.clauses[ci])
     &&& safe_clause(p.clauses[ci])
     &&& p.doc[ci] >= p.patient ==> patient_ok(p, ci)
+    &&& p.doc[ci] + 1 == p.docids.len() ==> !header_row(p.clauses[ci].head)
 }
 
 pub open spec fn admitted(p: Program) -> bool {
@@ -457,8 +490,16 @@ pub open spec fn admitted(p: Program) -> bool {
     &&& forall|ci: int| 0 <= ci < p.clauses.len() ==> #[trigger] admitted_clause(p, ci)
 }
 
-// --- meaning (contract mc D6; § Meaning) ---
-// T_M(I) = the heads of the active ground instances whose body holds (schema literals in I).
+// The knowledge documents' own half of admission.
+pub open spec fn knowledge_admitted(ds: Seq<DocFile>) -> bool {
+    forall|ci: int|
+        0 <= ci < db_of(ds).len() ==> g1_clause(#[trigger] db_of(ds)[ci]) && safe_clause(
+            db_of(ds)[ci],
+        )
+}
+
+// --- meaning (§ Meaning) ---
+// T_M(I) = the heads of the ground instances whose body holds (schema literals in I).
 pub open spec fn immediate(p: Program, m: ISet<Term>, i: ISet<Term>) -> ISet<Term> {
     ISet::new(
         |h: Term|
@@ -495,77 +536,12 @@ pub open spec fn upper(p: Program) -> ISet<Term> {
     lfp(p, lower(p))
 }
 
-// H1 (contract mc D1; TA's conclusion, a hypothesis of MC's theorems): a two-valued well-founded
-// model. MC proves every stable model of such a program = lower(p).
+// Every fact true or false: no fact left undefined.
 pub open spec fn two_valued(p: Program) -> bool {
     lower(p) == upper(p)
 }
 
-// --- certificate (decoded; § Answers) ---
-pub ghost struct Claim {
-    pub fact: Term,
-    pub clause: nat,  // original clause id
-    pub valuation: Map<nat, Term>,
-    pub level: nat,
-}
-
-pub ghost struct Certificate {
-    pub identity: Seq<u8>,
-    pub claims: Seq<Claim>,  // a sequence: malformed coverage stays representable
-}
-
-// Exact coverage: every fact of m claimed once, every claimed fact in m.
-pub open spec fn covers(m: ISet<Term>, c: Certificate) -> bool {
-    &&& forall|k: int| 0 <= k < c.claims.len() ==> m.contains((#[trigger] c.claims[k]).fact)
-    &&& forall|f: Term| #[trigger]
-        m.contains(f) ==> exists|k: int|
-            0 <= k < c.claims.len() && (#[trigger] c.claims[k]).fact == f
-    &&& forall|k: int, l: int|
-        0 <= k < l < c.claims.len() ==> (#[trigger] c.claims[k]).fact != (
-        #[trigger] c.claims[l]).fact
-}
-
-// f has a claim in c at a level below `level`.
-pub open spec fn claimed_below(c: Certificate, f: Term, level: nat) -> bool {
-    exists|q: int|
-        0 <= q < c.claims.len() && (#[trigger] c.claims[q]).fact == f && c.claims[q].level < level
-}
-
-// Body item j of claim k's clause: a positive schema literal of its instance has a claim
-// strictly below claim k's level.
-pub open spec fn supported(p: Program, c: Certificate, k: int, j: int) -> bool {
-    let cl = c.claims[k];
-    match p.clauses[cl.clause as int].body[j] {
-        BodyItem::Pos(l) => builtin(l) || claimed_below(c, apply(l, cl.valuation), cl.level),
-        BodyItem::Naf(_) => true,
-    }
-}
-
-// Claim k: an active ground instance of its clause with head = its fact, the body holding in m,
-// every positive schema literal claimed at a lower level; a fact clause at level 0, a rule
-// instance at level ≥ 1 (levels are never required minimal).
-pub open spec fn claim_valid(p: Program, m: ISet<Term>, c: Certificate, k: int) -> bool {
-    let cl = c.claims[k];
-    &&& instance_of(p, cl.clause as int, cl.valuation)
-    &&& apply(p.clauses[cl.clause as int].head, cl.valuation) == cl.fact
-    &&& body_holds(m, m, p.clauses[cl.clause as int], cl.valuation)
-    &&& if p.clauses[cl.clause as int].body.len() == 0 {
-        cl.level == 0
-    } else {
-        cl.level >= 1
-    }
-    &&& forall|j: int|
-        0 <= j < p.clauses[cl.clause as int].body.len() ==> #[trigger] supported(p, c, k, j)
-}
-
-pub open spec fn accepted(p: Program, m: ISet<Term>, c: Certificate) -> bool {
-    &&& c.identity == p.identity
-    &&& covers(m, c)
-    &&& forall|k: int| 0 <= k < c.claims.len() ==> #[trigger] claim_valid(p, m, c, k)
-    &&& closed(p, m, m)
-}
-
-// --- questions (contract mc D3 + D7 MC-T3) ---
+// --- questions (contract wfc D2) ---
 pub ghost struct Question {
     pub goals: Seq<Term>,  // custody admits schema literals + built-ins alone, no negation
     pub projection: Seq<Term>,  // each answer row's variable, row order
@@ -617,7 +593,7 @@ pub open spec fn canonical_answers(r: Seq<Term>, m: ISet<Term>, q: Question) -> 
     &&& r.to_iset() == answer_terms(m, q)
 }
 
-// MC-T3: the existing result vocabulary (`answers::answer_result`) over the model: yes |
+// The existing result vocabulary (`answers::answer_result`) over the model: yes |
 // no(finite_failure) without answer rows, else solutions(L), L the canonical answer list.
 pub open spec fn result_ok(m: ISet<Term>, q: Question, result: Term) -> bool {
     if q.projection.len() == 0 {
@@ -635,7 +611,7 @@ pub open spec fn result_ok(m: ISet<Term>, q: Question, result: Term) -> bool {
     }
 }
 
-// --- decoding: the core's test + bench surface (contract mc D1) ---
+// --- decoding ---
 pub open spec fn decode_doc(bytes: Seq<u8>) -> Option<DocFile> {
     if accepts(bytes) {
         match the_v1(bytes) {
@@ -682,16 +658,10 @@ pub open spec fn doc_index(ds: Seq<DocFile>) -> Seq<nat>
 // The program of documents ds (load order; per document its two records, then its clauses:
 // `replay::db_of`) + the facts supplied directly (one more document, docid empty). The patient
 // suffix = the documents from `patient` on + the direct facts.
-pub open spec fn program_of(
-    ds: Seq<DocFile>,
-    facts: Seq<Term>,
-    patient: nat,
-    identity: Seq<u8>,
-) -> Program {
+pub open spec fn program_of(ds: Seq<DocFile>, facts: Seq<Term>, patient: nat) -> Program {
     let clauses = db_of(ds) + facts.map_values(|t: Term| fact_clause(t));
     Program {
         clauses,
-        active: ISet::new(|ci: nat| ci < clauses.len()),
         doc: doc_index(ds) + Seq::new(facts.len(), |_k: int| ds.len()),
         docids: ds.map_values(|d: DocFile| d.docid).push(Seq::empty()),
         patient: if patient <= ds.len() {
@@ -699,210 +669,20 @@ pub open spec fn program_of(
         } else {
             ds.len()
         },
-        identity,
     }
 }
 
-pub ghost struct ClaimText {
-    pub fact: Seq<u8>,
-    pub clause: nat,
-    pub valuation: Seq<(nat, Seq<u8>)>,  // (variable index, ground term text)
-    pub level: nat,
-}
-
-pub ghost struct CertText {
-    pub identity: Seq<u8>,
-    pub claims: Seq<ClaimText>,
-}
-
-pub open spec fn valuation_decodes(v: Seq<(nat, Seq<u8>)>, th: Map<nat, Term>) -> bool {
-    &&& forall|a: int, b: int| 0 <= a < b < v.len() ==> (#[trigger] v[a]).0 != (#[trigger] v[b]).0
-    &&& th.dom() == v.map_values(|b: (nat, Seq<u8>)| b.0).to_set()
-    &&& forall|a: int| 0 <= a < v.len() ==> term_decodes((#[trigger] v[a]).1, th[v[a].0])
-}
-
-pub open spec fn claim_decodes(t: ClaimText, c: Claim) -> bool {
-    &&& term_decodes(t.fact, c.fact)
-    &&& c.clause == t.clause
-    &&& c.level == t.level
-    &&& valuation_decodes(t.valuation, c.valuation)
-}
-
-pub open spec fn cert_decodes(t: CertText, c: Certificate) -> bool {
-    &&& c.identity == t.identity
-    &&& c.claims.len() == t.claims.len()
-    &&& forall|k: int|
-        0 <= k < t.claims.len() ==> claim_decodes(#[trigger] t.claims[k], c.claims[k])
-}
-
-pub open spec fn under(p: Program, slice: Option<ISet<nat>>) -> Program {
-    match slice {
-        Option::Some(s) => select(p, s),
-        Option::None => p,
-    }
-}
-
-// MC-T2 (core half) at the test + bench surface: a verified check = the whole composition
-// admitted + the spec's acceptance over the decoded values (on the slice when one is named).
-pub open spec fn check_verified(
-    docs: Seq<Seq<u8>>,
-    facts: Seq<Seq<u8>>,
-    patient: nat,
-    identity: Seq<u8>,
-    slice: Option<ISet<nat>>,
-    model: Seq<Seq<u8>>,
-    cert: CertText,
-) -> bool {
-    exists|ds: Seq<DocFile>, fs: Seq<Term>, ms: Seq<Term>, c: Certificate|
-        #![trigger docs_decode(docs, ds), terms_decode(facts, fs), terms_decode(model, ms), cert_decodes(cert, c)]
-        {
-            &&& docs_decode(docs, ds)
-            &&& terms_decode(facts, fs)
-            &&& terms_decode(model, ms)
-            &&& cert_decodes(cert, c)
-            &&& admitted(program_of(ds, fs, patient, identity))
-            &&& accepted(under(program_of(ds, fs, patient, identity), slice), ms.to_iset(), c)
-        }
-}
-
-// MC-T3 at the test + bench surface: a verified answer = a custody-accepted question admitted
-// by D3, a verified check over the slice, and the result's canonical bytes.
-pub open spec fn answer_verified(
-    docs: Seq<Seq<u8>>,
-    facts: Seq<Seq<u8>>,
-    patient: nat,
-    identity: Seq<u8>,
-    slice: ISet<nat>,
-    model: Seq<Seq<u8>>,
-    cert: CertText,
-    query: Src,
-    result: Seq<u8>,
-) -> bool {
-    match custody(query) {
-        Result::Ok((qf, rows)) => {
-            &&& safe_question(question_of(qf, rows))
-            &&& exists|ds: Seq<DocFile>, fs: Seq<Term>, ms: Seq<Term>, c: Certificate|
-                #![trigger docs_decode(docs, ds), terms_decode(facts, fs), terms_decode(model, ms), cert_decodes(cert, c)]
-                {
-                    &&& docs_decode(docs, ds)
-                    &&& terms_decode(facts, fs)
-                    &&& terms_decode(model, ms)
-                    &&& cert_decodes(cert, c)
-                    &&& admitted(program_of(ds, fs, patient, identity))
-                    &&& accepted(
-                        select(program_of(ds, fs, patient, identity), slice),
-                        ms.to_iset(),
-                        c,
-                    )
-                    &&& exists|t: Term| #[trigger]
-                        result_ok(ms.to_iset(), question_of(qf, rows), t) && term_bytes(t) == result
-                }
-        },
-        Result::Err(_) => false,
-    }
-}
-
-// --- exec-facing mirrors (shell/kernel protocol) ---
-pub struct EMcBinding {
-    pub var: usize,
-    pub term: Vec<u8>,
-}
-
-pub struct EMcClaim {
-    pub fact: Vec<u8>,
-    pub clause: usize,
-    pub valuation: Vec<EMcBinding>,
-    pub level: u64,
-}
-
-impl View for EMcClaim {
-    type V = ClaimText;
-
-    open spec fn view(&self) -> ClaimText {
-        ClaimText {
-            fact: self.fact@,
-            clause: self.clause as nat,
-            valuation: self.valuation@.map_values(|b: EMcBinding| (b.var as nat, b.term@)),
-            level: self.level as nat,
-        }
-    }
-}
-
-pub struct EMcCertificate {
-    pub identity: Vec<u8>,
-    pub claims: Vec<EMcClaim>,
-}
-
-impl View for EMcCertificate {
-    type V = CertText;
-
-    open spec fn view(&self) -> CertText {
-        CertText { identity: self.identity@, claims: self.claims@.map_values(|c: EMcClaim| c@) }
-    }
-}
-
-// Contract mc D9: stages in precedence order.
-pub enum EMcStage {
-    Admission,
-    Question,
-    Identity,
-    Coverage,
-    Claim,
-    Closure,
-}
-
-// The failing item a refusal names: a clause (document index, ordinal in its document: the
-// direct facts = document `docs.len()`); a goal position | an answer-row ordinal (1-based, as
-// custody numbers rows); the composition; an unclaimed fact of M (canonical text); a claim
-// position (0-based); an active clause + a derivable ground head outside M.
-pub enum EMcItem {
-    Clause { doc: usize, ordinal: usize },
-    Goal(usize),
-    Row(usize),
-    Composition,
-    Fact(Vec<u8>),
-    ClaimAt(usize),
-    Derivable { clause: usize, head: Vec<u8> },
-}
-
-// Term + number size: the kernel's own bounds; memory + the deadline: its callers'.
-pub enum EMcReason {
-    TermSize,
-    NumberSize,
-    Memory,
-    Deadline,
-}
-
-pub enum EMcOutcome {
-    Verified,
-    VerifiedResult(Vec<u8>),
-    Refused(EMcStage, EMcItem),
-    Indeterminate(EMcReason),
-}
-
-// Inputs outside the core's decoded domain: the question's custody reject (its own Out), then
-// the first document, direct fact, model line or claim that does not decode.
+// --- exec-facing mirrors ---
+// An input that does not decode: the question by its custody reject (its own Out), the first
+// document or direct fact.
 pub enum EMcInput {
     Query(EOut),
     Document(usize),
     Fact(usize),
-    ModelLine(usize),
-    Claim(usize),
 }
 
 pub open spec fn bytes_seq(v: Seq<Vec<u8>>) -> Seq<Seq<u8>> {
     v.map_values(|b: Vec<u8>| b@)
-}
-
-pub open spec fn slice_set(s: Seq<usize>) -> ISet<nat> {
-    s.map_values(|x: usize| x as nat).to_iset()
-}
-
-pub open spec fn slice_view(s: Option<Vec<usize>>) -> Option<ISet<nat>> {
-    match s {
-        Option::Some(v) => Option::Some(slice_set(v@)),
-        Option::None => Option::None,
-    }
 }
 
 } // verus!

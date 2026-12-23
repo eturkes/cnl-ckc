@@ -1,19 +1,10 @@
 use crate::k2_engine::EBodyItem;
 use crate::k2_term::ETermArena;
-use crate::mc_load::EMcProgram;
 use vstd::prelude::*;
 
 verus! {
 
-// Contract mc D3 (MC half): admission = G1 shapes + left-to-right safety + the patient boundary,
-// per clause; the first failing clause's (document, ordinal) on refusal.
-pub enum EAdmit {
-    Admitted,
-    Refused(usize, usize),
-    TermSize,
-}
-
-fn g1_clause_exec(arena: &ETermArena, clause: &crate::k2_engine::EClause) -> (out: bool)
+pub fn g1_clause_exec(arena: &ETermArena, clause: &crate::k2_engine::EClause) -> (out: bool)
     requires
         crate::k2_term::arena_ok(arena),
         crate::k2_engine::clause_valid(arena.nodes@, clause),
@@ -96,103 +87,6 @@ fn g1_clause_exec(arena: &ETermArena, clause: &crate::k2_engine::EClause) -> (ou
         j += 1;
     }
     true
-}
-
-// Admission of the whole program: patient boundary pb (≤ the document count).
-pub fn admit_exec(
-    arena: &ETermArena,
-    prog: &EMcProgram,
-    pb: usize,
-    Ghost(identity): Ghost<Seq<u8>>,
-) -> (out: EAdmit)
-    requires
-        crate::k2_term::arena_ok(arena),
-        crate::mc_load::mc_program_ok(arena.nodes@, prog),
-        pb <= prog.ds@.len(),
-    ensures
-        out is Admitted ==> ckc_spec::model::admitted(
-            ckc_spec::model::program_of(prog.ds@, prog.fs@, pb as nat, identity),
-        ),
-{
-    let ghost p = ckc_spec::model::program_of(prog.ds@, prog.fs@, pb as nat, identity);
-    let ghost p0 = ckc_spec::model::program_of(prog.ds@, prog.fs@, 0, Seq::empty());
-    let ns = crate::mc_patient::kb_names(arena, prog, pb);
-    proof {
-        let pn = ckc_spec::model::program_of(prog.ds@, prog.fs@, pb as nat, Seq::empty());
-        assert(p.clauses == p0.clauses && p.doc == p0.doc && p.patient == pb as nat);
-        assert(pn.clauses == p.clauses && pn.doc == p.doc && pn.patient == p.patient);
-        assert(ckc_spec::model::kb_namespaces(pn) =~= ckc_spec::model::kb_namespaces(p)) by {
-            assert forall|n: ckc_spec::term::Term| #[trigger]
-                ckc_spec::model::kb_namespaces(pn).contains(n) == ckc_spec::model::kb_namespaces(
-                    p,
-                ).contains(n) by {
-                if ckc_spec::model::kb_namespaces(pn).contains(n) {
-                    let ci = choose|ci: int| #[trigger]
-                        ckc_spec::model::knowledge(pn, ci) && crate::mc_patient::clause_names(
-                            pn.clauses[ci],
-                            n,
-                        );
-                    assert(ckc_spec::model::knowledge(p, ci));
-                }
-                if ckc_spec::model::kb_namespaces(p).contains(n) {
-                    let ci = choose|ci: int| #[trigger]
-                        ckc_spec::model::knowledge(p, ci) && crate::mc_patient::clause_names(
-                            p.clauses[ci],
-                            n,
-                        );
-                    assert(ckc_spec::model::knowledge(pn, ci));
-                }
-            }
-        }
-    }
-    let mut ci = 0usize;
-    while ci < prog.clauses.len()
-        invariant
-            crate::k2_term::arena_ok(arena),
-            crate::mc_load::mc_program_ok(arena.nodes@, prog),
-            p == ckc_spec::model::program_of(prog.ds@, prog.fs@, pb as nat, identity),
-            p.clauses == crate::k2_engine::db_view(arena.nodes@, prog.clauses@),
-            crate::mc_load::nats(prog.doc@) == p.doc,
-            p.patient == pb as nat,
-            crate::k2_engine::roots_valid(arena.nodes@, ns@),
-            crate::mc_patient::held(arena.nodes@, ns@) == ckc_spec::model::kb_namespaces(p),
-            ci <= prog.clauses@.len(),
-            forall|q: int| 0 <= q < ci ==> #[trigger] ckc_spec::model::admitted_clause(p, q),
-        decreases prog.clauses.len() - ci,
-    {
-        let clause = &prog.clauses[ci];
-        let ghost c = p.clauses[ci as int];
-        proof {
-            assert(crate::k2_engine::clause_valid(arena.nodes@, &prog.clauses@[ci as int]));
-            assert(c == crate::k2_engine::clause_view(arena.nodes@, &prog.clauses@[ci as int]));
-            assert(p.doc[ci as int] == prog.doc@[ci as int] as nat);
-        }
-        if !g1_clause_exec(arena, clause) {
-            return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci]);
-        }
-        match crate::mc_safe::safe_clause_exec(arena, clause) {
-            None => return EAdmit::TermSize,
-            Some(false) => return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci]),
-            Some(true) => {},
-        }
-        if prog.doc[ci] >= pb {
-            if clause.body.len() != 0 || !crate::k2_walk::ground_root(arena, clause.head)
-                || !crate::mc_patient::clear_of(arena, clause.head, &ns) {
-                return EAdmit::Refused(prog.doc[ci], prog.ordinal[ci]);
-            }
-            proof {
-                assert(ckc_spec::model::patient_ok(p, ci as int));
-            }
-        }
-        proof {
-            assert(ckc_spec::model::admitted_clause(p, ci as int));
-        }
-        ci += 1;
-    }
-    proof {
-        assert(prog.doc@.len() == prog.clauses@.len());
-    }
-    EAdmit::Admitted
 }
 
 } // verus!

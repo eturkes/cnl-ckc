@@ -172,7 +172,7 @@ Construction flow never returns to p/e or f from g/h/q/r. i0+i2 reaches dependen
 
 ## B-shape — built-in failure without exceptions
 
-Seeds: `guideline_satisfies(exactly,1,geq,0)`; `guideline_satisfies(exactly,1,day,geq,0,day)`; each arithmetic operation `(exactly,1,exactly,1,exactly,1)`. For each seed, each argument position, each replacement in `[a,Z]`, emit `r(a) :- <mutated call>.` Z is the empty-Deps identity above. These are valid source terms in invalid built-in slots; every call must fail without throwing. Noncanonical rationals/floats are outside source admission and not silently folded into this family.
+Seeds: `guideline_satisfies(exactly,1,geq,0)`; `guideline_satisfies(exactly,1,day,geq,0,day)`; each arithmetic operation `(exactly,1,exactly,1,exactly,1)`. For each replacement in `[a,Z]`, each seed, each argument position, emit `r(a) :- <mutated call>.` Z is the empty-Deps identity above. These are valid source terms in invalid built-in slots; every call must fail without throwing. Noncanonical rationals/floats are outside source admission and not silently folded into this family.
 
 ## NC — explicit refusal controls
 

@@ -826,127 +826,65 @@ pub fn schema_file() -> (r: Vec<u8>)
     crate::compare_impl::schema_file_impl()
 }
 
-// Contract mc (staged core) D1 + D7, the test + bench surface: documents = v1 document bytes in
-// load order (the patient suffix = the documents from `patient` on + `facts`, ground term texts a
-// patient-fact API supplies), the model = one ground term text per fact, claims = (fact text,
-// clause id = position in `replay::db_of` then the facts, (variable index, ground term text)
-// pairs, level). Verified ⇒ the spec's admission + acceptance over the decoded values (MC-T2, core
-// half); refusals, undecodable inputs + indeterminate outcomes follow contract mc D9, graded by
-// tests.
-pub fn mc_check_model(
-    docs: &Vec<Vec<u8>>,
-    facts: &Vec<Vec<u8>>,
-    patient: usize,
-    identity: &[u8],
-    slice: &Option<Vec<usize>>,
-    model: &Vec<Vec<u8>>,
-    cert: &ckc_spec::model::EMcCertificate,
-) -> (r: Result<ckc_spec::model::EMcOutcome, ckc_spec::model::EMcInput>)
+// Contract wfc D3: the verified model check. `wf_custody` = a question's custody reject alone.
+pub fn wf_custody(query: &ckc_spec::replay::ESrc) -> (r: Option<ckc_spec::replay::EOut>)
     ensures
-        r matches Result::Ok(ckc_spec::model::EMcOutcome::Verified)
-            ==> ckc_spec::model::check_verified(
+        r matches Some(o) ==> ckc_spec::answers::custody(query@) == Result::<
+            (ckc_spec::v1text::QueryFile, Seq<ckc_spec::term::Term>),
+            ckc_spec::replay::Out,
+        >::Err(o@),
+        r is None ==> ckc_spec::answers::custody(query@) is Ok,
+{
+    crate::wf_warm::custody(query)
+}
+
+// The knowledge documents (v1 bytes, load order) decoded, admitted + settled as far as they hold
+// for every patient: everything read from the knowledge base alone happens here, once.
+pub fn wf_load(docs: &Vec<Vec<u8>>) -> (r: Result<crate::wf_warm::EWarm, ckc_spec::wfm::EWfOutcome>)
+    ensures
+        r matches Ok(k) ==> k.src() == ckc_spec::model::bytes_seq(docs@)
+            && ckc_spec::wfm::knowledge_loads(k.src()),
+        r matches Err(o) ==> ckc_spec::wfm::failure_ok(
+            o,
             ckc_spec::model::bytes_seq(docs@),
-            ckc_spec::model::bytes_seq(facts@),
-            patient as nat,
-            identity@,
-            ckc_spec::model::slice_view(*slice),
-            ckc_spec::model::bytes_seq(model@),
-            cert@,
+            Seq::empty(),
+            None,
         ),
 {
-    crate::mc_check::check_model_impl(docs, facts, patient, identity, slice, model, cert)
+    crate::wf_warm::load(docs)
 }
 
-// MC-T3: a question (custody first: its rejects = its own Out) answered over the checked model of
-// the slice; the result = the canonical bytes of yes | no(finite_failure) | solutions(L).
-pub fn mc_answer(
-    docs: &Vec<Vec<u8>>,
+// One patient over the loaded knowledge base: the patient's documents, the direct facts (one
+// ground term's canonical bytes each) + what to check. The handle comes back as loaded; a
+// verified outcome = the claim over the whole composition, a refusal by its line = the line where
+// the given text leaves the one that claim holds for (`wfm::call_ok`).
+pub fn wf_call(
+    k: crate::wf_warm::EWarm,
+    patient_docs: &Vec<Vec<u8>>,
     facts: &Vec<Vec<u8>>,
-    patient: usize,
-    identity: &[u8],
-    slice: &Vec<usize>,
-    model: &Vec<Vec<u8>>,
-    cert: &ckc_spec::model::EMcCertificate,
-    query: &ckc_spec::replay::ESrc,
-) -> (r: Result<ckc_spec::model::EMcOutcome, ckc_spec::model::EMcInput>)
+    ask: &ckc_spec::wfm::EAsk,
+) -> (r: (crate::wf_warm::EWarm, ckc_spec::wfm::EWfOutcome))
     ensures
-        r matches Result::Ok(ckc_spec::model::EMcOutcome::VerifiedResult(b))
-            ==> ckc_spec::model::answer_verified(
-            ckc_spec::model::bytes_seq(docs@),
+        r.0.src() == k.src(),
+        ckc_spec::wfm::call_ok(
+            *ask,
+            k.src() + ckc_spec::model::bytes_seq(patient_docs@),
             ckc_spec::model::bytes_seq(facts@),
-            patient as nat,
-            identity@,
-            ckc_spec::model::slice_set(slice@),
-            ckc_spec::model::bytes_seq(model@),
-            cert@,
-            query@,
-            b@,
+            k.src().len(),
+            r.1,
         ),
 {
-    crate::mc_check::answer_impl(docs, facts, patient, identity, slice, model, cert, query)
+    crate::wf_warm::call(k, patient_docs, facts, ask)
 }
 
-// MC-T1: an accepted model is stable (the least model of its reduct).
-pub proof fn mc_t1(
-    p: ckc_spec::model::Program,
-    m: ISet<ckc_spec::term::Term>,
-    c: ckc_spec::model::Certificate,
-)
+// The gate's theorem: a locally stratified composition leaves no fact undefined.
+pub proof fn wf_stratified(p: ckc_spec::model::Program)
     requires
-        ckc_spec::model::accepted(p, m, c),
+        ckc_spec::wfm::locally_stratified(p),
     ensures
-        ckc_spec::model::stable(p, m),
-{
-    crate::mc_proof::mc_t1_proof(p, m, c)
-}
-
-// MC-T1b: every stable model lies between the well-founded bounds.
-pub proof fn mc_t1b(p: ckc_spec::model::Program, m: ISet<ckc_spec::term::Term>)
-    requires
-        ckc_spec::model::stable(p, m),
-    ensures
-        ckc_spec::model::lower(p).subset_of(m),
-        m.subset_of(ckc_spec::model::upper(p)),
-{
-    crate::mc_proof::mc_t1b_proof(p, m)
-}
-
-// Under H1 (TA's two-valued well-founded model): an accepted model = the well-founded model.
-pub proof fn mc_wfm(
-    p: ckc_spec::model::Program,
-    m: ISet<ckc_spec::term::Term>,
-    c: ckc_spec::model::Certificate,
-)
-    requires
-        ckc_spec::model::accepted(p, m, c),
         ckc_spec::model::two_valued(p),
-    ensures
-        m == ckc_spec::model::lower(p),
 {
-    crate::mc_proof::mc_wfm_proof(p, m, c)
-}
-
-// Under H2 (TA: the slice two-valued + its question answers = the whole program's): the answers
-// over an accepted slice model = the answers over the well-founded model of the whole program.
-pub proof fn mc_t3_wfm(
-    p: ckc_spec::model::Program,
-    s: ISet<nat>,
-    m: ISet<ckc_spec::term::Term>,
-    c: ckc_spec::model::Certificate,
-    q: ckc_spec::model::Question,
-)
-    requires
-        ckc_spec::model::accepted(ckc_spec::model::select(p, s), m, c),
-        ckc_spec::model::two_valued(ckc_spec::model::select(p, s)),
-        ckc_spec::model::answer_terms(ckc_spec::model::lower(ckc_spec::model::select(p, s)), q)
-            == ckc_spec::model::answer_terms(ckc_spec::model::lower(p), q),
-    ensures
-        ckc_spec::model::answer_terms(m, q) == ckc_spec::model::answer_terms(
-            ckc_spec::model::lower(p),
-            q,
-        ),
-{
-    crate::mc_proof::mc_t3_wfm_proof(p, s, m, c, q)
+    crate::wf_order::stratified_two_valued(p)
 }
 
 } // verus!
