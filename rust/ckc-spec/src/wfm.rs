@@ -426,6 +426,37 @@ impl View for EResource {
     }
 }
 
+// What the caller saw of a producer's process; its own report names one of the last four.
+pub enum EProducerKind {
+    Missing,
+    Version,
+    Exit(i32),
+    Signal(u32),
+    Protocol,
+    Undefined,
+    Memory,
+    TermSize,
+    NumberSize,
+}
+
+impl View for EProducerKind {
+    type V = ProducerKind;
+
+    open spec fn view(&self) -> ProducerKind {
+        match self {
+            EProducerKind::Missing => ProducerKind::Missing,
+            EProducerKind::Version => ProducerKind::Version,
+            EProducerKind::Exit(rc) => ProducerKind::Exit(*rc as int),
+            EProducerKind::Signal(n) => ProducerKind::Signal(*n as nat),
+            EProducerKind::Protocol => ProducerKind::Protocol,
+            EProducerKind::Undefined => ProducerKind::Undefined,
+            EProducerKind::Memory => ProducerKind::Reported(Resource::Memory),
+            EProducerKind::TermSize => ProducerKind::Reported(Resource::TermSize),
+            EProducerKind::NumberSize => ProducerKind::Reported(Resource::NumberSize),
+        }
+    }
+}
+
 // What a call checks: a proposed model | a proposed answers file with its question + the
 // question's sha256 | nothing yet (admission + the question's goals, before a producer runs).
 pub enum EAsk {
@@ -604,6 +635,73 @@ pub open spec fn call_ok(
 ) -> bool {
     ||| compared_ok(ask, docs, facts, patient, o)
     ||| call_failed(o, docs.skip(patient as int), facts, asked(ask))
+}
+
+// --- the commands `model` | `model-check` ---
+// A manifest's documents, one a row, all of them knowledge: the stages that `answer` runs before
+// its own work (the manifest, every cell read, canonical documents, rows = document records).
+pub open spec fn documents(mpath: Seq<u8>, manifest: Src, pls: Seq<Src>, pys: Seq<Src>) -> Result<
+    Seq<Seq<u8>>,
+    Out,
+> {
+    match manifest_stage(mpath, manifest, pls, pys) {
+        Result::Err(o) => Result::Err(o),
+        Result::Ok(rows) => match composition(rows, pls) {
+            Result::Err(o) => Result::Err(o),
+            Result::Ok(_) => Result::Ok(pls.map_values(|s: Src| src_bytes(s))),
+        },
+    }
+}
+
+// The question's custody reject, before any document is read further.
+pub open spec fn rejected(query: Option<Src>) -> Option<Out> {
+    match query {
+        Option::Some(q) => match custody(q) {
+            Result::Err(o) => Option::Some(o),
+            Result::Ok(_) => Option::None,
+        },
+        Option::None => Option::None,
+    }
+}
+
+// Those documents do not open: the custody reject | else a row that a load ends in.
+pub open spec fn opening_failed(o: Out, query: Option<Src>) -> bool {
+    match rejected(query) {
+        Option::Some(e) => o == e,
+        Option::None => exists|r: Row| load_row(r) && o == #[trigger] row_out(r),
+    }
+}
+
+// What a command prints of its call's outcome: an accepted text as it was given (`model`) | the
+// meter line over its documents (`model-check`) | nothing yet (`Admit`) | a failure's row.
+pub open spec fn shown(ask: EAsk, meter: Option<nat>, x: EWfOutcome) -> Out {
+    match x {
+        EWfOutcome::Verified(n) => ok(
+            match (meter, ask) {
+                (Option::Some(k), _) => meter_line(k, n as nat),
+                (Option::None, EAsk::Model(list)) => list@,
+                (Option::None, EAsk::Answers(_, _, given)) => given@,
+                (Option::None, EAsk::Admit(_)) => Seq::empty(),
+            },
+        ),
+        EWfOutcome::Admitted => ok(Seq::empty()),
+        EWfOutcome::Refused(o) => o@,
+        EWfOutcome::Indeterminate(o) => o@,
+        EWfOutcome::Input(EMcInput::Query(o)) => o@,
+        // no document | fact of a command is the patient's: `call_ok` allows no such outcome
+        EWfOutcome::Input(_) => row_out(Row::Unsettled),
+    }
+}
+
+// A command's output: `shown` of an outcome that `call_ok` allows over its documents alone.
+pub open spec fn reported(ask: EAsk, meter: bool, docs: Seq<Seq<u8>>, o: Out) -> bool {
+    let rows = if meter {
+        Option::Some(docs.len())
+    } else {
+        Option::None
+    };
+    exists|x: EWfOutcome| #[trigger]
+        call_ok(ask, docs, Seq::empty(), docs.len(), x) && o == shown(ask, rows, x)
 }
 
 } // verus!

@@ -1,8 +1,7 @@
 use super::*;
 
 struct Recipe {
-    declaration: String,
-    table: String,
+    load: Vec<String>,
     check: String,
     section: String,
 }
@@ -31,10 +30,10 @@ fn recipe() -> Result<Recipe, String> {
             blocks.len()
         ));
     }
+    let check = blocks.pop().unwrap();
     Ok(Recipe {
-        declaration: blocks[0].clone(),
-        table: blocks[1].clone(),
-        check: blocks[2].trim().trim_end_matches('.').to_owned(),
+        load: blocks,
+        check: check.trim().trim_end_matches('.').to_owned(),
         section,
     })
 }
@@ -69,9 +68,13 @@ fn checked(
     c: &mut Cases,
 ) -> Out {
     let bin = pinned_swipl(c, s);
-    let declaration = s.file("declaration.pl", &r.declaration);
-    let table = s.file("table.pl", &r.table);
-    let paths = [declaration, table]
+    let load: Vec<_> = r
+        .load
+        .iter()
+        .enumerate()
+        .map(|(i, block)| s.file(&format!("recipe-{i}.pl"), block))
+        .collect();
+    let paths = load
         .into_iter()
         .chain(documents.iter().cloned())
         .map(|p| quote(&p))
@@ -104,20 +107,17 @@ fn p4_recipe_exposes_declaration_table_and_post_load_check() {
     let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
     let mut c = Cases::default();
     if let Some(r) = need_recipe(&mut c) {
-        let compact: String = r
-            .declaration
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        let [declaration, table] = [&r.load[0], &r.load[1]];
+        let compact: String = declaration.chars().filter(|c| !c.is_whitespace()).collect();
         c.check(
             "multifile declaration block",
             compact == ":-multifile(guideline_schema_version/1).",
-            r.declaration,
+            declaration,
         );
         c.check(
             "one table directive",
-            r.table.trim_start().starts_with(":- table ") && r.table.matches(":-").count() == 1,
-            &r.table,
+            table.trim_start().starts_with(":- table ") && table.matches(":-").count() == 1,
+            table,
         );
         c.check(
             "cached-load instruction",
@@ -221,8 +221,10 @@ fn p4_recipe_driver_controls_exact_schema_exception() {
     let s = Scratch::new("recipe-driver");
     let mut c = Cases::default();
     let r = Recipe {
-        declaration: ":- multifile(guideline_schema_version/1).\n".into(),
-        table: ":- table guideline_schema_version/1.\n".into(),
+        load: vec![
+            ":- multifile(guideline_schema_version/1).\n".into(),
+            ":- table guideline_schema_version/1.\n".into(),
+        ],
         check: "( aggregate_all(set(V), guideline_schema_version(V), [2]) -> true ; throw(error(schema_identifier(expected(2)), _)) )".into(),
         section: String::new(),
     };

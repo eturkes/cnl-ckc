@@ -279,7 +279,7 @@ fn recipe_blocks() -> Vec<String> {
         blocks.push(block.to_owned());
         remaining = rest;
     }
-    assert_eq!(blocks.len(), 3);
+    assert!(blocks.len() >= 3);
     blocks
 }
 
@@ -295,11 +295,9 @@ fn corpus() -> Vec<PathBuf> {
 
 fn world(s: &Scratch, extra: &[PathBuf], goal: &str) -> String {
     let blocks = recipe_blocks();
+    let (identifier, recipe) = blocks.split_last().unwrap();
     let mut files = vec![
-        s.file(
-            "recipe.pl",
-            format!("{}{}", blocks[0], blocks[1]).as_bytes(),
-        ),
+        s.file("recipe.pl", recipe.concat().as_bytes()),
         root().join("guidelines/schema.pl"),
     ];
     files.extend(corpus());
@@ -309,7 +307,7 @@ fn world(s: &Scratch, extra: &[PathBuf], goal: &str) -> String {
         .map(|path| quote(path))
         .collect::<Vec<_>>()
         .join(",");
-    let identifier = blocks[2].trim().strip_suffix('.').unwrap();
+    let identifier = identifier.trim().strip_suffix('.').unwrap();
     let out = Command::new("timeout")
         .args([
             "--kill-after=2",

@@ -14,20 +14,20 @@ fn recipe(c: &Config) -> Result<PathBuf, String> {
         .skip(1)
         .map(|s| s.split("```\n").next().unwrap())
         .collect();
-    if blocks.len() != 3 {
-        return Err("consumer recipe requires three Prolog blocks".into());
-    }
-    let check = blocks[2]
+    // The frozen oracle (sb1-independent-recipe-1) takes the declaration, the tables + the
+    // identifier check: its recipe mode reads `\+` as written, its wfs mode as `tnot/1`, and the
+    // two must agree. The negation + search-key blocks between them would merge the modes.
+    let [declaration, table, .., check] = blocks.as_slice() else {
+        return Err("consumer recipe: declaration, table + identifier blocks".into());
+    };
+    let check = check
         .trim()
         .strip_suffix('.')
         .ok_or("consumer identifier check terminator")?;
     let path = c.root.join(ORACLES).join("recipe.pl");
     write(
         &path,
-        format!(
-            "{}{}\nsb_manifest_identifier_check :- {check}.\n",
-            blocks[0], blocks[1]
-        ),
+        format!("{declaration}{table}\nsb_manifest_identifier_check :- {check}.\n"),
     )?;
     Ok(path)
 }

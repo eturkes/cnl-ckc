@@ -1,0 +1,2 @@
+% S2: The other document closes the negative cycle.
+guideline_exclusion(right) :- \+ guideline_exclusion(left).

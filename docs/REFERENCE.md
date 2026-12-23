@@ -63,8 +63,11 @@ base:
   `cargo verus verify --workspace -- --no-cheating` (`just verify`) under the pinned verifier
   (`rust/verus.lock`) proves every kernel entry point against its
   specification: clause-file acceptance, the composition modes, query
-  answers, proof traces and trace checks, the corpus validators, the
-  release manifest, emission certification, and the reviewer pages.
+  answers, proof traces and trace checks, the statements that hold in a
+  composition, the corpus validators, the release manifest, emission
+  certification, and the reviewer pages. SWI-Prolog only proposes the
+  statements that hold for a patient; the kernel derives them itself and
+  accepts nothing else (section "Verified statements").
   `ckc trust-audit` pins the trusted surface byte for byte
   (`rust/trust/spec-manifest.tsv`), enumerates every escape site, and
   rejects any dependency outside the allowlist. The claim is
@@ -660,19 +663,66 @@ Authoring notes:
 
 A consumer loads `guidelines/schema.pl`, every compiled document of the
 guidelines that it combines, and the facts of one patient. Before the
-first document loads, declare the schema identifier predicate, so that
-a composition without documents also reaches the identifier check
-below:
+first document loads, run these four blocks in this order. The first
+block declares the schema identifier predicate, so that a composition
+without documents also reaches the identifier check below:
 
 ```prolog
 :- multifile(guideline_schema_version/1).
 ```
 
-Then declare every schema predicate as tabled:
+The second block declares every schema predicate as tabled:
 
 ```prolog
 :- table guideline_schema_version/1, guideline_document/4, guideline_entity/4, guideline_cardinality/5, guideline_event/3, guideline_arg/4, guideline_pp/4, guideline_property/4, guideline_operator/3, guideline_interval/6, guideline_recurrence/4, guideline_frequency/5, guideline_order/4, guideline_recurrence_window/7, guideline_range/3, guideline_grade/5, guideline_preference/4, guideline_qualifier/4, guideline_unit/3, guideline_exclusion/1, guideline_supersession/4, guideline_evaluation_date/1.
 ```
+
+The third block loads each negation `\+` of a document as
+`not_exists/1`:
+
+```prolog
+:- multifile(user:goal_expansion/2).
+:- dynamic(user:goal_expansion/2).
+user:goal_expansion(\+ G, not_exists(G)) :- guideline_goal(G).
+guideline_goal((G, _)) :- !, guideline_goal(G).
+guideline_goal(G) :- callable(G), functor(G, F, _), sub_atom(F, 0, _, _, guideline_).
+```
+
+The documents use `\+` for negation as failure. Under tabling, `\+`
+itself is not safe. When the evaluation of a goal reaches the same goal
+again inside a negation, `\+` reads the unfinished table of that goal as
+empty. SWI-Prolog then lists a wrong statement and gives no warning. This
+also occurs when no statement depends on its own negation, because one
+goal can stand for many statements. `not_exists/1` waits for the finished
+table.
+
+The fourth block gives the two largest relations a search key:
+
+```prolog
+:- dynamic(user:term_expansion/2).
+:- multifile(user:term_expansion/2).
+:- dynamic('$arg'/5), dynamic('$cardinality'/6).
+:- multifile('$arg'/5), multifile('$cardinality'/6).
+guideline_arg(C, E, N, X) :- identity_key(E, K), '$arg'(K, C, E, N, X).
+guideline_cardinality(C, X, U, R, N) :- identity_key(X, K), '$cardinality'(K, C, X, U, R, N).
+identity_key(I, K) :- compound(I), I = '$guideline_id'(A, B, S, L, _), ground(k(A, B, S, L)), !, term_hash(k(A, B, S, L), K).
+identity_key(I, I) :- atomic(I), !.
+identity_key(_, _).
+keyed(guideline_arg(C, E, N, X), '$arg'(K, C, E, N, X)) :- identity_key(E, K).
+keyed(guideline_cardinality(C, X, U, R, N), '$cardinality'(K, C, X, U, R, N)) :- identity_key(X, K).
+user:term_expansion((H :- B), (K :- B)) :- keyed(H, K).
+user:term_expansion(H, K) :- keyed(H, K).
+```
+
+SWI-Prolog indexes an identity by its name alone, and every identity has
+the name `$guideline_id`. Without the fourth block the answers are the
+same, but the evaluation takes longer: for four guidelines of the size of
+the CDC guideline, the list of every statement takes 0.7 s with the block
+and 6.1 s without it.
+
+The blocks act on files that load. Load the facts of the patient with
+`load_files/2` too, from a file or from a stream. Do not add them with
+`assertz/1`.
 
 After the last document and the facts of the patient load, and before
 the first question, check that every loaded document carries schema
@@ -693,7 +743,7 @@ when the facts of a patient make the rules apply. For example, plain
 left-to-right search over the CDC documents and a patient of three
 sentences does not finish the list of every "should" statement. It does
 answer the two dose questions of the gate, whether an opioid dosage
-includes at least 50 or exactly 60 MME per day. With the declaration, SWI-Prolog 10.0.2 lists
+includes at least 50 or exactly 60 MME per day. With the four blocks, SWI-Prolog 10.0.2 lists
 every "should" statement that the composition derives in seconds, and
 gives each committed question its committed answer. Some rules derive an
 entity of their own, such as a patient in their conclusion, so a
@@ -706,17 +756,16 @@ effective date, for example `guideline_evaluation_date(20221201).`
 (section "Superseded statements"). A program that presents current
 guidance states today's date or no date.
 
-The documents use `\+` for negation as failure. Under tabling, `\+` is
-correct when no goal depends on its own negation. For a recursion
-through negation, SWI-Prolog gives an answer and no warning.
 `ckc v1 recursion-check` refuses a composition in which some patient's
-facts can close such a recursion. The gate also
-checks the corpus with the patient worlds in `tests/consumer/` and the
-patient world of `tests/queries/green/dose-arithmetic`: it evaluates
-each composition again with `tnot/1` in place of `\+`, under the
-well-founded semantics, and requires the same answers and no undefined
-answer. A composition that you extend needs the same check. The gate
-runs this recipe in SWI-Prolog 10.0.2. Other engines are not tested.
+facts can close a recursion through negation, because such a composition
+can have statements that are neither true nor false. The gate checks the
+corpus with the patient worlds in `tests/consumer/` and the patient
+world of `tests/queries/green/dose-arithmetic`: it evaluates each
+composition again with `tnot/1` over one predicate for each negation,
+under the well-founded semantics, and requires the same answers and no
+undefined answer. `ckc v1 model` makes this check for any composition,
+with a verified kernel (section "Verified statements"). The gate runs this
+recipe in SWI-Prolog 10.0.2. Other engines are not tested.
 
 The engine of this repository searches without tabling. It answers the
 committed questions and the two dose questions of the gate. A
@@ -1638,6 +1687,68 @@ committed document under `pl/`, as read. A committed trace must prove its
 answer: `yes(proved(...))`, or solution rows that are all proved.
 `check` prints one `ckc: traces <id> <n> traces; nodes=<k>` meter
 per guideline beside the queries meter.
+
+### Verified statements
+
+`ckc v1 model` lists every statement that holds in a composition, for
+example in the documents of one guideline and the facts of one patient:
+
+```sh
+ckc v1 model <manifest> [<query-pl>]
+```
+
+`<manifest>` uses the aggregate manifest grammar. Each row names a
+compiled document; the facts of the patient are one more compiled
+document, for example the `world.pl` under
+`tests/queries/green/dose-arithmetic/`. The payload column must name
+readable files, and the command never parses payload terms. A 0-byte manifest is the empty composition.
+
+SWI-Prolog 10.0.2 computes the list, and the verified kernel of `ckc`
+checks it. The kernel derives the statements of the composition itself and
+compares its own bytes with the list of SWI-Prolog. `ckc` prints the list
+only when the two are equal. Exit code 0 then states a machine-checked
+claim: the composition has a two-valued well-founded model, and the output
+is exactly that model. A defect of the Prolog program can stop an answer,
+but it cannot change one.
+
+The output holds one statement on each line, in the standard order of
+terms, in the canonical spelling of a compiled document. It holds the
+derived statements and the records of the documents. With a question file,
+the output is the answers file of that question over the same model, in
+the format of section "Query answers". `R` is then never
+`indeterminate(limit)`.
+
+```sh
+ckc v1 model-check <manifest> <list>
+```
+
+`model-check` checks a list that another engine made. It never runs
+SWI-Prolog. When the list is right, it prints `ace_to_pl model ok
+<rows> documents <n> facts`.
+
+| Exit code | Meaning | First line of stderr |
+|---|---|---|
+| 0 | verified | none |
+| 1 | the composition, the question or the list is refused | `ace_to_pl_error(proof,<why>).` |
+| 2 | a file or an argument is not usable, or a host failure | `ace_to_pl_error(check_load,<why>).`, `ckc: <what>: <why>` or `usage: ckc v1 …` |
+| 3 | no verdict: a limit or a failure of the producer | `ace_to_pl_error(indeterminate,<why>).` |
+
+Under each exit code other than 0, stdout is empty. (When the reader of
+stdout stops, a part of a verified list can be written before exit code
+2.) `<why>` names the cause: `admission(shape|safety,…)` a clause outside
+the schema's shape or with a variable that no goal binds,
+`negative_cycle(…)` and `growth_cycle(…)` the static gate (section
+"Compiled Prolog schema"), `model(line(<n>))` the first line where the
+list differs, `resource(<kind>)` a limit, and `model_producer(<kind>)` a
+failure of SWI-Prolog.
+
+One clock covers the whole call. It stops the call after 1800 seconds;
+`CKC_MODEL_DEADLINE_S` sets another number of whole seconds. `model`
+works in one private directory under `TMPDIR` (or `/tmp`). The directory
+holds links to the documents and the output of SWI-Prolog: the answers to
+the question, or the list, which includes the facts of the patient.
+`model` removes the directory before it prints. `model-check` writes no
+file.
 
 ## Operating
 

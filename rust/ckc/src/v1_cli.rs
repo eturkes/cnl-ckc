@@ -51,7 +51,7 @@ fn run_file(mode: &str, path: &str) -> ExitCode {
 
 // One shell read = one ESrc (R24a): a path that is not a regular file or
 // fails to read is Missing (R18); the first invalid UTF-8 byte is Bad.
-fn read_src(path: &[u8]) -> ESrc {
+pub(crate) fn read_src(path: &[u8]) -> ESrc {
     let p = OsStr::from_bytes(path);
     if !std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false) {
         return ESrc::Missing;
@@ -84,7 +84,7 @@ fn emit(o: EOut) -> ExitCode {
     rc
 }
 
-fn sha_of(s: &ESrc) -> String {
+pub(crate) fn sha_of(s: &ESrc) -> String {
     match s {
         ESrc::Bytes(b) => crate::trust::sha256_hex(b),
         _ => String::new(),
@@ -185,9 +185,12 @@ pub fn run(args: &[String]) -> ExitCode {
         [mode, m, q] if mode == "answer" => run_mode(mode, m, Some(q)),
         [mode, m, q, a] if mode == "trace" => run_trace(m, q, a, None),
         [mode, m, q, a, t] if mode == "trace-check" => run_trace(m, q, a, Some(t)),
+        [mode, m] if mode == "model" => crate::model_cli::model(m, None),
+        [mode, m, q] if mode == "model" => crate::model_cli::model(m, Some(q)),
+        [mode, m, list] if mode == "model-check" => crate::model_cli::check(m, list),
         _ => {
             eprintln!(
-                "usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl>"
+                "usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl> | ckc v1 model <manifest> [<query.pl>] | ckc v1 model-check <manifest> <model>"
             );
             ExitCode::from(2)
         }

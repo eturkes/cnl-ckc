@@ -110,21 +110,25 @@ program, its formal specification, and its proofs.
   rules do not establish its content, so a missing record counts as
   absence. When the search of the `ckc` program stops at its limit, it
   establishes nothing, and the answer is `indeterminate(limit)`.
-- The `ckc` program searches for answers in its own order. It checks
-  an operator box, such as "should" or a negation, after the goal that
-  names the content of the box. A standard Prolog engine searches the
-  same clauses from left to right. For the documents in this
-  repository, both orders give the same answers when both searches
-  end. This rests on an argument, not on a machine-checked proof.
-- To query the knowledge base with the facts of a patient in a
-  standard Prolog engine, declare the schema predicates as tabled
-  before you load the documents. `docs/REFERENCE.md` states the
-  declaration in "Loading a whole knowledge base". Without it, a
-  broad question, such as every "should" statement for the patient,
-  does not end. The tested question whether a dosage reaches 50 MME
-  per day ends without it. The `ckc` program answers the stored
-  questions and that tested question. A broad question about a patient
-  can stop at its search limit with `indeterminate(limit)`.
+- For the stored questions, the `ckc` program searches for answers in
+  its own order. It checks an operator box, such as "should" or a
+  negation, after the goal that names the content of the box. A standard
+  Prolog engine searches the same clauses from left to right. For the
+  documents in this repository, both orders give the same answers when
+  both searches end. This rests on an argument, not on a machine-checked
+  proof. This search answers the stored questions and the tested
+  question whether a dosage reaches 50 MME per day. A broad question
+  about a patient, such as every "should" statement, can stop at its
+  limit.
+- `ckc v1 model` lists every statement that holds for the facts of a
+  patient, or answers one question about them. SWI-Prolog computes the
+  list. The verified kernel of `ckc` derives the statements itself, and
+  the program prints the list only when the two are equal.
+- To query the knowledge base with the facts of a patient directly in
+  SWI-Prolog, load it as "Loading a whole knowledge base" in
+  `docs/REFERENCE.md` states. Without the tables of that section,
+  SWI-Prolog does not finish a broad question. With the tables alone, it
+  can list a wrong statement.
 - A computable form of this guideline for electronic health records
   also exists: the "2022 CDC Clinical Practice Guideline for
   Prescribing Opioids Implementation Guide"
@@ -165,6 +169,10 @@ Run each command in the repository root. The examples call the program
   traces again. The results must equal the committed files.
 - `ckc certify <guideline-id>` certifies every committed document and
   question against the formal specification.
+- `ckc v1 model <manifest>` lists every statement that holds in the
+  documents that the manifest names, for example a guideline and the
+  facts of one patient. "Verified statements" in `docs/REFERENCE.md`
+  describes it.
 - `ckc ui serve` starts the reviewer site on the local computer.
   `ckc ui render <directory>` writes the same pages to a directory.
 - `ckc release-manifest` refreshes `release-manifest.tsv`, and

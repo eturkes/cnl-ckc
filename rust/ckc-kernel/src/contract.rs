@@ -877,6 +877,75 @@ pub fn wf_call(
     crate::wf_warm::call(k, patient_docs, facts, ask)
 }
 
+// Contract wfc D10: the commands `model` + `model-check`, three steps over these bindings.
+// `wf_documents` = the manifest's documents past the stages `answer` shares; `wf_open` = the
+// question's custody, then `wf_load`; `wf_report` = one `wf_call` over them alone, as the bytes the
+// command prints (`meter` = `model-check`'s line over those documents, one a row).
+pub fn wf_documents(
+    mpath: &[u8],
+    m: &ckc_spec::replay::ESrc,
+    pls: &Vec<ckc_spec::replay::ESrc>,
+    pys: &Vec<ckc_spec::replay::ESrc>,
+) -> (r: Result<Vec<Vec<u8>>, ckc_spec::replay::EOut>)
+    ensures
+        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@))
+            ==> crate::wf_command::documents_view(r) == ckc_spec::wfm::documents(
+            mpath@,
+            m@,
+            ckc_spec::replay::srcs(pls@),
+            ckc_spec::replay::srcs(pys@),
+        ),
+        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@))
+            || r is Err,
+{
+    crate::wf_command::documents(mpath, m, pls, pys)
+}
+
+pub fn wf_open(docs: &Vec<Vec<u8>>, query: &Option<ckc_spec::replay::ESrc>) -> (r: Result<
+    crate::wf_warm::EWarm,
+    ckc_spec::replay::EOut,
+>)
+    ensures
+        r matches Ok(k) ==> {
+            &&& ckc_spec::wfm::rejected(crate::wf_command::query_view(*query)) is None
+            &&& k.src() == ckc_spec::model::bytes_seq(docs@)
+            &&& ckc_spec::wfm::knowledge_loads(k.src())
+            &&& ckc_spec::wfm::gated(k.src())
+        },
+        r matches Err(o) ==> ckc_spec::wfm::opening_failed(
+            o@,
+            crate::wf_command::query_view(*query),
+        ),
+{
+    crate::wf_command::open(docs, query)
+}
+
+pub fn wf_report(k: crate::wf_warm::EWarm, ask: &ckc_spec::wfm::EAsk, meter: bool) -> (r: (
+    crate::wf_warm::EWarm,
+    ckc_spec::replay::EOut,
+))
+    ensures
+        r.0.src() == k.src(),
+        ckc_spec::wfm::reported(*ask, meter, k.src(), r.1@),
+{
+    crate::wf_command::report(k, ask, meter)
+}
+
+// The rows the commands' shell sees by itself: its deadline + its caps, a producer without a list.
+pub fn wf_bound(k: &ckc_spec::wfm::EResource) -> (o: ckc_spec::replay::EOut)
+    ensures
+        o@ == ckc_spec::wfm::row_out(ckc_spec::wfm::Row::Bound(k@)),
+{
+    crate::wf_out::bound_row(k)
+}
+
+pub fn wf_producer(k: &ckc_spec::wfm::EProducerKind) -> (o: ckc_spec::replay::EOut)
+    ensures
+        o@ == ckc_spec::wfm::row_out(ckc_spec::wfm::Row::Producer(k@)),
+{
+    crate::wf_out::producer_row(k)
+}
+
 // The gate's theorem: a locally stratified composition leaves no fact undefined.
 pub proof fn wf_stratified(p: ckc_spec::model::Program)
     requires

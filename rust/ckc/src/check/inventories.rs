@@ -242,7 +242,10 @@ fn known_pl(s: &str) -> bool {
     if s.starts_with("vendor/ape/")
         || matches!(
             s,
-            "vendor/clex/clex_lexicon.pl" | "rust/ckc/prolog/drs_dump.pl" | "guidelines/schema.pl"
+            "vendor/clex/clex_lexicon.pl"
+                | "rust/ckc/prolog/drs_dump.pl"
+                | "rust/ckc/prolog/model_producer.pl"
+                | "guidelines/schema.pl"
         )
     {
         return true;

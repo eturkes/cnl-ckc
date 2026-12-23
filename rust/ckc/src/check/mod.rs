@@ -28,7 +28,7 @@ pub(crate) mod pipeline;
 mod pipeline_emit;
 mod pipeline_release;
 mod probes;
-mod process;
+pub(crate) mod process;
 mod queries;
 mod query_fixtures;
 mod red;

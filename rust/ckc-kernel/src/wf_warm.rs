@@ -105,17 +105,29 @@ pub open spec fn base_stands(b: &EBase) -> bool {
 
 pub struct EWarm {
     base: EBase,
+    documents: usize,
 }
 
 impl EWarm {
     #[verifier::type_invariant]
     spec fn inv(self) -> bool {
-        base_stands(&self.base)
+        &&& base_stands(&self.base)
+        &&& self.documents == self.base.src@.len()
     }
 
     // The knowledge documents' bytes, in load order.
     pub closed spec fn src(self) -> Seq<Seq<u8>> {
         self.base.src@
+    }
+
+    pub fn documents(&self) -> (n: usize)
+        ensures
+            n == self.src().len(),
+    {
+        proof {
+            use_type_invariant(self);
+        }
+        self.documents
     }
 }
 
@@ -282,7 +294,7 @@ fn open_base(docs: &Vec<Vec<u8>>, x: ELoad) -> (r: Result<EWarm, EWfOutcome>)
     if let Err(e) = stand(&mut base) {
         return Err(bound(e));
     }
-    Ok(EWarm { base })
+    Ok(EWarm { base, documents: docs.len() })
 }
 
 // The load without the static gate: the kernel's own test seam (contract wfc P6), never a public
@@ -1491,13 +1503,14 @@ pub(crate) fn call_within(
     proof {
         use_type_invariant(&k);
     }
+    let documents = k.documents;
     let mut c = k.base;
     let ghost c0 = c;
     let (nodes, table) = (c.s.arena.nodes.len(), c.j.facts.len());
     let (ix, recs, insts) = (c.j.ix.who.len(), c.j.recs.len(), c.insts.len());
     let o = judge(&mut c, patient_docs, facts, ask, work);
     restore(&mut c, nodes, table, ix, recs, insts, Ghost(c0));
-    (EWarm { base: c }, o)
+    (EWarm { base: c, documents }, o)
 }
 
 } // verus!

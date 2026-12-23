@@ -1,9 +1,10 @@
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{root_terms, roots_valid};
+use crate::k2_manifest::udec_vec;
 use crate::k2_reject::{
     empty_arena, one_child, push_named_atom, push_named_comp, push_usize_int, two_children,
 };
-use crate::k2_term::{ETermArena, term_line};
+use crate::k2_term::{ETermArena, push_int, term_line};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, root_ok};
 use crate::k2_walk::list_root;
@@ -256,6 +257,193 @@ pub fn unsettled_row() -> (o: EOut)
         Ghost(atom("unsettled"@)),
     );
     indeterminate(ERooted { arena, root }, Ghost(comp1("internal"@, atom("unsettled"@))))
+}
+
+// --- the producer's rows ---
+// A signed integer leaf: spelling = `dec_bytes`, magnitude = `udec_bytes` of |v|.
+fn push_i32_int(arena: &mut ETermArena, v: i32) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        arena_ok(final(arena)),
+        root_ok(final(arena), root),
+        final(arena)@[root as int] == Term::Int(v as int),
+{
+    let negative = v < 0;
+    let wide = v as i64;
+    let mag: usize = if negative {
+        (-wide) as usize
+    } else {
+        wide as usize
+    };
+    let magnitude = udec_vec(mag);
+    let mut spelling = Vec::new();
+    if negative {
+        spelling.push(0x2Du8);
+    }
+    let mut digits = udec_vec(mag);
+    spelling.append(&mut digits);
+    proof {
+        reveal(ckc_spec::v1text::dec_bytes);
+        if negative {
+            assert(mag as int == -(v as int));
+            assert(spelling@ =~= seq![0x2Du8] + ckc_spec::v1text::udec_bytes(mag as nat));
+        } else {
+            assert(mag as int == v as int);
+            assert(spelling@ =~= ckc_spec::v1text::udec_bytes(mag as nat));
+        }
+    }
+    let root = push_int(arena, spelling, magnitude, negative, Ghost(v as int));
+    proof {
+        reveal(root_ok);
+    }
+    root
+}
+
+// The argument of model_producer(<kind>).
+spec fn kind_term(k: ProducerKind) -> Term {
+    match k {
+        ProducerKind::Missing => atom("missing"@),
+        ProducerKind::Version => atom("version"@),
+        ProducerKind::Exit(rc) => comp1("exit"@, Term::Int(rc)),
+        ProducerKind::Signal(n) => comp1("signal"@, Term::Int(n as int)),
+        ProducerKind::Protocol => atom("protocol"@),
+        ProducerKind::Undefined => atom("undefined"@),
+        ProducerKind::Reported(r) => resource_term(r),
+    }
+}
+
+fn kind_root(arena: &mut ETermArena, k: &EProducerKind) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        arena_ok(final(arena)),
+        root_ok(final(arena), root),
+        final(arena)@[root as int] == kind_term(k@),
+{
+    match k {
+        EProducerKind::Missing => {
+            proof {
+                reveal_strlit("missing");
+                reveal_byteslit(b"missing");
+                assert(b"missing"@ =~= ckc_spec::v1text::ascii("missing"@));
+                reveal(ckc_spec::v1text::ascii);
+            }
+            push_literal_atom(arena, b"missing", Ghost("missing"@))
+        },
+        EProducerKind::Version => {
+            proof {
+                reveal_strlit("version");
+                reveal_byteslit(b"version");
+                assert(b"version"@ =~= ckc_spec::v1text::ascii("version"@));
+                reveal(ckc_spec::v1text::ascii);
+            }
+            push_literal_atom(arena, b"version", Ghost("version"@))
+        },
+        EProducerKind::Protocol => {
+            proof {
+                reveal_strlit("protocol");
+                reveal_byteslit(b"protocol");
+                assert(b"protocol"@ =~= ckc_spec::v1text::ascii("protocol"@));
+                reveal(ckc_spec::v1text::ascii);
+            }
+            push_literal_atom(arena, b"protocol", Ghost("protocol"@))
+        },
+        EProducerKind::Undefined => {
+            proof {
+                reveal_strlit("undefined");
+                reveal_byteslit(b"undefined");
+                assert(b"undefined"@ =~= ckc_spec::v1text::ascii("undefined"@));
+                reveal(ckc_spec::v1text::ascii);
+            }
+            push_literal_atom(arena, b"undefined", Ghost("undefined"@))
+        },
+        EProducerKind::Exit(rc) => {
+            let leaf = push_i32_int(arena, *rc);
+            proof {
+                reveal_strlit("exit");
+                reveal_byteslit(b"exit");
+                assert(b"exit"@ =~= ckc_spec::v1text::ascii("exit"@));
+                reveal(ckc_spec::v1text::ascii);
+            }
+            push_literal_comp1(arena, b"exit", Ghost("exit"@), leaf, Ghost(Term::Int(*rc as int)))
+        },
+        EProducerKind::Signal(n) => {
+            let leaf = push_usize_int(arena, *n as usize);
+            proof {
+                reveal_strlit("signal");
+                reveal_byteslit(b"signal");
+                assert(b"signal"@ =~= ckc_spec::v1text::ascii("signal"@));
+                reveal(ckc_spec::v1text::ascii);
+                reveal(root_ok);
+            }
+            push_literal_comp1(
+                arena,
+                b"signal",
+                Ghost("signal"@),
+                leaf,
+                Ghost(Term::Int(*n as int)),
+            )
+        },
+        EProducerKind::Memory => resource_root(arena, &EResource::Memory),
+        EProducerKind::TermSize => resource_root(arena, &EResource::TermSize),
+        EProducerKind::NumberSize => resource_root(arena, &EResource::NumberSize),
+    }
+}
+
+// What the caller saw of a producer that gave no list.
+pub fn producer_row(k: &EProducerKind) -> (o: EOut)
+    ensures
+        o@ == row_out(Row::Producer(k@)),
+{
+    let mut arena = empty_arena();
+    let kind = kind_root(&mut arena, k);
+    proof {
+        reveal_strlit("model_producer");
+        reveal_byteslit(b"model_producer");
+        assert(b"model_producer"@ =~= ckc_spec::v1text::ascii("model_producer"@));
+        reveal(ckc_spec::v1text::ascii);
+    }
+    let root = push_literal_comp1(
+        &mut arena,
+        b"model_producer",
+        Ghost("model_producer"@),
+        kind,
+        Ghost(kind_term(k@)),
+    );
+    indeterminate(ERooted { arena, root }, Ghost(producer_term(k@)))
+}
+
+// `model-check`'s line for an accepted list.
+pub fn meter_line_of(rows: usize, n: usize) -> (out: Vec<u8>)
+    ensures
+        out@ == meter_line(rows as nat, n as nat),
+{
+    let a: &[u8] = b"ace_to_pl model ok ";
+    let b: &[u8] = b" documents ";
+    let c: &[u8] = b" facts\n";
+    proof {
+        reveal_strlit("ace_to_pl model ok ");
+        reveal_byteslit(b"ace_to_pl model ok ");
+        reveal_strlit(" documents ");
+        reveal_byteslit(b" documents ");
+        reveal_strlit(" facts\n");
+        reveal_byteslit(b" facts\n");
+        assert(a@ =~= ckc_spec::v1text::ascii("ace_to_pl model ok "@));
+        assert(b@ =~= ckc_spec::v1text::ascii(" documents "@));
+        assert(c@ =~= ckc_spec::v1text::ascii(" facts\n"@));
+        reveal(ckc_spec::check::nat_bytes);
+    }
+    let mut out = slice_to_vec(a);
+    let mut rows_text = udec_vec(rows);
+    out.append(&mut rows_text);
+    let mut between = slice_to_vec(b);
+    out.append(&mut between);
+    let mut count = udec_vec(n);
+    out.append(&mut count);
+    let mut end = slice_to_vec(c);
+    out.append(&mut end);
+    out
 }
 
 // --- refusals ---

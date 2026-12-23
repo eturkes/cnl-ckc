@@ -1,0 +1,45 @@
+# Observe the parent, not the process. IN_ATTRIB catches a directory made public
+# and chmod'ed back before even the first observer could stat it.
+import ctypes
+import os
+import struct
+import sys
+from pathlib import Path
+
+libc = ctypes.CDLL(None)
+fd = libc.inotify_init1(os.O_NONBLOCK)
+assert fd >= 0
+parent = Path(os.environ['TMPDIR'])
+log = Path(os.environ['WF_ROOT']) / 'log'
+attr, move_from, move_to, create, is_dir = 4, 64, 128, 256, 0x40000000
+assert libc.inotify_add_watch(fd, os.fsencode(parent), attr | move_from | move_to | create) >= 0
+
+
+def events():
+    data = os.read(fd, 1 << 16)
+    offset = 0
+    while offset < len(data):
+        _, mask, cookie, size = struct.unpack_from('iIII', data, offset)
+        offset += 16
+        name = os.fsdecode(data[offset:offset + size].rstrip(b'\0'))
+        offset += size
+        assert mask & is_dir, (name, mask)
+        yield mask ^ is_dir, name, cookie
+
+
+plant = parent / 'plant'
+plant.mkdir(mode=0o777)
+plant.chmod(0o700)
+plant.rmdir()
+assert (attr, plant.name, 0) in list(events())
+(log / 'watching').touch()
+# Synchronize with the harness through a pipe. No observation races a rename.
+assert sys.stdin.buffer.read(1) == b'x'
+observed = list(events())
+assert all(m != attr for m, _, _ in observed), observed
+(first, old, _), (out, before, a), (into, new, b) = observed
+assert (first, out, into) == (create, move_from, move_to), observed
+assert a == b and before == old and new != old, observed
+assert not (old.startswith('ckc-model-') and len(old.split('-')) == 4 and
+            all(word.isdecimal() for word in old.split('-')[2:])), observed
+assert new == Path((log / 'cwd').read_text()).name

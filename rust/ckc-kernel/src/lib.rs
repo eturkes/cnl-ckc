@@ -241,6 +241,7 @@ mod wf_abs;
 mod wf_ask;
 mod wf_chains;
 mod wf_check;
+mod wf_command;
 mod wf_compile;
 mod wf_cycle;
 mod wf_eval;
@@ -262,6 +263,7 @@ mod wf_patient;
 mod wf_plan;
 mod wf_rank;
 mod wf_rename;
+mod wf_rows;
 mod wf_rules;
 mod wf_run;
 mod wf_settled;
@@ -287,7 +289,7 @@ pub use ckc_spec::ui::{
     EPostState, ERecord, ERequest, EResponse,
 };
 pub use ckc_spec::v1text::EV1Verdict;
-pub use ckc_spec::wfm::{EAsk, EResource, EWfOutcome};
+pub use ckc_spec::wfm::{EAsk, EProducerKind, EResource, EWfOutcome};
 pub use wf_warm::EWarm;
 
 #[cfg(test)]
