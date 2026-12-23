@@ -606,12 +606,13 @@ fn stalled_meter_reader() {
 #[test]
 fn one_clock_across_probe_and_run() {
     let s = Case::new(&[]);
-    // Each bounded wait fits the clock; both together cannot. No reset on handoff.
-    let pause = "assert not wait_for('abort', 1.35)";
+    // Each bounded wait fits the clock with 2 s to spare for a loaded host's process starts; both
+    // together cannot. No reset on handoff.
+    let pause = "assert not wait_for('abort', 3)";
     let script = s.script(pause, &format!("{pause}\n{COPY}"));
     let mut cmd = s.command(MODEL);
     cmd.env("SWIPL", script);
-    assert_eq!(s.run(cmd.env(KNOB, "2")), limit("deadline"));
+    assert_eq!(s.run(cmd.env(KNOB, "5")), limit("deadline"));
     assert!(s.log("run").exists());
     assert_eq!(s.run(cmd.env_remove(KNOB)), ok(""));
 }

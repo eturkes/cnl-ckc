@@ -37,25 +37,38 @@ ci unit:
     [ -z "$status" ] || { echo "ci: working tree differs from HEAD (commit first)" >&2; exit 2; }
     b="ci/{{ unit }}"; sha=$(git rev-parse HEAD); tree=$(git rev-parse "HEAD^{tree}")
     date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    git push -q -f origin "HEAD:$b"
+    git push -q -f origin "HEAD:refs/heads/$b"
     id=""
     for _ in $(seq 60); do
-        id=$(gh run list --branch "$b" --commit "$sha" --workflow ci.yml --event push --json databaseId -q '.[0].databaseId')
+        # a refused read (GitHub's hourly API limit, below) → the next one a minute later
+        id=$(gh run list --branch "$b" --commit "$sha" --workflow ci.yml --event push --json databaseId -q '.[0].databaseId') || { id=; sleep 55; }
         [ -n "$id" ] && break; sleep 5
     done
     [ -n "$id" ] || { echo "ci: no run for $sha on $b after 5 min" >&2; exit 2; }
     echo "ci: run $id, commit $sha, tree $tree"
-    rc=0; gh run watch "$id" --exit-status -i 30 > /dev/null 2>&1 || rc=$?
-    # `gh run watch` can return while GitHub still records a finished job's end as 0001-01-01
-    # (gh's jq refuses `fromdate` on it): the jobs are re-read until each one holds its end, ≤ 5 min.
+    # Every process of the account shares GitHub's hourly API limit: past it each read is refused, and
+    # a watch ends early. So a refused read is asked again each minute (<= 70: the limit's hour), and
+    # the run's own record gives the verdict, never the watch.
+    view() {
+        local i; for i in $(seq 70); do gh run view "$id" "$@" && return; [ "$i" = 70 ] || sleep 60; done
+        echo "ci: run $id: GitHub answered none of 70 reads" >&2; return 2
+    }
+    while :; do
+        state=$(view --json status,conclusion -q '.status + " " + .conclusion')
+        case "$state" in completed*) break ;; esac
+        gh run watch "$id" -i 60 > /dev/null 2>&1 || sleep 60
+    done
+    rc=0; [ "$state" = "completed success" ] || rc=1
+    # GitHub can still record a finished job's end as 0001-01-01 then (gh's jq refuses `fromdate`
+    # on it): the jobs are re-read until each one holds its end, <= 5 min.
     for i in $(seq 31); do
-        pending=$(gh run view "$id" --json jobs -q '[.jobs[] | select(.conclusion != "skipped"
+        pending=$(view --json jobs -q '[.jobs[] | select(.conclusion != "skipped"
             and .conclusion != "cancelled") | select(.completedAt | startswith("0001-"))] | length')
         [ "$pending" = 0 ] && break
         [ "$i" -lt 31 ] || { echo "ci: run $id: $pending jobs without an end time after 5 min" >&2; exit 2; }
         sleep 10
     done
-    jobs=$(gh run view "$id" --json jobs -q '.jobs[] | select(.conclusion != "skipped") | [.name, .conclusion,
+    jobs=$(view --json jobs -q '.jobs[] | select(.conclusion != "skipped") | [.name, .conclusion,
         if [.startedAt, .completedAt] | any(startswith("0001-")) then "-"
         else (.completedAt | fromdate) - (.startedAt | fromdate) end] | @tsv')
     # One step-ledger row per job (ops.md Step ledger), so a CI red is classified like a local one.
