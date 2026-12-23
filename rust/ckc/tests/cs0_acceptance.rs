@@ -1,3 +1,6 @@
+// Contract cs0 (tests/cs0/): a negation whose search a bound cuts is indeterminate, never true: resumed
+// depth cuts, absorption, nesting, the distinguishing cases, bounded replay, the trace boundary.
+// CKC_CS0_TEST_BIN selects a prebuilt executable.
 #[path = "../../../tests/cs0/common.rs"]
 mod common;
 #[path = "../../../tests/cs0/distinguishing.rs"]

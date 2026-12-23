@@ -266,7 +266,7 @@ jobs:
         run: just kani
 
   # Weekly: online workflow audits (zizmor with a token) + pin drift (`just outdated`:
-  # every lock pin vs upstream latest; red = bump notice, procedure in .claude/rules/rust.md).
+  # every lock pin vs upstream latest; red = bump notice, procedure in .claude/rules/toolchain.md).
   updates:
     name: updates
     if: github.event_name == 'schedule'

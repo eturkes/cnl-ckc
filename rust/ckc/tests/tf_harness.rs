@@ -206,7 +206,7 @@ fn p3_shrinking_stops_at_the_committed_iteration_bound() {
     );
 }
 
-// The law (rust.md): suites build no runner config of their own, because each of these reads
+// The law (harness.md): suites build no runner config of their own, because each of these reads
 // PROPTEST_* (the proptest macro re-applies them over any config it is given).
 const BYPASS: [&str; 7] = [
     "proptest!",
@@ -256,4 +256,31 @@ fn suites_run_properties_through_the_harness() {
         })
         .collect();
     assert!(hits.is_empty(), "{hits:?}");
+}
+
+// A suite's first comment is its only description (`.claude/rules/harness.md` lists areas alone).
+fn headless(text: &str) -> bool {
+    !text.starts_with("// ")
+}
+
+#[test]
+fn every_suite_opens_with_its_contract() {
+    assert!(
+        headless("use std::fs;\n// Contract tf.\n"),
+        "the plant slipped through"
+    );
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut suites = 0;
+    let mut bare = Vec::new();
+    for entry in fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "rs") {
+            suites += 1;
+            if headless(&fs::read_to_string(&path).unwrap()) {
+                bare.push(path);
+            }
+        }
+    }
+    assert!(suites > 50, "the scan reached {suites} suites");
+    assert!(bare.is_empty(), "no contract comment: {bare:?}");
 }

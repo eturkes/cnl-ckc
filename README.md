@@ -171,15 +171,20 @@ Run each command in the repository root. The examples call the program
   question against the formal specification.
 - `ckc v1 model <manifest>` lists every statement that holds in the
   documents that the manifest names, for example a guideline and the
-  facts of one patient. "Verified statements" in `docs/REFERENCE.md`
-  describes it.
+  facts of one patient. With a question file as a second argument, it
+  answers that question. `ckc v1 model-check <manifest> <list>` checks a
+  list that another Prolog engine made. "Verified statements" in
+  `docs/REFERENCE.md` describes both commands.
 - `ckc ui serve` starts the reviewer site on the local computer.
   `ckc ui render <directory>` writes the same pages to a directory.
 - `ckc release-manifest` refreshes `release-manifest.tsv`, and
   `ckc dist build` writes the release archive to `dist/`.
-- `just gate` runs every check that CI runs on each push. CI also runs `just deny`, `just kani`, and `just outdated` once a week. The checks are format,
-  lint, verification, tests, dependency audit, secret scan, workflow
-  scan, phone layout, repository checks, and certification.
+- `just gate` runs every check that CI runs on each push: format, lint,
+  verification, tests, dependency audit, secret scan, workflow scan,
+  shell and script checks, phone layout, repository checks, and
+  certification. Once a week, CI also looks for new security advisories
+  (`just deny`, `just image-scan`, `just kani-advisories`) and for newer
+  versions (`just outdated`), and runs `just kani`.
 
 ## Configure
 
@@ -190,6 +195,13 @@ Run each command in the repository root. The examples call the program
 - `CKC_BIN` names a prebuilt `ckc` program for `just mobile`,
   `just check`, and `just certify`. If you do not set it, these recipes
   build `ckc` first.
+- `CKC_MODEL_DEADLINE_S` sets the time limit of `ckc v1 model` and
+  `ckc v1 model-check` in seconds. The default is 1800. `ckc v1 model`
+  keeps its working files in a private directory under `TMPDIR`, and
+  removes them before it prints.
+- `CKC_JOBS` sets how many documents `ckc check`, `ckc compile` and
+  `ckc queries` process at the same time. The default is the number of
+  processor threads.
 - The reviewer site listens on `127.0.0.1` only. To choose the port,
   give a port number to `ckc ui serve`.
 - `BROWSER` names the program that opens the reviewer site. If you do

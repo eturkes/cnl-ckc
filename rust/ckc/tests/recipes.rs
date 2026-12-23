@@ -2642,7 +2642,9 @@ fn ci_runs_every_gate_chain() {
 
 // Mock gh for `just ci`: run 4242, its record state.json; the first read of the jobs answers
 // jobs-early.json (GitHub still holding the check job's end as 0001-01-01 after the run's end), later
-// ones jobs.json. The calls numbered in `refused` (from, to) fail as GitHub's API limit does.
+// ones jobs.json. The calls numbered in `refused` (from, to) fail as GitHub's API limit does. Line n
+// of `watch` = the n-th watch: `early` returns 0 while the run goes on, `fails` ends 1 over a run that
+// concluded success, `red` returns 0 over a run that concluded failure; no line = the run ends green.
 // gh's embedded jq refuses `fromdate` on that zero time (gh 2.102.1: `strptime(...) cannot be
 // applied to: string ("0001-01-01T00:00:00Z")`), which system jq accepts: the mock's `fromdate`
 // raises that error.
@@ -2654,8 +2656,14 @@ if [ "$c" -ge "$from" ] && [ "$c" -le "$to" ]; then
 fi
 case "$1 $2" in
     "run list") echo 4242 ;;
-    "run watch") echo '{"status":"completed","conclusion":"success"}' > "$MOCK_DATA/state.json" ;;
+    "run watch")
+        w=$(( $(cat "$MOCK_DATA/watches" 2>/dev/null || echo 0) + 1 )); echo "$w" > "$MOCK_DATA/watches"
+        kind=$(sed -n "$w"p "$MOCK_DATA/watch"); [ "$kind" != early ] || exit 0
+        end=success; [ "$kind" != red ] || end=failure
+        echo "{\"status\":\"completed\",\"conclusion\":\"$end\"}" > "$MOCK_DATA/state.json"
+        [ "$kind" != fails ] ;;
     "run view")
+        case " $* " in *" --log-failed "*) echo "check: planted failure"; exit 0 ;; esac
         q=; while [ "$#" -gt 0 ]; do [ "$1" = -q ] && q=$2; shift; done
         case "$q" in
             *.jobs*)
@@ -2696,8 +2704,8 @@ fn ci_waits_for_every_job_end_before_its_timings() {
         )
     };
     // `ends` = the check job records its end after the first read (else never); `refused` = the
-    // first + last of the calls that GitHub refuses.
-    let case = |name: &str, justfile: &str, ends: bool, refused: (u32, u32)| {
+    // first + last of the calls that GitHub refuses; `watch` = how each watch ends (GH_CI).
+    let watched = |name: &str, justfile: &str, ends: bool, refused: (u32, u32), watch: &str| {
         let fx = Fixture::new(&s, name, justfile);
         put_exec(&fx.mock.join("gh"), GH_CI);
         put_exec(&fx.mock.join("sleep"), "#!/usr/bin/env bash\n");
@@ -2709,6 +2717,7 @@ fn ci_waits_for_every_job_end_before_its_timings() {
         );
         let (from, to) = refused;
         put(&fx.data.join("refused"), format!("{from} {to}\n"));
+        put(&fx.data.join("watch"), watch);
         put(
             &fx.root.join(".gitignore"),
             "/data/\n/mock/\n/tmp/\n/toolchain/\n/origin.git/\n",
@@ -2722,6 +2731,9 @@ fn ci_waits_for_every_job_end_before_its_timings() {
         fx.git(&["checkout", "-q", "--detach"]);
         let out = fx.run("ci", &["dq13"]);
         (out, fx)
+    };
+    let case = |name: &str, justfile: &str, ends: bool, refused: (u32, u32)| {
+        watched(name, justfile, ends, refused, "")
     };
     let (out, fx) = case("control", &text, true, (0, 0));
     assert_eq!(out.status.code(), Some(0), "control: {}", show(&out));
@@ -2818,6 +2830,35 @@ fn ci_waits_for_every_job_end_before_its_timings() {
     }
     let (out, _) = case("refused-all", &text, true, (2, 1000));
     assert_eq!(out.status.code(), Some(2), "refused-all: {}", show(&out));
+    // The run's record gives the verdict, never the watch: a watch can return before the run ends and
+    // can fail over a green run. A recipe that takes the watch's exit is wrong on each of the three.
+    let record = &text[text.find("    while :; do\n        state=$(view").unwrap()
+        ..text
+            .find("    # GitHub can still record a finished job's end")
+            .unwrap()];
+    let exit = plant(
+        &text,
+        &[(
+            record,
+            "    rc=0; gh run watch \"$id\" --exit-status > /dev/null 2>&1 || rc=1\n",
+        )],
+    );
+    for (watch, rc) in [("early\nearly\n", 0), ("fails\n", 0), ("red\n", 1)] {
+        let kind = watch.lines().next().unwrap();
+        let ended = |name: &str, justfile: &str| {
+            let (out, fx) = watched(name, justfile, true, (0, 0), watch);
+            let state = fs::read_to_string(fx.data.join("state.json")).unwrap();
+            (out.status.code(), state.contains("completed"), show(&out))
+        };
+        let (code, done, out) = ended(&format!("watch-{kind}"), &text);
+        assert_eq!((code, done), (Some(rc), true), "{kind}: {out}");
+        let (code, done, out) = ended(&format!("planted-watch-{kind}"), &exit);
+        assert_ne!(
+            (code, done),
+            (Some(rc), true),
+            "{kind} slipped through: {out}"
+        );
+    }
     // A job that never records its end: the bounded re-read gives up with rc 2.
     let (out, _) = case("never", &text, false, (0, 0));
     assert_eq!(out.status.code(), Some(2), "never: {}", show(&out));

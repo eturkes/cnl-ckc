@@ -1,3 +1,6 @@
+// Contract sb D5 + P2 (sb-oracle/manifest.md, a frozen domain): the exhaustive finite-program oracle of
+// the well-founded model against SWI-Prolog, family by family; `wf_unit` reads the same domain.
+// CKC_SB_ORACLE_CASE runs one case; CKC_SB_ORACLE_PLANT=<family>|all plants a wrong model, which must red.
 #[path = "sb-oracle/domain.rs"]
 mod domain;
 #[path = "sb-oracle/model.rs"]

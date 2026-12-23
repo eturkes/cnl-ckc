@@ -1,4 +1,4 @@
-// Property harness (contract tf; law = rust.md): every suite runs its properties through `check`
+// Property harness (contract tf; law = harness.md): every suite runs its properties through `check`
 // under one committed seed + a count-bounded shrink, with no persistence files. `config` spells
 // every proptest Config field, because `..Config::default()` takes the rest from PROPTEST_*
 // variables and the proptest macro re-applies them over any config it is given

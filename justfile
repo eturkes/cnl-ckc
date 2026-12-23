@@ -786,7 +786,7 @@ kani-advisories:
     deny "$src"
     echo "gate: kani-advisories ok"
 
-# Prints `pin current latest status [detail]`; rc 1 = drift (bump procedure: .claude/rules/rust.md),
+# Prints `pin current latest status [detail]`; rc 1 = drift (bump procedure: .claude/rules/toolchain.md),
 # rc 2 = a failed or empty upstream answer or a failed dry run; CKC_OUTDATED_ROOT = tree holding rust/ (locks + manifests).
 # held = a crate with a newer upstream version that cargo's resolver cannot select under the
 # locked graph's requirements; `by` names its direct dependents in the locks.

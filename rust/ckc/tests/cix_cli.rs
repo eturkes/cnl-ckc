@@ -1,3 +1,7 @@
+// Contract cix, lane a (tests/cix/): compositions whose first arguments steer the clause index (wild,
+// integer, `[]`, atom, compound; interleaved predicates, redo, a waiting operator goal, witness
+// facts first): `ckc v1 answer|trace|aggregate-check` = the pins of the pre-index binary, byte for byte.
+// CKC_CIX_TEST_BIN selects a prebuilt executable.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};

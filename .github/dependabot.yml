@@ -1,5 +1,5 @@
 # Update automation. Cargo, toolchain and verifier pins = the weekly `updates`
-# job (`just outdated`; bump procedure in .claude/rules/rust.md): Dependabot's
+# job (`just outdated`; bump procedure in .claude/rules/toolchain.md): Dependabot's
 # cargo updater cannot resolve the vendored-sources replacement in rust/.cargo.
 # The ESLint lock (tools/eslint, `just eslint`) = Dependabot's npm updater.
 version: 2

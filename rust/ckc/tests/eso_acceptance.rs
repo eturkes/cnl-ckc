@@ -1,3 +1,7 @@
+// Contract eso: CDC with s32-06 swapped for tests/eso/cdc2022-opioid-s32-06-restored.pl.in (regenerate
+// it per the contract's § Acceptance fixture regeneration) answers dosage-reduction-content with the
+// committed rows; tests/eso/generated.rs = finite ground compositions against an independent
+// relational oracle + first-proof orderings. CKC_ESO_TEST_BIN selects a prebuilt executable.
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
