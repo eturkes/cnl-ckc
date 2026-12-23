@@ -572,7 +572,7 @@ pub proof fn ws_complete(
     crate::m6_witness::complete(p, g, sel, t)
 }
 
-// Witness selection D6: an admitted tuple whose chain derives ⇒ the default
+// Witness selection D6: an admitted tuple whose chain derives → the default
 // tuple's chain derives (so an underivable default chain = no tuple's).
 pub proof fn ws_default_chain(
     g: ckc_spec::emit::Group,

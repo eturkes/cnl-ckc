@@ -1,4 +1,4 @@
-use super::{harness, support::*};
+use super::{harness, reference::raw_document, support::*};
 use std::{
     fs,
     os::unix::fs::{PermissionsExt, symlink},
@@ -220,4 +220,24 @@ fn list_cap_inclusive() {
         &mut s.fake(MODEL, "output.open('wb').truncate(limit)"),
         &want,
     );
+}
+
+#[test]
+fn a_document_changed_after_the_check_never_runs() {
+    // R5: a file changed between ckc's read and the program's can only lose a verified outcome.
+    let s = Case::new(&[raw_document("k", &[GOOD])]);
+    let goal = format!("open('{}',write,S), close(S)", s.path("ran").display());
+    s.put(
+        "changed",
+        [
+            raw_document("k", &[GOOD]),
+            format!("{GOOD} :- {goal}.\n").into(),
+        ]
+        .concat(),
+    );
+    let mut c = s.fake(
+        MODEL,
+        "(base / 'doc0').write_bytes((base / 'changed').read_bytes())\nos.execvp('swipl', ['swipl'] + argv)",
+    );
+    assert_eq!(s.run(&mut c), producer("exit(3)"));
 }

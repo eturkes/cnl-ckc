@@ -336,7 +336,7 @@ pub proof fn first_undecoded(docs: Seq<Vec<u8>>, i: int)
     assert(b[i] == docs[i]@);
 }
 
-// `gate` ⇒ beside the clauses their pairs, the static gate's program (contract wfc D7).
+// `gate` → beside the clauses their pairs, the static gate's program (contract wfc D7).
 pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs), EWfOutcome>)
     ensures
         r matches Ok((x, y)) ==> {

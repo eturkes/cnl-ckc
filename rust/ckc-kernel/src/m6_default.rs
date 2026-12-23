@@ -14,7 +14,7 @@ use vstd::prelude::*;
 
 verus! {
 
-// Contract ws D6: a chain-defined admitted tuple ⇒ the default tuple's chain is
+// Contract ws D6: a chain-defined admitted tuple → the default tuple's chain is
 // defined. Every chain input is an exact point; a node fails only at a zero
 // divisor; a zero of the default forces the same zero in every admitted tuple.
 pub open spec fn zero_num(x: Term) -> bool {
@@ -283,7 +283,7 @@ proof fn number_den(x: Term)
 {
 }
 
-// One chain node over exact points: the tuple's node derives ⇒ the default's
+// One chain node over exact points: the tuple's node derives → the default's
 // derives, both spell `exactly` with related counts.
 pub proof fn node_points(
     name: Seq<u8>,

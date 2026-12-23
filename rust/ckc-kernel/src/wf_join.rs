@@ -1097,7 +1097,7 @@ pub open spec fn paid(
             && x <= r)) ==> owes_none(nodes, pats, rules, facts, n, at.0, r, at.1, at.2, poss)
 }
 
-// Entry r served + every entry from y to r under another key ⇒ paid from y on.
+// Entry r served + every entry from y to r under another key → paid from y on.
 proof fn paid_step(
     nodes: Seq<ENode>,
     pats: Seq<EPat>,

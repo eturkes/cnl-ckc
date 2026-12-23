@@ -620,7 +620,7 @@ pub proof fn binders_any(items: Seq<BodyItem>, x: nat)
     }
 }
 
-// A bound ≥ n above every variable of the terms at roots (None = a key at usize::MAX).
+// A bound >= n above every variable of the terms at roots (None = a key at usize::MAX).
 fn roots_bound(arena: &ETermArena, roots: &Vec<usize>, n: usize) -> (out: Option<usize>)
     requires
         crate::k2_term::arena_ok(arena),

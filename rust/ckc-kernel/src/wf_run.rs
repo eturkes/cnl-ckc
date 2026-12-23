@@ -1187,7 +1187,7 @@ proof fn heads_derived(
     }
 }
 
-// The record handled ⇒ it waits no longer.
+// The record handled → it waits no longer.
 proof fn handled_take(
     nodes: Seq<ENode>,
     rules: Seq<ERule>,

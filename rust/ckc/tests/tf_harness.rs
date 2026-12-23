@@ -23,7 +23,7 @@ fn probe_strategy() -> impl Strategy<Value = (Vec<u32>, bool, Vec<u8>)> {
     )
 }
 
-// The planted defect: wrong on every vector holding an element ≥ 7.
+// The planted defect: wrong on every vector holding an element >= 7.
 fn planted(v: &[u32]) -> bool {
     v.iter().all(|&x| x < 7)
 }

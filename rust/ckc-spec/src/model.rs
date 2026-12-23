@@ -11,7 +11,7 @@ verus! {
 // values: a composition's clause sequence, admission, the alternating fixpoint. Normative text =
 // bench/sb/semantics.md § Syntax, § Meaning, § Answers. Valuations and negation witnesses range
 // over every ground term (a ghost reading); the kernel decides by joins, finite under
-// left-to-right safety. vstd's `Set` holds finite sets alone ⇒ interpretations, fixpoints +
+// left-to-right safety. vstd's `Set` holds finite sets alone → interpretations, fixpoints +
 // answer sets = `ISet`; variable + subterm sets = `Set`.
 // --- variables ---
 pub open spec fn vars(t: Term) -> Set<nat> {
@@ -518,10 +518,6 @@ pub open spec fn closed(p: Program, m: ISet<Term>, x: ISet<Term>) -> bool {
 // lfp(T_M) = the intersection of every closed set (the reduct's least model).
 pub open spec fn lfp(p: Program, m: ISet<Term>) -> ISet<Term> {
     ISet::new(|a: Term| forall|x: ISet<Term>| closed(p, m, x) ==> #[trigger] x.contains(a))
-}
-
-pub open spec fn stable(p: Program, m: ISet<Term>) -> bool {
-    m == lfp(p, m)
 }
 
 // Well-founded model (alternating fixpoint): lower = lfp(Γ∘Γ) with Γ(X) = lfp(T_X), upper =

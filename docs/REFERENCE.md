@@ -724,6 +724,11 @@ The blocks act on files that load. Load the facts of the patient with
 `load_files/2` too, from a file or from a stream. Do not add them with
 `assertz/1`.
 
+SWI-Prolog runs the directives of a file that it loads, and a query runs
+the goals of the rules. Before you load a file from another source, run
+`ckc v1 check <file>`. Exit code 0 shows that the file holds only
+declarations, facts and rules of this schema.
+
 After the last document and the facts of the patient load, and before
 the first question, check that every loaded document carries schema
 identifier `2`:
@@ -1719,6 +1724,10 @@ claim: the composition has a two-valued well-founded model, and the output
 is exactly that model. A defect of the Prolog program can stop an answer,
 but it cannot change one.
 
+The claim is about the documents and the facts that the manifest names. A
+fact that the record of the patient omits counts as absent. The claim does
+not say that a document states its guideline passage correctly.
+
 The output holds one statement on each line, in the standard order of
 terms, in the canonical spelling of a compiled document. It holds the
 derived statements and the records of the documents. With a question file,
@@ -1748,11 +1757,15 @@ the schema's shape or with a variable that no goal binds,
 `negative_cycle(…)` and `growth_cycle(…)` the static gate (section
 "Compiled Prolog schema"), `model(line(<n>))` the first line where the
 list differs, `resource(<kind>)` a limit, and `model_producer(<kind>)` a
-failure of SWI-Prolog.
+failure of SWI-Prolog. The kind `exit(3)` means that a file changed during
+the call and now names a predicate outside the schema. The proof does not
+cover the clause or the loop that an `admission`, a `negative_cycle` or a
+`growth_cycle` names.
 
 One clock covers the whole call. It stops the call after 1800 seconds;
 `CKC_MODEL_DEADLINE_S` sets another number of whole seconds. `model`
-works in one private directory under `TMPDIR` (or `/tmp`). The directory
+works in one private directory under `TMPDIR` (or `/tmp`). When other
+users can write in `TMPDIR`, it must have the sticky bit, as `/tmp` has. The directory
 holds links to the documents and the output of SWI-Prolog: the answers to
 the question, or the list, which includes the facts of the patient.
 `model` removes the directory before it prints. `model-check` writes no

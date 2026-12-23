@@ -34,7 +34,7 @@ use vstd::prelude::*;
 verus! {
 
 // The settled check (contract wfc D4): a status + a rank per fact, proposed by the finder, read once
-// against every live instance ⇒ `settles`, so the true facts are the well-founded model.
+// against every live instance → `settles`, so the true facts are the well-founded model.
 // --- the proposal as a settled envelope ---
 pub open spec fn terms_at(nodes: Seq<ENode>, facts: Seq<usize>) -> Seq<Term> {
     Seq::new(facts.len(), |f: int| term_of(nodes, facts[f]))

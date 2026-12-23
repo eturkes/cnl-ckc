@@ -2197,7 +2197,7 @@ fn b21_ui_intake_refusals() {
 const EXPORT_SCHEMA: &str = "## Compiled Prolog schema\n\nOne schema, identifier 1.\n\n### Document ABI\n\n`guideline_schema_version(2).` and `vocabulary(none | sha256(T))`.\n\n### All annotations\n\nThe vocabulary.tsv table supplies every annotation.\n\n#### Nested details\n\nC1_SCHEMA_FINAL_SENTINEL\n\n";
 
 // Contract id2 D4: the copied UI tree stays a frozen identifier-1 raw-render carrier; the release
-// fixture built from it is a live positive carrier ⇒ the forward edit, one site per document.
+// fixture built from it is a live positive carrier → the forward edit, one site per document.
 fn identifier_two(tree: &Path) {
     let mut documents = 0;
     for entry in fs::read_dir(tree.join("guidelines/alpha/pl")).unwrap() {

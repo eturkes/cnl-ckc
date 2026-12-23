@@ -340,7 +340,7 @@ pub proof fn sol_vars(ps: Seq<Term>, x: nat)
 }
 
 // The first goal that is not left-to-right safe, else the first answer row whose variable no goal
-// binds; Ok ⇒ safe_question + the question clause's safe_clause.
+// binds; Ok → safe_question + the question clause's safe_clause.
 pub fn question_check(
     arena: &ETermArena,
     eq: &EQuestion,

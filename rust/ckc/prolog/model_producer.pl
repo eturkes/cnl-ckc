@@ -8,32 +8,39 @@
 %   <output> TAB <question> TAB <sha256> { TAB <patient document> }    (no question = two empty fields)
 % by ok | ckc_model_producer(<kind>). and forgets the request's documents + every table.
 :- module(ckc_model, [ckc_model_main/0]).
+:- use_module(library(apply)).
 :- use_module(library(lists)).
 :- use_module(library(readutil)).
 :- dynamic mine/1, guard/1, negations/1.
 
-schema(guideline_schema_version/1).
-schema(guideline_document/4).
-schema(guideline_entity/4).
-schema(guideline_cardinality/5).
-schema(guideline_event/3).
-schema(guideline_arg/4).
-schema(guideline_pp/4).
-schema(guideline_property/4).
-schema(guideline_operator/3).
-schema(guideline_interval/6).
-schema(guideline_recurrence/4).
-schema(guideline_frequency/5).
-schema(guideline_order/4).
-schema(guideline_recurrence_window/7).
-schema(guideline_range/3).
-schema(guideline_grade/5).
-schema(guideline_preference/4).
-schema(guideline_qualifier/4).
-schema(guideline_unit/3).
-schema(guideline_exclusion/1).
-schema(guideline_supersession/4).
-schema(guideline_evaluation_date/1).
+schema(guideline_schema_version, 1).
+schema(guideline_document, 4).
+schema(guideline_entity, 4).
+schema(guideline_cardinality, 5).
+schema(guideline_event, 3).
+schema(guideline_arg, 4).
+schema(guideline_pp, 4).
+schema(guideline_property, 4).
+schema(guideline_operator, 3).
+schema(guideline_interval, 6).
+schema(guideline_recurrence, 4).
+schema(guideline_frequency, 5).
+schema(guideline_order, 4).
+schema(guideline_recurrence_window, 7).
+schema(guideline_range, 3).
+schema(guideline_grade, 5).
+schema(guideline_preference, 4).
+schema(guideline_qualifier, 4).
+schema(guideline_unit, 3).
+schema(guideline_exclusion, 1).
+schema(guideline_supersession, 4).
+schema(guideline_evaluation_date, 1).
+
+% The predicates of schema.pl that a condition calls.
+builtin(guideline_satisfies, 4).
+builtin(guideline_satisfies, 6).
+builtin(guideline_product, 6).
+builtin(guideline_quotient, 6).
 
 ckc_model_main :-
     current_prolog_flag(argv, Argv),
@@ -79,7 +86,7 @@ say(Reply) :-
 
 % --- the knowledge base ---
 declare :-
-    forall(schema(P), ( dynamic(user:P), table(user:P) )),
+    forall(schema(F, A), ( dynamic(user:F/A), table(user:F/A) )),
     dynamic(user:'$ckc_naf'/2), table(user:'$ckc_naf'/2),
     dynamic(user:'$ckc_arg'/5), dynamic(user:'$ckc_cardinality'/6),
     assertz(user:(guideline_arg(C, I, N, V) :- ckc_model:key(I, K), '$ckc_arg'(K, C, I, N, V))),
@@ -115,14 +122,36 @@ load_clauses(S, Owner) :-
         fail
     ).
 
-add((:- _), _) :- !.
-add((H :- B), Owner) :- !,
-    negations(B, H, C, Owner),
-    keyed(H, K),
-    keep((K :- C), Owner).
-add(H, Owner) :-
-    keyed(H, K),
-    keep(K, Owner).
+add(T, Owner) :-
+    (   nonvar(T), T = (:- _)
+    ->  true
+    ;   nonvar(T), T = (H :- B)
+    ->  head(H),
+        conjuncts(B, Gs, []),
+        maplist(item, Gs),
+        negations(Gs, [], H, Cs, Owner),
+        conjunction(Cs, C),
+        keyed(H, K),
+        keep((K :- C), Owner)
+    ;   head(T),
+        keyed(T, K),
+        keep(K, Owner)
+    ).
+
+% --- the closed form ---
+% SWI-Prolog runs a clause body as code, + these files are read after ckc's kernel checked them (a
+% request's documents: perhaps never). A clause or a question that names another predicate than the
+% schema's + the built-ins' ends the process before it is stored or called.
+head(H) :- ( callable(H), functor(H, F, A), schema(F, A) -> true ; foreign ).
+
+item(G) :- nonvar(G), G = (\+ N), !, conjuncts(N, Ns, []), maplist(goal, Ns).
+item(G) :- goal(G).
+
+goal(G) :- ( callable(G), functor(G, F, A), ( schema(F, A) ; builtin(F, A) ) -> true ; foreign ).
+
+foreign :-
+    format(user_error, 'ckc_model_producer(foreign).~n', []),
+    halt(3).
 
 keep(Clause, base) :- assertz(user:Clause).
 keep(Clause, request) :- assertz(user:Clause, Ref), assertz(mine(Ref)).
@@ -144,12 +173,7 @@ key(I, K) :-
 % --- negation ---
 % tnot/1 = the well-founded reading of \+ over tabled goals: \+ itself reads a table that is still
 % open when a call reaches its own negation, although no fact depends on its own negation.
-negations(B, H, C, Owner) :-
-    conjuncts(B, Gs, []),
-    negations(Gs, [], H, Cs, Owner),
-    conjunction(Cs, C).
-
-conjuncts((A, B), L, T) :- !, conjuncts(A, L, M), conjuncts(B, M, T).
+conjuncts(G, L, T) :- nonvar(G), G = (A, B), !, conjuncts(A, L, M), conjuncts(B, M, T).
 conjuncts(G, [G|T], T).
 
 conjunction([G], G) :- !.
@@ -169,7 +193,7 @@ negation(N, Rest, C, Owner) :-
     shared(Vs, Rest, Outer),
     (   N \= (_, _), Outer == Vs
     ->  functor(N, F, A),
-        (   schema(F/A)
+        (   schema(F, A)
         ->  C = tnot(N),
             note(N)
         ;   C = (\+ N)
@@ -223,7 +247,7 @@ answer(Ask, Out) :-
     ).
 
 statement(G) :-
-    schema(F/A),
+    schema(F, A),
     functor(G, F, A),
     holds(user:G).
 
@@ -237,14 +261,15 @@ question(Query, Sha, Out) :-
                          read_term(S, '$guideline_query_projection'(goal(B), answers(As)), []) ),
                        close(S)),
     answer_variables(As, Vs),
-    negations(B, As, G, request),
+    conjuncts(B, Gs, []),
+    maplist(goal, Gs),
     (   Vs \== []
-    ->  findall(sol(Vs), holds(user:G), Raw),
+    ->  findall(sol(Vs), holds(user:B), Raw),
         sort(Raw, Sols),
         Result = solutions(Sols)
-    ;   call_delays(user:G, true)
+    ;   call_delays(user:B, true)
     ->  Result = yes
-    ;   call_delays(user:G, _)
+    ;   call_delays(user:B, _)
     ->  throw(ckc_model_undefined)
     ;   Result = no(finite_failure)
     ),

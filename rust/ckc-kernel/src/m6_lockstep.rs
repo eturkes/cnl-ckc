@@ -571,7 +571,7 @@ pub proof fn cand_fact(
     crate::k3_sound::naf::unify_output_len(uce);
     crate::k3_sound::naf::unify_output_len(v);
     if unify(ua2) is Ok {
-        // the walk kept its slots ⇒ no instantiated variable was bound
+        // the walk kept its slots → no instantiated variable was bound
         let f = unify_fuel(ua2);
         let s2 = unify(ua2)->Ok_1;
         let sw = unify(uw)->Ok_1;

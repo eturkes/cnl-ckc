@@ -282,8 +282,8 @@ proof fn rename_pre_var(c: Term, y: nat, b: nat, d: nat)
 {
 }
 
-// An output argument of the concrete goal: its placeholder unbound ⇒ a
-// variable renaming to it; bound ⇒ its value.
+// An output argument of the concrete goal: its placeholder unbound → a
+// variable renaming to it; bound → its value.
 proof fn out_arg(a: Term, x: nat, v: Term, th: Seq<(nat, Term)>, b: nat, d: nat)
     requires
         rename(a, b, d) == inst(Term::Var(x), th),

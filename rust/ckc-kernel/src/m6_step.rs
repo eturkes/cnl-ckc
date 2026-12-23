@@ -108,7 +108,7 @@ pub open spec fn node_shape(cx: Cx, t: Term, kk: nat) -> bool {
         0 <= m < kk ==> #[trigger] from_node(cx, t, kk, 0, m) && from_node(cx, t, kk, 2, m)
 }
 
-// Input pair q of node kk reads node m's output ⇒ it sits on m's placeholders.
+// Input pair q of node kk reads node m's output → it sits on m's placeholders.
 pub open spec fn from_node(cx: Cx, t: Term, kk: nat, q: int, m: int) -> bool {
     ckc_spec::replay::arg(cx.e.chain[kk as int], q + 1) == ckc_spec::replay::arg(cx.e.chain[m], 5)
         ==> ckc_spec::replay::arg(t, q) == Term::Var(cx.o4[m]) && ckc_spec::replay::arg(t, q + 1)

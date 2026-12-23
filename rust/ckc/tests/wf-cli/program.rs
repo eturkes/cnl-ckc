@@ -444,3 +444,151 @@ fn serve_generated_orders() {
         Ok(())
     });
 }
+
+#[test]
+fn a_foreign_predicate_ends_the_run() {
+    // D11: SWI-Prolog runs a clause body as code, + the program reads its files after the kernel's
+    // check. A clause or question that names another predicate than the schema's + the built-ins'
+    // ends it (rc 3 + this line) before anything is stored or called.
+    const FOREIGN: &str = "ckc_model_producer(foreign).\n";
+    const RUN: &str = "open(ran,write,S),close(S)";
+    let hostile = [
+        format!("{GOOD} :- {RUN}"),
+        format!("{GOOD} :- guideline_event(actual,b,see),{RUN}"),
+        format!(r"{GOOD} :- \+ ({RUN})"),
+        format!(r"{GOOD} :- \+ open(ran,write,_)"),
+        format!(r"{GOOD} :- \+ (guideline_event(actual,X,see),{RUN},guideline_event(actual,X,go))"),
+        format!(r"{GOOD} :- \+ \+ open(ran,write,_)"),
+        format!("{GOOD} :- (guideline_event(actual,b,see);{RUN})"),
+        format!("{GOOD} :- user:open(ran,write,_)"),
+        format!("{GOOD} :- findall(S,open(ran,write,S),_)"),
+        format!("{GOOD} :- G"),
+        format!(r"{GOOD} :- \+ G"),
+        format!("{GOOD} :- guideline_event(actual,b)"),
+        format!("{GOOD} :- guideline_gcd(4,2,_)"),
+        format!("portray(_) :- {GOOD}"),
+        format!("H :- {GOOD}"),
+        "H".to_owned(),
+        "message_hook(_,_,_)".to_owned(),
+        "guideline_event(actual,a)".to_owned(),
+        "guideline_satisfies(exactly,1,geq,2)".to_owned(),
+        "ckc_model:guard(x)".to_owned(),
+        "'$ckc_naf'(1,v)".to_owned(),
+        "'$ckc_arg'(k,actual,a,1,b)".to_owned(),
+    ];
+    let mut off = Vec::new();
+    let mut ended = |s: &Case, out: std::process::Output, why: &str| {
+        let got = (out.status.code(), String::from_utf8(out.stderr).unwrap());
+        let ran = s.path("ran").exists();
+        if got != (Some(3), FOREIGN.into())
+            || !out.stdout.is_empty()
+            || s.path("out").exists()
+            || ran
+        {
+            off.push(format!("{why}: {got:?}, its goal ran: {ran}"));
+        }
+        let _ = (
+            fs::remove_file(s.path("ran")),
+            fs::remove_file(s.path("out")),
+        );
+    };
+    for clause in &hostile {
+        let s = root(&[GOOD]);
+        s.put(
+            "bad",
+            [doc("k", &[GOOD]), format!("{clause}.\n").into()].concat(),
+        );
+        s.put("paths", "schema.pl\nbad\n");
+        let once = Running::start(launch(&s, "once").arg("out")).finish(8);
+        ended(&s, once, &format!("once, {clause}"));
+        let mut server = Server::start(&s);
+        writeln!(server.child.0.stdin.as_mut().unwrap(), "out\t\t\tbad").unwrap();
+        let reply = server.replies.recv_timeout(Duration::from_secs(8));
+        ended(
+            &s,
+            server.child.finish(8),
+            &format!("serve, {reply:?}, {clause}"),
+        );
+    }
+    for goal in [
+        "open(ran,write,_)",
+        r"\+ open(ran,write,_)",
+        "G",
+        "guideline_gcd(4,2,_)",
+    ] {
+        let s = root(&[GOOD]);
+        let asked = String::from_utf8(query_text(GOOD, "[]")).unwrap();
+        s.put("question", asked.replace(GOOD, goal));
+        s.put("paths", "schema.pl\nk\n");
+        let once = Running::start(launch(&s, "once").args(["out", "question", "0"])).finish(8);
+        ended(&s, once, &format!("question, {goal}"));
+    }
+    assert!(off.is_empty(), "{} cases:\n{}", off.len(), off.join("\n"));
+}
+
+#[test]
+fn what_an_allowed_goal_or_a_quotation_holds_is_data() {
+    // D11: the built-ins test the type of each argument before they compute, + the reader calls no
+    // quotation syntax that a document names.
+    const RUN: &str = "shell('touch ran')";
+    let run = |s: &Case, asked: bool| {
+        let mut c = launch(s, "once");
+        c.arg("out");
+        if asked {
+            c.args(["question", "0"]);
+        }
+        let out = Running::start(&mut c).finish(8);
+        assert!(!s.path("ran").exists(), "a document's goal ran");
+        assert!(out.stdout.is_empty());
+        let list = fs::read_to_string(s.path("out")).unwrap_or_default();
+        (out.status.code(), out.stderr.is_empty(), list)
+    };
+    for goal in [
+        format!("guideline_satisfies(exactly,{RUN},geq,1)"),
+        format!("guideline_satisfies({RUN},1,geq,1)"),
+        format!("guideline_satisfies(exactly,{RUN},day,geq,1,day)"),
+        format!("guideline_product(exactly,{RUN},exactly,2,S,N)"),
+        format!("guideline_quotient(exactly,4,exactly,rational({RUN},2),S,N)"),
+        "guideline_satisfies(exactly,2**(2**40),geq,1)".to_owned(),
+        "guideline_satisfies(exactly,rational(2**(2**40),3),geq,1)".to_owned(),
+    ] {
+        for naf in [false, true] {
+            let s = root(&[GOOD]);
+            let body = if naf {
+                format!(r"\+ {goal}")
+            } else {
+                goal.clone()
+            };
+            s.put(
+                "bad",
+                [
+                    doc("k", &[GOOD]),
+                    format!("guideline_exclusion(it) :- {body}.\n").into(),
+                ]
+                .concat(),
+            );
+            s.put("paths", "schema.pl\nbad\n");
+            let (rc, quiet, list) = run(&s, false);
+            assert_eq!((rc, quiet), (Some(0), true), "{body}");
+            assert_eq!(list.contains("guideline_exclusion(it)."), naf, "{body}");
+        }
+        let s = root(&[GOOD]);
+        let asked = String::from_utf8(query_text(GOOD, "[]")).unwrap();
+        s.put("question", asked.replace(GOOD, &goal));
+        s.put("paths", "schema.pl\nk\n");
+        let (rc, quiet, list) = run(&s, true);
+        assert_eq!((rc, quiet), (Some(0), true), "{goal}");
+        assert!(list.contains("result(no(finite_failure))"), "{goal}");
+    }
+    for quoted in [
+        "{|shell||touch ran|}",
+        "{|shell('touch ran')||x|}",
+        "{|open(ran,write)||S|}",
+    ] {
+        let s = root(&[GOOD]);
+        let line = format!("guideline_event(actual,{quoted},see).\n");
+        s.put("bad", [doc("k", &[GOOD]), line.into()].concat());
+        s.put("paths", "schema.pl\nbad\n");
+        assert_eq!(run(&s, false), (Some(2), false, String::new()), "{quoted}");
+    }
+}

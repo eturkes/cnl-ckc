@@ -727,7 +727,7 @@ pub proof fn whole_sides(ds: Seq<DocFile>, pds: Seq<DocFile>, fs: Seq<Term>)
     }
 }
 
-// Knowledge cleared + the suffix cleared ⇒ the composition is admitted.
+// Knowledge cleared + the suffix cleared → the composition is admitted.
 pub proof fn whole_admitted(
     nodes: Seq<ENode>,
     flag: Seq<bool>,

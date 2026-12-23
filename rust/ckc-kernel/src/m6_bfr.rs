@@ -509,7 +509,7 @@ pub proof fn out_img(g: spec::Group, sel: ws::Sel, j: int, mm: int, q: int)
     assert(maa(y) == Term::Var(y));
 }
 
-// Input pair q of node kk reads node m's output ⇒ it is m's output pair.
+// Input pair q of node kk reads node m's output → it is m's output pair.
 pub proof fn from_out(sel: ws::Sel, kk: int, q: int, m: int)
     requires
         ws::chain_shape(sel),

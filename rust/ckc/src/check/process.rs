@@ -324,9 +324,9 @@ pub(crate) enum BuildFault {
 // Builds a copied APE stage in place: the parser (`fit_to_plp`), then Clex qcompiled beside its
 // source with the options `clex.pl` loads it with, so each per-document process loads the `.qlf`
 // (0.10 s vs 1.24 s from source; contract qlf). From source a malformed lexicon reaches stderr in
-// every per-document run; from the `.qlf` only the qcompile run sees it ⇒ that run must exit 0
+// every per-document run; from the `.qlf` only the qcompile run sees it → that run must exit 0
 // silent. SWI-Prolog 10.0.2 reloads from source only once the source's mtime passes the `.qlf`'s
-// (boot/init.pl `'$qlf_out_of_date'`), and recompiles a writable `.qlf` then ⇒ the order is checked.
+// (boot/init.pl `'$qlf_out_of_date'`), and recompiles a writable `.qlf` then → the order is checked.
 pub(crate) fn build_stage(stage: &Path, swipl: &Path) -> std::result::Result<(), BuildFault> {
     let parser = stage.join("prolog/parser");
     let built = build_run(Command::new(swipl).current_dir(&parser).args([

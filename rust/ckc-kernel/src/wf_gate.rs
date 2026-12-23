@@ -32,7 +32,7 @@ use vstd::prelude::*;
 verus! {
 
 // The static gate's check (contract wfc D7): one level per abstract fact, read once against every
-// live instance ⇒ `clause_gated` for each rule's clauses.
+// live instance → `clause_gated` for each rule's clauses.
 pub open spec fn held(ts: Seq<Term>) -> ISet<Term> {
     ISet::new(|t: Term| ts.contains(t))
 }

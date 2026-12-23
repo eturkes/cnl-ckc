@@ -8,7 +8,7 @@ verus! {
 
 // The alternating fixpoint's own facts (contract wfc), and the static gate's theorem: a finite or
 // infinite set e closed under every live instance + one rank per fact, never above the head for a
-// positive read, strictly below it for each fact a negation reads through a witness inside e ⇒ a
+// positive read, strictly below it for each fact a negation reads through a witness inside e → a
 // two-valued well-founded model.
 pub(crate) proof fn lemma_conj_mono(m1: ISet<Term>, m2: ISet<Term>, w: Seq<Term>)
     requires
@@ -22,7 +22,7 @@ pub(crate) proof fn lemma_conj_mono(m1: ISet<Term>, m2: ISet<Term>, w: Seq<Term>
     }
 }
 
-// A larger M defeats more negations ⇒ fewer immediate consequences ⇒ more closed sets.
+// A larger M defeats more negations → fewer immediate consequences → more closed sets.
 pub(crate) proof fn lemma_closed_antimono(p: Program, m1: ISet<Term>, m2: ISet<Term>, x: ISet<Term>)
     requires
         m1.subset_of(m2),

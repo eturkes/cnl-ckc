@@ -14,7 +14,7 @@ verus! {
 
 // Contract ws D7 (cover): every admitted value shares its cell with a
 // candidate. Numbers are canonical, so their order is total on terms.
-// d divides x and y ⇒ d divides gcd(x, y).
+// d divides x and y → d divides gcd(x, y).
 proof fn gcd_greatest(d: nat, x: nat, y: nat)
     requires
         d >= 1,
@@ -223,7 +223,7 @@ pub proof fn plus_order(b: Term)
     ;
 }
 
-// a < b ⇒ a < mid(a, b) < b.
+// a < b → a < mid(a, b) < b.
 pub proof fn mid_order(a: Term, b: Term)
     requires
         ws::lt(a, b),
@@ -421,7 +421,7 @@ proof fn sorted_tail(xs: Seq<Term>)
     }
 }
 
-// h below every element of the sorted numbers t ⇒ h :: t sorted.
+// h below every element of the sorted numbers t → h :: t sorted.
 proof fn sorted_cons(h: Term, t: Seq<Term>)
     requires
         number(h) is Some,

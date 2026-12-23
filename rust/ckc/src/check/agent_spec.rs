@@ -17,7 +17,7 @@ fn sha(word: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
-// spec-lint's fence rule (Markdown's): ≤ 3 leading spaces, then ≥ 3 backticks (no backtick after
+// spec-lint's fence rule (Markdown's): <= 3 leading spaces, then >= 3 backticks (no backtick after
 // them) or tildes open a block; a line repeating the opener's character, at least as long, with
 // blanks alone after it closes the block; opener, content + closer are skipped.
 fn unfenced(text: &str) -> Vec<&str> {

@@ -59,7 +59,7 @@ use vstd::prelude::*;
 verus! {
 
 // The static gate over a knowledge base (contract wfc D7): the pair of each clause compiled as the
-// clauses are, run once with a symbolic patient, its levels checked ⇒ `gated`.
+// clauses are, run once with a symbolic patient, its levels checked → `gated`.
 pub ghost struct Paired {
     pub q: Seq<DocClause>,  // the pairs, renamed
     pub at: Seq<(int, int)>,

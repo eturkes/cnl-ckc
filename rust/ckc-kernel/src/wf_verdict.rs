@@ -35,7 +35,7 @@ use vstd::prelude::*;
 
 verus! {
 
-// The settled check over a whole call (contract wfc D4) + its theorem: it passes ⇒ the true facts
+// The settled check over a whole call (contract wfc D4) + its theorem: it passes → the true facts
 // are the well-founded model of the knowledge clauses + the patient's facts.
 // The clause of a head, as the program holds it.
 pub open spec fn groups_of(rules: Seq<ERule>) -> Seq<EGroup> {

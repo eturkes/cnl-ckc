@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use support::*;
 
 // Contract id2 D4: `tests/ur-ui/` stays frozen at identifier 1, its canonical header included;
-// every document a fixture writes is a live codec carrier (the scope pairing reads it) ⇒ the
+// every document a fixture writes is a live codec carrier (the scope pairing reads it) → the
 // forward edit, one site per document.
 fn fixture(label: &str, rows: Option<Vec<Row>>, mut docs: Vec<Doc>) -> Fixture {
     let table = rows.as_ref().map(|rows| oracle::table(rows));

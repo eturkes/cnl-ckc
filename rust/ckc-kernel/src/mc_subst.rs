@@ -63,7 +63,7 @@ pub proof fn apply_all_index(ts: Seq<Term>, th: Map<nat, Term>)
     }
 }
 
-// x occurs in an argument ⇒ x occurs in the compound.
+// x occurs in an argument → x occurs in the compound.
 pub proof fn occurs_in_arg(f: Seq<u8>, args: Seq<Term>, q: int, x: nat)
     requires
         0 <= q < args.len(),
