@@ -171,10 +171,10 @@ correctly: the human review checks that.
   region.
 - `coverage.tsv` records one status row per payload region (all 927), and
   every region carries a ruling. The statuses are:
-  - `ace(<docid>)` — formalized (492);
+  - `ace(<docid>)` — formalized (494);
   - `restates(<id>)` — verbatim or near-verbatim repetition of another
     region (246);
-  - `uncovered(<class>: <reason>)` — deliberately not formalized (189;
+  - `uncovered(<class>: <reason>)` — deliberately not formalized (187;
     classes: heading, process, external, aim, descriptive, notice);
   - `pending` — ruled for formalization with the ACE document not yet
     authored (0).

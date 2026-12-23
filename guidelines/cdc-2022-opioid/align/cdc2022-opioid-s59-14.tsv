@@ -1,13 +1,18 @@
-5	ace	18	not
-2	ace	38	very-limited-oral-naltrexone-circumstance
-3	ace	116	recommended
-4	ace	152	not
-1	ace	156	use
-0	ace	163	oral-naltrexone-treatment
-2	ace	225	very-limited-oral-naltrexone-circumstance
-1	ace	292	use
-0	ace	299	oral-naltrexone-treatment
+6	ace	52	it is false that
+6	ace	83	should
+1	ace	90	use
+0	ace	97	oral-naltrexone-treatment
+5	ace	158	not
+2	ace	178	very-limited-oral-naltrexone-circumstance
+3	ace	256	recommended
+4	ace	292	not
+1	ace	296	use
+0	ace	303	oral-naltrexone-treatment
+2	ace	365	very-limited-oral-naltrexone-circumstance
+1	ace	432	use
+0	ace	439	oral-naltrexone-treatment
 0	src	0	Oral naltrexone
+6	src	19	no longer recommended
 3	src	45	should
 4	src	52	not
 1	src	59	used

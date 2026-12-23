@@ -44,7 +44,7 @@
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s8-10',ace_sha256(f07ce201a1ef5760f3f5528422bb358a4e6ef2c209bc7a225dd595b925114361),ulex(sha256(fba48e003101de64df33400ab2595fa7589360ac19f4c77ac3d17bd085f5b8c0)),vocabulary(sha256('335c132fd0e3d3163ba40c255e7db41eecc36492d8098263c505b17f44bbef5a'))).
+guideline_document('cdc2022-opioid-s8-10',ace_sha256(f07ce201a1ef5760f3f5528422bb358a4e6ef2c209bc7a225dd595b925114361),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
 % S1: If there is a clinician then it is recommended that the clinician does not abruptly discontinue an opioid.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s8-10',1,box(1),[A]),should) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s8-10',1,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-s8-10',1,box(2),[A]),-) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').

@@ -1,0 +1,42 @@
+2	ace	24	buprenorphine-treatment
+4	ace	55	opioid-use-disorder
+0	ace	105	it is false that
+0	ace	136	should
+1	ace	149	duration-limit
+2	ace	172	buprenorphine-treatment
+3	ace	221	methadone-treatment
+4	ace	248	opioid-use-disorder
+0	ace	298	it is false that
+0	ace	329	should
+1	ace	342	duration-limit
+3	ace	365	methadone-treatment
+2	ace	410	buprenorphine-treatment
+4	ace	441	opioid-use-disorder
+6	ace	471	buprenorphine-treatment-discontinuation
+6	ace	520	buprenorphine-treatment-discontinuation
+7	ace	560	carries
+8	ace	570	risk
+9	ace	581	drug-use-resumption
+7	ace	605	carries
+8	ace	615	risk
+10	ace	627	opioid-overdose
+3	ace	668	methadone-treatment
+4	ace	695	opioid-use-disorder
+6	ace	725	methadone-treatment-discontinuation
+6	ace	770	methadone-treatment-discontinuation
+7	ace	806	carries
+8	ace	816	risk
+9	ace	827	drug-use-resumption
+7	ace	851	carries
+8	ace	861	risk
+10	ace	873	opioid-overdose
+0	src	0	No recommended
+1	src	15	duration limit
+4	src	54	opioid use disorder
+2	src	79	buprenorphine
+3	src	96	methadone
+6	src	111	discontinuation
+7	src	127	is associated with
+8	src	146	risks
+9	src	156	return to drug use
+10	src	179	opioid overdose

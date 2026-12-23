@@ -86,6 +86,10 @@ cdc2022-opioid-s57-05	10	opioid-use-disorder-criterion	be-edge	a universal copul
 cdc2022-opioid-s57-05	11	opioid-use-disorder-criterion	be-edge	a universal copula derives class membership (`Every X is a Y`) that other conditions read by design
 cdc2022-opioid-s57-05	12	opioid-use-disorder-criterion	be-edge	a universal copula derives class membership (`Every X is a Y`) that other conditions read by design
 cdc2022-opioid-s57-08	5	full-agonist-opioid	be-edge	a universal copula derives class membership (`Every X is a Y`) that other conditions read by design
+cdc2022-opioid-s59-16	3	opioid-overdose	inert-join	readers join `risk` through outweigh (rec05 S4, s56-04 S4) and `opioid-overdose` through experience (s50-17 S3), which this sentence never asserts
+cdc2022-opioid-s59-16	3	risk	inert-join	readers join `risk` through outweigh (rec05 S4, s56-04 S4) and `opioid-overdose` through experience (s50-17 S3), which this sentence never asserts
+cdc2022-opioid-s59-16	4	opioid-overdose	inert-join	readers join `risk` through outweigh (rec05 S4, s56-04 S4) and `opioid-overdose` through experience (s50-17 S3), which this sentence never asserts
+cdc2022-opioid-s59-16	4	risk	inert-join	readers join `risk` through outweigh (rec05 S4, s56-04 S4) and `opioid-overdose` through experience (s50-17 S3), which this sentence never asserts
 cdc2022-opioid-s9-05	12	acute-pain	class-derivation	a stated pain duration derives its pain class, which other conditions read by design
 cdc2022-opioid-s9-05	13	subacute-pain	class-derivation	a stated pain duration derives its pain class, which other conditions read by design
 cdc2022-opioid-s9-05	14	chronic-pain	class-derivation	a stated pain duration derives its pain class, which other conditions read by design

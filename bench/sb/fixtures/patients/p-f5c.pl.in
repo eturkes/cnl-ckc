@@ -44,7 +44,7 @@
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
 guideline_schema_version(2).
-guideline_document('sb-p-f5c',ace_sha256(b9d781b4f489db6ae964651be09de890f9a88742e0e900fde64d0bcca17816af),ulex(sha256(b6d1d5f808f9591ffddefa000bf76330674017163d128278ccda6ce6e4e086c0)),vocabulary(sha256('32464b42418e812427ef20fa3301c3b00f6c7c4cbbcfbf46807d45f7f409cb64'))).
+guideline_document('sb-p-f5c',ace_sha256(b9d781b4f489db6ae964651be09de890f9a88742e0e900fde64d0bcca17816af),ulex(sha256('6738a53180f2837516888676427fc8d3f4ff22f07995a8f12b6b67643d26151a')),vocabulary(sha256('32464b42418e812427ef20fa3301c3b00f6c7c4cbbcfbf46807d45f7f409cb64'))).
 % S1: There is a clinician.
 guideline_entity(actual,'$guideline_id'(product,'sb-p-f5c',1,ref(1),[]),clinician,countable).
 guideline_cardinality(actual,'$guideline_id'(product,'sb-p-f5c',1,ref(1),[]),na,eq,1).

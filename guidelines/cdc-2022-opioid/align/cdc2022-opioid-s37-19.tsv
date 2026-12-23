@@ -1,20 +1,26 @@
 0	ace	5	patient
 2	ace	30	imminent-opioid-regimen-harm-risk
-1	ace	75	clinician
-4	ace	89	delay
-3	ace	98	opioid-taper
-0	ace	119	patient
-5	ace	135	reach
-5	ace	143	taper-agreement
+1	ace	79	clinician
+4	ace	94	it is false that
+4	ace	125	should
+6	ace	132	immediately
+3	ace	144	taper
 0	ace	168	patient
-2	ace	189	opioid-regimen
-2	ace	234	imminent
-2	ace	290	other-injury
+1	ace	185	clinician
+7	ace	195	may
+5	ace	199	reach
+5	ace	207	taper-agreement
+0	ace	232	patient
+2	ace	253	opioid-regimen
+2	ace	298	imminent
+2	ace	354	other-injury
 2	src	7	existing opioid regimen
 0	src	48	patient
 2	src	59	imminent risk for overdose or other injury
 3	src	103	tapering
-4	src	112	does not need to occur immediately
+4	src	112	does not need to
+6	src	135	immediately
 1	src	152	clinicians
+7	src	163	can
 5	src	180	reach agreement
 0	src	201	patient

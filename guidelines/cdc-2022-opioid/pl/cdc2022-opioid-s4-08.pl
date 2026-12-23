@@ -44,7 +44,7 @@
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s4-08',ace_sha256('84525ed478388d5cc94cb2cc00ce12ff5af310d4be23273ad2eddc6adfd26759'),ulex(sha256(fba48e003101de64df33400ab2595fa7589360ac19f4c77ac3d17bd085f5b8c0)),vocabulary(sha256('335c132fd0e3d3163ba40c255e7db41eecc36492d8098263c505b17f44bbef5a'))).
+guideline_document('cdc2022-opioid-s4-08',ace_sha256('84525ed478388d5cc94cb2cc00ce12ff5af310d4be23273ad2eddc6adfd26759'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
 % S1: Every opioid can be an essential-pain-management-medication.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s4-08',1,box(1),[A]),can) :- guideline_entity(actual,A,opioid,countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s4-08',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s4-08',1,ref(2),[A]),'essential-pain-management-medication',countable) :- guideline_entity(actual,A,opioid,countable), guideline_cardinality(actual,A,na,eq,1).

@@ -44,7 +44,7 @@
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-rec04-imp03',ace_sha256('5273bd3466a95fa4bebb44de2ec7cc032a02511643f1e5d6e3b2c0a3a9a23b3c'),ulex(sha256(fba48e003101de64df33400ab2595fa7589360ac19f4c77ac3d17bd085f5b8c0)),vocabulary(sha256('335c132fd0e3d3163ba40c255e7db41eecc36492d8098263c505b17f44bbef5a'))).
+guideline_document('cdc2022-opioid-rec04-imp03',ace_sha256('5273bd3466a95fa4bebb44de2ec7cc032a02511643f1e5d6e3b2c0a3a9a23b3c'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
 % S1: If there is an opioid-dosage-recommendation and there is an opioid-initiation then the opioid-dosage-recommendation applies during the opioid-initiation.
 guideline_event(actual,'$guideline_id'(product,'cdc2022-opioid-rec04-imp03',1,ref(3),[A,B]),apply) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'opioid-initiation',countable), guideline_cardinality(actual,B,na,eq,1).
 guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-rec04-imp03',1,ref(3),[A,B]),1,A) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'opioid-initiation',countable), guideline_cardinality(actual,B,na,eq,1).

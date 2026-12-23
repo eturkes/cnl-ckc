@@ -2023,3 +2023,6 @@ noun_sg('precautionary-additional-opioid','precautionary-additional-opioid',neut
 noun_sg('purported-guideline-derived-policy','purported-guideline-derived-policy',neutr).
 noun_sg('unintended-patient-consequence','unintended-patient-consequence',neutr).
 noun_sg('potentially-harmful-patient-consequence','potentially-harmful-patient-consequence',neutr).
+noun_sg('duration-limit','duration-limit',neutr).
+noun_sg('buprenorphine-treatment-discontinuation','buprenorphine-treatment-discontinuation',neutr).
+noun_sg('methadone-treatment-discontinuation','methadone-treatment-discontinuation',neutr).

@@ -1,2 +1,2 @@
 % recommendation-exists answered against the loaded composition by ckc queries; do not edit.
-'$guideline_answers'(v1,'recommendation-exists',query_sha256('975a5ce209cd5170f19144eda5903d20a6edb6e85f35431bac39103394ce8846'),result(yes)).
+'$guideline_answers'(v1,'recommendation-exists',query_sha256('727a37355f5d22ca025e80e564c8cd4df1690856c5744402d6847f42809549ab'),result(yes)).

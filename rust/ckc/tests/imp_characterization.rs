@@ -119,7 +119,7 @@ fn sorted_pl(dir: &Path) -> Vec<PathBuf> {
 }
 fn cdc() -> Vec<PathBuf> {
     let docs = sorted_pl(&root().join("guidelines/cdc-2022-opioid/pl"));
-    assert_eq!(docs.len(), 492, "characterized CDC composition");
+    assert_eq!(docs.len(), 494, "characterized CDC composition");
     docs
 }
 // Recursion-check and answer modes read the payload column's path, never its bytes.

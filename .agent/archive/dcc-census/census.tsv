@@ -1,0 +1,928 @@
+region	status	class	disposition	rationale
+B3-01	uncovered(heading: structural label without directive)	none	-	Heading; no directive.
+B3-02	ace(cdc2022-opioid-rec01)	none	-	Appropriateness and benefit-risk guards; pre-prescription discussion, not a directive-status condition.
+B3-03	ace(cdc2022-opioid-rec02)	none	-	Appropriateness and benefit-risk guards; initiation planning is an event condition.
+B3-04	uncovered(heading: structural label without directive)	none	-	Heading; no directive.
+B3-05	ace(cdc2022-opioid-rec03)	none	-	Starting opioid therapy is an event condition.
+B3-06	ace(cdc2022-opioid-rec04)	none	-	Initiation, continuation and considering an increase are event conditions; avoidance is prohibition.
+B3-07	ace(cdc2022-opioid-rec05)	none	-	Benefit-risk judgment and warranted-discontinuation applicability guard; abrupt discontinuation is prohibited.
+B3-08	uncovered(heading: structural label without directive)	none	-	Heading; no directive.
+B3-09	ace(cdc2022-opioid-rec06)	none	-	"When opioids are needed" is clinical applicability, not this guideline's directive status.
+B3-10	ace(cdc2022-opioid-rec07)	none	-	Timed evaluation already uses faithful "Every clinician should"; continuation is an event condition.
+B3-11	uncovered(heading: structural label without directive)	none	-	Heading; no directive.
+B3-12	ace(cdc2022-opioid-rec08)	none	-	Universal duties already use "Every clinician should"; before/during therapy are time relations.
+B3-13	ace(cdc2022-opioid-rec09)	none	-	Prescribing and receiving therapy are event conditions.
+B3-14	ace(cdc2022-opioid-rec10)	none	-	Prescribing is an event condition; testing capability is not permission.
+B3-15	ace(cdc2022-opioid-rec11)	none	-	Concurrent prescribing is an event condition.
+B3-16	ace(cdc2022-opioid-rec12)	none	-	"not recommended" means recommends against medication-free detoxification; ACE preserves prohibition, per projection note.
+S3-01	ace(cdc2022-opioid-s3-01)	none	-	Pain identifies the directive's patient; not an added substantive condition.
+S3-02	ace(cdc2022-opioid-s3-02)	none	-	Prohibition against inflexible application; existential recommendation/clinician only binds its subjects.
+S3-03	ace(cdc2022-opioid-s3-03)	none	-	Scope exclusions over patient conditions, not directives conditioned on another duty.
+S3-04	restates(S9-05)	none	-	Guideline audience data; no directive.
+S3-05	restates(S9-05)	none	-	Guideline update and pain-duration scope; no directive.
+S3-06	uncovered(aim: states the aims of the guideline without an operative directive)	none	-	Guideline aims; no operative directive.
+S3-07	restates(S9-05)	none	-	Acute-pain definition and causes; no directive.
+S3-08	restates(S9-05)	none	-	Subacute-pain definition and possible progression; no directive.
+S3-09	restates(S9-05)	none	-	Chronic-pain definition and causes; no directive.
+S4-01	uncovered(aim: states an aspiration without operative directive)	none	-	General call for attention to biased undertreatment; no existing ACE adds a condition to evade a root.
+S4-02	uncovered(aim: states an aspiration without operative directive)	none	-	Training and resource aspiration; no existing ACE adds an unsupported condition.
+S4-03	uncovered(aim: states an aspiration without operative directive)	none	-	Person-centered-care aim; no operative directive.
+S4-04	uncovered(descriptive: states context without an operative directive)	none	-	Description of care and evaluation; no directive-status condition or denied duty.
+S4-05	uncovered(aim: states an aspiration without operative directive)	none	-	Access and treatment-consideration aspiration; no existing ACE adds a root-avoidance condition.
+S4-06	uncovered(external: reports third-party guidance or policy)	none	-	Historical FDA labeling requirement; no new directive or denied obligation.
+S4-07	restates(S18-03)	none	-	Treating persons with pain; ACE's pain-class guards identify the source patients.
+S4-08	ace(cdc2022-opioid-s4-08)	none	-	Medication capability and risk claims; no directive.
+S4-09	uncovered(external: reports third-party guidance or policy)	none	-	FDA warning contents and withdrawal definition; no directive.
+S5-01	uncovered(aim: states an aspiration without operative directive)	none	-	Motivation for reducing inappropriate prescribing; no operative directive.
+S5-02	uncovered(external: reports third-party guidance or policy)	none	-	Reports state and insurer policies; no denied obligation or directive-status condition.
+S5-03	uncovered(external: reports third-party guidance or policy)	none	-	Reports laws requiring naloxone coprescription under risk facts, not another directive's status.
+S5-04	uncovered(external: reports third-party guidance or policy)	none	-	Voluntary, flexible guideline character; not denial of a particular treatment obligation.
+S5-05	uncovered(external: reports third-party guidance or policy)	none	-	Historical labeling change; no directive.
+S5-06	uncovered(aim: states the goals of the 2016 guideline without an operative directive)	none	-	Goals of the earlier guideline; no operative directive.
+S5-07	uncovered(external: reports third-party guidance or policy)	none	-	Historical policy implementation; no operative directive.
+S5-08	uncovered(external: reports third-party guidance or policy)	none	-	Historical Medicaid policy example; no operative directive.
+S5-09	uncovered(external: reports third-party guidance or policy)	none	-	Reports inconsistency of past policies; no operative directive.
+S5-10	uncovered(external: reports third-party guidance or policy)	none	-	Describes misapplications, not a denied treatment obligation.
+S5-11	uncovered(descriptive: reports harms of past misapplication; the duties are canonical at S8-10 and S18-07)	none	-	Describes harms from misapplication; no new directive.
+S6-01	restates(S8-12)	none	-	Guideline role and nonreplacement of judgment; not denial of a specific obligation.
+S6-02	ace(cdc2022-opioid-s6-02)	none	-	Universal consideration duties already explicit; whole-person-approach use is an event condition.
+S6-03	uncovered(aim: states an aspiration without operative directive)	none	-	Flexibility principle; no operative directive.
+S6-08	uncovered(aim: states the aims of the recommendations without an operative directive)	none	-	Guideline aims; no operative directive.
+S6-04	uncovered(aim: states the need for an update without an operative directive)	none	-	Need for updating the guideline, not a denied clinical duty.
+S6-05	uncovered(descriptive: fuses the audience of S9-05 and the exclusions of S3-03 without a new duty)	none	-	Audience and exclusion summary; no deontic condition.
+S6-06	uncovered(aim: states an aim of the update without an operative directive)	none	-	Aim to distinguish initial and ongoing treatment populations; no operative directive.
+S6-07	restates(B3-06)	none	-	Avoidance of diminishing-return increases is prohibition, not denial of obligation.
+S7-01	restates(S3-03)	none	-	Scope exclusions over patient conditions.
+S7-02	ace(cdc2022-opioid-s7-02)	none	-	Scope exclusions over care settings, with a discharge-prescription exception.
+S7-03	restates(S7-02)	none	-	Discharge prescribing is an event-based exception to scope exclusion.
+S7-04	restates(S9-05)	none	-	Audience and pain-duration definitions; no operative directive.
+S7-05	ace(cdc2022-opioid-s7-05)	none	-	Applicable-setting data; no operative directive.
+S8-01	uncovered(descriptive: states context without an operative directive)	none	-	Benefit-risk judgment conditions opioid use, not another directive's status.
+S8-02	restates(B3-02)	none	-	Before-initiation discussion; considering a prescription is an event, not a directive status.
+S8-03	restates(B3-03)	none	-	Before-initiation planning and benefit-risk judgment; no deontic condition.
+S8-04	uncovered(descriptive: fuses recommendations 4, 5, and 6 without adding a directive; canonical at B3-06, B3-07, B3-09)	none	-	Initiation event and clinically needed duration, not a recommendation-status condition.
+S8-05	ace(cdc2022-opioid-s8-05)	none	-	Ongoing therapy and dosage changes are event conditions.
+S8-06	ace(cdc2022-opioid-s8-06)	none	-	Before/during therapy timing; relevant-strategy applicability and actual medication use, not directive status.
+S8-07	restates(B3-16)	none	-	Opioid-use-disorder guard identifies the patients the source directs clinicians to treat.
+S8-08	restates(S3-01)	none	-	Pain and treatment-option guards identify the source patients and options.
+S8-09	ace(cdc2022-opioid-s8-09)	none	-	Decision-making and considering opioid changes are events; universal collaboration duties already explicit.
+S8-10	ace(cdc2022-opioid-s8-10)	none	-	Avoidance is prohibition; pain and complication guards identify the source patients.
+S8-11	ace(cdc2022-opioid-s8-11)	none	-	Universal mitigation duty already explicit; appropriate/needed access guards are applicability.
+S8-12	ace(cdc2022-opioid-s8-12)	none	-	Voluntary guideline description and non-supplanting prohibitions; no denied particular treatment duty.
+S8-13	restates(S3-02)	none	-	Prohibition against inflexible application.
+S8-14	ace(cdc2022-opioid-s8-14)	none	-	Specificity and flexibility capability claims; no directive.
+S8-15	restates(S3-06)	none	-	Guideline aims; no operative directive.
+S9-01	ace(cdc2022-opioid-s9-01)	none	-	Prohibited uses, nonidentity claims and scope exclusions; no directive-status condition.
+S9-02	restates(S3-02)	none	-	Prohibition against inflexible application; voluntary describes guideline character.
+S9-03	restates(S3-02)	none	-	Prohibition against absolute-limit implementation, not denial of treatment obligation.
+S9-04	ace(cdc2022-opioid-s9-04)	none	-	Approximate definitions and their capability; no directive.
+S9-05	ace(cdc2022-opioid-s9-05)	none	-	Universal guideline purposes already explicit; person-centered decision is the consideration event.
+S9-06	restates(S7-02)	none	-	Scope exclusions over actual care settings.
+S9-07	restates(S7-02)	none	-	Discharge prescribing is an event-based scope exception.
+S9-08	uncovered(descriptive: fuses the audience of S9-05 and the exclusions of S3-03 without a new duty)	none	-	Audience and exclusion summary; no new directive.
+S9-09	ace(cdc2022-opioid-s9-09)	none	-	Recommendation relevance to a clinician group; no directive.
+S9-10	ace(cdc2022-opioid-s9-10)	none	-	Team-care possibility and guideline promotion claims; no permission or obligation condition.
+S9-11	restates(S9-05)	none	-	Clinician audience description; no directive.
+S9-12	restates(S7-05)	none	-	Applicable-setting data; no directive.
+S9-13	ace(cdc2022-opioid-s9-13)	none	-	Guideline purpose already uses universal "should assist"; examples are not directives.
+S9-14	uncovered(external: reports third-party guidance or policy)	none	-	Reports third-party prioritization of guideline topics; no operative directive.
+S9-15	restates(S9-05)	none	-	Subacute-pain scope and duration definitions; no directive.
+S9-16	restates(S9-04)	none	-	Describes gradual pain transition and imprecise definitions; no directive.
+S10-01	uncovered(descriptive: states context without an operative directive)	none	-	Scope explanation and referral framing; no reopened deontic shape needed.
+S10-02	uncovered(external: reports third-party guidance or policy)	none	-	Referral to external sickle-cell guidance; no added ACE root condition or deontic-status antecedent.
+S10-03	uncovered(descriptive: states context without an operative directive)	none	-	Specialist practice and guideline focus; no operative directive.
+S10-04	ace(cdc2022-opioid-s10-04)	none	-	Age-based scope exclusion, not denial of a treatment obligation.
+S10-05	restates(S3-03)	none	-	Scope exclusions over conditions and care types.
+S10-06	restates(S3-03)	none	-	Cancer-related, palliative and end-of-life care scope exclusions.
+S10-07	restates(S9-05)	none	-	Expanded clinician audience; no operative directive.
+S10-08	ace(cdc2022-opioid-s10-08)	none	-	Advice-provision capability and audience examples; no directive.
+S10-09	uncovered(descriptive: states the possible relevance of the recommendations to pain management specialists without a duty)	none	-	Possible relevance to specialists; no directive.
+S10-10	uncovered(descriptive: states why benefits and risks might differ for pain management specialists without a duty)	none	-	Specialist expertise and possible benefit-risk differences; no directive.
+S10-11	ace(cdc2022-opioid-s10-11)	none	-	Description of included special populations; no directive.
+S10-12	uncovered(descriptive: states the possible relevance of the guideline in its excluded contexts; the exclusions are canonical at S3-03)	none	-	Possible usefulness or irrelevance in excluded contexts; no denied obligation.
+S10-13	ace(cdc2022-opioid-s10-13)	none	-	Palliative-care definition; no directive.
+S10-14	ace(cdc2022-opioid-s10-14)	none	-	Clinical need and possible early care onset, not a guideline directive-status condition.
+S10-15	ace(cdc2022-opioid-s10-15)	none	-	End-of-life-care definition over patient status; no directive.
+S10-16	uncovered(descriptive: gives an example of why long-term harms might not matter at the end of life, without a duty)	none	-	Possible irrelevance of long-term harms; no denied obligation.
+S10-17	uncovered(external: reports third-party guidance or policy)	none	-	Reports meeting agreement on patient-specific guideline use; no directive.
+S11-01	ace(cdc2022-opioid-s11-01)	none	-	Guideline contents and focus; no denied obligation.
+S12-01	ace(cdc2022-opioid-s12-01)	none	-	Category A meaning and course-following capability; no conditional clinical directive.
+S12-02	ace(cdc2022-opioid-s12-02)	none	-	Category B applicability and patient-specific decision duty already universal.
+S12-03	ace(cdc2022-opioid-s12-03)	none	-	Category B classification scopes a shared-decision duty, not status of a separate owed action.
+S12-08	uncovered(process: reports a grading method of the GRADE working group without a clinical directive)	none	-	Evidence-grading justification method; no clinical directive.
+S12-04	uncovered(process: describes the evidence grading method without a clinical directive)	none	-	Evidence-type definitions; no directive.
+S12-05	uncovered(process: describes the evidence grading method without a clinical directive)	none	-	Evidence confidence and uncertainty definitions; no directive.
+S12-06	uncovered(process: describes the evidence grading method without a clinical directive)	none	-	Evidence classification method; no directive.
+S12-07	uncovered(process: states a grading rule of guideline development without a clinical directive)	none	-	Rule for evidence grading of recommendations; no clinical directive or denied obligation.
+S14-01	restates(S12-01)	none	-	Category A defines recommendation force; not a separate directive contingent on an owed action.
+S14-02	restates(S12-02)	none	-	Category B decision applicability; no denied obligation or status-conditioned directive.
+S14-03	restates(S12-03)	none	-	Shared decision-making within category framing; existing duties universal.
+S14-04	uncovered(process: reports guideline-development procedure)	none	-	Administrative disclosure requirement; not a denied duty or newly conditioned clinical directive.
+S14-05	uncovered(process: describes the evidence grading method without a clinical directive)	none	-	Type 1 evidence definition; no directive.
+S14-06	uncovered(process: describes the evidence grading method without a clinical directive)	none	-	Type 2 evidence definition; no directive.
+S14-07	uncovered(process: describes the evidence grading method without a clinical directive)	none	-	Type 3 evidence definition; no directive.
+S14-08	uncovered(process: describes the evidence grading method without a clinical directive)	none	-	Type 4 evidence definition; no directive.
+S15-01	uncovered(process: reports guideline-development procedure)	none	-	Historical workgroup nomination procedure; no clinical directive.
+S15-02	uncovered(process: reports guideline-development procedure)	none	-	Reports workgroup membership requirements and compliance; no denied duty or status condition.
+S16-01	uncovered(process: reports guideline-development procedure)	none	-	Historical committee adoption and retirement vote; no clinical directive.
+S17-01	uncovered(process: reports guideline-development procedure)	none	-	Historical peer-review requirement; no denied obligation or clinical status condition.
+S17-02	restates(S3-02)	none	-	Prohibition against absolute-limit implementation.
+S17-03	uncovered(descriptive: restates the category definitions without adding a directive; canonical at S12-01, S12-02, S12-03)	none	-	Recommendation-category definitions, not a directive conditioned on a separate action being owed.
+S17-04	uncovered(descriptive: fuses the audience of S9-05 and the exclusions of S3-03 without a new duty)	none	-	Audience and exclusions; no operative directive.
+S18-01	ace(cdc2022-opioid-s18-01)	none	-	Consideration-for-recommendation identifies the directive's subject; rigid following is prohibited.
+S18-02	uncovered(heading: structural label without directive)	none	-	Structural introduction to guiding principles; no existing ACE adds a root-avoidance condition.
+S18-03	ace(cdc2022-opioid-s18-03)	none	-	Pain-class guards identify pain to assess and treat; expressly independent of opioid use.
+S18-04	restates(S8-12)	none	-	Voluntary guideline character and non-supplanting prohibition; no denied treatment duty.
+S18-05	restates(S6-03)	none	-	Flexibility principle; no operative directive.
+S18-06	ace(cdc2022-opioid-s18-06)	none	-	Universal use and consideration duties already explicit; no added prerequisite.
+S18-07	ace(cdc2022-opioid-s18-07)	none	-	Avoiding misapplication and harmful policy is prohibition, not denial of obligation.
+S19-01	restates(S18-03)	none	-	Pain-class guards identify source pain, without adding an opioid-use condition.
+S19-02	restates(S8-12)	none	-	Voluntary guideline character and non-supplanting prohibition; no denied treatment duty.
+S19-03	restates(S6-03)	none	-	Flexibility principle; no operative directive.
+S19-04	restates(S18-06)	none	-	Universal multimodal-care duties already explicit.
+S19-05	restates(S18-07)	none	-	Misapplication and harmful-policy avoidance is prohibition.
+S19-06	restates(S19-07)	none	-	Universal equity duty; patient referents and disability guards match the stated beneficiaries.
+S19-07	ace(cdc2022-opioid-s19-07)	none	-	Universal equity duty; "If there is a patient" only binds the communication/access beneficiary.
+S19-08	ace(cdc2022-opioid-s19-08)	none	-	Pain guard identifies the patients the directive is about.
+S19-09	restates(B3-02)	none	-	Appropriateness and expected benefit-risk guards; before-prescribing discussion, not directive status.
+S19-10	ace(cdc2022-opioid-rec01-imp01)	none	-	"as appropriate" is a therapy applicability guard.
+S19-11	ace(cdc2022-opioid-rec01-imp02)	none	-	Diagnosis and severity clinically warrant opioid use; references do not make warrant a directive status.
+S19-12	ace(cdc2022-opioid-rec01-imp03)	none	-	As-needed prescribing preference and taper after actual around-the-clock use; universal advice already explicit.
+S19-13	ace(cdc2022-opioid-rec01-imp06)	none	-	Descriptive role under injury, contraindication or ineffectiveness facts; no directive.
+S19-14	restates(S9-05)	none	-	Recommendation cross-references and pain-duration definitions; no directive.
+S19-15	ace(cdc2022-opioid-s19-15)	none	-	Comparative effectiveness and examples; no directive.
+S20-01	ace(cdc2022-opioid-rec01-imp04)	none	-	Clinical need, possible medication and actual additional-opioid use; no directive-status antecedent.
+S20-02	ace(cdc2022-opioid-rec01-imp05)	none	-	Universal disclosure and involvement duties already explicit; before-start/continuation timing.
+S20-03	uncovered(aim: states an aspiration without operative directive)	none	-	Patient-evaluation rationale; no existing ACE adds a root-avoidance condition.
+S20-04	ace(cdc2022-opioid-s20-04)	none	-	"If there is a patient" only binds the person clinicians should evaluate.
+S20-05	uncovered(external: reports third-party guidance or policy)	none	-	Reports ACP treatment recommendation; no added ACE root condition or directive-status antecedent.
+S20-06	uncovered(external: reports third-party guidance or policy)	none	-	Reports ACP/AAFP advice for acute injury; no reopened deontic shape.
+S20-07	restates(S24-02)	none	-	Insurer/system capability to improve access, not permission or duty.
+S20-08	restates(S19-10)	none	-	"as appropriate" is clinical applicability, not another guideline directive's status.
+S20-09	uncovered(external: reports third-party guidance or policy)	none	-	Reports ACP advice conditioned on choosing pharmacologic treatment, an event/preference rather than directive status.
+S20-10	uncovered(external: reports third-party guidance or policy)	none	-	Reports ACP/AAFP treatment recommendations for injury facts; no reopened shape.
+S20-11	uncovered(external: reports third-party guidance or policy)	none	-	Reports ADA first-line recommendation; no added ACE root condition or denied obligation.
+S20-12	ace(cdc2022-opioid-s20-12)	none	-	NSAID preference under absent contraindication; no directive-status antecedent.
+S20-13	ace(cdc2022-opioid-s20-13)	none	-	Evaluation capability and clinical urgency; no directive-status condition.
+S20-14	ace(cdc2022-opioid-s20-14)	none	-	Diagnostic capability and intervention examples; no directive.
+S20-15	ace(cdc2022-opioid-s20-15)	none	-	Potential benefit without serious-harm risk; no directive.
+S20-16	uncovered(external: reports third-party guidance or policy)	none	-	Reports workgroup access priority; no current ACE condition or newly expressible directive status.
+S20-17	ace(cdc2022-opioid-s20-17)	none	-	Possible nonopioid effectiveness; no permission or duty.
+S20-18	ace(cdc2022-opioid-s20-18)	none	-	Established treatment-class membership; no directive.
+S21-01	uncovered(aim: states an aspiration without operative directive)	none	-	Further-study need and uncertain drug mechanisms; no clinical directive-status condition.
+S21-02	ace(cdc2022-opioid-s21-02)	none	-	Absent contraindication and as-needed antiemetic applicability, not another recommendation's status.
+S21-03	ace(cdc2022-opioid-s21-03)	none	-	Patient age/risk groups and treatment decision scope benefit-risk weighing; no deontic antecedent.
+S21-04	uncovered(descriptive: states context without an operative directive)	none	-	Possible clinical contraindication from vasoactive effects; no denied obligation.
+S21-05	ace(cdc2022-opioid-s21-05)	none	-	Before-initiation review; considering initiation is an event/planning condition, not recommendation status.
+S21-06	uncovered(external: reports third-party guidance or policy)	none	-	Reports ACOG multimodal-care recommendation; no added ACE root condition or denied obligation.
+S21-07	uncovered(external: reports third-party guidance or policy)	none	-	After-delivery event and "if needed" clinical applicability in external advice.
+S21-08	uncovered(external: reports third-party guidance or policy)	none	-	External post-cesarean treatment recommendation; delivery is an event condition.
+S21-09	uncovered(external: reports third-party guidance or policy)	none	-	External advice conditioned on prescribed/selected medication events, not an owed-action status.
+S21-10	uncovered(external: reports third-party guidance or policy)	none	-	Choosing pharmacologic treatment is an event/preference in external advice, not directive status.
+S21-11	uncovered(external: reports third-party guidance or policy)	none	-	External recommendation against opioids is prohibition, not denial that opioids are obligatory.
+S21-12	uncovered(external: reports third-party guidance or policy)	none	-	External first-line treatment recommendation; no added ACE root condition or denied obligation.
+S21-13	uncovered(external: reports third-party guidance or policy)	none	-	FDA approval history; no clinical directive.
+S21-14	uncovered(external: reports third-party guidance or policy)	none	-	"often are needed ... not required in all patients" expresses variable clinical need, not a denied guideline duty.
+S22-01	uncovered(external: reports third-party guidance or policy)	none	-	External recommendations against first-line opioid use are prohibitions, with a last-resort exception.
+S22-02	ace(cdc2022-opioid-s22-02)	none	-	"not recommended as first-line" recommends against first-line use; ACE preserves SHOULD over negation.
+S22-03	restates(S19-11)	none	-	Clinical warrant/applicability, not another directive's status.
+S22-04	ace(cdc2022-opioid-s22-04)	none	-	Appropriate/needed applicability guards; continuation follows discontinuation event.
+S22-05	ace(cdc2022-opioid-s22-05)	none	-	Universal duties retained; taper condition is anticipated around-the-clock use.
+S22-06	uncovered(descriptive: fuses recommendations 8, 9, and 11 duties without adding a directive; canonical at B3-12, B3-13, B3-15)	none	-	Concurrent conditions and prescribing events; no reopened deontic meaning.
+S22-07	ace(cdc2022-opioid-s22-07)	none	-	Disorder signs and diagnosis are findings; appropriate therapy is applicability.
+S22-08	ace(cdc2022-opioid-s22-08)	none	-	Possible strategy is an applicability guard, not guideline permission status.
+S22-09	restates(S20-01)	none	-	Additional medication need is a clinical judgment; possible medication is applicability.
+S22-10	restates(S20-01)	none	-	Required additional opioids expresses clinical need; taper follows prior use.
+S22-11	ace(cdc2022-opioid-s22-11)	none	-	Critical education and possible understanding are claims, not deontic-status conditions.
+S22-12	restates(S20-02)	none	-	Universal counseling duties retained without added factual prerequisites.
+S22-13	ace(cdc2022-opioid-s22-13)	none	-	Universal advice retained; taper condition is prolonged opioid use.
+S22-14	restates(S19-13)	none	-	Important role claim conditioned on injuries and clinical contraindications.
+S22-15	ace(cdc2022-opioid-s22-15)	none	-	Possible dosage-escalation risk, not a directive.
+S22-16	restates(S22-11)	none	-	Communication-elements framing, not a new deontic-status condition.
+S23-01	ace(cdc2022-opioid-s23-01)	none	-	Universal review duty retained.
+S23-02	ace(cdc2022-opioid-s23-02)	none	-	Universal advice retained; role obligations describe impairment, not guideline duties.
+S23-03	ace(cdc2022-opioid-s23-03)	none	-	Universal common-effects counseling retained.
+S23-04	ace(cdc2022-opioid-s23-04)	none	-	Opioid-use context and physical ability/applicability, not another directive's status.
+S23-05	ace(cdc2022-opioid-s23-05)	none	-	Possibly needed bowel therapy expresses clinical need, not denied obligation.
+S23-06	ace(cdc2022-opioid-s23-06)	none	-	Avoidance prohibition with absent additional laxative; not denied obligation.
+S23-07	ace(cdc2022-opioid-s23-07)	none	-	Taper-plan duty conditioned on anticipated prolonged use event.
+S23-08	ace(cdc2022-opioid-s23-08)	none	-	Combined formulation prescription is an event condition.
+S23-09	ace(cdc2022-opioid-s23-09)	none	-	Universal explanation retained; dose need is clinical assessment.
+S23-10	ace(cdc2022-opioid-s23-10)	none	-	Universal discussion plus emphasis during initiation/concurrent-use events.
+S23-11	ace(cdc2022-opioid-s23-11)	none	-	Universal discussion retained; detection is capability.
+S23-12	ace(cdc2022-opioid-s23-12)	none	-	Universal discussion retained; higher-dose risks are descriptive.
+S23-13	ace(cdc2022-opioid-s23-13)	none	-	Universal counseling retained; drug combinations describe risk content.
+S23-14	ace(cdc2022-opioid-s23-14)	none	-	Universal counseling retained; overdose/ingestion possibilities are descriptive.
+S23-15	ace(cdc2022-opioid-s23-15)	none	-	Universal storage/disposal/naloxone discussion retained.
+S23-16	ace(cdc2022-opioid-s23-16)	none	-	Universal planned-precautions discussion retained.
+S23-17	restates(B3-03)	none	-	Appropriateness and benefit-risk judgments; preparatory duties concern contemplated initiation.
+S23-18	ace(cdc2022-opioid-rec02-imp01)	none	-	Patient-existence guard binds the directive's patient; faithful universal form.
+S23-19	ace(cdc2022-opioid-rec02-imp02)	none	-	Condition-specific therapy applicability, not guideline recommendation status.
+S23-20	ace(cdc2022-opioid-s23-20)	none	-	Minimum-needed use can reduce tolerance/withdrawal; no directive.
+S24-01	ace(cdc2022-opioid-rec02-imp03)	none	-	Physical-therapy helpfulness/capability claim, not deontic status.
+S24-02	ace(cdc2022-opioid-rec02-imp04)	none	-	Insurer/system capabilities and access effects; no directive.
+S24-03	ace(cdc2022-opioid-rec02-imp05)	none	-	Contemplated initiation gives the source's before-treatment context, not deontic status.
+S24-04	ace(cdc2022-opioid-rec02-imp06)	none	-	Insufficient treatment response and joint anatomy are clinical findings.
+S24-05	ace(cdc2022-opioid-rec02-imp07)	none	-	Hedged permission to consider therapies under clinical pain/response conditions.
+S24-06	ace(cdc2022-opioid-rec02-imp08)	none	-	Universal dose/duration duty retained; caution concerns actual NSAID use.
+S24-07	ace(cdc2022-opioid-rec02-imp09)	none	-	Insufficient response and no recorded contraindication; softened consideration advice.
+S24-08	ace(cdc2022-opioid-rec02-imp10)	none	-	Universal permission to consider options retained without invented prerequisites.
+S24-09	ace(cdc2022-opioid-rec02-imp11)	none	-	Older-adult finding conditions case-by-case decision duty.
+S24-11	ace(cdc2022-opioid-rec02-imp13)	none	-	Possible antidepressant benefit under pain/depression findings; no directive.
+S24-12	ace(cdc2022-opioid-rec02-imp14)	none	-	First-line/routine opioid-use prohibition, not denial of an obligation.
+S24-13	ace(cdc2022-opioid-rec02-imp15)	B	re-author	"This does not mean that patients should be required to … before proceeding to opioid therapy" = a denial of the requirement; the ACE held the Prohibitions migration's ban (SHOULD over not); user ruling DCC-Q2: the denial
+S24-14	ace(cdc2022-opioid-rec02-imp16)	none	-	Universal benefit-risk weighing duty retained.
+S24-15	ace(cdc2022-opioid-rec02-imp17)	none	-	Possible clinical appropriateness regardless of prior therapy; no directive-status condition.
+S24-16	ace(cdc2022-opioid-rec02-imp18)	none	-	Non-initiation prohibition absent prior consideration; unsuccessful therapy is a finding.
+S24-17	ace(cdc2022-opioid-rec02-imp19)	none	-	Universal preparatory duties retained with before-initiation timing.
+S24-18	ace(cdc2022-opioid-rec02-imp20)	none	-	Subacute pain, initiation and at-least-30-day treatment are clinical/event conditions.
+S24-19	ace(cdc2022-opioid-rec02-imp21)	none	-	Intentional decision/discussion prerequisites are events, not recommendations' status.
+S24-20	ace(cdc2022-opioid-rec02-imp22)	none	-	Seeing new patients already on opioids is the stated event/status condition.
+S24-21	ace(cdc2022-opioid-rec02-imp23)	none	-	Rapid taper/abrupt discontinuation prohibitions, not denied obligations.
+S24-22	ace(cdc2022-opioid-rec02-imp24)	none	-	Critical education/discussion and possible understanding are descriptive claims.
+S24-23	uncovered(external: reports third-party guidance or policy)	none	-	FDA approval report, not a guideline directive.
+S24-24	ace(cdc2022-opioid-s24-24)	none	-	Describes therapies used for fibromyalgia and possible benefits.
+S24-25	restates(S27-09)	none	-	FDA approval report; no deontic-status condition or denied obligation.
+S24-26	ace(cdc2022-opioid-s24-26)	none	-	Unfavorable expected benefit-risk judgment, not a denied requirement.
+S25-01	ace(cdc2022-opioid-rec02-imp25)	none	-	Universal review retained with extra emphasis for socioeconomic findings.
+S25-02	ace(cdc2022-opioid-rec02-imp26)	none	-	Universal education and participation duties retained.
+S25-03	restates(S20-04)	none	-	Patient-existence guard binds the patient; faithful universal form.
+S25-04	ace(cdc2022-opioid-s25-04)	none	-	Indicated diagnostic testing is applicability; history inclusion concerns actual evaluation.
+S25-05	ace(cdc2022-opioid-s25-05)	none	-	Softened consultation suggestion conditioned on complex pain syndrome.
+S25-06	restates(S24-08)	none	-	Recommended neuropathic-pain options; no added factual prerequisite in target ACE.
+S25-07	uncovered(descriptive: states context without an operative directive)	none	-	Helpful history review is descriptive, not a directive.
+S25-08	ace(cdc2022-opioid-s25-08)	none	-	Assessment and benefit-risk determination are prerequisite events, not deontic statuses.
+S25-09	ace(cdc2022-opioid-s25-09)	none	-	Medication selection/dosing and patient risk findings are event/clinical conditions.
+S25-10	uncovered(external: reports third-party guidance or policy)	none	-	Third-party topical-NSAID recommendation report, no reopened meaning.
+S25-11	uncovered(external: reports third-party guidance or policy)	none	-	Previous guidelines' exercise recommendations, no deontic-status condition.
+S25-12	ace(cdc2022-opioid-s25-12)	none	-	Diagnostic capability and intervention examples; no directive.
+S25-13	uncovered(descriptive: describes pain mechanism categories without a duty)	none	-	Pain-mechanism categories; no directive.
+S25-14	uncovered(descriptive: describes a proposed pain category without a duty)	none	-	Suggested pain category is descriptive, not softened clinical advice.
+S25-15	ace(cdc2022-opioid-s25-15)	none	-	Comparative treatment outcomes under clinical pain findings; no directive.
+S25-16	ace(cdc2022-opioid-s25-16)	none	-	Potential inappropriateness is clinical applicability/risk judgment, not denied obligation.
+S25-17	ace(cdc2022-opioid-s25-17)	none	-	Therapy efficacy/capability and examples; no directive.
+S25-18	ace(cdc2022-opioid-s25-18)	none	-	Condition-specific therapy effects and duration; no directive.
+S26-01	ace(cdc2022-opioid-s26-01)	none	-	Possible approach is an applicability guard; active patient engagement is a feature.
+S26-02	restates(S24-02)	none	-	Insurer/system capability and access effects, not directive statuses.
+S26-03	uncovered(descriptive: states context without an operative directive)	none	-	Feasible use despite limited access is descriptive capability, not directive status.
+S26-04	uncovered(external: reports third-party guidance or policy)	none	-	Previous guidelines' recommendations; no reopened status condition.
+S26-05	uncovered(descriptive: states context without an operative directive)	none	-	Low-cost exercise examples and availability, not a directive.
+S26-06	restates(S24-01)	none	-	Physical-therapy helpfulness under access/response findings; no directive status.
+S26-07	ace(cdc2022-opioid-s26-07)	none	-	Universal softened permissions retained; exercise fear is possible clinical effect.
+S26-08	ace(cdc2022-opioid-s26-08)	none	-	Universal familiarity duty retained; understanding supports referral capability.
+S26-09	ace(cdc2022-opioid-s26-09)	none	-	Referral permissions conditioned on anxiety, fear or distress findings.
+S26-10	restates(S21-05)	none	-	Contemplated initiation supplies before-treatment event context, not deontic status.
+S26-11	uncovered(descriptive: states context without an operative directive)	none	-	"no longer considered a first-line treatment for osteoarthritis (161)" = a third-party classification reported; no recommendation of this guideline withdrawn
+S26-12	ace(cdc2022-opioid-s26-12)	none	-	Condition-specific efficacy possibilities, not guideline permissions or obligations.
+S26-13	ace(cdc2022-opioid-s26-13)	none	-	Therapy capabilities and comparative evidence, not directives.
+S26-14	ace(cdc2022-opioid-s26-14)	none	-	Physical-activity benefits and example; no directive.
+S26-15	ace(cdc2022-opioid-s26-15)	none	-	Program availability and possible benefits; no directive.
+S26-16	ace(cdc2022-opioid-s26-16)	none	-	Therapy risks emphasized for clinical subgroups, not directive statuses.
+S26-17	restates(S21-03)	none	-	NSAID adverse-event association; no directive in this passage.
+S27-01	restates(S24-04)	none	-	Recommendation conditioned on insufficient response and affected joints, not another directive.
+S27-02	ace(cdc2022-opioid-s27-02)	none	-	Treatment permission under joint-count or response findings.
+S27-03	ace(cdc2022-opioid-s27-03)	none	-	Universal dose/duration duty retained; risk increase is possibility.
+S27-04	restates(S24-06)	none	-	Cautious use concerns actual NSAID use and clinical risk findings.
+S27-05	ace(cdc2022-opioid-s27-05)	none	-	Treatment permissions conditioned on comorbidity and absent bleeding records.
+S27-06	restates(S24-07)	none	-	Clinical response and contraindication findings; softened consideration advice.
+S27-07	uncovered(descriptive: states context without an operative directive)	none	-	NSAID efficacy after insufficient improvement, not directive status.
+S27-08	restates(S24-08)	none	-	Neuropathic-pain recommendations; target retains universal option permissions, no invented guard.
+S27-09	ace(cdc2022-opioid-s27-09)	none	-	Fibromyalgia patient guard states the source's treatment population; not artificial root avoidance.
+S27-10	uncovered(descriptive: reports common practice and hedged endorsement without a guideline directive)	none	-	Reports common use/recommendation and limited evidence, not a status-conditioned directive.
+S27-11	ace(cdc2022-opioid-s27-11)	none	-	Depression risks and antidepressant benefit possibilities; no directive.
+S27-12	restates(S24-23)	none	-	FDA approvals, not guideline directives.
+S27-13	ace(cdc2022-opioid-s27-13)	none	-	Symptom-relief capability conditioned on fibromyalgia finding.
+S27-14	ace(cdc2022-opioid-s27-14)	none	-	Potential inappropriateness is clinical judgment with age threshold, not denied obligation.
+S28-01	restates(S24-12)	none	-	First-line/routine opioid-use prohibition, not a denied obligation.
+S28-02	restates(S24-13)	B	re-author	restates(S24-13): its target's document re-authored (DCC-Q2)
+S28-03	restates(S24-14)	none	-	Universal weighing duty retained with before-initiation timing.
+S28-04	restates(S24-15)	none	-	Possible clinical appropriateness regardless of prior treatments, not deontic status.
+S28-05	ace(cdc2022-opioid-s28-05)	none	-	Exit-strategy consideration is a prerequisite event; initiation prohibition, not denied obligation.
+S28-06	restates(S24-17)	none	-	Universal preparatory evaluation/goals duties retained.
+S28-07	uncovered(aim: states an aspiration without operative directive)	none	-	Ideal goal contents, not a status condition or denied obligation.
+S28-08	uncovered(descriptive: states goal-flexibility context without an operative directive)	none	-	Tailorable goals describe capability, not directive status.
+S28-09	uncovered(descriptive: states context without an operative directive)	none	-	Realistic outcome judgment under clinical findings, not directive status.
+S28-10	ace(cdc2022-opioid-s28-10)	none	-	Universal assessment permission retained; monitoring follows actual assessment event.
+S28-11	ace(cdc2022-opioid-s28-11)	none	-	Universal elicitation permission retained; goal use follows actual elicitation event.
+S28-12	uncovered(descriptive: states context without an operative directive)	none	-	Subacute-pain transition risk context, not a directive.
+S28-13	ace(cdc2022-opioid-s28-13)	none	-	Subacute-pain findings and needed optimization applicability, not directive status.
+S28-14	restates(S24-18)	none	-	Subacute pain, prior initiation and treatment duration are clinical/event conditions.
+S28-15	restates(S24-19)	none	-	Decision, discussion and management prerequisites are events, not another directive's status.
+S28-16	restates(S24-20)	none	-	Seeing patients already using opioids is the source's event/status condition.
+S28-17	restates(S24-21)	none	-	Avoidance prohibition, not denied tapering/discontinuation obligation.
+S28-18	restates(S24-22)	none	-	Critical education/discussion and possible understanding, not deontic statuses.
+S28-22	restates(S24-26)	none	-	Unfavorable expected benefit-risk judgment, not a denied requirement.
+S28-20	uncovered(process: reports workgroup views on the recommendation)	none	-	Workgroup appreciation report, not operative guideline directive.
+S28-21	uncovered(process: reports workgroup views on the recommendation wording)	none	-	Workgroup wording debate, not permission/obligation denial.
+S28-23	restates(S44-17)	none	-	Definition of meaningful improvement, not directive status.
+S28-24	ace(cdc2022-opioid-s28-24)	none	-	Documentation clarifies expectations; predictive/descriptive claim, not directive.
+S29-01	restates(S25-01)	none	-	Universal low-cost review retained; subgroup findings add emphasis.
+S29-02	ace(cdc2022-opioid-s29-02)	none	-	Universal review retained; oversight need is clinical rationale.
+S29-03	ace(cdc2022-opioid-s29-03)	none	-	Universal realistic-benefit counseling retained; absent evidence is descriptive.
+S29-04	ace(cdc2022-opioid-s29-04)	none	-	Universal emphasis/explanation retained; persistent pain conditions possibility claim.
+S29-05	restates(S23-02)	none	-	Universal adverse-effects counseling retained; role obligations are risk content.
+S29-06	restates(S23-03)	none	-	Universal common-effects counseling retained.
+S29-07	restates(S23-04)	none	-	Opioid-use context and physical-activity applicability, not deontic status.
+S29-08	ace(cdc2022-opioid-s29-08)	none	-	Usually needed bowel therapy expresses clinical need, not denied obligation.
+S29-09	restates(S23-06)	none	-	Avoidance prohibition with absent additional laxative, not denied obligation.
+S29-10	restates(S23-08)	none	-	Actual combined prescription is an event condition.
+S29-11	ace(cdc2022-opioid-s29-11)	none	-	Universal discussion retained; emphasis at initiation/increase/concurrent-use events.
+S29-12	restates(S23-11)	none	-	Universal workplace-testing discussion retained; detection is capability.
+S29-13	restates(S23-12)	none	-	Universal risk/adherence discussion retained; no deontic-status condition.
+S29-14	restates(S23-13)	none	-	Universal combined-drug respiratory-risk review retained.
+S29-15	restates(S23-14)	none	-	Universal sharing-risk discussion retained; overdose/ingestion possibilities are descriptive.
+S29-16	restates(S23-15)	none	-	Universal storage and disposal discussion retained.
+S29-17	ace(cdc2022-opioid-s29-17)	none	-	Universal reassessment discussion retained; ineffective/harmful therapy are clinical findings.
+S29-18	restates(S23-16)	none	-	Universal precautions discussion retained; responsibilities are discussion content, not an antecedent.
+S29-19	ace(cdc2022-opioid-s29-19)	none	-	Cognitive interference is a clinical finding; caregiver capability is assessment content.
+S29-20	ace(cdc2022-opioid-s29-20)	none	-	Universal patient discussion retained; appropriate caregiver involvement is applicability.
+S29-21	ace(cdc2022-opioid-s29-21)	none	-	Continued therapy is actual patient status; possible changing risks supply rationale.
+S29-22	uncovered(descriptive: states context without an operative directive)	none	-	Interventional efficacy/capability and examples, not directives.
+S29-23	uncovered(descriptive: states context without an operative directive)	none	-	Describes offered interventions and pain relief, not a directive.
+S29-24	restates(S24-22)	none	-	Communication-elements introduction; no reopened deontic meaning.
+S30-01	uncovered(aim: states an aspiration without operative directive)	none	-	Research need and varying evidence are aspiration/context, not clinician obligation status.
+S30-02	ace(cdc2022-opioid-s30-02)	none	-	Actual procedure-performance guard carries training/protocol requirements; no added clinical prerequisite.
+S30-03	ace(cdc2022-opioid-s30-03)	none	-	Universal softened consultation permission retained.
+S30-04	uncovered(descriptive: states context without an operative directive)	none	-	Care coordination requirement and needed services describe integrated care, not directive-status condition.
+S30-05	ace(cdc2022-opioid-s30-05)	none	-	Needed medication is an applicability guard; ideally qualifies combining therapies.
+S30-06	ace(cdc2022-opioid-s30-06)	none	-	Nonresponse is a clinical finding; tailoring concerns the therapy being considered.
+S30-07	ace(cdc2022-opioid-s30-07)	none	-	Softened combination-use suggestion under patient-specific clinical selection.
+S30-08	ace(cdc2022-opioid-s30-08)	none	-	Cautious use and risk-avoidance prohibition concern actual medication-combination use.
+S30-09	restates(B3-05)	none	-	Starting therapy is the source's event condition, not recommendation status.
+S30-10	ace(cdc2022-opioid-rec03-imp01)	none	-	ER/LA treatment/initiation/prescription prohibitions, not denied obligations.
+S30-11	ace(cdc2022-opioid-rec03-imp02)	none	-	Universal reservation duty retained; other pain classification triggers prohibition.
+S30-12	uncovered(external: reports third-party guidance or policy)	none	-	FDA policy report conditioned on prior opioid exposure, not deontic status.
+S30-13	ace(cdc2022-opioid-rec03-imp04)	none	-	Changing therapy after actual prior treatment is an event condition.
+S30-14	ace(cdc2022-opioid-rec03-imp05)	none	-	Prescribing to renal/hepatic dysfunction patients is clinical/event condition.
+S30-15	ace(cdc2022-opioid-rec03-imp06)	none	-	Methadone first-choice prohibition, not denied obligation; existence guard only binds subject.
+S30-16	ace(cdc2022-opioid-rec03-imp07)	none	-	Competence/preparation restrictions concern clinician facts, not guideline recommendation status.
+S30-17	ace(cdc2022-opioid-rec03-imp08)	none	-	Dosing familiarity and education preparedness are competence prerequisites.
+S30-18	ace(cdc2022-opioid-s30-18)	none	-	Comparative treatment efficacy and examples, not directives.
+S30-19	ace(cdc2022-opioid-s30-19)	none	-	Synergistic benefit possibility conditioned on actual medication use.
+S30-20	ace(cdc2022-opioid-s30-20)	none	-	Possible combination benefits and trial findings, not directives.
+S31-01	uncovered(external: reports third-party guidance or policy)	none	-	FDA labeling recommendation report; clinical treatment need is not directive status.
+S31-02	restates(S30-10)	none	-	ER/LA treatment/initiation/intermittent-use prohibitions, not denied obligations.
+S31-03	restates(S30-10)	none	-	Acute-pain prescribing prohibition with pharmacologic rationale.
+S31-04	ace(cdc2022-opioid-s31-04)	none	-	Reservation duty and prior opioid-exposure restriction, not another directive's status.
+S31-06	uncovered(external: reports third-party guidance or policy)	none	-	FDA applicability/tolerance definition, not guideline permission status.
+S31-07	ace(cdc2022-opioid-s31-07)	none	-	Drug-class membership and examples, not directives.
+S31-08	ace(cdc2022-opioid-s31-08)	none	-	Comparative dosage association, not a directive.
+S31-09	uncovered(external: reports third-party guidance or policy)	none	-	FDA technological-capability limitations, not denied obligations.
+S31-10	ace(cdc2022-opioid-s31-10)	none	-	Label does not imply risk absence; descriptive negation, not obligation denial.
+S31-11	uncovered(process: reports workgroup views on the recommendation)	none	-	Workgroup agreement report, not a new operative directive.
+S31-12	ace(cdc2022-opioid-s31-12)	none	-	Fentanyl dosing units and confusion capability, not directives.
+S31-13	ace(cdc2022-opioid-s31-13)	none	-	“might increase” → “can possibly increase”; risk possibility, no directive.
+S32-01	restates(S30-14)	none	-	“when prescribing” → “prescribes”; event condition.
+S32-02	ace(cdc2022-opioid-s32-02)	none	-	“might need to prescribe” → “can possibly need”; clinical need, combined-prescribing event guard.
+S32-03	ace(cdc2022-opioid-s32-03)	none	-	“When an ER/LA opioid is prescribed” → “prescribes”; event-conditioned preference.
+S32-04	restates(S30-15)	none	-	“should not be the first choice” → “recommended that … is not first-line”; prohibition.
+S32-05	restates(S30-16)	none	-	“Only clinicians who are familiar” → “does not provably understand”; competence prerequisite, not deontic status.
+S32-06	ace(cdc2022-opioid-s32-06)	none	-	“prepared to educate” → “does not provably prepare”; competence prerequisites and prohibitions.
+S32-07	restates(B3-06)	none	-	“When opioids are initiated” → “starts”; event conditions; avoid-increase prohibition.
+S32-08	ace(cdc2022-opioid-rec04-imp01)	none	-	“not intended to be used as an inflexible, rigid standard” → “not an inflexible-standard”; interpretive data.
+S32-09	restates(B3-06)	none	-	“should avoid increasing dosage” → “recommended that … does not increase”; prohibition.
+S32-10	ace(cdc2022-opioid-rec04-imp03)	none	-	“apply specifically to starting opioids” → “applies during … opioid-initiation”; recommendation scope data.
+S32-11	restates(B3-06)	none	-	“When opioids are initiated” → “starts”; event condition.
+S32-12	ace(cdc2022-opioid-rec04-imp05)	none	-	“calibration as needed” → “dose-calibration is needed”; applicability guard, capability.
+S32-13	ace(cdc2022-opioid-s32-13)	none	-	“avoid dosage increases when possible” → “dosage-increase-avoidance is possible”; applicability guard and prohibition.
+S32-14	ace(cdc2022-opioid-rec04-imp07)	none	-	“before increasing total opioid dosage to ≥50 MME/day” → “opioid-dosage-increase includes at least 50”; event threshold.
+S32-15	ace(cdc2022-opioid-rec04-imp08)	none	-	“If a decision is made” → “clinician decides”; decision event, not deontic status.
+S32-17	ace(cdc2022-opioid-rec04-imp09)	none	-	“Clinicians should carefully evaluate” → “Every clinician should carefully evaluate”; faithful universal.
+S32-19	ace(cdc2022-opioid-s32-19)	none	-	“increase continuously with dosage” → “continuously increases”; risk data, no directive.
+S32-20	ace(cdc2022-opioid-s32-20)	none	-	“lowest starting dose … is often equivalent” → “can often include”; dose data, no directive.
+S32-21	ace(cdc2022-opioid-s32-21)	none	-	“Many patients do not experience benefit” → “can often lack”; clinical effect, no directive.
+S32-22	ace(cdc2022-opioid-s32-22)	none	-	“progressively more likely to yield diminishing returns” → “can likely yield”; clinical effect, no directive.
+S33-01	ace(cdc2022-opioid-s33-01)	none	-	“should not be applied” → “recommended that … does not use”; prohibitions, conversion rules, faithful universals.
+S33-07	restates(S32-08)	none	-	“intended to be guideposts” → “is a decision-guidepost”; interpretive data, no denied obligation.
+S33-08	ace(cdc2022-opioid-s33-08)	none	-	“risks … increase at higher opioid dosage” → “risk increases”; clinical effect, no directive.
+S34-01	restates(B3-06)	none	-	“When opioids are used” → “clinician starts”; clinical event condition.
+S34-02	restates(S32-12)	none	-	“calibration as needed” → “dose-calibration is needed”; applicability guard.
+S34-03	uncovered(external: reports third-party guidance or policy)	none	-	“should not exceed eight tablets” → absent; third-party label prohibition, not denied obligation.
+S34-04	ace(cdc2022-opioid-s34-04)	none	-	“when initiating opioids” → “clinician initiates”; event plus patient-finding conditions.
+S34-05	ace(cdc2022-opioid-s34-05)	none	-	“Clinicians should consider cumulative dosages” → “Every clinician should consider”; faithful universal.
+S34-06	ace(cdc2022-opioid-s34-06)	none	-	“avoid unnecessary dosage increases” → “recommended that … does not generally increase”; clinical applicability and prohibition.
+S34-07	ace(cdc2022-opioid-s34-07)	none	-	“dosage increases are usually unnecessary” → “usually is unnecessary”; clinical judgment; close-monitoring prerequisite prohibition.
+S34-08	restates(B3-10)	none	-	“when dosage is increased” → “after … dosage-escalation”; event timing, not deontic status.
+S34-09	ace(cdc2022-opioid-s34-09)	none	-	“Before increasing total opioid dosage” → “opioid-dosage-increase includes at least 50”; event threshold and timing.
+S34-10	ace(cdc2022-opioid-s34-10)	none	-	“reaches or exceeds 50 MME/day” → “includes at least 50”; patient dosage condition.
+S34-11	restates(S32-17)	none	-	“Clinicians should carefully evaluate” → “Every clinician should carefully evaluate”; faithful universal.
+S34-12	uncovered(external: reports third-party guidance or policy)	none	-	“Certain states require” → absent; report of external policy, no reopened statement shape.
+S34-13	uncovered(external: reports third-party guidance or policy)	none	-	“before increasing … dosage” → absent; external-policy directive with event threshold and clinical applicability.
+S34-14	ace(cdc2022-opioid-s34-14)	none	-	“Clinicians should be aware” → “Every clinician should review”; faithful universal, no added guard.
+S34-15	restates(B3-07)	none	-	“if warranted” → “opioid-discontinuation is warranted”; clinical applicability, benefit-risk findings and prohibitions.
+S34-21	restates(S32-20)	none	-	“lowest starting dose … is often equivalent” → “can often include”; dose data, no directive.
+S34-24	restates(S32-22)	none	-	“likely to yield diminishing returns” → “can likely yield”; clinical effect, no directive.
+S34-16	ace(cdc2022-opioid-s34-16)	none	-	“unlikely to have the same continuous association” → “does not likely have”; clinical possibility, no directive.
+S34-17	uncovered(process: reports workgroup views on the recommendation wording)	none	-	“experts … expressed concern” → absent; recommendation-drafting process, no operative directive.
+S34-18	uncovered(process: reports workgroup views on the dosage measure)	none	-	“Experts also noted” → absent; workgroup observation, no directive.
+S34-19	uncovered(process: reports workgroup views on the recommendation structure)	none	-	“suggested including them in the supporting text” → absent; drafting process, no clinical directive.
+S34-20	uncovered(process: reports workgroup views on the recommendation structure)	none	-	“Experts also agreed with separating recommendations” → absent; drafting process, no directive.
+S34-22	ace(cdc2022-opioid-s34-22)	none	-	“when additional caution is needed” → “patient needs an additional-caution”; clinical need and formulation capability.
+S34-23	ace(cdc2022-opioid-s34-23)	none	-	“evidence to recommend specific intervals … is limited” → “specific-titration-interval-evidence is limited”; evidence claim, not denial.
+S35-01	ace(cdc2022-opioid-s35-01)	none	-	“Clinicians should carefully weigh” → “Every clinician should carefully weigh”; faithful universal.
+S35-02	restates(B3-07)	none	-	“If benefits outweigh risks” → “benefit outweighs the risk”; clinical judgment condition.
+S35-03	restates(B3-07)	none	-	“if warranted” → “opioid-discontinuation is warranted”; clinical applicability, not guideline recommendation status.
+S35-04	ace(cdc2022-opioid-rec05-imp04)	none	-	“benefits and risks … close or unclear” → “matches” / “unclear”; clinical judgment conditions.
+S35-05	ace(cdc2022-opioid-rec05-imp05)	none	-	“unable to arrive at a consensus” → “does not reach”; decision outcome and abandonment prohibition.
+S35-06	ace(cdc2022-opioid-rec05-imp06)	none	-	“patients agreeing to taper” → “patient agrees”; agreement event; appropriate-treatment applicability guards.
+S35-07	ace(cdc2022-opioid-rec05-imp07)	none	-	“Clinicians should collaborate” → “Every clinician should collaborate”; faithful universal; pause-warranted decision topic.
+S35-08	ace(cdc2022-opioid-rec05-imp08)	none	-	“patients engaging in opioid tapering” → “patient engages”; treatment event condition.
+S35-09	ace(cdc2022-opioid-rec05-imp09)	none	-	“can support … during the ongoing taper process” → “can support … during an opioid-taper”; capability.
+S35-10	ace(cdc2022-opioid-rec05-imp10)	none	-	“When opioids are reduced or discontinued” → “reduces” / “discontinues”; treatment events.
+S35-11	ace(cdc2022-opioid-rec05-imp11)	none	-	“might require a longer taper” → “possibly requires”; duration-dependent clinical need, no denied duty.
+S35-12	ace(cdc2022-opioid-rec05-imp12)	none	-	“patients who have taken opioids long-term” → “receives a long-term-opioid-therapy”; patient/taper conditions stated by source.
+S35-13	ace(cdc2022-opioid-rec05-imp13)	none	-	“patients struggling to tolerate a taper” → “patient struggles”; patient status condition.
+S35-14	ace(cdc2022-opioid-rec05-imp14)	none	-	“signal the need to further slow” → “signal a further-taper-slowing-need”; clinical signal, not deontic condition.
+S35-15	ace(cdc2022-opioid-rec05-imp15)	none	-	“might have to be paused” → “possible that … must occasionally pause”; positive possible obligation, event guards.
+S35-16	ace(cdc2022-opioid-rec05-imp16)	none	-	“Before reversing a taper” → “before a taper-reversal”; faithful universal with event timing.
+S35-17	uncovered(aim: states an aspiration without operative directive)	none	-	“Goals of the taper might vary” → absent; possible goals, no directive.
+S35-18	ace(cdc2022-opioid-rec05-imp18)	none	-	“clinician has determined with the patient” → “clinician determines”; shared decision plus dosage milestones.
+S35-19	ace(cdc2022-opioid-rec05-imp19)	none	-	“if considering tapering opioids during pregnancy” → “clinician considers”; deliberation event condition.
+S35-20	ace(cdc2022-opioid-rec05-imp20)	none	-	“Clinicians should advise patients” → “Every clinician should explain”; faithful universal.
+S35-21	ace(cdc2022-opioid-rec05-imp21)	none	-	“Clinicians should remain alert” → “Every clinician should vigilantly monitor”; faithful universal.
+S35-22	ace(cdc2022-opioid-rec05-imp22)	none	-	“unable to taper … continue on high-dose” → “cannot taper … continues”; actual patient status.
+S35-23	ace(cdc2022-opioid-rec05-imp27)	none	-	“patients have been taking opioids for longer durations” → “takes … during at least 1 year”; tolerability claim.
+S35-24	ace(cdc2022-opioid-s35-24)	none	-	“likely to be a key component” → “likely can be”; success-factor claim, no directive.
+S36-01	ace(cdc2022-opioid-rec05-imp23)	none	-	“Clinicians can use” → “Every clinician can use”; capability, no added condition.
+S36-02	ace(cdc2022-opioid-rec05-imp24)	none	-	“management of patients’ pain and opioid-related problems” → “patient has a pain”; referent/clinical subject, not artificial prerequisite.
+S36-03	ace(cdc2022-opioid-rec05-imp25)	none	-	“should not use … to set rigid standards” → “recommended that … does not set”; prohibition, faithful actor-existence guards.
+S36-04	ace(cdc2022-opioid-rec05-imp26)	none	-	“also are relevant when discontinuing” → “is relevant during”; scope data, no directive.
+S36-05	uncovered(external: reports third-party guidance or policy)	none	-	“FDA has advised that risks … include” → absent; external risk report, no reopened shape.
+S36-06	uncovered(process: reports workgroup views on the recommendation)	none	-	“Experts … appreciated the complexity” → absent; workgroup view, no directive.
+S36-07	uncovered(external: reports third-party guidance or policy)	none	-	“some experts indicated … others believed” → absent; reported third-party views, no reopened shape.
+S37-01	ace(cdc2022-opioid-s37-01)	none	-	“should be reevaluated periodically” → “Every clinician should periodically reevaluate”; faithful universal.
+S37-02	restates(B3-07)	none	-	“where benefits of therapy outweigh risks” → “benefit outweighs the risk”; clinical judgment condition.
+S37-03	restates(S35-04)	none	-	“benefits and risks … close or unclear” → “matches” / “unclear”; clinical judgment conditions.
+S37-04	restates(S35-05)	none	-	“unable to arrive at a consensus” → “does not reach”; agreement outcome and prohibition.
+S37-05	ace(cdc2022-opioid-s37-05)	none	-	“Unless there is a life-threatening issue” → “does not provably detect”; absence condition on clinical risk claim.
+S37-06	restates(B3-07)	none	-	“whether opioids continue to meet treatment goals” → “weigh a benefit against a risk”; clinical assessment, not directive status.
+S37-07	ace(cdc2022-opioid-s37-07)	none	-	“should not insist” → “recommended that … does not insist”; prohibition; warranted means benefit outweighs risk.
+S37-08	restates(S35-19)	none	-	“if considering tapering opioids during pregnancy” → “clinician considers”; deliberation event condition.
+S37-09	ace(cdc2022-opioid-s37-09)	none	-	“For pregnant persons with opioid use disorder” → “patient is pregnant and has an opioid-use-disorder”; clinical preference.
+S37-10	ace(cdc2022-opioid-s37-10)	none	-	“might require tapering” → “can possibly require”; possible clinical need, no denied duty or status condition.
+S37-11	ace(cdc2022-opioid-s37-11)	none	-	“Tapering decisions and plans should be coordinated” → “clinician plans … coordinate”; planning context names the source's decisions.
+S37-12	ace(cdc2022-opioid-s37-12)	none	-	“Benzodiazepines should be tapered gradually” → “If a clinician tapers … gradually”; manner within preceding tapering context.
+S37-13	ace(cdc2022-opioid-s37-13)	none	-	"do not require tapers" = the patient's clinical need (D2 boundary: clinical judgment or need); `the patient does not require an opioid-taper` carries it
+S37-14	ace(cdc2022-opioid-s37-14)	none	-	“when the patient requests dosage reduction” → “patient … requests”; patient findings/requests, not deontic status.
+S37-15	ace(cdc2022-opioid-s37-15)	none	-	“patients should be offered the opportunity” → “Every clinician should offer”; faithful universal.
+S37-16	ace(cdc2022-opioid-s37-16)	none	-	“continued opioid therapy” → “patient continues an opioid-therapy”; source-named treatment context.
+S37-17	ace(cdc2022-opioid-s37-17)	none	-	“Whenever possible” → “patient-collaboration is possible”; applicability guard.
+S37-18	restates(B3-07)	none	-	“decide whether tapering is appropriate” → “benefit … outweighs”; clinical judgment, not existing guideline recommendation status.
+S37-19	ace(cdc2022-opioid-s37-19)	B	re-author	"tapering does not need to occur immediately" ≈ the ACE permission `may delay an opioid-taper`; ¬SHOULD carries it: `it is false that the clinician should immediately taper …` (DCC-Q1)
+S37-20	uncovered(process: reports workgroup views on the recommendation emphasis)	none	-	“Some experts were concerned” → absent; workgroup view, no directive.
+S37-21	ace(cdc2022-opioid-s37-21)	none	-	“might include avoiding risks” → “can possibly include”; continuation benefit claim, no directive.
+S37-22	ace(cdc2022-opioid-s37-22)	none	-	“after slow, voluntary reduction” → “after the slow-voluntary-long-term-opioid-dosage-reduction”; clinical outcome possibility.
+S37-23	ace(cdc2022-opioid-s37-23)	none	-	“might provoke substantial anxiety” → “can possibly provoke”; clinical outcome possibility.
+S38-01	restates(S35-07)	none	-	“patients who agree to taper” → “Every clinician should collaborate”; agreement context, no deontic condition.
+S38-02	ace(cdc2022-opioid-s38-02)	none	-	“whether the goal … stopping … or reducing” → two goal guards; source-stated alternatives, not artificial prerequisites.
+S38-03	ace(cdc2022-opioid-s38-03)	none	-	“Clinicians can discuss … patient’s perceptions” → “patient has … perception”; binds the stated content, no deontic condition.
+S38-04	ace(cdc2022-opioid-s38-04)	none	-	“Clinicians should advise patients” → “Every clinician should advise”; faithful universal.
+S38-05	ace(cdc2022-opioid-s38-05)	none	-	“Patients can be counseled” → “Every clinician may advise”; permitted counseling, no denied obligation.
+S38-06	restates(S35-20)	none	-	“Clinicians should advise patients” → “Every clinician should explain”; faithful universal.
+S38-07	restates(S35-20)	none	-	“Clinicians should provide … and offer naloxone” → “Every clinician should provide … and should offer”; faithful universal.
+S38-08	ace(cdc2022-opioid-s38-08)	none	-	“whether or not opioids are tapered” → taper/continued-therapy branches; stated alternatives in ongoing opioid-treatment context.
+S38-09	restates(S35-06)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; restates(S35-06): the target's taper conditions = a restates mapping (fidelity lead: .agent/deferred.md)
+S38-10	restates(S35-06)	none	-	“Whether patients are agreeing … or remaining on higher opioid dosages” → agrees/continues branches; source-stated conditions.
+S38-11	ace(cdc2022-opioid-s38-11)	none	-	“as needed” → “specialist-collaboration is needed”; applicability guard, not guideline's recommendation status.
+S38-12	ace(cdc2022-opioid-s38-12)	none	-	“patients with serious mental illness … high risk for suicide” → illness/risk guards; clinical conditions.
+S38-13	restates(S35-21)	none	-	“Clinicians should remain alert” → “Every clinician should vigilantly monitor”; faithful universal.
+S38-14	restates(S35-08)	none	-	“patients engaging in opioid tapering” → “patient engages”; treatment event condition.
+S38-15	restates(S35-09)	none	-	“can support … during the ongoing taper process” → “can support … during an opioid-taper”; capability.
+S38-16	ace(cdc2022-opioid-s38-16)	none	-	“acknowledge patient fears” → “patient has a taper-fear”; binds source-named content and taper context.
+S38-17	ace(cdc2022-opioid-s38-17)	none	-	“clinicians can help patients by telling them” → “Every clinician may explain”; no deontic condition or denied duty.
+S38-18	restates(S35-12)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; restates(S35-12): the target's long-term-therapy conditions = a restates mapping (fidelity lead: .agent/deferred.md)
+S38-19	restates(S35-10)	none	-	“When opioids are reduced or discontinued” → “reduces” / “discontinues”; treatment event conditions.
+S38-20	ace(cdc2022-opioid-s38-20)	none	-	“individualized based on patient goals and concerns” → “patient has … patient-goal”; binds source-named taper and content.
+S38-21	restates(S35-11)	none	-	“might require longer tapers” → “possibly requires”; duration-dependent clinical need, no denied duty.
+S38-22	restates(S35-23)	none	-	“likely to be better tolerated” → “can likely outperform”; tolerability evidence, no directive.
+S38-23	ace(cdc2022-opioid-s38-23)	none	-	“more likely to be successful when patients collaborate” → “shows a higher-success-likelihood”; outcome association.
+S38-24	restates(S38-25)	none	-	“can help manage pain” → “can help a pain-management”; event-conditioned capability.
+S38-25	ace(cdc2022-opioid-s38-25)	none	-	“Integrating … before and during a taper can help” → “If a clinician integrates … can help”; event-conditioned capability.
+S39-01	ace(cdc2022-opioid-s39-01)	none	-	“can be successful for some patients” → “possible that … succeeds”; outcome evidence, no directive.
+S39-02	restates(S35-13)	none	-	“patients struggling to tolerate a taper” → “patient struggles”; actual clinical status condition.
+S39-03	restates(S35-14)	none	-	“signal the need to further slow” → “signal a further-taper-slowing-need”; clinical signal, not directive status.
+S39-04	restates(S35-15)	none	-	“might have to be paused” → “possible that … must occasionally pause”; positive possible obligation and event/readiness guards.
+S39-05	restates(S35-16)	none	-	“Before reversing a taper” → “before a taper-reversal”; universal duty with event timing.
+S39-06	restates(S35-18)	none	-	“clinician and patient have determined” → “clinician determines”; decision and dose milestones, not deontic status.
+S39-07	ace(cdc2022-opioid-s39-07)	none	-	“might be needed for patient safety” → “can possibly need”; clinical applicability, not guideline recommendation status.
+S39-08	restates(B3-07)	none	-	“should not be discontinued abruptly” → “recommended that … does not abruptly discontinue”; prohibition and absence exception.
+S39-09	ace(cdc2022-opioid-s39-09)	none	-	“should not be used” → “recommended that … does not use”; prohibition, faithful actor-existence guard.
+S39-10	ace(cdc2022-opioid-s39-10)	none	-	“first approach to withdrawal symptoms and signs” → symptom/sign guards; stated clinical setting and positive duties.
+S39-11	uncovered(descriptive: states context without an operative directive)	none	-	“If needed … might also help” → absent; applicability and treatment possibility, no operative directive.
+S39-12	ace(cdc2022-opioid-s39-12)	none	-	“if criteria for opioid use disorder are met” → “has a … criteria-match”; clinical finding condition.
+S39-13	uncovered(descriptive: states context without an operative directive)	none	-	“might benefit from transition” → absent; emerging clinical evidence, no directive.
+S39-14	uncovered(external: reports third-party guidance or policy)	B	keep	uncovered(external): the waiver requirement = SAMHSA regulation the guideline reports, never its own directive; superseded (vocabulary row `superseded S39-14 20221229`)
+S39-15	restates(S39-16)	none	-	“requires specific timing” → “should ensure … before a first-buprenorphine-dose”; clinical timing requirement, positive duty.
+S39-16	ace(cdc2022-opioid-s39-16)	none	-	“Patients should be in mild to moderate withdrawal” → “Every clinician should ensure”; faithful universal prerequisite duty.
+S39-17	ace(cdc2022-opioid-s39-17)	none	-	“might precipitate substantial opioid withdrawal” → “can possibly precipitate”; outcome possibility, no directive.
+S39-18	ace(cdc2022-opioid-s39-18)	none	-	“can increase risks” → “possible that … increases”; outcome possibility, no directive.
+S39-19	ace(cdc2022-opioid-s39-19)	none	-	“alpha-2 agonists for the management” → “can manage”; treatment capability, no directive.
+S39-20	ace(cdc2022-opioid-s39-20)	none	-	“more effective than placebo” → “outperforms a placebo”; comparative evidence, no directive.
+S39-21	ace(cdc2022-opioid-s39-21)	none	-	“also have been used” → “can reportedly address”; reported treatment use, no directive.
+S39-22	ace(cdc2022-opioid-s39-22)	none	-	“might have undiagnosed opioid use disorder” → “can possibly have”; clinical possibility, no directive.
+S39-23	ace(cdc2022-opioid-s39-23)	none	-	“can treat pain and opioid use disorder” → “can treat”; drug capability and properties, no directive.
+S39-24	ace(cdc2022-opioid-s39-24)	none	-	“overdose is still possible” → “can possibly occur”; outcome possibility, no directive.
+S39-25	uncovered(external: reports third-party guidance or policy)	none	-	“are approved for the treatment” → absent; external approval data, no conditional directive.
+S40-01	ace(cdc2022-opioid-s40-01)	none	-	“before the first dose of buprenorphine is administered” → “plans a first-buprenorphine-dose”; transition-planning context, not recommendation status.
+S40-02	restates(S35-22)	none	-	“unable to taper … continue on high-dosage” → “cannot taper … continues”; actual clinical status conditions.
+S40-03	restates(S36-01)	none	-	“Clinicians can use” → “Every clinician can use”; capability, no added condition.
+S40-04	restates(S36-02)	none	-	“management of patients’ pain and opioid-related challenges” → pain/problem guards; source-named clinical subject.
+S40-05	restates(S36-03)	none	-	“should not use … to set rigid standards” → “recommended that … does not set”; prohibitions and faithful universals.
+S40-06	restates(B3-09)	none	-	“When opioids are needed for acute pain” → “opioid is needed”; applicability guard, not guideline recommendation status.
+S40-07	restates(B3-09)	none	-	“diagnosis and severity … warrant use” → “opioid is needed”; clinical applicability guard.
+S40-08	ace(cdc2022-opioid-rec06-imp02)	none	-	“individualized to the patient’s clinical circumstances” → “patient has a clinical-circumstance”; binds source-named patient/content.
+S40-09	ace(cdc2022-opioid-rec06-imp03)	none	-	“generally avoid prescribing additional opioids” → “recommended that … does not generally prescribe”; prohibition.
+S40-10	ace(cdc2022-opioid-rec06-imp04)	none	-	“patients who experience severe acute pain that continues longer” → pain/duration guards; source-stated clinical population.
+S40-11	ace(cdc2022-opioid-rec06-imp05)	none	-	“These mechanisms should allow” → “Every … care-mechanism should enable”; faithful universal.
+S40-12	ace(cdc2022-opioid-rec06-imp06)	none	-	“as needed” → “patient needs”; applicability/clinical need guard, not directive status.
+S40-13	ace(cdc2022-opioid-rec06-imp07)	none	-	“if they continue to receive opioids for acute pain” → “receives … continues”; treatment event condition.
+S40-14	ace(cdc2022-opioid-s40-14)	none	-	“If opioids are continued for ≥1 month” → “receives … during at least 1 month”; event/duration guard.
+S40-15	ace(cdc2022-opioid-rec06-imp09)	none	-	“when opioids are needed” → “patient needs an opioid”; applicability; “minimize the need” is clinical effect.
+S40-16	ace(cdc2022-opioid-s40-16)	none	-	“dosing … is typically multiple times daily” → “can typically give at least 2 … per 1 day”; dosing description.
+S40-17	ace(cdc2022-opioid-s40-17)	none	-	“can often be managed without opioids” → “can often manage … without an opioid”; capability, not denied duty.
+S40-18	ace(cdc2022-opioid-s40-18)	none	-	“Opioids are sometimes needed” → “can sometimes need”; clinical need, no directive.
+S40-19	ace(cdc2022-opioid-s40-19)	none	-	“more likely to be needed” → “shows a higher-need-likelihood”; clinical need prediction, no directive.
+S41-01	restates(S24-19)	none	-	“only as an intentional decision” → “does not provably make”; prerequisite prohibitions, not deontic status.
+S41-02	uncovered(descriptive: cross-references Recommendations 2, 5, and 7 without adding a directive; canonical at B3-03, B3-07, B3-10)	none	-	“should refer to recommendations” → absent; recommendation cross-reference, no reopened shape.
+S41-03	restates(S20-01)	none	-	“require additional opioids for superimposed severe acute pain” → “needs an additional-opioid”; clinical applicability guard.
+S41-04	ace(cdc2022-opioid-rec06-imp13)	none	-	“If opioids are used continuously” → “patient has a prolonged-around-the-clock-opioid-use”; treatment event condition.
+S41-05	ace(cdc2022-opioid-rec06-imp14)	none	-	“If a taper is needed” → “patient needs a taper”; clinical need, not guideline-owned recommendation status.
+S41-06	ace(cdc2022-opioid-rec06-imp15)	none	-	“Tapering plans should be discussed … before hospital discharge” → plan/discharge/care-coordinator referents; stated discussion context.
+S41-07	restates(S39-17)	none	-	“might result in clinically significant opioid withdrawal” → “can possibly precipitate”; clinical outcome possibility.
+S41-08	ace(cdc2022-opioid-s41-08)	none	-	“can minimize the need for a taper” → “can minimize an opioid-taper-need”; clinical effect, not denied duty.
+S42-01	restates(B3-09)	none	-	“diagnosis and severity … warrant the use” → “opioid is needed”; clinical applicability guard.
+S42-02	uncovered(descriptive: states context without an operative directive)	none	-	“might require use of opioids” → absent; clinical possibility, no denied obligation or conditional directive.
+S42-03	restates(S40-08)	none	-	“individualized based on the patient’s clinical circumstances” → “patient has a clinical-circumstance”; binds source-named content.
+S42-04	restates(S40-09)	none	-	“should generally not prescribe additional opioids” → “recommended that … does not generally prescribe”; prohibition.
+S42-05	restates(S40-10)	none	-	“subset of patients who experience severe acute pain” → severe-pain/duration guards; source-stated population.
+S42-06	restates(S40-11)	none	-	“These mechanisms should allow” → “Every … care-mechanism should enable”; faithful universal.
+S42-07	ace(cdc2022-opioid-s42-07)	none	-	“as needed” → “patient needs”; clinical applicability, not guideline-owned recommendation status.
+S42-08	restates(S40-13)	none	-	"continue to receive opioids" → "receives an opioid ... and continues"; treatment event condition.
+S42-09	restates(S40-14)	none	-	"If opioids are continued" → "receives an opioid-therapy ... during at least 1 month"; event condition.
+S42-11	restates(S41-02)	none	-	"refer to recommendations" → absent; external-reference duty, not a deontic condition.
+S42-12	restates(S20-01)	none	-	"require additional opioids" → "needs an additional-opioid"; clinical need, not guideline status.
+S42-13	restates(S41-04)	none	-	"If opioids are used continuously" → "has a prolonged-around-the-clock-opioid-use"; event condition.
+S42-14	restates(S41-05)	none	-	"might need to be adjusted" → "can possibly need an adjustment"; possibility, not denied obligation.
+S42-15	ace(cdc2022-opioid-s42-15)	none	-	"if opioids are used continuously" → "has a continuous-opioid-use"; event condition on permission.
+S42-16	ace(cdc2022-opioid-s42-16)	none	-	"might consider a slower taper" → "may consider a gradual-taper"; softened advice.
+S42-17	restates(S41-06)	none	-	"Tapering plans should be discussed" → "has a taper-plan"; named plan and discharge context, not invented prerequisite.
+S42-18	restates(B3-10)	none	-	"Clinicians should evaluate" → "Every clinician should evaluate"; faithful universal directive.
+S42-19	restates(B3-10)	none	-	"Clinicians should evaluate" → "Every clinician should evaluate"; faithful universal directive.
+S42-20	ace(cdc2022-opioid-rec07-imp02)	none	-	"when ER/LA opioids are started or increased" → "starts" / "increases"; event conditions.
+S42-21	ace(cdc2022-opioid-s42-21)	none	-	"when opioids are needed" → "an opioid is needed"; applicability guard and clinical sufficiency.
+S42-22	restates(S40-17)	none	-	"can often be managed without opioids" → "can often manage"; capability, not denied obligation.
+S42-23	ace(cdc2022-opioid-s42-23)	none	-	"When patients are discharged" → "has a postsurgical-hospital-discharge"; predictive claim, no directive.
+S42-24	ace(cdc2022-opioid-s42-24)	none	-	"dosages needed during hospitalization" → "needs an opioid-dosage"; clinical need in predictive claim.
+S43-02	ace(cdc2022-opioid-rec07-imp03)	none	-	"when starting immediate-release opioids" → "starts an immediate-release-opioid"; event condition on permission.
+S43-03	ace(cdc2022-opioid-rec07-imp04)	none	-	"patients with subacute pain who started opioid therapy" → "has a subacute-pain and starts"; clinical/event conditions.
+S43-04	restates(S24-19)	none	-	"only as an intentional decision" → "does not provably make an intentional-benefit-risk-decision"; prerequisite event, not obligation status.
+S43-05	ace(cdc2022-opioid-rec07-imp06)	none	-	"patients receiving long-term opioid therapy" → "receives a long-term-opioid-therapy"; source treatment condition.
+S43-06	restates(S24-20)	none	-	"seeing new patients already receiving opioids" → "sees a new-patient who receives an opioid"; event condition.
+S43-07	ace(cdc2022-opioid-rec07-imp08)	none	-	"patients who are at higher risk" → "has a higher-opioid-use-disorder-or-overdose-risk"; clinical condition.
+S43-08	ace(cdc2022-opioid-rec07-imp09)	none	-	"during the course of treatment" → "receives an opioid-therapy"; treatment context, not recommendation status.
+S43-09	ace(cdc2022-opioid-rec07-imp10)	none	-	"all patients" → "If a person is a patient"; faithful universal scope.
+S43-10	ace(cdc2022-opioid-rec07-imp11)	none	-	"where virtual visits are part of standard care" → "a virtual-visit is a standard-care"; practice fact, not guideline recommendation status.
+S43-11	ace(cdc2022-opioid-rec07-imp12)	none	-	"At follow-up" → "conducts a follow-up"; event condition.
+S43-12	ace(cdc2022-opioid-rec07-imp13)	none	-	"treatment for depression, anxiety, or other psychological comorbidities" → "has a depression"; condition-specific treatment scope.
+S43-13	ace(cdc2022-opioid-rec07-imp14)	none	-	"preferences for continuing opioids" → "receives an opioid-therapy"; ongoing-treatment context.
+S43-14	ace(cdc2022-opioid-rec07-imp15)	none	-	"If risks outweigh benefits" → "continued-opioid-risk outweighs the continued-opioid-benefit"; clinical judgment; "when possible" = applicability.
+S43-15	restates(B3-03)	none	-	"as appropriate" → "is appropriate"; applicability guards.
+S43-16	ace(cdc2022-opioid-s43-16)	none	-	"reassessment ... provides an opportunity" → "reassesses ... gains"; descriptive consequence, no directive.
+S44-01	uncovered(descriptive: states context without an operative directive)	none	-	"when recommending frequent visits" → absent; recommending event context, not condition on owed action.
+S44-02	restates(B3-10)	none	-	"Clinicians should evaluate" → "Every clinician should evaluate"; faithful universal directive.
+S44-03	restates(S42-20)	none	-	"when ER/LA opioids are started or increased" → "starts" / "increases"; event conditions.
+S44-04	ace(cdc2022-opioid-s44-04)	none	-	"when starting or increasing the dosage of methadone" → "starts" / "increases"; event conditions.
+S44-05	restates(S43-02)	none	-	"when starting immediate-release opioids" → "starts an immediate-release-opioid"; event condition on permission.
+S44-06	restates(S43-03)	none	-	"patients with subacute pain who have been treated" → "has a subacute-pain ... receives"; clinical/event conditions.
+S44-07	restates(S24-19)	none	-	"only as an intentional decision" → "does not provably make an intentional-benefit-risk-decision"; prerequisite, not deontic status.
+S44-08	ace(cdc2022-opioid-s44-08)	none	-	"as needed" → "a pain-management-optimization is needed"; applicability; patient quantification remains faithful.
+S44-09	restates(S43-05)	none	-	"patients receiving long-term opioid therapy" → "receives a long-term-opioid-therapy"; treatment condition.
+S44-10	restates(S24-20)	none	-	"seeing new patients already receiving opioids" → "sees a new-patient who receives an opioid"; event condition.
+S44-11	restates(S43-07)	none	-	"patients who are at greater risk" → "has a higher-opioid-use-disorder-or-overdose-risk"; clinical condition.
+S44-12	restates(S43-08)	none	-	"during the course of treatment" → "receives an opioid-therapy"; treatment context.
+S44-13	ace(cdc2022-opioid-s44-13)	none	-	"by ensuring all patients can access and afford" → "ensures an affordable-follow-up-evaluation-access"; event causing capability.
+S44-14	uncovered(descriptive: states context without an operative directive)	none	-	"policymakers can consider" → absent; no conditional status or denied obligation; no existing ACE condition.
+S44-15	ace(cdc2022-opioid-s44-15)	none	-	"when available" → "is available"; factual availability and practice-context guards.
+S44-16	restates(S43-11)	none	-	"At follow-up" → "conducts a follow-up"; event condition, even for assessing treatment need.
+S44-17	ace(cdc2022-opioid-s44-17)	none	-	"Clinicians should assess" → "Every clinician should assess"; faithful universal directive.
+S44-18	ace(cdc2022-opioid-s44-18)	none	-	"should ask about and assess" → "If there is a clinician ... asks ... and assesses"; faithful actor quantification.
+S44-19	ace(cdc2022-opioid-s44-19)	none	-	"evaluation ... might provide opportunities" → "evaluates ... can possibly have"; descriptive consequence.
+S44-20	uncovered(process: reports workgroup support for the recommendation)	none	-	"supported the recommendation" → absent; workgroup process, not patient directive.
+S45-01	ace(cdc2022-opioid-s45-01)	none	-	"Clinicians can use validated screening tools" → "Every clinician may use"; unconditional permission already universal.
+S45-02	ace(cdc2022-opioid-s45-02)	none	-	"clinicians should use validated instruments" → "Every clinician should assess"; universal duty; optimization disease-specific.
+S45-03	restates(S43-13)	none	-	"preferences for continuing opioids" → "receives an opioid-therapy"; ongoing-treatment scope.
+S45-04	restates(S43-14)	none	-	"If risks outweigh benefits" → "continued-opioid-risk outweighs the continued-opioid-benefit"; clinical judgment, not directive status.
+S45-05	restates(B3-03)	none	-	"as appropriate" → "is appropriate"; applicability guard.
+S45-06	restates(B3-12)	none	-	"clinicians should evaluate" → "Every clinician should evaluate"; temporal anchors, no extra antecedent.
+S45-07	ace(cdc2022-opioid-rec08-imp01)	none	-	"use validated tools or consult ... to screen" → "screens ... may use"; methods for an action, not condition on obligation status.
+S45-08	ace(cdc2022-opioid-rec08-imp02)	none	-	"When considering initiating" → "considers a long-term-opioid-therapy-initiation"; deliberation event; "when needed" = applicability.
+S45-09	ace(cdc2022-opioid-rec08-imp03)	none	-	"when prescribing opioids" → "prescribes an opioid"; prescribing event condition.
+S45-10	ace(cdc2022-opioid-rec08-imp04)	none	-	"Practices should educate patients" → "If there is a patient ... should provide"; faithful patient quantification.
+S45-11	ace(cdc2022-opioid-rec08-imp05)	none	-	"coprescribing can be facilitated" → "can facilitate"; capability, not directive status.
+S45-12	ace(cdc2022-opioid-rec08-imp06)	none	-	"naloxone should be offered" → "Every clinician should offer"; universal duty; reported purchase requirement not denied.
+S45-13	ace(cdc2022-opioid-rec08-imp07)	none	-	"clinicians, health systems, and payers can work" → "Every clinician may facilitate"; universal permissions already present.
+S45-14	ace(cdc2022-opioid-rec08-imp08)	none	-	"should avoid prescribing ... when possible" → "is possible ... does not prescribe"; prohibition plus applicability.
+S45-15	ace(cdc2022-opioid-rec08-imp09)	none	-	"When making decisions" → "makes a pain-opioid-initiation-decision"; decision event.
+S45-16	restates(S35-19)	none	-	"if tapering is being considered" → "considers an opioid-taper"; consideration event, not recommendation status.
+S45-17	ace(cdc2022-opioid-rec08-imp11)	none	-	"For pregnant persons with opioid use disorder" → "has an opioid-use-disorder during a pregnancy"; clinical condition.
+S46-01	ace(cdc2022-opioid-rec08-imp12)	none	-	"opioids prescribed for patients with renal or hepatic insufficiency" → "has a renal-insufficiency ... prescribes"; clinical/event conditions.
+S46-02	ace(cdc2022-opioid-rec08-imp13)	none	-	"among older adults" → "is an older-adult ... receives an opioid-therapy"; source population and treatment scope.
+S46-03	ace(cdc2022-opioid-rec08-imp14)	none	-	"who are receiving opioids" → "receives an opioid"; actual medication and job conditions.
+S46-04	ace(cdc2022-opioid-rec08-imp15)	none	-	"as appropriate" → "is appropriate"; applicability guard; no conditional recommendation status.
+S46-05	ace(cdc2022-opioid-rec08-imp16)	none	-	"when needed" → "has a substance-use-disorder-treatment-need"; clinical-need guard.
+S46-06	ace(cdc2022-opioid-rec08-imp17)	none	-	"patients with co-occurring pain and substance use disorder require" → "has a pain ... must receive"; positive requirement, clinical conditions.
+S46-07	ace(cdc2022-opioid-rec08-imp18)	none	-	"If clinicians consider opioid therapy" → "considers a chronic-opioid-therapy"; deliberation event.
+S46-08	ace(cdc2022-opioid-rec08-imp19)	none	-	"treat or arrange treatment if needed" → "has an opioid-use-disorder-treatment-need"; applicability guard.
+S46-09	ace(cdc2022-opioid-rec08-imp20)	none	-	"when indicated" → "has an opioid-discontinuation-indication"; applicability, not guideline recommendation status.
+S46-10	ace(cdc2022-opioid-rec08-imp21)	none	-	"If clinicians continue opioid therapy" → "continues an opioid-therapy"; treatment event condition.
+S46-11	ace(cdc2022-opioid-s46-11)	none	-	"Clinicians should assess these risk factors periodically" → "Every clinician should periodically assess"; universal directive retained.
+S46-12	uncovered(descriptive: states context without an operative directive)	none	-	"factors that vary over time ... require more frequent assessment" → absent; positive clinical assessment need, not denied obligation.
+S46-13	restates(S45-09)	none	-	"when factors are present that increase risk" → "has an overdose-history"; factual risk conditions, not obligation status.
+S46-14	uncovered(descriptive: states context without an operative directive)	none	-	"offering ... is recommended rather than specifying prescribing" → absent; preference for offer wording, not denial that prescribing is required.
+S46-15	ace(cdc2022-opioid-s46-15)	none	-	"Clinicians, health systems, and payers should work" → "Every clinician should facilitate"; universal directives retained.
+S46-16	ace(cdc2022-opioid-s46-16)	none	-	"if opioids are prescribed" → "prescribes an opioid"; actual prescribing event condition.
+S46-17	restates(S45-14)	none	-	"should avoid prescribing ... whenever possible" → "is possible ... does not prescribe"; prohibition with applicability guard.
+S46-18	restates(B3-12)	none	-	"risk factors ... warrant incorporation of additional strategies" → "Every clinician should incorporate"; positive clinical warrant, not conditional directive status.
+S46-19	restates(S45-12)	none	-	"purchasing of naloxone has in some cases been required" → "a naloxone-purchase is required"; reported positive requirement, not denied obligation.
+S47-01	ace(cdc2022-opioid-s47-01)	none	-	"persons should receive ... care for pain or opioid use disorder" → "has a pain ... should receive"; source condition-specific care.
+S47-02	uncovered(external: reports third-party guidance or policy)	none	-	"pregnancy should not be a reason to avoid treating acute pain" → absent; third-party prohibition against withholding care, not denied obligation.
+S47-03	uncovered(external: reports third-party guidance or policy)	none	-	"pregnancy should not be a reason to avoid treating acute pain" → absent; prohibition against withholding care, not denial of treatment duty.
+S47-04	restates(S45-15)	none	-	"when making decisions" → "makes a pain-opioid-initiation-decision"; decision event.
+S47-05	ace(cdc2022-opioid-s47-05)	none	-	"before initiating opioid therapy" → "considers an opioid-initiation"; prospective prescribing event, not owed-action status.
+S47-06	ace(cdc2022-opioid-s47-06)	none	-	"For all persons with reproductive potential" → "has a reproductive-potential"; source population condition; "if appropriate" = applicability.
+S47-07	ace(cdc2022-opioid-s47-07)	none	-	"review of all prescription and nonprescription medications" → "takes a prescribed-medication"; medication quantification, not invented clinical prerequisite.
+S47-08	ace(cdc2022-opioid-s47-08)	none	-	"approach for providing supportive contraceptive counseling" → "provides a supportive-contraceptive-counseling"; method within care event.
+S47-09	ace(cdc2022-opioid-s47-09)	none	-	"Counseling should be noncoercive" → "Every clinician should noncoercively counsel"; universal directive retained.
+S47-10	restates(S19-11)	none	-	"When opioids are needed" → "warrants an opioid-use"; clinical need/applicability, not guideline status.
+S47-11	uncovered(external: reports third-party guidance or policy)	none	-	"ACOG recommends that practice goals include strategies" → absent; third-party positive advice, no reopened-shape meaning.
+S47-12	uncovered(descriptive: states pregnancy pharmacokinetic context without an operative directive)	none	-	"changes might require dose adjustments" → absent; possible clinical need, not denied requirement.
+S47-13	restates(S35-19)	none	-	"if considering tapering opioids" → "considers an opioid-taper"; consideration event.
+S47-14	restates(S45-17)	none	-	"For pregnant persons with opioid use disorder" → "has an opioid-use-disorder during a pregnancy"; clinical condition.
+S47-15	uncovered(external: reports third-party guidance or policy)	none	-	"pregnant persons with opioid use disorder should receive antenatal counseling" → absent; third-party clinically conditioned advice, no denied obligation.
+S47-16	ace(cdc2022-opioid-s47-16)	none	-	"infants with long-term opioid exposure" → "has a long-term-opioid-exposure"; source exposure condition.
+S47-17	ace(cdc2022-opioid-s47-17)	none	-	"Clinicians caring for pregnant persons receiving prescribed ... opioids" → "cares for ... receives"; actual care and medication conditions.
+S47-18	ace(cdc2022-opioid-s47-18)	none	-	"when travel ... would present an undue burden" → "has an undue-travel-burden"; factual burden; treatment need and care events.
+S47-19	uncovered(external: reports third-party guidance or policy)	none	-	"if a codeine-containing medication is selected" → absent; selection event, not guideline recommendation status.
+S47-20	uncovered(external: reports third-party guidance or policy)	none	-	"screening ... improve both maternal and infant outcomes" → absent; descriptive outcome claim.
+S47-21	ace(cdc2022-opioid-s47-21)	none	-	"criminalization ... discourages ... seeking care" → "Every opioid-use-criminalization discourages"; descriptive effects, no directive.
+S48-01	restates(S46-01)	none	-	"opioids prescribed for patients with renal or hepatic insufficiency" → "has a renal-insufficiency ... prescribes"; clinical/event conditions.
+S48-02	ace(cdc2022-opioid-s48-02)	none	-	"in patients aged ≥65 years" → "age includes at least 65 years"; source population condition.
+S48-03	uncovered(external: refers older adults needing advanced symptom management to palliative-care guidance outside scope)	none	-	"palliative care ... is appropriate" → absent; external clinical applicability, not guideline directive status.
+S48-04	ace(cdc2022-opioid-s48-04)	none	-	"before prescribing any new drugs" → "considers a new-drug-prescription"; prospective prescribing event, not deontic condition.
+S48-05	restates(S46-01)	none	-	"for patients aged ≥65 years" → "age includes at least 65 years"; source age and opioid-prescribing context.
+S48-06	ace(cdc2022-opioid-s48-06)	none	-	"older adults receiving opioids" → "is an older-adult and receives an opioid"; clinical/event conditions.
+S48-07	restates(S46-02)	none	-	"risks of opioid therapy among older adults" → "is an older-adult ... receives an opioid-therapy"; source population and treatment conditions.
+S48-08	restates(S46-03)	none	-	"who are receiving opioids" → "receives an opioid"; actual medication and job conditions.
+S48-09	ace(cdc2022-opioid-s48-09)	none	-	"might help clinicians improve" → "can possibly improve"; hedged outcome claim, no denied obligation.
+S48-10	ace(cdc2022-opioid-s48-10)	none	-	"might lessen the increased risk" → "it is possible that ... possibly lessens"; hedged descriptive effect.
+S48-11	ace(cdc2022-opioid-s48-11)	none	-	"when needed" → "a behavioral-health-specialist-consultation is needed"; clinical applicability guard.
+S48-12	ace(cdc2022-opioid-s48-12)	none	-	"if these medications are not otherwise contraindicated" → "is not provably contraindicated"; absent contraindication, not denied recommendation.
+S48-13	uncovered(descriptive: states caregiver context without an operative directive)	none	-	"Caregivers can have an important role" → absent; capability claim, no directive.
+S48-14	ace(cdc2022-opioid-s48-14)	none	-	"A safety critical job involves" → "Every safety-critical-job involves"; descriptive definition.
+S48-15	uncovered(external: reports third-party guidance or policy)	none	-	"might be incompatible with continued employment" → absent; external descriptive compatibility claim.
+S48-16	ace(cdc2022-opioid-s48-16)	none	-	"are more likely to receive benzodiazepines" → "carries a higher-benzodiazepine-receipt-likelihood"; descriptive probability.
+S48-17	ace(cdc2022-opioid-s48-17)	none	-	"Treatment for depression can improve" → "Every depression-treatment can improve"; capability, no directive.
+S49-01	uncovered(external: reports third-party guidance or policy)	none	-	"Previous guidelines have recommended screening" → absent; prior-guideline report, no conditional directive status.
+S49-02	ace(cdc2022-opioid-s49-02)	none	-	"If these tools are used" → "uses an opioid-risk-assessment-tool"; actual use condition.
+S49-03	ace(cdc2022-opioid-s49-03)	none	-	"when considering or prescribing opioids" → "considers" / "prescribes"; event conditions; "should not overestimate" = prohibition.
+S49-04	restates(S45-07)	none	-	"Clinicians should ask patients" → "Every clinician should ask a patient"; faithful universal directive.
+S49-05	ace(cdc2022-opioid-s49-05)	none	-	"Single screening questions can be used" → "Every clinician may use"; faithful universal permission.
+S49-06	restates(S45-01)	none	-	"Validated screening tools ... can be used" → "Every clinician may use"; faithful universal permission.
+S49-07	restates(S46-04)	none	-	"as appropriate" → "is appropriate"; applicability guards.
+S49-08	restates(S46-05)	none	-	"when needed" → "has a substance-use-disorder-treatment-need"; clinical-need guard.
+S49-09	restates(S46-07)	none	-	"If clinicians consider prescribing" → "considers a chronic-opioid-therapy"; consideration event.
+S49-10	ace(cdc2022-opioid-s49-10)	none	-	"if opioids are prescribed" → "prescribes an opioid"; actual prescription condition.
+S49-11	ace(cdc2022-opioid-s49-11)	none	-	"patients with co-occurring pain and substance use disorder require" → "has a pain ... must receive"; clinical conditions on positive requirement.
+S49-12	restates(S46-08)	none	-	"If patients experience nonfatal opioid overdose" → "experiences a nonfatal-opioid-overdose"; clinical event; "if needed" = applicability.
+S49-13	restates(S46-09)	none	-	"when indicated" → "has an opioid-discontinuation-indication"; clinical applicability, not guideline status.
+S49-14	ace(cdc2022-opioid-s49-14)	none	-	"If clinicians continue opioid therapy" → "continues an opioid-therapy"; treatment event condition.
+S50-01	restates(S45-09)	none	-	"when prescribing opioids" → "prescribes an opioid"; event condition.
+S50-02	restates(S45-10)	none	-	"patients receiving naloxone prescriptions" → "If there is a patient"; not an added restriction to avoid root fact.
+S50-03	ace(cdc2022-opioid-s50-03)	none	-	"Naloxone coprescribing can be facilitated" → "can facilitate"; capability, no directive.
+S50-04	restates(B3-13)	none	-	"When prescribing initial opioid therapy" → "prescribes an initial-opioid-therapy"; prescribing event.
+S50-05	ace(cdc2022-opioid-rec09-imp01)	none	-	"before every opioid prescription" → "prescribes an opioid-prescription"; universal prescription scope, not obligation status.
+S50-06	ace(cdc2022-opioid-rec09-imp02)	none	-	"make it practicable" → "a PDMP-review is feasible"; applicability; access permission is jurisdiction policy, not guideline recommendation.
+S50-07	ace(cdc2022-opioid-rec09-imp03)	none	-	"during long-term opioid therapy" → "receives a long-term-opioid-therapy"; source treatment condition.
+S50-08	ace(cdc2022-opioid-rec09-imp04)	none	-	"when feasible to all patients" → "If there is a patient and a PDMP-recommendation is feasible"; applicability and faithful patient quantification.
+S50-09	ace(cdc2022-opioid-rec09-imp05)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; `reviews a … state-PDMP-record` = the record's referent binding
+S50-10	ace(cdc2022-opioid-rec09-imp06)	none	-	"medications patients have received from additional prescribers" → "receives a prescribed-opioid from an additional-prescriber"; source medication condition.
+S50-11	ace(cdc2022-opioid-rec09-imp07)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; `considers a PDMP-generated-risk-score` = the score's referent binding
+S50-12	ace(cdc2022-opioid-rec09-imp08)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; `has a practice and reviews a state-PDMP-record` = referent bindings
+S50-13	uncovered(heading: lead-in to nested patient-safety actions)	none	-	"Clinicians should take actions to improve patient safety" → absent; lead-in to nested actions, no existing added ACE condition.
+S50-14	ace(cdc2022-opioid-rec09-imp10)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; `reviews a state-PDMP-record` = the record's referent binding
+S50-15	uncovered(descriptive: explains legitimate multi-clinician prescribing context)	none	-	"prescriptions might appropriately be written by more than one clinician" → absent; descriptive possibility, no denied obligation.
+S50-16	ace(cdc2022-opioid-rec09-imp12)	none	-	"patients found to be receiving overlapping prescription opioids" → "receives at least 2 overlapping-prescribed-opioids"; clinical condition.
+S50-17	ace(cdc2022-opioid-s50-17)	none	-	"can reverse severe respiratory depression" → "can reverse a severe-respiratory-depression"; capability, no directive.
+S50-18	ace(cdc2022-opioid-s50-18)	none	-	"Doing so can adversely affect patient safety" → "dismisses ... can adversely affect"; descriptive consequence of dismissal.
+S51-01	ace(cdc2022-opioid-rec09-imp13)	none	-	"when prescribing ... concurrently" → "prescribes ... with a benzodiazepine"; event; "circumstances warrant" is clinical applicability.
+S51-02	ace(cdc2022-opioid-rec09-imp14)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; `manages a patient` = the clinician-patient binding
+S51-03	ace(cdc2022-opioid-rec09-imp15)	none	-	"for concurrent opioid prescriptions" → "receives at least 2 concurrent-opioid-prescriptions"; source medication condition.
+S51-04	ace(cdc2022-opioid-rec09-imp16)	none	-	"should not be counted ... in calculations" → "conducts an MME-dosage-determination ... does not include"; prohibition within calculation event.
+S51-05	ace(cdc2022-opioid-rec09-imp17)	none	-	"If a patient is found to be receiving total daily dosages" → "receives a total-daily-opioid-dosage"; clinical finding condition.
+S51-06	ace(cdc2022-opioid-rec09-imp18)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; `manages a patient` = the clinician-patient binding
+S51-07	ace(cdc2022-opioid-rec09-imp19)	none	-	"inform them that they plan to coordinate care" → "plans a care-coordination"; source planning event, not obligation status.
+S51-08	ace(cdc2022-opioid-rec09-imp20)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; `manages a patient` = the clinician-patient binding (fidelity lead: .agent/deferred.md)
+S51-09	ace(cdc2022-opioid-rec09-imp21)	none	-	"When diverting ... might be likely" → "opioid-diversion-risk possibly is likely"; clinical likelihood, not guideline status.
+S51-10	ace(cdc2022-opioid-rec09-imp22)	none	-	"A negative toxicology test ... although clinicians should consider" → "has a negative-toxicology-test ... reviews"; clinical test context, no conditional obligation status.
+S51-11	ace(cdc2022-opioid-s51-11)	none	-	"PDMP information is not used in a way that is harmful" → "If there is a clinician ... does not use"; prohibition with faithful actor quantification.
+S51-12	uncovered(external: reports third-party guidance or policy)	none	-	"state laws require PDMP use under specific circumstances" → absent; positive external requirement, not denial.
+S51-13	restates(S50-11)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; restates(S50-11): its target's binding
+S51-14	restates(S50-09)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; restates(S50-09): its target's binding
+S51-15	uncovered(descriptive: states context without an operative directive)	none	-	"might not be warranted or feasible" → absent; expert clinical-applicability disagreement, not denial of guideline obligation.
+S51-16	uncovered(descriptive: describes prescription drug monitoring programs without a duty)	none	-	"PDMPs are databases" → absent; descriptive definition.
+S51-17	ace(cdc2022-opioid-s51-17)	none	-	"when patient medication history is not otherwise available" → "does not provably have an otherwise-available-medication-history"; absent record, no directive.
+S51-18	ace(cdc2022-opioid-s51-18)	none	-	"can reduce burden on clinicians" → "can outperform ... in a clinician-burden-reduction"; descriptive capability.
+S51-19	ace(cdc2022-opioid-s51-19)	none	-	"might adversely affect patient safety" → "can possibly affect a patient-safety adversely"; descriptive possibility.
+S51-20	uncovered(external: reports third-party guidance or policy)	none	-	"can lead to distrust" → absent; expert concerns about descriptive harms.
+S51-21	ace(cdc2022-opioid-s51-21)	none	-	"algorithms might disparately affect" → "can possibly affect ... disparately"; descriptive possibility, no directive.
+S52-01	restates(S50-05)	none	-	"before every opioid prescription" → "prescribes an opioid-prescription"; universal prescription scope.
+S52-02	restates(S50-06)	none	-	"where PDMP availability and access policies make it practicable" → "a PDMP-review is feasible"; applicability; access permission is policy fact.
+S52-03	restates(S50-07)	none	-	"during long-term opioid therapy" → "receives a long-term-opioid-therapy"; source treatment condition.
+S52-04	ace(cdc2022-opioid-s52-04)	none	-	"when feasible to all patients" → "considers a patient ... is feasible"; applicability-conditioned directive, not unconditional root candidate.
+S52-05	restates(S50-10)	none	-	"medications patients might have received" → "receives a prescribed-opioid"; possible exposure, not recommendation status.
+S52-06	restates(S50-16)	none	-	"If patients are found to have total opioid dosages" → "receives ... overlapping-prescribed-opioids"; clinical finding condition.
+S52-07	restates(B3-14)	none	-	"When prescribing opioids" → "prescribes an opioid"; prescribing event.
+S52-08	ace(cdc2022-opioid-rec10-imp01)	none	-	"should not be used in a punitive manner" → "does not use a toxicology-testing punitively"; prohibition; other use duties already universal.
+S52-09	ace(cdc2022-opioid-rec10-imp02)	none	-	“should not dismiss” → “does not dismiss”; prohibition, not denied obligation.
+S52-10	ace(cdc2022-opioid-rec10-imp03)	none	-	“Before starting opioids” → “before an opioid-initiation”; temporal duty and therapy-event condition.
+S52-11	ace(cdc2022-opioid-rec10-imp04)	none	-	“should aim to minimize bias” → “should pursue”; faithful universals plus prohibition on differential application.
+S52-12	ace(cdc2022-opioid-rec10-imp05)	none	-	“whenever its potential limitations can be addressed” → “is addressable”; applicability guard.
+S52-13	ace(cdc2022-opioid-rec10-imp06)	none	-	“should explain” → “Every clinician should explain”; faithful universal and nondismissal prohibition.
+S52-14	ace(cdc2022-opioid-rec10-imp07)	none	-	“should explain expected results” → “Every clinician should explain”; faithful universal, no directive-status condition.
+S52-15	ace(cdc2022-opioid-rec10-imp08)	none	-	“can be performed” → “Every clinician may use”; capability/permission, no added condition.
+S52-16	ace(cdc2022-opioid-rec10-imp09)	none	-	“panels used in their practice” → “practice-context uses a toxicology-screening-panel”; factual practice context.
+S52-17	ace(cdc2022-opioid-rec10-imp10)	none	-	“a need exists to detect” → “clinician needs”; clinical detection need, not guideline recommendation status.
+S52-18	ace(cdc2022-opioid-s52-18)	none	-	“category B acknowledges variation” → “acknowledges”; category rationale and inert example, no directive.
+S52-19	ace(cdc2022-opioid-s52-19)	none	-	“Dismissal could have adverse consequences” → “dismisses ... can cause”; event-conditioned possibility, no directive.
+S53-01	ace(cdc2022-opioid-rec10-imp11)	none	-	“might want to discuss” → “may discuss”; softened advice plus faithful universal should-discuss.
+S53-02	ace(cdc2022-opioid-rec10-imp12)	none	-	“avoiding use” → “does not use”; prohibition alongside faithful universal discussion duty.
+S53-03	ace(cdc2022-opioid-rec10-imp13)	none	-	“might be warranted” → “is possible ... is warranted”; applicability, not denied obligation.
+S53-04	ace(cdc2022-opioid-rec10-imp14)	none	-	“all as appropriate” → “is appropriate”; applicability guards on suggested actions.
+S53-05	restates(S52-11)	none	-	“should not apply ... differentially” → “does not differentially apply”; prohibition, not denied obligation.
+S53-06	restates(S52-12)	none	-	“whenever its potential problems can be mitigated” → “is addressable”; applicability guard.
+S53-07	ace(cdc2022-opioid-s53-07)	none	-	“can become familiar” → “can know”; capabilities under factual practice context, no directive-status condition.
+S53-08	uncovered(descriptive: states cost rationale without an operative directive)	none	-	“can reduce costs” → absent; cost rationale, no operative directive.
+S53-09	ace(cdc2022-opioid-s53-09)	none	-	“Ideally, clinicians would only test” → “should ideally restrict”; faithful universal, no extra prerequisite.
+S53-10	ace(cdc2022-opioid-s53-10)	none	-	“remove the need for confirmatory testing” → “can sometimes remove”; possible clinical consequence, not denied guideline obligation.
+S53-11	ace(cdc2022-opioid-s53-11)	none	-	“concurrent use ... can increase” → “concurrently uses ... can have”; factual risk possibility.
+S53-12	ace(cdc2022-opioid-s53-12)	none	-	“tests can provide information” → “Every toxicology-test can provide”; capability, no directive.
+S53-13	ace(cdc2022-opioid-s53-13)	none	-	“patients are not taking opioids” → “patient does not take”; factual nonuse condition, not recommendation status.
+S53-14	uncovered(external: reports third-party guidance or policy)	none	-	“SAMHSA published guidelines” → absent; third-party publication report, no operative directive.
+S53-15	ace(cdc2022-opioid-s53-15)	none	-	“can be associated with outcomes” → “can relate”; descriptive possibility, no directive.
+S53-16	ace(cdc2022-opioid-s53-16)	none	-	“clinicians commonly misinterpret results” → “can commonly misinterpret”; descriptive risk, no directive.
+S53-17	ace(cdc2022-opioid-s53-17)	none	-	“not available” → “lacks a fentanyl-testing”; assay capability finding, not denied obligation.
+S53-18	uncovered(external: reports third-party guidance or policy)	none	-	“Experts from OWG had concerns” → absent; reported concerns, no directive.
+S53-19	uncovered(external: reports third-party guidance or policy)	none	-	“testing costs would have the greatest consequences” → absent; descriptive cost concern, no directive.
+S53-20	uncovered(process: reports workgroup views on the recommendation category)	none	-	“some experts said” → absent; recommendation-grading process, not clinical directive.
+S53-21	uncovered(process: reports workgroup views on the recommendation category)	none	-	“others indicated ... could mitigate bias” → absent; process opinion, no directive.
+S53-22	uncovered(external: reports third-party guidance or policy)	none	-	“experts had concerns” → absent; reported concerns, no directive.
+S54-01	restates(S52-10)	none	-	“Before starting opioids” → “before an opioid-initiation”; temporal duty plus actual therapy condition.
+S54-02	ace(cdc2022-opioid-s54-02)	none	-	“Before ordering toxicology testing” → “considers a toxicology-test-order”; prospective event context, not directive status.
+S54-03	restates(S52-13)	none	-	“will not be used punitively” → “does not use ... for a patient-dismissal”; prohibition and universal explanation duties.
+S54-04	restates(S52-14)	none	-	“should also explain expected results” → “Every clinician should explain”; faithful universal.
+S54-05	restates(S52-14)	none	-	“should ask patients” → “Every clinician should ... ask”; faithful universal, no extra condition.
+S54-06	restates(S52-15)	none	-	“testing can be performed” → “Every clinician may use”; capability/permission, no directive-status condition.
+S54-07	ace(cdc2022-opioid-s54-07)	none	-	“Patients prescribed oxycodone ... require specific testing” → “has an oxycodone-prescription ... should order”; actual prescription condition.
+S54-08	ace(cdc2022-opioid-s54-08)	none	-	“a need exists to detect” → “clinician needs”; clinical need and factual-result triggers, not directive status.
+S54-09	ace(cdc2022-opioid-s54-09)	none	-	“when it is necessary” → “necessary-situation”; clinical applicability, not guideline requirement status.
+S54-10	restates(S52-16)	none	-	“panels used in their practice” → “practice-context uses”; factual practice context, not deontic condition.
+S54-11	uncovered(descriptive: states context without an operative directive)	none	-	“might need to be ordered ... separately” → absent; possible technical testing need, no denied obligation.
+S54-12	restates(S53-01)	none	-	“might want to discuss” → “may discuss”; softened advice and faithful universal should-discuss.
+S54-13	restates(S53-03)	none	-	“might be warranted” → “is possible ... is warranted”; applicability under unexplained-results condition.
+S54-14	ace(cdc2022-opioid-s54-14)	none	-	“all as appropriate” → “is appropriate”; applicability guards and actual unexpected-result condition.
+S54-15	ace(cdc2022-opioid-s54-15)	none	-	a permission ("can discontinue … without a taper") → `may discontinue … without an opioid-taper`; no denial stated
+S54-16	restates(S52-09)	none	-	“should not dismiss” → “does not dismiss”; prohibition, not denied obligation.
+S54-17	restates(B3-15)	none	-	“when prescribing ... concurrently” → “clinician prescribes ... with”; actual prescribing-event condition.
+S54-18	restates(S53-08)	none	-	“can reduce costs” → absent; cost rationale, no directive.
+S54-19	ace(cdc2022-opioid-s54-19)	none	-	“might help destigmatize” → “can possibly help”; possibility, no directive.
+S54-20	ace(cdc2022-opioid-s54-20)	none	-	“provide an opportunity” → “asks ... gains”; discussion-event consequence, no directive.
+S54-21	restates(S53-10)	none	-	“obviate the need” → “can sometimes remove”; possible clinical consequence, not denial of guideline obligation.
+S54-22	restates(S52-19)	none	-	“Dismissal could have adverse consequences” → “dismisses ... can cause”; factual-event risk claim.
+S55-01	ace(cdc2022-opioid-rec11-imp01)	none	-	“might be appropriate” → “is possible ... appropriate”; applicability plus concurrent-prescribing event condition.
+S55-02	restates(B3-15)	none	-	“risks for concurrent use” → “prescribes ... with”; concurrent-treatment context, not directive status.
+S55-03	ace(cdc2022-opioid-rec11-imp03)	none	-	“should not be withheld” → “does not withhold”; prohibition, not denied obligation.
+S55-04	ace(cdc2022-opioid-rec11-imp04)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; the prescription-existence condition = the check's subject as a condition (fidelity lead: .agent/deferred.md)
+S55-05	ace(cdc2022-opioid-rec11-imp05)	none	-	“In patients receiving opioids and benzodiazepines long term” → “has a long-term-opioid-and-benzodiazepine-therapy”; conditional source, not root-deontic loss.
+S55-06	ace(cdc2022-opioid-rec11-imp06)	none	-	“before discontinuation” → “plans a benzodiazepine-discontinuation”; prospective event context, not another directive's status.
+S55-07	ace(cdc2022-opioid-rec11-imp07)	none	-	“rate of tapering should be individualized” → “Every clinician should individualize”; faithful universal, no extra condition.
+S55-08	ace(cdc2022-opioid-rec11-imp08)	none	-	“are tapered or discontinued” → “clinician tapers ... discontinues”; events; anxiety-treatment requirement is clinical need.
+S55-09	restates(S51-02)	none	-	“other clinicians managing the patient” → “other-patient-manager manages”; factual care-team relationship.
+S55-10	uncovered(process: reports guideline-development procedure)	none	-	“multiple experts indicated” → absent; recommendation-development process, not operative withdrawal of a duty.
+S55-11	restates(S55-01)	none	-	“might be appropriate” → “is possible ... appropriate”; applicability and actual concurrent-prescribing event condition.
+S55-12	ace(cdc2022-opioid-s55-12)	none	-	“risks of concurrent use” → “prescribes ... with”; actual cotreatment context, not deontic status.
+S55-13	ace(cdc2022-opioid-s55-13)	none	-	“Risks ... are likely to be greater” → “can likely have”; descriptive risk, no directive.
+S55-14	ace(cdc2022-opioid-s55-14)	none	-	“benzodiazepines can be beneficial” → “sometimes can be beneficial”; clinical possibility, no directive.
+S55-15	ace(cdc2022-opioid-s55-15)	none	-	“can potentiate” → “can potentiate”; pharmacologic capability, no directive.
+S55-16	uncovered(external: reports third-party guidance or policy)	none	-	“Experts from OWG noted” → absent; descriptive expert risk claims, no directive.
+S55-17	uncovered(external: reports third-party guidance or policy)	none	-	“stable use might be safer” → absent; comparative risk possibility, no directive.
+S56-01	restates(S55-04)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; restates(S55-04): its target's condition (fidelity lead: .agent/deferred.md)
+S56-02	ace(cdc2022-opioid-s56-02)	none	-	“In patients receiving opioids and benzodiazepines long-term” → “has a long-term-opioid-and-benzodiazepine-therapy”; source already conditional; appropriate discussion guard.
+S56-03	uncovered(external: reports third-party guidance or policy)	none	-	“should not be withheld” → absent; third-party prohibition, not denied obligation.
+S56-04	ace(cdc2022-opioid-s56-04)	none	-	“If risks are determined to outweigh benefits” → “risk outweighs a benefit”; clinical judgment condition.
+S56-05	restates(S55-06)	none	-	“before discontinuation” → “plans a benzodiazepine-discontinuation”; prospective event condition, not directive status.
+S56-06	restates(S55-07)	none	-	“Tapering rates should be individualized” → “Every clinician should individualize”; faithful universal.
+S56-07	restates(S55-08)	none	-	“are tapered or discontinued” → “clinician tapers ... discontinues”; events; treatment requirement is clinical need.
+S56-08	restates(S51-02)	none	-	“mental health professionals managing the patient” → “other-patient-manager manages”; factual care-team relationship.
+S56-09	restates(B3-16)	none	-	"is not recommended … because of increased risks" = a recommendation against (prohibition boundary), carried as SHOULD over not
+S56-10	ace(cdc2022-opioid-rec12-imp01)	none	-	“If clinicians suspect opioid use disorder” → “clinician suspects”; clinical suspicion condition, not directive status.
+S56-11	ace(cdc2022-opioid-rec12-imp02)	none	-	“Clinicians should assess” → “Every clinician should conduct”; faithful universal, no added condition.
+S56-12	ace(cdc2022-opioid-s56-12)	none	-	“For patients meeting criteria” → “patient who has an opioid-use-disorder”; patient finding, not directive status.
+S56-13	ace(cdc2022-opioid-rec12-imp04)	none	-	“should not dismiss” → “does not conduct a patient-dismissal”; prohibition, not denied obligation.
+S56-14	ace(cdc2022-opioid-rec12-imp05)	none	-	“Identification ... represents an opportunity” → “clinician identifies”; actual identification context for collaboration.
+S56-15	restates(S45-17)	none	-	“For pregnant persons with opioid use disorder” → “has an opioid-use-disorder during a pregnancy”; clinical condition, not deontic condition.
+S56-16	ace(cdc2022-opioid-rec12-imp07)	none	-	“Clinicians unable to provide treatment” → “clinician cannot provide”; capacity condition, not denied obligation.
+S56-17	ace(cdc2022-opioid-rec12-imp08)	none	-	“All clinicians ... should obtain a waiver” → “Every clinician should obtain”; faithful universal plus actual prescribing emphasis.
+S56-18	restates(S55-14)	none	-	“benzodiazepines can be beneficial” → “sometimes can be beneficial”; clinical possibility, no directive.
+S56-19	ace(cdc2022-opioid-s56-19)	none	-	“harm ... can outweigh these risks” → “harm can outweigh”; descriptive risk comparison, no directive.
+S56-20	ace(cdc2022-opioid-s56-20)	none	-	“consultation ... if needed” → “consultation is needed”; applicability guard, not guideline recommendation status.
+S56-21	ace(cdc2022-opioid-s56-21)	none	-	“might be particularly helpful” → “is possible ... particularly helps”; clinical possibility, no directive.
+S56-22	ace(cdc2022-opioid-s56-22)	none	-	“persons can recover” → “person can recover”; clinical description, no directive.
+S57-01	ace(cdc2022-opioid-rec12-imp09)	none	-	“Clinicians prescribing opioids” → “If a clinician prescribes”; actual prescriber context; “when needed” is applicability.
+S57-02	ace(cdc2022-opioid-s57-02)	none	-	“patients with co-occurring pain and opioid use disorder” → “has a pain ... opioid-use-disorder”; clinical finding condition.
+S57-03	uncovered(process: reports guideline-development procedure)	none	-	“do not require abstinence” → absent; reported treatment characteristic, not an operative denial of guideline duty.
+S57-04	ace(cdc2022-opioid-s57-04)	none	-	“is defined in DSM-5” → “is a problematic-opioid-use-pattern”; definition, no directive.
+S57-05	ace(cdc2022-opioid-s57-05)	none	-	“manifested by at least two” → “meets at least 2”; diagnostic criteria, no directive.
+S57-06	ace(cdc2022-opioid-s57-06)	none	-	“not considered to be met” → “does not meet”; diagnostic exception, not denied obligation.
+S57-07	ace(cdc2022-opioid-s57-07)	none	-	“Severity is specified” → “meets ... has”; diagnostic classification, no directive.
+S57-08	ace(cdc2022-opioid-s57-08)	none	-	“FDA-approved medications indicated” → “is an FDA-approved-opioid-use-disorder-medication”; taxonomy, no directive.
+S58-01	uncovered(descriptive: states context without an operative directive)	none	-	“Naltrexone ... can be used” → absent; clinical treatment possibility, no reopened directive shape.
+S58-02	uncovered(descriptive: states context without an operative directive)	none	-	“requires adherence to monthly ... injections” → absent; regimen requirement, not denied obligation.
+S58-03	uncovered(external: reports third-party guidance or policy)	none	-	“should not be used except” → absent; prohibition with factual exception, not denied obligation.
+S58-04	uncovered(descriptive: states context without an operative directive)	none	-	“must be started after full withdrawal” → absent; temporal requirement, not another directive's status.
+S58-05	uncovered(external: reports third-party guidance or policy)	none	-	“should not preclude or delay medications” → absent; prohibition conditioned on decision/availability facts, not denied obligation.
+S58-06	restates(S56-10)	none	-	“If clinicians suspect opioid use disorder” → “clinician suspects”; clinical suspicion condition.
+S58-07	restates(S56-11)	none	-	“Clinicians should assess” → “Every clinician should conduct”; faithful universal.
+S58-08	uncovered(descriptive: states context without an operative directive)	none	-	“might require greater support” → absent; possible clinical need, no denied obligation.
+S58-09	restates(S45-07)	none	-	“Clinicians should ask” → “Every clinician should ask”; faithful universal.
+S58-10	ace(cdc2022-opioid-s58-10)	none	-	“clinicians can arrange” → “Every clinician may arrange”; faithful universal permission.
+S58-11	restates(S56-12)	none	-	“For patients meeting criteria” → “patient who has an opioid-use-disorder”; clinical finding condition.
+S58-12	ace(cdc2022-opioid-s58-12)	none	-	“should not take the place” → “does not replace”; prohibition under actual counseling/referral offering.
+S58-13	ace(cdc2022-opioid-s58-13)	none	-	“to patients with opioid use disorder” → “patient has an opioid-use-disorder”; patient-status condition, not directive-status condition.
+S58-14	restates(S56-13)	none	-	“should not dismiss” → “does not conduct a patient-dismissal”; prohibition, not denied obligation.
+S58-15	restates(S56-14)	none	-	“Identification ... represents an opportunity” → “clinician identifies”; actual identification context.
+S58-16	restates(B3-16)	none	-	"is not recommended … because of increased risks" = a recommendation against (prohibition boundary), carried as SHOULD over not
+S58-17	restates(S45-17)	none	-	“For pregnant persons with opioid use disorder” → “has an opioid-use-disorder during a pregnancy”; clinical condition, not deontic status.
+S58-18	uncovered(external: reports third-party guidance or policy)	none	-	“Previous recommendations have suggested ... preferred” → absent; historical preference report, no denial or status-conditioned directive.
+S58-19	uncovered(external: reports third-party guidance or policy)	none	-	“if a person is stable on naltrexone” → absent; clinical stability condition in third-party advice.
+S58-20	ace(cdc2022-opioid-s58-20)	none	-	“generally cannot be used in patients receiving naltrexone” → “cannot generally use”; clinical incompatibility, not absence of obligation.
+S58-21	uncovered(external: reports third-party guidance or policy)	none	-	“likely to be safe and effective” → absent; treatment safety claim, no directive.
+S59-01	uncovered(external: reports third-party guidance or policy)	none	-	“if there has been no return to drug use” → absent; factual condition in third-party recommendation, not directive status.
+S59-02	uncovered(external: reports third-party guidance or policy)	B	keep	uncovered(external): the 2021 training exemption + the SAMHSA waiver = regulation reported; superseded (vocabulary row `superseded S59-02 20221229`)
+S59-03	ace(cdc2022-opioid-s59-03)	none	-	“should generally not be initiated until” → “does not generally conduct ... initiation”; prohibition pending objective withdrawal signs.
+S59-04	uncovered(descriptive: states context without an operative directive)	none	-	“is a potential option” → absent; clinical option, not denied obligation.
+S59-05	uncovered(descriptive: states context without an operative directive)	none	-	“does not need to experience opioid withdrawal symptoms” → absent; clinical prerequisite/outcome of low-dose initiation, not a duty to experience symptoms.
+S59-06	ace(cdc2022-opioid-s59-06)	none	-	“after objective signs of withdrawal are observed” → “has an objective-opioid-withdrawal-sign”; factual trigger; as-needed titration is applicability.
+S59-07	ace(cdc2022-opioid-s59-07)	none	-	“If discontinued” → “If a clinician discontinues”; actual discontinuation event, not directive status.
+S59-08	uncovered(external: reports third-party guidance or policy)	none	-	“can only be provided through an opioid treatment program” → absent; regulatory provision restriction, not denied obligation.
+S59-09	uncovered(external: reports third-party guidance or policy)	none	-	“may administer (but not prescribe)” → absent; permission and prescribing prohibition, not denial of duty.
+S59-10	uncovered(external: reports third-party guidance or policy)	none	-	“Patients already receiving treatment ... may continue” → absent; actual treatment/admission conditions, no new shape.
+S59-11	uncovered(external: reports third-party guidance or policy)	B	keep	uncovered(external): "does not require a waiver" = waiver law reported (naltrexone never needed one)
+S59-12	ace(cdc2022-opioid-s59-12)	none	-	“7–10 days free of opioids is recommended before” → “interval should last”; temporal recommendation, faithful universal interval duty.
+S59-13	uncovered(descriptive: states context without an operative directive)	none	-	“might benefit from dosing” → absent; clinical benefit possibility, no directive.
+S59-14	ace(cdc2022-opioid-s59-14)	B	re-author	"no longer recommended" = a withdrawn recommendation that holds even under the excepted circumstances, where the ACE grants `may use`; folded into the prohibition ⇒ add `it is false that the clinician should use an oral-naltrexone-treatment …`
+S59-15	ace(cdc2022-opioid-s59-15)	none	-	“thresholds ... are not applicable” → “is inapplicable”; applicability plus prohibitions on applying pain thresholds, not denied treatment duty.
+S59-16	uncovered(descriptive: states context without an operative directive)	B	re-author	"No recommended duration limit exists for treatment … with buprenorphine or methadone" = a denied recommendation in the guideline's voice ⇒ `it is false that the clinician should set a duration-limit …`; the discontinuation-risk claim typed beside it
+S59-17	uncovered(descriptive: states context without an operative directive)	B	re-author	as S59-16 for naltrexone
+S59-18	uncovered(external: reports third-party guidance or policy)	B	keep	uncovered(external): the April 2021 Practice Guidelines' exemption reported = third-party regulation (a historical report)
+S59-19	uncovered(external: reports third-party guidance or policy)	none	-	“allow for a 3-day supply ... at one time” → absent; revised dispensing permission, not denied obligation.
+S60-01	uncovered(external: reports third-party guidance or policy)	none	-	“can be stopped abruptly without precipitating withdrawal symptoms” → absent; clinical capability/consequence, not denial of taper duty.
+S60-02	ace(cdc2022-opioid-s60-02)	none	-	“patients who discontinue naltrexone” → “patient discontinues”; actual discontinuation-event condition.
+S60-03	ace(cdc2022-opioid-s60-03)	none	-	“their patients with opioid use disorder” → “clinician treats a patient ... has”; factual therapeutic relationship.
+S60-04	restates(S56-16)	none	-	“Those unable to provide treatment” → “clinician cannot provide”; capacity condition, not denied obligation.
+S60-05	ace(cdc2022-opioid-s60-05)	none	-	“Clinicians should assist patients” → “If there is a clinician ... recommended”; actor-existence guard adds no substantive condition.
+S60-06	restates(S56-17)	none	-	“Clinicians prescribing opioids in communities without sufficient treatment capacity” → “prescribes ... community does not have”; factual prescriber/community condition.
+S60-07	ace(cdc2022-opioid-s60-07)	none	-	“Clinicians prescribing opioids” → “If a clinician prescribes”; actual prescribing context; needed guards are applicability.
+S60-08	ace(cdc2022-opioid-s60-08)	none	-	“patients with opioid misuse that does not meet criteria” → “has an opioid-misuse ... does not have”; diagnostic condition.
+S60-09	ace(cdc2022-opioid-s60-09)	none	-	“patients who choose to but are unable to taper” → “chooses ... cannot complete”; decision and capacity facts.
+S60-10	ace(cdc2022-opioid-s60-10)	none	-	“Even without a diagnosis” → “does not provably have ... diagnosis”; absence-of-record condition, not denied obligation.
+S60-11	ace(cdc2022-opioid-s60-11)	none	-	“patients with co-occurring pain and substance use disorder require” → “has ... must receive”; clinical finding condition, no denial.
+S60-12	ace(cdc2022-opioid-s60-12)	none	-	“as appropriate” → “therapy is appropriate”; applicability guard in section's pain/OUD context.
+S60-13	ace(cdc2022-opioid-s60-13)	none	-	“active opioid use disorder but are not in treatment” → “has ... does not receive”; actual patient status.
+S60-14	ace(cdc2022-opioid-s60-14)	none	-	“patients who are treated with buprenorphine ... experience acute pain” → “receives ... has”; actual treatment/pain conditions.
+S60-15	ace(cdc2022-opioid-s60-15)	none	-	“For severe acute pain ... in patients receiving buprenorphine” → “receives ... has”; actual treatment/pain conditions.
+S60-16	ace(cdc2022-opioid-s60-16)	none	-	a permission ("can be considered without discontinuing") → `may add … and may continue`; no denial stated
+S60-17	ace(cdc2022-opioid-s60-17)	none	-	“patients receiving naltrexone ... severe acute pain” → “receives ... has”; actual treatment/pain conditions.
+S60-18	ace(cdc2022-opioid-s60-18)	none	-	“require additional opioids ... when feasible” → “requires ... treatment is feasible”; clinical need and applicability, not directive status.
+S61-01	uncovered(descriptive: summarizes guideline coverage without adding an operative directive)	none	-	“guideline outlines how ... should work together” → absent; coverage summary, no reopened statement shape.
+S61-02	ace(cdc2022-opioid-s61-02)	none	-	“acute, subacute, and chronic pain needs ... treated” → “patient has ... clinician should”; binds the patient/pain the directive concerns.
+S61-03	ace(cdc2022-opioid-s61-03)	none	-	“optimize outcomes in pain” → “If a patient has a pain”; patient/pain context is intrinsic, not an unrelated prerequisite.
+S61-04	restates(S18-06)	none	-	“approach to pain management ... is critical” → “Every clinician should use”; faithful universal, no added condition.
+S61-05	uncovered(aim: states an aspiration without operative directive)	none	-	“care provided needs to be individualized” → absent; no current ACE with an added root-avoidance condition.
+S61-06	restates(B3-03)	none	-	not a root deontic: a universal form (`Every clinician should …` / `If there is a patient then every clinician should …`) was admitted before DC; restates(B3-03): the target's opioid-initiation condition = a restates mapping (fidelity lead: .agent/deferred.md)
+S61-07	ace(cdc2022-opioid-s61-07)	none	-	“Progress should be monitored ... adjusted accordingly” → “monitors ... should adjust”; event linkage makes adjustment responsive to progress.
+S61-08	ace(cdc2022-opioid-s61-08)	none	-	“Health systems and payers can work to ensure” → “Every ... can ensure”; universal capability, no directive-status condition.
+S61-09	ace(cdc2022-opioid-s61-09)	none	-	“payers can support” → “Every payer may support”; universal permission, no added condition.
+S61-10	uncovered(descriptive: fuses the audience of S9-05 and the exclusions of S3-03 without a new duty)	none	-	“Four key areas are covered” → absent; coverage/audience/exclusion summary, no new directive.
+S61-11	uncovered(descriptive: summarizes the guiding principles canonical at S19-01 to S19-07)	none	-	“These guiding principles focus on” → absent; thematic summary, no new deontic shape.
+S61-12	uncovered(aim: states a principle of equitable care without an operative directive)	none	-	“An integral part ... is understanding” → absent; care principle, no current ACE with a spurious condition.
+S62-01	restates(S19-07)	none	-	“should attend to health inequities” → “should vigilantly monitor”; universal duty; patient-existence guards merely bind recipients.
+S62-02	restates(S18-07)	none	-	“should not be misapplied” → “does not misapply”; prohibition, not denied obligation.
+S62-03	ace(cdc2022-opioid-s62-03)	none	-	“can be used to facilitate and encourage” → “it is possible ... facilitates ... encourages”; mechanism capability, no directive.
+S62-04	ace(cdc2022-opioid-s62-04)	none	-	“for patients in pain” → “If a patient has a pain”; explicit factual patient condition.
+S62-05	ace(cdc2022-opioid-s62-05)	none	-	“This begins with raising awareness” → “health-inequity-response begins”; response components, no directive-status condition.
+S62-06	uncovered(descriptive: lists examples of misapplication; the duties are canonical at S3-02, S8-10 and S18-07)	none	-	“Examples of misapplication ... include” → absent; illustrative inappropriate practices, no new denied obligation.
+S62-07	restates(S8-12)	none	-	“overarching voluntary recommendations” → “is a voluntary-guideline”; guideline characterization, no specific action's obligation denied.
+S62-08	uncovered(aim: states the principal aim of the guideline without an operative directive)	none	-	“principal aim ... is to ensure” → absent; aspiration, no operative directive.
+S62-09	ace(cdc2022-opioid-s62-09)	none	-	“guideline can help inform” → “can inform”; capability, no directive.
+S82-01	uncovered(external: reports third-party guidance or policy)	none	-	“FDA released a public health advisory” → absent; publication report, no operative directive.
+S82-02	uncovered(process: cautions the reading of an evidence-review finding, not a clinical directive)	none	-	“Findings should be interpreted with caution” → absent; evidence-reading caution, no current ACE with a root-avoidance condition.
