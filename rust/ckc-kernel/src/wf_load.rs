@@ -1,6 +1,6 @@
 use crate::k2_engine::EClause;
 #[cfg(verus_keep_ghost)]
-use crate::k2_engine::{clause_valid, clause_view, db_valid, db_view};
+use crate::k2_engine::{clause_valid, clause_view, db_models_prefix, db_valid, db_view};
 use crate::k2_term::*;
 #[cfg(verus_keep_ghost)]
 use crate::mc_patient::clause_names;
@@ -9,8 +9,12 @@ use crate::v1_term_impl::parsed_metadata_ok;
 use crate::v1_term_impl::{EParsedV1, EV1Class};
 use crate::wf_compile::*;
 use crate::wf_names::*;
+use crate::wf_pairs::EPairs;
+#[cfg(verus_keep_ghost)]
+use crate::wf_pairs::{clause_shaped, pairs_ok};
 #[cfg(verus_keep_ghost)]
 use crate::wf_rename::*;
+use crate::wf_sorts::{ESorts, shape_ok};
 use crate::wf_terms::*;
 use ckc_spec::model::*;
 #[cfg(verus_keep_ghost)]
@@ -149,6 +153,7 @@ pub open spec fn extended_by(
 
 // One knowledge clause: its shape, its safety, its namespaces, its rule.
 fn take_clause(
+    sorts: &ESorts,
     code: &mut ECode,
     flag: &mut Vec<bool>,
     arena: &ETermArena,
@@ -157,6 +162,7 @@ fn take_clause(
     Ghost(k): Ghost<Known>,
 ) -> (r: Result<Ghost<Known>, ETake>)
     requires
+        sorts.ok(),
         old(code).ok(),
         known_ok(old(code).s.arena.nodes@, old(code).groups@, old(flag)@, k),
         ci == k.p.len(),
@@ -167,20 +173,19 @@ fn take_clause(
             &&& final(code).ok()
             &&& known_ok(final(code).s.arena.nodes@, final(code).groups@, final(flag)@, k2@)
             &&& k2@.p == k.p.push(clause_view(arena.nodes@, clause))
+            &&& clause_shaped(clause_view(arena.nodes@, clause))
         },
 {
     let ghost c = clause_view(arena.nodes@, clause);
+    let items = clause.body.len();
+    assert(c.body.len() == items);
     let n = match crate::mc_safe::clause_bound(arena, clause) {
         Some(n) => n,
         None => {
             return Err(ETake::Stop(EStop::Unsettled));
         },
     };
-    if !crate::mc_admit::g1_clause_exec(arena, clause) || !crate::wf_sorts::shape_ok(
-        arena,
-        clause,
-        n,
-    ) {
+    if !crate::mc_admit::g1_clause_exec(arena, clause) || !shape_ok(sorts, arena, clause, n) {
         return Err(ETake::Shape);
     }
     match crate::mc_safe::safe_clause_exec(arena, clause) {
@@ -235,6 +240,8 @@ fn take_clause(
 pub struct ELoad {
     pub code: ECode,
     pub flag: Vec<bool>,
+    pub count: usize,  // clauses
+    pub starts: Vec<usize>,  // per document its first clause: where a refusal of the gate reads it again
     pub known: Ghost<Known>,
     pub ds: Ghost<Seq<DocFile>>,
 }
@@ -243,13 +250,14 @@ pub open spec fn loaded(x: &ELoad, docs: Seq<Vec<u8>>, i: int) -> bool {
     &&& x.code.ok()
     &&& known_ok(x.code.s.arena.nodes@, x.code.groups@, x.flag@, x.known@)
     &&& x.known@.p == db_of(x.ds@)
+    &&& x.count == x.known@.p.len()
     &&& x.ds@.len() == i
     &&& forall|k: int| 0 <= k < i ==> decode_doc(#[trigger] docs[k]@) == Some(x.ds@[k])
 }
 
-// A failure whose row names no input + no line.
+// A failure whose row a load + a call can both end in.
 pub open spec fn halts(o: EWfOutcome) -> bool {
-    !(o is Input) && failure_ok(o, Seq::empty(), Seq::empty(), None)
+    load_ends(o) && call_ends(o, false)
 }
 
 pub fn stop_outcome(e: EStop) -> (o: EWfOutcome)
@@ -259,20 +267,14 @@ pub fn stop_outcome(e: EStop) -> (o: EWfOutcome)
 {
     match e {
         EStop::Bound(k) => {
-            let x = crate::wf_out::bound_row(&k);
-            proof {
-                let r = Row::Bound(k@);
-                assert(row_out(r) == x@);
-            }
-            EWfOutcome::Indeterminate(x)
+            let o = EWfOutcome::Indeterminate(crate::wf_out::bound_row(&k));
+            assert(carries(o, Row::Bound(k@)));
+            o
         },
         EStop::Unsettled => {
-            let x = crate::wf_out::unsettled_row();
-            proof {
-                let r = Row::Unsettled;
-                assert(row_out(r) == x@);
-            }
-            EWfOutcome::Indeterminate(x)
+            let o = EWfOutcome::Indeterminate(crate::wf_out::unsettled_row());
+            assert(carries(o, Row::Unsettled));
+            o
         },
     }
 }
@@ -281,12 +283,12 @@ pub fn admission_outcome(shape: bool, docid: &Vec<u8>, ordinal: usize) -> (o: EW
     ensures
         halts(o),
 {
-    let x = crate::wf_out::admission_row(shape, docid, ordinal);
+    let o = EWfOutcome::Refused(crate::wf_out::admission_row(shape, docid, ordinal));
     proof {
         let r = Refusal::Admission(shape, ClauseRef { docid: docid@, ordinal: ordinal as nat });
-        assert(row_out(Row::Refused(r)) == x@);
+        assert(carries(o, Row::Refused(r)));
     }
-    EWfOutcome::Refused(x)
+    o
 }
 
 // A failure of document i stands once every later document decodes (contract wfc D9: decoding comes
@@ -296,7 +298,7 @@ fn settle_failure(docs: &Vec<Vec<u8>>, i: usize, o: EWfOutcome) -> (r: EWfOutcom
         halts(o),
         decoded_to(docs@, i as int),
     ensures
-        failure_ok(r, bytes_seq(docs@), Seq::empty(), None),
+        load_failed(r, bytes_seq(docs@)),
 {
     let mut k = i;
     while k < docs.len()
@@ -334,14 +336,22 @@ pub proof fn first_undecoded(docs: Seq<Vec<u8>>, i: int)
     assert(b[i] == docs[i]@);
 }
 
-pub fn load_docs(docs: &Vec<Vec<u8>>) -> (r: Result<ELoad, EWfOutcome>)
+// `gate` ⇒ beside the clauses their pairs, the static gate's program (contract wfc D7).
+pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs), EWfOutcome>)
     ensures
-        r matches Ok(x) ==> loaded(&x, docs@, docs@.len() as int),
-        r matches Err(o) ==> failure_ok(o, bytes_seq(docs@), Seq::empty(), None),
+        r matches Ok((x, y)) ==> {
+            &&& loaded(&x, docs@, docs@.len() as int)
+            &&& gate ==> pairs_ok(&y, x.known@.p)
+        },
+        r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
 {
+    let sorts = ESorts::new();
+    let mut pairs = EPairs::new();
     let mut x = ELoad {
         code: ECode::new(),
         flag: Vec::new(),
+        count: 0,
+        starts: Vec::new(),
         known: Ghost(
             Known {
                 p: Seq::empty(),
@@ -359,12 +369,12 @@ pub fn load_docs(docs: &Vec<Vec<u8>>) -> (r: Result<ELoad, EWfOutcome>)
         }
     }
     let mut i = 0usize;
-    let mut ci = 0usize;
     while i < docs.len()
         invariant
+            sorts.ok(),
             i <= docs@.len(),
             loaded(&x, docs@, i as int),
-            ci == x.known@.p.len(),
+            gate ==> pairs_ok(&pairs, x.known@.p),
         decreases docs@.len() - i,
     {
         let doc = match read_doc(&docs[i]) {
@@ -376,34 +386,50 @@ pub fn load_docs(docs: &Vec<Vec<u8>>) -> (r: Result<ELoad, EWfOutcome>)
                 return Err(EWfOutcome::Input(EMcInput::Document(i)));
             },
         };
+        x.starts.push(x.count);
         let ghost p0 = x.known@.p;
         let ghost ds0 = x.ds@;
-        let ghost part = db_view(doc.arena.nodes@, doc.clauses@);
+        let EDoc { arena, clauses, docid, d } = doc;
+        let mut arena = arena;
+        let ghost part = db_view(arena.nodes@, clauses@);
         let mut c = 0usize;
         proof {
             assert(part.take(0) =~= Seq::empty());
             assert(p0 + part.take(0) =~= p0);
             assert(decoded_to(docs@, i as int));
         }
-        while c < doc.clauses.len()
+        while c < clauses.len()
             invariant
+                sorts.ok(),
                 i < docs@.len() <= usize::MAX,
                 decoded_to(docs@, i as int),
-                doc_ok(&doc),
-                part == db_view(doc.arena.nodes@, doc.clauses@),
-                c <= doc.clauses@.len(),
+                arena_ok(&arena),
+                db_valid(arena.nodes@, clauses@),
+                part == db_view(arena.nodes@, clauses@),
+                c <= clauses@.len(),
                 x.code.ok(),
                 known_ok(x.code.s.arena.nodes@, x.code.groups@, x.flag@, x.known@),
                 x.known@.p == p0 + part.take(c as int),
                 x.ds@ == ds0,
-                ci == x.known@.p.len(),
-            decreases doc.clauses@.len() - c,
+                x.count == x.known@.p.len(),
+                gate ==> pairs_ok(&pairs, x.known@.p),
+            decreases clauses@.len() - c,
         {
+            let ghost a = arena.nodes@;
+            let ghost p1 = x.known@.p;
             proof {
-                assert(clause_valid(doc.arena.nodes@, &doc.clauses@[c as int]));
-                assert(part[c as int] == clause_view(doc.arena.nodes@, &doc.clauses@[c as int]));
+                assert(clause_valid(a, &clauses@[c as int]));
+                assert(part[c as int] == clause_view(a, &clauses@[c as int]));
             }
-            match take_clause(&mut x.code, &mut x.flag, &doc.arena, &doc.clauses[c], ci, x.known) {
+            match take_clause(
+                &sorts,
+                &mut x.code,
+                &mut x.flag,
+                &arena,
+                &clauses[c],
+                x.count,
+                x.known,
+            ) {
                 Ok(k2) => {
                     x.known = k2;
                     proof {
@@ -413,28 +439,36 @@ pub fn load_docs(docs: &Vec<Vec<u8>>) -> (r: Result<ELoad, EWfOutcome>)
                 },
                 Err(e) => {
                     let o = match e {
-                        ETake::Shape => admission_outcome(true, &doc.docid, c),
-                        ETake::Safety => admission_outcome(false, &doc.docid, c),
+                        ETake::Shape => admission_outcome(true, &docid, c),
+                        ETake::Safety => admission_outcome(false, &docid, c),
                         ETake::Stop(e) => stop_outcome(e),
                     };
                     return Err(settle_failure(docs, i, o));
                 },
             }
-            if ci >= usize::MAX - 1 {
+            if gate {
+                if let Err(e) = pairs.take(&sorts, &mut arena, &clauses[c], x.count, Ghost(p1)) {
+                    return Err(settle_failure(docs, i, stop_outcome(e)));
+                }
+                proof {
+                    db_models_prefix(a, arena.nodes@, clauses@);
+                }
+            }
+            if x.count >= usize::MAX - 1 {
                 let o = stop_outcome(EStop::Bound(EResource::Work));
                 return Err(settle_failure(docs, i, o));
             }
-            ci += 1;
+            x.count += 1;
             c += 1;
         }
         proof {
             assert(part.take(c as int) =~= part);
-            crate::k2_load::db_of_push(ds0, doc.d@);
+            crate::k2_load::db_of_push(ds0, d@);
         }
-        x.ds = Ghost(ds0.push(doc.d@));
+        x.ds = Ghost(ds0.push(d@));
         i += 1;
     }
-    Ok(x)
+    Ok((x, pairs))
 }
 
 } // verus!

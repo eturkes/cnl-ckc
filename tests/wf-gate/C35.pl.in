@@ -1,0 +1,5 @@
+% S1: consultant-35's mixed Deps slot: a number in one clause, an individual in another.
+guideline_entity(actual,A,witness,countable) :- guideline_cardinality(actual,A,na,any0,1).
+guideline_entity(actual,'$guideline_id'(product,c35,1,ref(1),[X]),left,countable) :- guideline_cardinality(actual,A,u,exactly,X), guideline_entity(actual,A,seed,countable).
+guideline_entity(actual,'$guideline_id'(product,c35,1,ref(1),[Y]),right,countable) :- guideline_entity(actual,Y,witness,countable), \+ guideline_exclusion(k).
+guideline_exclusion(k) :- guideline_entity(actual,Z,left,countable), \+ guideline_entity(actual,Z,right,countable).

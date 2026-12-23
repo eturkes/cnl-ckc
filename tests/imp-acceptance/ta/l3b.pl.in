@@ -1,0 +1,9 @@
+% S1: An origin is ready.
+guideline_property(actual,'$guideline_id'(product,@DOC@,1,ref(1),[]),ready,pos).
+% S2: One statement holds deontic and classical-negation boxes.
+guideline_operator(actual,'$guideline_id'(context,@DOC@,2,box(1),[]),@op@) :- guideline_property(actual,'$guideline_id'(product,@DOC@,1,ref(1),[]),ready,pos), \+ guideline_exclusion(@DOC@).
+guideline_event('$guideline_id'(context,@DOC@,2,box(1),[]),'$guideline_id'(product,@DOC@,2,ref(1),[]),sleep) :- guideline_property(actual,'$guideline_id'(product,@DOC@,1,ref(1),[]),ready,pos), \+ guideline_exclusion(@DOC@).
+guideline_operator(actual,'$guideline_id'(context,@DOC@,2,box(2),[]),-) :- guideline_property(actual,'$guideline_id'(product,@DOC@,1,ref(1),[]),ready,pos), \+ guideline_exclusion(@DOC@).
+guideline_event('$guideline_id'(context,@DOC@,2,box(2),[]),'$guideline_id'(product,@DOC@,2,ref(2),[]),wait) :- guideline_property(actual,'$guideline_id'(product,@DOC@,1,ref(1),[]),ready,pos), \+ guideline_exclusion(@DOC@).
+% S3: The exclusion reads the bound classical-negation box, not its deontic sibling.
+guideline_exclusion(@DOC@) :- guideline_event(A,B,wait), guideline_operator(actual,A,-).

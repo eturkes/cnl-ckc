@@ -798,7 +798,7 @@ proof fn live_settled(
 pub const MAX_WORK: usize = 400_000_000;
 
 // The entry of a node in the fact table.
-fn entry_of(j: &EJoin, node: usize) -> (r: Option<usize>)
+pub fn entry_of(j: &EJoin, node: usize) -> (r: Option<usize>)
     requires
         at_ok(j.facts@, j.at@),
     ensures

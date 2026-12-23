@@ -197,7 +197,7 @@ pub fn finds(
 }
 
 // The goals of a negation read variables of its rule alone.
-proof fn naf_below(nodes: Seq<ENode>, pats: Seq<EPat>, r: ERule, n: ENaf)
+pub proof fn naf_below(nodes: Seq<ENode>, pats: Seq<EPat>, r: ERule, n: ENaf)
     requires
         rule_ok(nodes, pats, r),
         naf_ok(nodes, pats, r.body@, n),

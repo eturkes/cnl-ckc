@@ -4,7 +4,6 @@ use crate::k2_engine::{body_item_valid, body_items_valid};
 use crate::k2_term::*;
 #[cfg(verus_keep_ghost)]
 use crate::mc_safe::set_of;
-use crate::wf_chains::Chains;
 use crate::wf_compile::EGroup;
 #[cfg(verus_keep_ghost)]
 use crate::wf_compile::{group_ok, groups_ok};
@@ -12,6 +11,7 @@ use crate::wf_compile::{group_ok, groups_ok};
 use crate::wf_join::{prefix_refl, prefix_trans};
 use crate::wf_plan::*;
 use crate::wf_rules::*;
+use crate::wf_skew::{ESkew, ETally};
 use crate::wf_terms::*;
 #[cfg(verus_keep_ghost)]
 use crate::wf_verdict::groups_of;
@@ -20,57 +20,8 @@ use vstd::prelude::*;
 verus! {
 
 // Every group → its rule (contract wfc D5). The join order reads two counts per literal: the unit
-// facts with its constants + the bodies that use them; a guess, so no count carries a proof.
-struct ETally {
-    ch: Chains,
-    n: Vec<usize>,
-}
-
-impl ETally {
-    spec fn ok(&self) -> bool {
-        self.ch.ok() && self.n@.len() == self.ch.key@.len()
-    }
-
-    fn new() -> (t: ETally)
-        ensures
-            t.ok(),
-    {
-        ETally { ch: Chains::new(), n: Vec::new() }
-    }
-
-    fn count(&self, k: u64) -> (c: usize)
-        requires
-            self.ok(),
-    {
-        let e = self.ch.first(k);
-        if e == 0 {
-            0
-        } else {
-            self.n[(e - 1) as usize]
-        }
-    }
-
-    fn bump(&mut self, k: u64)
-        requires
-            old(self).ok(),
-        ensures
-            final(self).ok(),
-    {
-        let e = self.ch.first(k);
-        if e == 0 {
-            if self.ch.push(k) {
-                self.n.push(1);
-            }
-        } else {
-            let i = (e - 1) as usize;
-            let c = self.n[i];
-            if c < usize::MAX {
-                self.n.set(i, c + 1);
-            }
-        }
-    }
-}
-
+// facts with its constants + the bodies that use them; the static gate's own guess = `wf_skew`. No
+// count carries a proof.
 // The literal's constants as a key: the pattern of its ground arguments + their nodes.
 fn constants(
     s: &ETerms,
@@ -250,7 +201,7 @@ proof fn rules_pats(nodes: Seq<ENode>, a: Seq<EPat>, b: Seq<EPat>, rules: Seq<ER
     }
 }
 
-pub fn plan_all(s: &ETerms, groups: Vec<EGroup>) -> (r: Option<(Vec<EPat>, Vec<ERule>)>)
+pub fn plan_all(s: &ETerms, groups: Vec<EGroup>, skew: bool) -> (r: Option<(Vec<EPat>, Vec<ERule>)>)
     requires
         terms_ok(s),
         groups_ok(s.arena.nodes@, groups@),
@@ -262,6 +213,11 @@ pub fn plan_all(s: &ETerms, groups: Vec<EGroup>) -> (r: Option<(Vec<EPat>, Vec<E
     let ghost nodes = s.arena.nodes@;
     let ghost g0 = groups@;
     let n = groups.len();
+    let mut k = if skew {
+        ESkew::new(s, &groups)
+    } else {
+        ESkew::off()
+    };
     let mut c = ECounts {
         pats: Vec::new(),
         uses: ETally::new(),
@@ -323,6 +279,7 @@ pub fn plan_all(s: &ETerms, groups: Vec<EGroup>) -> (r: Option<(Vec<EPat>, Vec<E
             nodes == s.arena.nodes@,
             groups_ok(nodes, g0),
             counts_ok(&c),
+            k.ok(),
             rules@.len() + back@.len() == g0.len(),
             forall|q: int| 0 <= q < back@.len() ==> #[trigger] back@[q] == g0[g0.len() - 1 - q],
             forall|q: int| 0 <= q < rules@.len() ==> group_of(#[trigger] rules@[q]) == g0[q],
@@ -338,7 +295,7 @@ pub fn plan_all(s: &ETerms, groups: Vec<EGroup>) -> (r: Option<(Vec<EPat>, Vec<E
             assert(group_ok(nodes, g0[r0.len() as int]));
         }
         let w = weights(s, &g, &mut c);
-        let r = match plan(s, &mut pats, g, &w) {
+        let r = match plan(s, &mut pats, g, &w, &mut k) {
             Some(r) => r,
             None => {
                 return None;

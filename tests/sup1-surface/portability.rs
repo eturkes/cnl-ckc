@@ -236,6 +236,11 @@ fn p6_swi_native_portability_all_contract_fact_sets() {
                 &mut manifest,
             );
         }
+        let compiled: String = manifest
+            .split_inclusive('\n')
+            .filter(|row| !row.contains("/dependent.pl\t"))
+            .collect();
+        assert_ne!(compiled, manifest);
         write(cwd.join("manifest.tsv"), manifest);
         let enabled = world.patient && world.dates.iter().any(|d| earlier(d));
         let goals = vec![
@@ -275,15 +280,39 @@ fn p6_swi_native_portability_all_contract_fact_sets() {
                 &format!("{}/native=edge oracle", id),
             );
         }
+        // The hand-written `dependent` reads an identity with Deps, which no admitted clause does
+        // (contract wfc D6); without it the compiled composition passes.
         let scan = native(&cwd, &["v1", "recursion-check", "manifest.tsv"]);
-        checks.require(
-            scan.success() && scan.stdout.starts_with("ace_to_pl recursion ok "),
-            format!(
-                "{} finite composition recursion scan: {}",
-                world.name,
-                scan.describe()
+        checks.output(
+            &scan,
+            &Run::err(
+                1,
+                "ace_to_pl_error(proof,admission(shape,clause(dependent,2))).\n",
             ),
+            &format!("{} composition with an unshaped rule", world.name),
         );
+        write(cwd.join("compiled.tsv"), compiled);
+        let scan = native(&cwd, &["v1", "recursion-check", "compiled.tsv"]);
+        if world.name == "compound-date" {
+            // `date(2022,12,28)` is no term of the schema either (G1).
+            checks.output(
+                &scan,
+                &Run::err(
+                    1,
+                    "ace_to_pl_error(proof,admission(shape,clause(consumer,2))).\n",
+                ),
+                "compound-date composition with an unshaped fact",
+            );
+        } else {
+            checks.require(
+                scan.success() && scan.stdout.starts_with("ace_to_pl recursion ok "),
+                format!(
+                    "{} finite composition recursion scan: {}",
+                    world.name,
+                    scan.describe()
+                ),
+            );
+        }
     }
     checks.finish("P6 17 finite worlds × 14 goals; native = SWI = direct date/patient oracle");
 }

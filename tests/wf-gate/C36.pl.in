@@ -1,0 +1,5 @@
+% S1: consultant-36's mixed Deps slot joined through a rigid origin the symbolic patient cannot carry.
+guideline_entity(actual,'$guideline_id'(product,c36,9,ref(1),[]),root,countable).
+guideline_pp(actual,'$guideline_id'(product,c36,1,ref(1),[X]),a,'$guideline_id'(product,c36,9,ref(1),[])) :- guideline_cardinality(actual,Q,na,exactly,X), guideline_entity(actual,Q,quantity,countable).
+guideline_pp(actual,'$guideline_id'(product,c36,1,ref(1),[Y]),b,'$guideline_id'(product,c36,9,ref(1),[])) :- guideline_entity(actual,Y,seed,countable).
+guideline_exclusion(k) :- guideline_pp(actual,Z,a,'$guideline_id'(product,c36,9,ref(1),[])), guideline_pp(actual,Z,b,'$guideline_id'(product,c36,9,ref(1),[])), \+ guideline_exclusion(k).

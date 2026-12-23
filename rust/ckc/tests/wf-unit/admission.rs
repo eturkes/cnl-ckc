@@ -240,10 +240,6 @@ fn p4_safety_bind_before_read_including_naf_locals() {
             "guideline_event(actual,X,v) :- guideline_event(actual,X,w)",
         ),
         (
-            "guideline_unit(actual,r,Y) :- guideline_product(exactly,X,exactly,1,exactly,Y), guideline_unit(actual,u,X)",
-            "guideline_unit(actual,r,Y) :- guideline_unit(actual,u,X), guideline_product(exactly,X,exactly,1,exactly,Y)",
-        ),
-        (
             "guideline_exclusion(k) :- guideline_satisfies(exactly,X,geq,1), guideline_unit(actual,u,X)",
             "guideline_exclusion(k) :- guideline_unit(actual,u,X), guideline_satisfies(exactly,X,geq,1)",
         ),
@@ -275,6 +271,18 @@ fn p4_safety_bind_before_read_including_naf_locals() {
         rejects(bad, "safety");
         accepts(good);
     }
+    rejects(
+        "guideline_unit(actual,r,Y) :- guideline_product(exactly,X,exactly,1,exactly,Y), guideline_unit(actual,u,X)",
+        "safety",
+    );
+    // Its safe order passes admission; the gate behind it reads r + u as one patient. B = the
+    // clause's second letter: the head's Y is A.
+    assert_eq!(
+        knowledge(
+            "guideline_unit(actual,r,Y) :- guideline_unit(actual,u,X), guideline_product(exactly,X,exactly,1,exactly,Y)"
+        ),
+        Some(refused("growth_cycle([step(clause(k,2),item(0),[B])])"))
+    );
 }
 
 #[test]

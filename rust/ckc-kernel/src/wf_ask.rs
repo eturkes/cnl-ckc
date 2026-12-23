@@ -27,6 +27,7 @@ use crate::wf_plan::*;
 #[cfg(verus_keep_ghost)]
 use crate::wf_rename::{clause_below, rename_clause, rename_item, renames, upto_has};
 use crate::wf_rules::*;
+use crate::wf_skew::ESkew;
 use crate::wf_standard::*;
 use crate::wf_terms::*;
 #[cfg(verus_keep_ghost)]
@@ -87,7 +88,7 @@ pub fn unsettled() -> (o: EWfOutcome)
 pub fn read_ask(src: &ESrc) -> (r: Result<EAskd, EWfOutcome>)
     ensures
         r matches Ok(x) ==> asked_ok(&x) && asked_by(&x, src@),
-        r matches Err(o) ==> failure_ok(o, Seq::empty(), Seq::empty(), Some(src@)),
+        r matches Err(o) ==> call_failed(o, Seq::empty(), Seq::empty(), Some(src@)),
 {
     let mut arena = ETermArena { nodes: Vec::new() };
     let query = match custody_exec(&mut arena, src) {
@@ -115,16 +116,14 @@ pub fn admit_ask(x: &EAskd) -> (r: Result<(), EWfOutcome>)
         asked_ok(x),
     ensures
         r is Ok ==> safe_question(question(x)) && safe_clause(question_clause(question(x))),
-        r matches Err(o) ==> halts(o),
+        r matches Err(o) ==> call_ends(o, true),
 {
     match question_check(&x.arena, &x.q, Ghost(question(x)), x.n) {
         Ok(_) => Ok(()),
         Err(EUnsafe::Goal(i)) => {
-            let o = crate::wf_out::goal_row(i);
-            proof {
-                assert(row_out(Row::Refused(Refusal::Goal(i as nat))) == o@);
-            }
-            Err(EWfOutcome::Refused(o))
+            let o = EWfOutcome::Refused(crate::wf_out::goal_row(i));
+            assert(carries(o, Row::Refused(Refusal::Goal(i as nat))));
+            Err(o)
         },
         // Custody lets no row through whose variable no goal names.
         Err(EUnsafe::Row(_)) => Err(unsettled()),
@@ -526,9 +525,10 @@ fn arrange(
         }
         return ok;
     }
+    let mut own = ESkew::off();
     let i = match ready_test(s, body, used, flags, Ghost(b)) {
         Some(i) => i,
-        None => match pick(s, body, w, used, flags, k > 0) {
+        None => match pick(s, body, w, &mut own, used, flags, k > 0) {
             Some(i) => i,
             None => {
                 return false;

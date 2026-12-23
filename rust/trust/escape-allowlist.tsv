@@ -1,4 +1,5 @@
 path	token	count	trimmed_line
+ckc-kernel/src/k2_impl.rs	admit	1	match crate::wf_warm::admit(&docs) {
 ckc-kernel/src/k3_sound.rs	#[path	1	#[path = "k3_sound_body.rs"]
 ckc-kernel/src/k3_sound.rs	#[path	1	#[path = "k3_sound_bound.rs"]
 ckc-kernel/src/k3_sound.rs	#[path	1	#[path = "k3_sound_clear.rs"]
@@ -32,6 +33,8 @@ ckc-kernel/src/wf_seam.rs	#[path	1	#[path = "../../ckc/tests/wf-unit/exercise.rs
 ckc-kernel/src/wf_seam.rs	#[path	1	#[path = "../../ckc/tests/wf-unit/frozen.rs"]
 ckc-kernel/src/wf_seam.rs	#[path	1	#[path = "../../ckc/tests/wf-unit/reference.rs"]
 ckc-kernel/src/wf_seam.rs	#[path	1	#[path = "../../ckc/tests/wf-unit/scenes.rs"]
+ckc-kernel/src/wf_warm.rs	admit	1	match admit(docs) {
+ckc-kernel/src/wf_warm.rs	admit	1	pub fn admit(docs: &Vec<Vec<u8>>) -> (r: Result<ELoad, EWfOutcome>)
 ckc-spec/src/check.rs	external	1	"# format: id<TAB>file<TAB>page<TAB>section<TAB>status\n# status: ace(<docid>) | restates(<id>) | uncovered(<class>: <one-clause reason>) | pending\n# uncovered classes: heading | process | external | aim | descriptive | notice | inexpressible\n"@,
 ckc-spec/src/check.rs	external	1	||| c == ascii("external"@)
 ckc-spec/src/v1text.rs	admit	1	// Traces admit '$VAR'/1 as an ordinary compound: their writer runs

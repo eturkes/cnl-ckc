@@ -189,7 +189,7 @@ pub fn step(h: u64, x: u64) -> (r: u64)
     h.wrapping_mul(1099511628211).wrapping_add(x)
 }
 
-fn hash_bytes(h: u64, s: &Vec<u8>) -> (r: u64)
+pub fn hash_bytes(h: u64, s: &Vec<u8>) -> (r: u64)
     ensures
         r == mix_bytes(h, s@),
 {

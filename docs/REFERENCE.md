@@ -150,7 +150,9 @@ base:
   8. derives and discharges every document's proof obligations, alone
      and as one co-loaded composition whose manifest is pinned to the
      guideline's whole document set;
-  9. scans that composition for left recursion;
+  9. runs `recursion-check` over that composition: no left recursion,
+     each clause inside the form that the patient check admits, and no
+     loop through a negation and no endless construction for any patient;
   10. re-derives each committed query artifact twice and
       byte-compares it: compiled query, answer, and proof trace.
       Every clause node of a trace must join exactly one committed clause
@@ -525,15 +527,48 @@ that search: the replay never proves an obligation through a negation
 that stays undecided in the loaded composition. Co-loading therefore cannot break a document's derivations, and the engine evaluates negation-as-failure against the composition it will actually run in. The replay does not isolate documents: a rule in one document can derive another document's obligation head, so the per-document replay above is the check that each document's own clauses suffice. The check reports
 `ace_to_pl aggregate ok <N> documents <G> obligations`.
 
-`ckc v1 recursion-check <manifest>` loads that same composition and
-ignores the payload column. It proves that no clause head unifies with its own
-leftmost body goal, renaming the goal apart first the way SLD renames a
-clause. A match rejects as `proof, left_recursive(Site, Name, Arity)`,
-where `Site` is the offending clause's own `sentence(DocId, S)` when it
-carries one. The scan is structural, so its verdict is load-order
-independent. It reports
+`ckc v1 recursion-check <manifest>` loads that same composition. Each
+payload file must be readable, but its content has no effect. The command
+makes three checks, in this order:
+
+1. No clause head unifies with its own leftmost body goal. The check
+   renames the goal apart first, the way SLD renames a clause. A match
+   rejects as `proof, left_recursive(Site, Name, Arity)`, where `Site`
+   is the offending clause's own `sentence(DocId, S)` when it carries
+   one.
+2. Each clause has the form that the check of a patient's answers admits.
+   Each argument position takes one sort of value: a context or an
+   individual, a vocabulary atom, an integer, or a part of an amount (a
+   number, or an atom such as `exactly`). The body binds each variable of
+   the head. An earlier goal binds each variable that a built-in reads and
+   each variable that a negation shares with the rest of the clause. A
+   variable that occurs in one negation alone takes its values there. A
+   clause outside this form rejects as
+   `proof, admission(shape, clause(DocId, N))` or
+   `proof, admission(safety, clause(DocId, N))`. `N` counts the clauses of
+   the document from 0, the two header records included.
+3. The static gate passes. It reads the clauses alone and covers each
+   patient whose facts the check admits: no statement can depend on its
+   own negation, and no chain of rules can build new referents or new
+   numbers without end. The gate can refuse a composition that no patient
+   breaks, and never accepts one that some patient breaks. A loop through
+   a negation rejects as `proof, negative_cycle([Edge, …])`. Each
+   `edge(Consumer, Position, Producer, Sign)` names a clause, the body
+   position at which it reads the next clause of the loop, that next
+   clause, and `pos` or `neg`. An endless construction rejects as
+   `proof, growth_cycle([Step, …])`. Each `step(Clause, item(I), Variables)`
+   names a clause, the body position that it reads, and the variables that
+   carry the referent or the number. Positions count from 0:
+   `item(I)` is item `I` of the body and `naf(I, J)` is goal `J` of the
+   negation at item `I`.
+
+The verdict does not depend on the load order; the named clause or loop can.
+The check reports
 `ace_to_pl recursion ok <N> documents <M> rule clauses`; the count
-names what it read.
+names what it read. The kernel proves what this report promises: for each
+admitted patient, the composition has a finite set of derivable facts and
+one meaning in which each fact is true or false. A program that loads
+another set of documents must run the check again on that set.
 
 Payloads are evidence, not authority: the gate checks `<G>` against the
 composition rather than take it from the payload stream. Before the
@@ -563,7 +598,7 @@ promise. Facts and derived heads share one vocabulary by design; that
 is what lets one document's rules consume another's clauses. The same
 sharing lets an authored rule whose consequent entity feeds its own
 antecedent form a cycle. Under naive SLD such a corpus can diverge in
-one clause order and succeed in another. Tabling or bottom-up evaluation removes that clause-order dependence when the recursion reaches finitely many terms; a recursion that builds ever deeper Skolem terms can still run without end. This repository's own gates are
+one clause order and succeed in another. Tabling or bottom-up evaluation removes that clause-order dependence when the recursion reaches finitely many terms; the static gate refuses a recursion that builds ever deeper Skolem terms. This repository's own gates are
 fail-closed against divergence: the check proves every obligation under
 the bounded search above. Those bounds cut a divergent branch, and the
 check reports it as a failed obligation instead of hanging. Left
@@ -571,7 +606,7 @@ recursion — a head that unifies with its own leftmost body goal — is
 the shape that makes an open query's termination depend on load order.
 The gate checks it rather than asserts its absence. Every
 `ckc check` runs `recursion-check` over the loaded composition and
-rejects one, printing the rule-clause count that it scanned. The shipped corpus holds none.
+rejects one, printing the count of rule clauses that it read. The shipped corpus holds none.
 The compiler writes each rule body binding-first: a goal that waits
 on a value runs after the goal that binds it. A comparison or an
 arithmetic built-in waits on its inputs. Any other schema goal except an
@@ -673,7 +708,9 @@ guidance states today's date or no date.
 
 The documents use `\+` for negation as failure. Under tabling, `\+` is
 correct when no goal depends on its own negation. For a recursion
-through negation, SWI-Prolog gives an answer and no warning. The gate
+through negation, SWI-Prolog gives an answer and no warning.
+`ckc v1 recursion-check` refuses a composition in which some patient's
+facts can close such a recursion. The gate also
 checks the corpus with the patient worlds in `tests/consumer/` and the
 patient world of `tests/queries/green/dose-arithmetic`: it evaluates
 each composition again with `tnot/1` in place of `\+`, under the
@@ -1309,16 +1346,10 @@ sentence, in this order:
 
 The `subject` and `consequent` checks read the first negation of the consequent that denies the exclusion verb. A second such negation counts as one more condition.
 
-`ckc v1 recursion-check` adds one composition check. When the
-composition holds an exclusion record, no clause body may hold a
-`guideline_operator/3` goal whose operator is `should`, `must`, `may`
-or a variable; the check rejects with class `proof` as
-`scope_condition(Site)`. The guards then add no loop: no clause can
-depend on a guarded edge, so an exclusion depends only on clauses
-without a guard. The check covers the composition that it reads; a
-program that loads another set of documents must run it again on that
-set. It does not prove that the other negations of the documents
-terminate.
+The guards add negations to the composition. The static gate of
+`ckc v1 recursion-check` refuses a composition in which an exclusion can
+depend on a statement that the same exclusion guards, through any number
+of documents (section "Compiled Prolog schema").
 
 ### Superseded statements
 

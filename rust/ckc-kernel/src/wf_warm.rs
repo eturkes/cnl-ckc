@@ -1,19 +1,19 @@
 use crate::k2_term::*;
-#[cfg(verus_keep_ghost)]
-use crate::mc_subst::extends;
 use crate::wf_ask::*;
 use crate::wf_compile::{ECode, EStop};
 #[cfg(verus_keep_ghost)]
-use crate::wf_compile::{groups_grow, groups_ok, seated};
-use crate::wf_eval::{EPass, EState};
+use crate::wf_compile::{groups_grow, groups_ok};
 #[cfg(verus_keep_ghost)]
-use crate::wf_eval::{passing, passing_grow};
+use crate::wf_eval::passing;
+use crate::wf_eval::{EPass, EState};
 use crate::wf_inst::EInst;
 use crate::wf_join::*;
 use crate::wf_load::*;
 use crate::wf_model::*;
 #[cfg(verus_keep_ghost)]
 use crate::wf_names::{flags_keep, flags_wait};
+#[cfg(verus_keep_ghost)]
+use crate::wf_pairs::gate_clears;
 use crate::wf_patient::*;
 #[cfg(verus_keep_ghost)]
 use crate::wf_plan::{group_of, rule_ok, rules_ok};
@@ -23,6 +23,7 @@ use crate::wf_rules::*;
 use crate::wf_run::*;
 #[cfg(verus_keep_ghost)]
 use crate::wf_settled::{settled_wfm, settles};
+use crate::wf_sorts::ESorts;
 use crate::wf_stand::*;
 use crate::wf_standard::*;
 use crate::wf_terms::*;
@@ -68,6 +69,7 @@ pub struct EBase {
 pub open spec fn base_set(b: &EBase) -> bool {
     &&& world_ok(&b.s, b.pats@, b.rules@, &b.j, b.insts@)
     &&& b.j.n == b.j.facts@.len()
+    &&& !b.j.may.on
     &&& b.low <= b.j.facts@.len()
     &&& base_ok(b.s.arena.nodes@, b.rules@, b.j.facts@, b.low as int)
     &&& handled(
@@ -211,30 +213,25 @@ fn bound(e: EResource) -> (o: EWfOutcome)
     stop_outcome(EStop::Bound(e))
 }
 
-// The load without the static gate: the kernel's own test seam (contract wfc P6), never a public
-// surface.
-pub(crate) fn load_ungated(docs: &Vec<Vec<u8>>) -> (r: Result<EWarm, EWfOutcome>)
+// The admitted documents' own run: what they give every patient.
+fn open_base(docs: &Vec<Vec<u8>>, x: ELoad) -> (r: Result<EWarm, EWfOutcome>)
+    requires
+        loaded(&x, docs@, docs@.len() as int),
     ensures
         r matches Ok(k) ==> k.src() == bytes_seq(docs@) && knowledge_loads(k.src()),
-        r matches Err(o) ==> failure_ok(o, bytes_seq(docs@), Seq::empty(), None),
+        r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
 {
-    let x = match load_docs(docs) {
-        Ok(x) => x,
-        Err(o) => {
-            return Err(o);
-        },
-    };
     proof {
         loads(docs@, &x);
     }
     let ghost groups = x.code.groups@;
     let ghost ds = x.ds@;
     let ghost known = x.known@;
-    let ELoad { code, flag, known: _, ds: _ } = x;
+    let ELoad { code, flag, count: _, starts: _, known: _, ds: _ } = x;
     let ECode { s, groups: gs, ix: _ } = code;
     let mut s = s;
     let ghost s0 = s;
-    let (pats, rules) = match crate::wf_weigh::plan_all(&s, gs) {
+    let (pats, rules) = match crate::wf_weigh::plan_all(&s, gs, false) {
         Some(v) => v,
         None => {
             return Err(unsettled());
@@ -288,12 +285,59 @@ pub(crate) fn load_ungated(docs: &Vec<Vec<u8>>) -> (r: Result<EWarm, EWfOutcome>
     Ok(EWarm { base })
 }
 
-pub fn load(docs: &Vec<Vec<u8>>) -> (r: Result<EWarm, EWfOutcome>)
+// The load without the static gate: the kernel's own test seam (contract wfc P6), never a public
+// surface.
+pub(crate) fn load_ungated(docs: &Vec<Vec<u8>>) -> (r: Result<EWarm, EWfOutcome>)
     ensures
         r matches Ok(k) ==> k.src() == bytes_seq(docs@) && knowledge_loads(k.src()),
-        r matches Err(o) ==> failure_ok(o, bytes_seq(docs@), Seq::empty(), None),
+        r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
 {
-    load_ungated(docs)
+    match load_docs(docs, false) {
+        Ok((x, _)) => open_base(docs, x),
+        Err(o) => Err(o),
+    }
+}
+
+// Admission, then the static gate.
+pub fn admit(docs: &Vec<Vec<u8>>) -> (r: Result<ELoad, EWfOutcome>)
+    ensures
+        r matches Ok(x) ==> {
+            &&& loaded(&x, docs@, docs@.len() as int)
+            &&& knowledge_loads(bytes_seq(docs@))
+            &&& gated(bytes_seq(docs@))
+        },
+        r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
+{
+    let (x, pairs) = match load_docs(docs, true) {
+        Ok(v) => v,
+        Err(o) => {
+            return Err(o);
+        },
+    };
+    let t = ESorts::new();
+    if let Err(e) = crate::wf_pairs::judge(&t, pairs, Ghost(x.known@.p)) {
+        return Err(crate::wf_cycle::gate_outcome(&t, docs, &x.starts, e));
+    }
+    proof {
+        loads(docs@, &x);
+        gate_clears(bytes_seq(docs@), x.ds@);
+    }
+    Ok(x)
+}
+
+pub fn load(docs: &Vec<Vec<u8>>) -> (r: Result<EWarm, EWfOutcome>)
+    ensures
+        r matches Ok(k) ==> {
+            &&& k.src() == bytes_seq(docs@)
+            &&& knowledge_loads(k.src())
+            &&& gated(k.src())
+        },
+        r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
+{
+    match admit(docs) {
+        Ok(x) => open_base(docs, x),
+        Err(o) => Err(o),
+    }
 }
 
 // --- a call on the open store ---
@@ -342,6 +386,7 @@ proof fn core_same(a: &EJoin, b: &EJoin, nodes: Seq<ENode>, pats: Seq<EPat>, rul
         b.recs@ == a.recs@,
         b.rix.ok(),
         b.rix.key@ == a.rix.key@,
+        b.may == a.may,
     ensures
         b.core_ok(nodes, pats, rules),
 {
@@ -410,11 +455,6 @@ fn restore(
         reveal(world_ok);
         assert(world_ok(&c.s, c.pats@, c.rules@, &c.j, c.insts@));
     }
-}
-
-pub open spec fn own_ok(nodes: Seq<ENode>, own: Seq<usize>) -> bool {
-    forall|k: int|
-        0 <= k < own.len() ==> (#[trigger] own[k]) < nodes.len() && ground(term_of(nodes, own[k]))
 }
 
 // The stored instances' heads join the table.
@@ -515,6 +555,7 @@ fn feed_own(c: &mut EBase, own: &Vec<usize>) -> (ok: bool)
         world_ok(&old(c).s, old(c).pats@, old(c).rules@, &old(c).j, old(c).insts@),
         closed_in(old(c).j.facts@, old(c).insts@),
         own_ok(old(c).s.arena.nodes@, own@),
+        !old(c).j.may.on,
     ensures
         final(c).src == old(c).src,
         final(c).ds == old(c).ds,
@@ -566,10 +607,14 @@ fn feed_own(c: &mut EBase, own: &Vec<usize>) -> (ok: bool)
             world_ok(&c.s, c.pats@, c.rules@, &c.j, c.insts@),
             c.j.n == c0.j.n,
             own_ok(c.s.arena.nodes@, own@),
+            !c0.j.may.on,
             closed_in(c.j.facts@, c.insts@),
         decreases own@.len() - k,
     {
         let ghost j1 = c.j;
+        proof {
+            world_parts(&c.s, c.pats@, c.rules@, &c.j, c.insts@);
+        }
         let ok = add_fact(&c.s, &c.pats, &c.rules, &mut c.j, own[k], Ghost(c.insts@));
         proof {
             later_trans(&c0.j, &j1, &c.j);
@@ -588,19 +633,6 @@ fn feed_own(c: &mut EBase, own: &Vec<usize>) -> (ok: bool)
         k += 1;
     }
     true
-}
-
-proof fn closed_longer(a: Seq<usize>, b: Seq<usize>, i: EInst)
-    requires
-        a.is_prefix_of(b),
-        inst_closed(a, i),
-    ensures
-        inst_closed(b, i),
-{
-    assert forall|h: int| 0 <= h < i.heads@.len() implies b.contains(#[trigger] i.heads@[h]) by {
-        let f = choose|f: int| 0 <= f < a.len() && a[f] == i.heads@[h];
-        assert(b[f] == a[f]);
-    }
 }
 
 // The enumerated world at a later size of the store.
@@ -1204,8 +1236,9 @@ fn question_in(ask: &EAsk) -> (r: Result<Option<EAskd>, EWfOutcome>)
     ensures
         r matches Ok(Some(x)) ==> asked_ok(&x),
         r matches Ok(None) ==> !(ask is Answers),
+        r matches Ok(Some(_)) ==> asked(*ask) is Some,
         r matches Ok(Some(x)) ==> (ask matches EAsk::Answers(q, _, _) ==> asked_by(&x, q@)),
-        r matches Err(o) ==> failure_ok(o, Seq::empty(), Seq::empty(), asked(*ask)),
+        r matches Err(o) ==> call_failed(o, Seq::empty(), Seq::empty(), asked(*ask)),
 {
     match ask {
         EAsk::Model(_) => Ok(None),

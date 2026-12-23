@@ -3,6 +3,9 @@ use crate::mc_subst::match_term;
 #[cfg(verus_keep_ghost)]
 use crate::mc_subst::{extends, sub_ok};
 use crate::wf_chains::Chains;
+use crate::wf_may::EMay;
+#[cfg(verus_keep_ghost)]
+use crate::wf_may::*;
 use crate::wf_rules::*;
 use crate::wf_terms::ETerms;
 #[cfg(verus_keep_ghost)]
@@ -42,6 +45,8 @@ pub struct EJoin {
     pub ix: EIndex,
     pub recs: Vec<ERec>,  // the partial matches over the facts read
     pub rix: Chains,  // recs keyed by their next literal
+    // What can hold: a partial match that waits for anything else is dropped.
+    pub may: EMay,
 }
 
 // Work bounds (contract wfc D5): reaching one ends the run as `resource(work)`.
@@ -175,7 +180,23 @@ pub open spec fn has_rec(recs: Seq<ERec>, g: int, i: int, m: Map<nat, Term>) -> 
         )
 }
 
-// A match of i positives: a full one is handed out, a partial one stored.
+// Under m the literal at place i can never hold.
+pub open spec fn lost(
+    nodes: Seq<ENode>,
+    pos: Seq<ELit>,
+    i: int,
+    m: Map<nat, Term>,
+    poss: ISet<Term>,
+) -> bool {
+    !poss.contains(apply(term_of(nodes, pos[i].root), m))
+}
+
+pub open spec fn facts_in(nodes: Seq<ENode>, facts: Seq<usize>, poss: ISet<Term>) -> bool {
+    forall|f: int| 0 <= f < facts.len() ==> poss.contains(term_of(nodes, #[trigger] facts[f]))
+}
+
+// A match of i positives: a full one is handed out, a partial one stored unless what it waits for
+// can never hold.
 pub open spec fn found(
     recs: Seq<ERec>,
     out: Seq<ERec>,
@@ -183,9 +204,12 @@ pub open spec fn found(
     g: int,
     i: int,
     m: Map<nat, Term>,
+    nodes: Seq<ENode>,
+    pos: Seq<ELit>,
+    poss: ISet<Term>,
 ) -> bool {
     if i < k {
-        has_rec(recs, g, i, m)
+        has_rec(recs, g, i, m) || lost(nodes, pos, i, m, poss)
     } else {
         has_rec(out, g, i, m)
     }
@@ -203,13 +227,14 @@ pub proof fn has_rec_mono(a: Seq<ERec>, b: Seq<ERec>, g: int, i: int, m: Map<nat
     assert(b[r] == a[r]);
 }
 
-// Every partial match over the facts read is stored.
+// Every partial match over the facts read is stored, unless it waits for what can never hold.
 pub open spec fn joined(
     nodes: Seq<ENode>,
     rules: Seq<ERule>,
     facts: Seq<usize>,
     n: int,
     recs: Seq<ERec>,
+    poss: ISet<Term>,
 ) -> bool {
     forall|g: int, i: int, m: Map<nat, Term>|
         0 <= g < rules.len() && 0 <= i < rules[g].pos@.len() && #[trigger] reads(
@@ -220,7 +245,7 @@ pub open spec fn joined(
             0,
             i,
             m,
-        ) ==> has_rec(recs, g, i, m)
+        ) ==> has_rec(recs, g, i, m) || lost(nodes, rules[g].pos@, i, m, poss)
 }
 
 // Every match that extends th past fact f at positive i1 - 1 is found.
@@ -235,9 +260,10 @@ pub open spec fn served(
     f: usize,
     recs: Seq<ERec>,
     out: Seq<ERec>,
+    poss: ISet<Term>,
 ) -> bool {
     forall|i: int, m: Map<nat, Term>|
-        #![trigger found(recs, out, pos.len() as int, g, i, m)]
+        #![trigger found(recs, out, pos.len() as int, g, i, m, nodes, pos, poss)]
         i1 <= i <= pos.len() && extends(m, th) && apply(term_of(nodes, pos[i1 - 1].root), m)
             == term_of(nodes, facts[f as int]) && reads(nodes, pos, facts, n, i1, i, m) ==> found(
             recs,
@@ -246,6 +272,9 @@ pub open spec fn served(
             g,
             i,
             m,
+            nodes,
+            pos,
+            poss,
         )
 }
 
@@ -260,17 +289,18 @@ proof fn served_mono(
     f: usize,
     a: (Seq<ERec>, Seq<ERec>),
     b: (Seq<ERec>, Seq<ERec>),
+    poss: ISet<Term>,
 )
     requires
-        served(nodes, pos, facts, n, g, i1, th, f, a.0, a.1),
+        served(nodes, pos, facts, n, g, i1, th, f, a.0, a.1, poss),
         a.0.is_prefix_of(b.0),
         a.1.is_prefix_of(b.1),
     ensures
-        served(nodes, pos, facts, n, g, i1, th, f, b.0, b.1),
+        served(nodes, pos, facts, n, g, i1, th, f, b.0, b.1, poss),
 {
     let k = pos.len() as int;
     assert forall|i: int, m: Map<nat, Term>|
-        #![trigger found(b.0, b.1, k, g, i, m)]
+        #![trigger found(b.0, b.1, k, g, i, m, nodes, pos, poss)]
         i1 <= i <= pos.len() && extends(m, th) && apply(term_of(nodes, pos[i1 - 1].root), m)
             == term_of(nodes, facts[f as int]) && reads(
             nodes,
@@ -280,10 +310,12 @@ proof fn served_mono(
             i1,
             i,
             m,
-        ) implies found(b.0, b.1, k, g, i, m) by {
-        assert(found(a.0, a.1, k, g, i, m));
+        ) implies found(b.0, b.1, k, g, i, m, nodes, pos, poss) by {
+        assert(found(a.0, a.1, k, g, i, m, nodes, pos, poss));
         if i < k {
-            has_rec_mono(a.0, b.0, g, i, m);
+            if has_rec(a.0, g, i, m) {
+                has_rec_mono(a.0, b.0, g, i, m);
+            }
         } else {
             has_rec_mono(a.1, b.1, g, i, m);
         }
@@ -301,9 +333,10 @@ pub open spec fn extended(
     th: Map<nat, Term>,
     recs: Seq<ERec>,
     out: Seq<ERec>,
+    poss: ISet<Term>,
 ) -> bool {
     forall|i: int, m: Map<nat, Term>|
-        #![trigger found(recs, out, pos.len() as int, g, i, m)]
+        #![trigger found(recs, out, pos.len() as int, g, i, m, nodes, pos, poss)]
         i0 <= i <= pos.len() && extends(m, th) && reads(nodes, pos, facts, n, i0, i, m) ==> found(
             recs,
             out,
@@ -311,6 +344,9 @@ pub open spec fn extended(
             g,
             i,
             m,
+            nodes,
+            pos,
+            poss,
         )
 }
 
@@ -490,6 +526,8 @@ impl EJoin {
         &&& self.n <= self.facts@.len()
         &&& index_ok(nodes, pats, self.facts@, self.n as int, &self.ix)
         &&& recs_ok(nodes, pats, rules, self.facts@, self.n as int, self.recs@, &self.rix)
+        &&& self.may.ok(nodes, pats)
+        &&& facts_in(nodes, self.facts@, self.may.poss@)
     }
 
     // Everything but the records + the index stands; those only grew.
@@ -500,6 +538,7 @@ impl EJoin {
         &&& old.ix.ch.key@.is_prefix_of(self.ix.ch.key@)
         &&& old.recs@.is_prefix_of(self.recs@)
         &&& old.rix.key@.is_prefix_of(self.rix.key@)
+        &&& self.may == old.may
     }
 
     // Stores the record + every match that extends it over the facts read; false = a bound reached.
@@ -534,6 +573,7 @@ impl EJoin {
                 rec.th@,
                 final(self).recs@,
                 final(out)@,
+                old(self).may.poss@,
             ),
         decreases rules@[rec.rule as int].pos@.len() - rec.at,
     {
@@ -542,6 +582,7 @@ impl EJoin {
         let ghost pos = rules@[g].pos@;
         let ghost k = pos.len() as int;
         let ghost (facts, n) = (self.facts@, self.n as int);
+        let ghost poss = self.may.poss@;
         proof {
             prefix_refl(self.recs@);
             prefix_refl(self.rix.key@);
@@ -558,7 +599,7 @@ impl EJoin {
             proof {
                 prefix_push(out0, rec);
                 assert forall|i: int, m: Map<nat, Term>|
-                    #![trigger found(self.recs@, out@, k, g, i, m)]
+                    #![trigger found(self.recs@, out@, k, g, i, m, nodes, pos, poss)]
                     i0 <= i <= k && extends(m, th) && reads(
                         nodes,
                         pos,
@@ -567,7 +608,7 @@ impl EJoin {
                         i0,
                         i,
                         m,
-                    ) implies found(self.recs@, out@, k, g, i, m) by {
+                    ) implies found(self.recs@, out@, k, g, i, m, nodes, pos, poss) by {
                     assert(out@[out0.len() as int].rule == g);
                 }
             }
@@ -580,6 +621,32 @@ impl EJoin {
         proof {
             assert(pos_ok(nodes, pats@, rules@[g].nv, pos));
             assert(pats@[lit.pat as int] == pats@[pos[i0].pat as int]);
+        }
+        let ghost b = |x: nat| bound_by(nodes, pos, i0, x);
+        if self.may.dead(s, Ghost(pats@), lit, Ghost(b), &rec.sub, Ghost(rec.th@)) {
+            proof {
+                assert forall|i: int, m: Map<nat, Term>|
+                    #![trigger found(self.recs@, out@, k, g, i, m, nodes, pos, poss)]
+                    i0 <= i <= k && extends(m, th) && reads(
+                        nodes,
+                        pos,
+                        facts,
+                        n,
+                        i0,
+                        i,
+                        m,
+                    ) implies found(self.recs@, out@, k, g, i, m, nodes, pos, poss) by {
+                    let t = apply(term_of(nodes, pos[i0].root), m);
+                    assert(!poss.contains(t));
+                    if i > i0 {
+                        assert(is_fact(nodes, facts, n, t));
+                        let f = choose|f: int|
+                            0 <= f < n && term_of(nodes, #[trigger] facts[f]) == t;
+                        assert(poss.contains(term_of(nodes, facts[f])));
+                    }
+                }
+            }
+            return true;
         }
         let key = lit_key(s, pats, lit.pat, lit.root, &rec.sub);
         let r0 = self.recs.len();
@@ -626,6 +693,7 @@ impl EJoin {
                 g == rec.rule,
                 i0 == rec.at,
                 th == rec.th@,
+                poss == self0.may.poss@,
                 old(out)@.is_prefix_of(out@),
                 fulls_ok(nodes, rules@, facts, n, out@),
                 (x as int) <= self.ix.who@.len(),
@@ -642,6 +710,7 @@ impl EJoin {
                         self.ix.who@[e],
                         self.recs@,
                         out@,
+                        poss,
                     ),
             decreases x,
         {
@@ -662,9 +731,10 @@ impl EJoin {
                     grew_trans(&self0, &before, self);
                     prefix_trans(old(out)@, out1, out@);
                     assert(self.recs@[r0 as int] == before.recs@[r0 as int]);
-                    assert(served(nodes, pos, facts, n, g, i0 + 1, th, f, self.recs@, out@)) by {
+                    assert(served(nodes, pos, facts, n, g, i0 + 1, th, f, self.recs@, out@, poss))
+                        by {
                         assert forall|i: int, m: Map<nat, Term>|
-                            #![trigger found(self.recs@, out@, k, g, i, m)]
+                            #![trigger found(self.recs@, out@, k, g, i, m, nodes, pos, poss)]
                             i0 + 1 <= i <= k && extends(m, th) && apply(
                                 term_of(nodes, pos[i0 + 1 - 1].root),
                                 m,
@@ -676,7 +746,7 @@ impl EJoin {
                                 i0 + 1,
                                 i,
                                 m,
-                            ) implies found(self.recs@, out@, k, g, i, m) by {
+                            ) implies found(self.recs@, out@, k, g, i, m, nodes, pos, poss) by {
                             assert(extends(m, th2));
                         }
                     }
@@ -685,9 +755,10 @@ impl EJoin {
                 proof {
                     prefix_refl(self.recs@);
                     prefix_refl(out@);
-                    assert(served(nodes, pos, facts, n, g, i0 + 1, th, f, self.recs@, out@)) by {
+                    assert(served(nodes, pos, facts, n, g, i0 + 1, th, f, self.recs@, out@, poss))
+                        by {
                         assert forall|i: int, m: Map<nat, Term>|
-                            #![trigger found(self.recs@, out@, k, g, i, m)]
+                            #![trigger found(self.recs@, out@, k, g, i, m, nodes, pos, poss)]
                             i0 + 1 <= i <= k && extends(m, th) && apply(
                                 term_of(nodes, pos[i0 + 1 - 1].root),
                                 m,
@@ -699,7 +770,7 @@ impl EJoin {
                                 i0 + 1,
                                 i,
                                 m,
-                            ) implies found(self.recs@, out@, k, g, i, m) by {}
+                            ) implies found(self.recs@, out@, k, g, i, m, nodes, pos, poss) by {}
                     }
                 }
             }
@@ -718,6 +789,7 @@ impl EJoin {
                     self.ix.who@[q],
                     self.recs@,
                     out@,
+                    poss,
                 ) by {
                     if q > e {
                         served_mono(
@@ -731,6 +803,7 @@ impl EJoin {
                             self.ix.who@[q],
                             (before.recs@, out1),
                             (self.recs@, out@),
+                            poss,
                         );
                     }
                 }
@@ -739,7 +812,7 @@ impl EJoin {
         }
         proof {
             assert forall|i: int, m: Map<nat, Term>|
-                #![trigger found(self.recs@, out@, k, g, i, m)]
+                #![trigger found(self.recs@, out@, k, g, i, m, nodes, pos, poss)]
                 i0 <= i <= k && extends(m, th) && reads(
                     nodes,
                     pos,
@@ -748,7 +821,7 @@ impl EJoin {
                     i0,
                     i,
                     m,
-                ) implies found(self.recs@, out@, k, g, i, m) by {
+                ) implies found(self.recs@, out@, k, g, i, m, nodes, pos, poss) by {
                 if i == i0 {
                     assert(self.recs@[r0 as int].at == i);
                 } else {
@@ -770,6 +843,7 @@ impl EJoin {
                         self.ix.who@[q],
                         self.recs@,
                         out@,
+                        poss,
                     ));
                     assert(reads(nodes, pos, facts, n, i0 + 1, i, m)) by {
                         assert forall|j: int| i0 + 1 <= j < i implies is_fact(
@@ -983,6 +1057,7 @@ pub open spec fn owes_none(
     r: int,
     recs: Seq<ERec>,
     out: Seq<ERec>,
+    poss: ISet<Term>,
 ) -> bool {
     let p = next_pat(rules, recs[r]);
     applies(nodes, pats[p as int], facts[n]) && key[r] == pat_key(
@@ -999,6 +1074,7 @@ pub open spec fn owes_none(
         n as usize,
         recs,
         out,
+        poss,
     )
 }
 
@@ -1014,10 +1090,11 @@ pub open spec fn paid(
     p: int,
     x: int,
     at: (Seq<u64>, Seq<ERec>, Seq<ERec>),
+    poss: ISet<Term>,
 ) -> bool {
     forall|r: int|
         0 <= r < r0 && (#[trigger] next_pat(rules, at.1[r]) < p || (next_pat(rules, at.1[r]) == p
-            && x <= r)) ==> owes_none(nodes, pats, rules, facts, n, at.0, r, at.1, at.2)
+            && x <= r)) ==> owes_none(nodes, pats, rules, facts, n, at.0, r, at.1, at.2, poss)
 }
 
 // Entry r served + every entry from y to r under another key ⇒ paid from y on.
@@ -1033,9 +1110,10 @@ proof fn paid_step(
     r: int,
     a: (Seq<u64>, Seq<ERec>, Seq<ERec>),
     b: (Seq<u64>, Seq<ERec>, Seq<ERec>),
+    poss: ISet<Term>,
 )
     requires
-        paid(nodes, pats, rules, facts, n, r0, p as int, r + 1, a),
+        paid(nodes, pats, rules, facts, n, r0, p as int, r + 1, a, poss),
         0 <= y <= r < a.1.len(),
         r0 <= a.1.len(),
         a.0.len() == a.1.len(),
@@ -1052,6 +1130,7 @@ proof fn paid_step(
             r,
             b.1,
             b.2,
+            poss,
         ),
         forall|q: int|
             y <= q < r ==> #[trigger] b.0[q] != pat_key(
@@ -1059,18 +1138,18 @@ proof fn paid_step(
                 fact_ids(nodes, pats[p as int].mask@, facts[n]),
             ),
     ensures
-        paid(nodes, pats, rules, facts, n, r0, p as int, y, b),
+        paid(nodes, pats, rules, facts, n, r0, p as int, y, b, poss),
 {
     assert forall|q: int|
         0 <= q < r0 && (#[trigger] next_pat(rules, b.1[q]) < p || (next_pat(rules, b.1[q]) == p && y
-            <= q)) implies owes_none(nodes, pats, rules, facts, n, b.0, q, b.1, b.2) by {
+            <= q)) implies owes_none(nodes, pats, rules, facts, n, b.0, q, b.1, b.2, poss) by {
         assert(a.1[q] == b.1[q]);
         assert(a.0[q] == b.0[q]);
         if q == r && next_pat(rules, b.1[q]) == p {
         } else if next_pat(rules, b.1[q]) < p || q > r {
             assert(next_pat(rules, a.1[q]) <= p);
-            assert(owes_none(nodes, pats, rules, facts, n, a.0, q, a.1, a.2));
-            owes_mono(nodes, pats, rules, facts, n, q, a, b);
+            assert(owes_none(nodes, pats, rules, facts, n, a.0, q, a.1, a.2, poss));
+            owes_mono(nodes, pats, rules, facts, n, q, a, b, poss);
         } else {
             assert(b.0[q] != pat_key(p, fact_ids(nodes, pats[p as int].mask@, facts[n])));
         }
@@ -1115,6 +1194,7 @@ impl EJoin {
                 p as int,
                 x as int,
                 (old(self).rix.key@, old(self).recs@, old(out)@),
+                old(self).may.poss@,
             ),
         ensures
             final(self).core_ok(s.arena.nodes@, pats@, rules@),
@@ -1134,6 +1214,7 @@ impl EJoin {
                     p as int,
                     z as int,
                     (final(self).rix.key@, final(self).recs@, final(out)@),
+                    old(self).may.poss@,
                 )
             },
     {
@@ -1166,6 +1247,7 @@ impl EJoin {
                 r as int,
                 a,
                 (self.rix.key@, self.recs@, out@),
+                old(self).may.poss@,
             );
         }
         Some(y)
@@ -1244,6 +1326,7 @@ impl EJoin {
                 p as int,
                 x as int,
                 (old(self).rix.key@, old(self).recs@, old(out)@),
+                old(self).may.poss@,
             ),
         ensures
             final(self).core_ok(s.arena.nodes@, pats@, rules@),
@@ -1260,6 +1343,7 @@ impl EJoin {
                 p as int,
                 0,
                 (final(self).rix.key@, final(self).recs@, final(out)@),
+                old(self).may.poss@,
             ),
     {
         hide(EJoin::core_ok);
@@ -1300,6 +1384,7 @@ impl EJoin {
                     p as int,
                     x as int,
                     (self.rix.key@, self.recs@, out@),
+                    j0.may.poss@,
                 ),
             decreases x,
         {
@@ -1352,6 +1437,7 @@ impl EJoin {
                 p as int,
                 r0 as int,
                 (old(self).rix.key@, old(self).recs@, old(out)@),
+                old(self).may.poss@,
             ),
         ensures
             final(self).core_ok(s.arena.nodes@, pats@, rules@),
@@ -1368,6 +1454,7 @@ impl EJoin {
                 p + 1,
                 r0 as int,
                 (final(self).rix.key@, final(self).recs@, final(out)@),
+                old(self).may.poss@,
             ),
     {
         hide(EJoin::core_ok);
@@ -1398,6 +1485,7 @@ impl EJoin {
                 r,
                 at.1,
                 at.2,
+                old(self).may.poss@,
             ) by {
                 if next_pat(rules@, at.1[r]) == p {
                     assert(at.0[r] != key);
@@ -1433,6 +1521,7 @@ impl EJoin {
                 0,
                 r0 as int,
                 (old(self).rix.key@, old(self).recs@, old(out)@),
+                old(self).may.poss@,
             ),
         ensures
             final(self).core_ok(s.arena.nodes@, pats@, rules@),
@@ -1449,6 +1538,7 @@ impl EJoin {
                 pats@.len() as int,
                 r0 as int,
                 (final(self).rix.key@, final(self).recs@, final(out)@),
+                old(self).may.poss@,
             ),
     {
         hide(EJoin::core_ok);
@@ -1482,6 +1572,7 @@ impl EJoin {
                     p as int,
                     r0 as int,
                     (self.rix.key@, self.recs@, out@),
+                    j0.may.poss@,
                 ),
             decreases pats@.len() - p,
         {
@@ -1501,13 +1592,14 @@ impl EJoin {
         true
     }
 
-    pub fn new() -> (j: EJoin)
+    pub fn new(may: EMay) -> (j: EJoin)
         ensures
             j.facts@.len() == 0,
             j.recs@.len() == 0,
             j.n == 0,
-            forall|nodes: Seq<ENode>, pats: Seq<EPat>, rules: Seq<ERule>| #[trigger]
-                j.core_ok(nodes, pats, rules),
+            j.may == may,
+            forall|nodes: Seq<ENode>, pats: Seq<EPat>, rules: Seq<ERule>|
+                may.ok(nodes, pats) ==> #[trigger] j.core_ok(nodes, pats, rules),
     {
         EJoin {
             facts: Vec::new(),
@@ -1516,6 +1608,7 @@ impl EJoin {
             ix: EIndex { ch: Chains::new(), who: Vec::new() },
             recs: Vec::new(),
             rix: Chains::new(),
+            may,
         }
     }
 
@@ -1542,6 +1635,7 @@ impl EJoin {
             terms_ok(s),
             node < s.arena.nodes@.len(),
             ground(term_of(s.arena.nodes@, node)),
+            old(self).may.poss@.contains(term_of(s.arena.nodes@, node)),
             old(self).core_ok(s.arena.nodes@, pats@, rules@),
         ensures
             final(self).core_ok(s.arena.nodes@, pats@, rules@),
@@ -1549,6 +1643,7 @@ impl EJoin {
             final(self).ix == old(self).ix,
             final(self).recs == old(self).recs,
             final(self).rix == old(self).rix,
+            final(self).may == old(self).may,
             old(self).facts@.is_prefix_of(final(self).facts@),
             final(self).facts@.contains(node),
             final(self).facts@.len() <= old(self).facts@.len() + 1,
@@ -1572,6 +1667,7 @@ impl EJoin {
                 self.ix == j0.ix,
                 self.recs == j0.recs,
                 self.rix == j0.rix,
+                self.may == j0.may,
                 at_ok(self.facts@, self.at@),
             decreases node + 1 - self.at@.len(),
         {
@@ -1587,6 +1683,13 @@ impl EJoin {
             assert(at_ok(b, self.at@));
             assert(facts_ok(nodes, b));
             index_push(nodes, pats@, a, b, self.n as int, &self.ix);
+            assert forall|f: int| 0 <= f < b.len() implies self.may.poss@.contains(
+                term_of(nodes, #[trigger] b[f]),
+            ) by {
+                if f < a.len() {
+                    assert(b[f] == a[f]);
+                }
+            }
             assert forall|r: int| 0 <= r < self.recs@.len() implies rec_ok(
                 nodes,
                 rules@,
@@ -1645,8 +1748,10 @@ impl EJoin {
                 (old(self).n - 1) as usize,
                 final(self).recs@,
                 final(out)@,
+                old(self).may.poss@,
             ),
     {
+        let ghost poss = self.may.poss@;
         let ghost nodes = s.arena.nodes@;
         let ghost rec = self.recs@[r as int];
         let ghost (facts, n) = (self.facts@, self.n as int);
@@ -1674,7 +1779,7 @@ impl EJoin {
                     return false;
                 }
                 proof {
-                    advanced(nodes, rules@, facts, n - 1, rec, th2, self.recs@, out@);
+                    advanced(nodes, rules@, facts, n - 1, rec, th2, self.recs@, out@, poss);
                 }
                 true
             },
@@ -1683,7 +1788,7 @@ impl EJoin {
                     let pos = rules@[rec.rule as int].pos@;
                     let k = pos.len() as int;
                     assert forall|i: int, m: Map<nat, Term>|
-                        #![trigger found(self.recs@, out@, k, rec.rule as int, i, m)]
+                        #![trigger found(self.recs@, out@, k, rec.rule as int, i, m, nodes, pos, poss)]
                         rec.at + 1 <= i <= k && extends(m, rec.th@) && apply(
                             term_of(nodes, pos[rec.at + 1 - 1].root),
                             m,
@@ -1695,7 +1800,17 @@ impl EJoin {
                             rec.at + 1,
                             i,
                             m,
-                        ) implies found(self.recs@, out@, k, rec.rule as int, i, m) by {}
+                        ) implies found(
+                        self.recs@,
+                        out@,
+                        k,
+                        rec.rule as int,
+                        i,
+                        m,
+                        nodes,
+                        pos,
+                        poss,
+                    ) by {}
                 }
                 true
             },
@@ -1728,6 +1843,7 @@ impl EJoin {
                     old(self).facts@,
                     old(self).n as int,
                     old(self).recs@,
+                    old(self).may.poss@,
                 ) ==> {
                     &&& joined(
                         s.arena.nodes@,
@@ -1735,6 +1851,7 @@ impl EJoin {
                         final(self).facts@,
                         final(self).n as int,
                         final(self).recs@,
+                        old(self).may.poss@,
                     )
                     &&& completes(
                         s.arena.nodes@,
@@ -1788,6 +1905,7 @@ impl EJoin {
             0,
             r0 as int,
             (self.rix.key@, self.recs@, out@),
+            self.may.poss@,
         ));
         if !self.sweep(s, pats, rules, r0, &mut out) {
             proof {
@@ -1797,7 +1915,7 @@ impl EJoin {
         }
         proof {
             grew_trans(&j0, &j1, self);
-            if joined(nodes, rules@, facts, n as int, j0.recs@) {
+            if joined(nodes, rules@, facts, n as int, j0.recs@, j0.may.poss@) {
                 step_done(s, pats@, rules@, &j0, self, n as int, out@);
             }
         }
@@ -1866,6 +1984,7 @@ impl EJoin {
             final(self).rix.ok(),
             final(self).rix.key@ == old(self).rix.key@.take(recs as int),
             final(self).n == n,
+            final(self).may == old(self).may,
     {
         let ghost j0 = *self;
         while self.facts.len() > facts
@@ -1877,6 +1996,7 @@ impl EJoin {
                 self.ix == j0.ix,
                 self.recs == j0.recs,
                 self.rix == j0.rix,
+                self.may == j0.may,
             decreases self.facts@.len(),
         {
             let ghost before = *self;
@@ -1995,7 +2115,7 @@ proof fn step_done(
         a.facts@ == b.facts@,
         a.recs@.is_prefix_of(b.recs@),
         a.rix.key@.len() == a.recs@.len(),
-        joined(s.arena.nodes@, rules, a.facts@, n, a.recs@),
+        joined(s.arena.nodes@, rules, a.facts@, n, a.recs@, b.may.poss@),
         paid(
             s.arena.nodes@,
             pats,
@@ -2006,13 +2126,15 @@ proof fn step_done(
             pats.len() as int,
             a.recs@.len() as int,
             (b.rix.key@, b.recs@, out),
+            b.may.poss@,
         ),
     ensures
-        joined(s.arena.nodes@, rules, b.facts@, n + 1, b.recs@),
+        joined(s.arena.nodes@, rules, b.facts@, n + 1, b.recs@, b.may.poss@),
         completes(s.arena.nodes@, rules, b.facts@, n, out),
 {
     let nodes = s.arena.nodes@;
     let facts = b.facts@;
+    let poss = b.may.poss@;
     assert forall|g: int, i: int, m: Map<nat, Term>|
         0 <= g < rules.len() && 0 <= i <= rules[g].pos@.len() && #[trigger] reads(
             nodes,
@@ -2029,9 +2151,14 @@ proof fn step_done(
         g,
         i,
         m,
+        nodes,
+        rules[g].pos@,
+        poss,
     ) by {
         let pos = rules[g].pos@;
         let j = first_new(nodes, pos, facts, n, i, m);
+        assert(poss.contains(term_of(nodes, facts[n])));
+        assert(!lost(nodes, pos, j, m, poss));
         assert(has_rec(a.recs@, g, j, m));
         let r = choose|r: int|
             0 <= r < a.recs@.len() && (#[trigger] a.recs@[r]).rule == g && a.recs@[r].at == j
@@ -2041,7 +2168,7 @@ proof fn step_done(
         entry_of(s, pats, rules, facts, n + 1, &b.ix, b.recs@[r], n, m);
         let at = (b.rix.key@, b.recs@, out);
         assert(next_pat(rules, at.1[r]) < pats.len());
-        assert(owes_none(nodes, pats, rules, facts, n, b.rix.key@, r, b.recs@, out));
+        assert(owes_none(nodes, pats, rules, facts, n, b.rix.key@, r, b.recs@, out, poss));
     }
     assert forall|g: int, i: int, m: Map<nat, Term>|
         0 <= g < rules.len() && 0 <= i < rules[g].pos@.len() && #[trigger] reads(
@@ -2052,12 +2179,23 @@ proof fn step_done(
             0,
             i,
             m,
-        ) implies has_rec(b.recs@, g, i, m) by {
+        ) implies has_rec(b.recs@, g, i, m) || lost(nodes, rules[g].pos@, i, m, poss) by {
         if reads(nodes, rules[g].pos@, facts, n, 0, i, m) {
-            assert(has_rec(a.recs@, g, i, m));
-            has_rec_mono(a.recs@, b.recs@, g, i, m);
+            if has_rec(a.recs@, g, i, m) {
+                has_rec_mono(a.recs@, b.recs@, g, i, m);
+            }
         } else {
-            assert(found(b.recs@, out, rules[g].pos@.len() as int, g, i, m));
+            assert(found(
+                b.recs@,
+                out,
+                rules[g].pos@.len() as int,
+                g,
+                i,
+                m,
+                nodes,
+                rules[g].pos@,
+                poss,
+            ));
         }
     }
     assert forall|g: int, m: Map<nat, Term>|
@@ -2078,7 +2216,17 @@ proof fn step_done(
             rules[g].pos@.len() as int,
             m,
         ) implies has_rec(out, g, rules[g].pos@.len() as int, m) by {
-        assert(found(b.recs@, out, rules[g].pos@.len() as int, g, rules[g].pos@.len() as int, m));
+        assert(found(
+            b.recs@,
+            out,
+            rules[g].pos@.len() as int,
+            g,
+            rules[g].pos@.len() as int,
+            m,
+            nodes,
+            rules[g].pos@,
+            poss,
+        ));
     }
 }
 
@@ -2224,6 +2372,7 @@ proof fn advanced(
     th2: Map<nat, Term>,
     recs: Seq<ERec>,
     out: Seq<ERec>,
+    poss: ISet<Term>,
 )
     requires
         0 <= n < usize::MAX,
@@ -2237,6 +2386,7 @@ proof fn advanced(
             th2,
             recs,
             out,
+            poss,
         ),
         forall|m: Map<nat, Term>| #[trigger]
             extends(m, rec.th@) && apply(
@@ -2255,13 +2405,14 @@ proof fn advanced(
             n as usize,
             recs,
             out,
+            poss,
         ),
 {
     let pos = rules[rec.rule as int].pos@;
     let k = pos.len() as int;
     let g = rec.rule as int;
     assert forall|i: int, m: Map<nat, Term>|
-        #![trigger found(recs, out, k, g, i, m)]
+        #![trigger found(recs, out, k, g, i, m, nodes, pos, poss)]
         rec.at + 1 <= i <= k && extends(m, rec.th@) && apply(
             term_of(nodes, pos[rec.at + 1 - 1].root),
             m,
@@ -2273,7 +2424,7 @@ proof fn advanced(
             rec.at + 1,
             i,
             m,
-        ) implies found(recs, out, k, g, i, m) by {
+        ) implies found(recs, out, k, g, i, m, nodes, pos, poss) by {
         assert(extends(m, th2));
     }
 }
@@ -2287,16 +2438,17 @@ proof fn owes_mono(
     r: int,
     a: (Seq<u64>, Seq<ERec>, Seq<ERec>),
     b: (Seq<u64>, Seq<ERec>, Seq<ERec>),
+    poss: ISet<Term>,
 )
     requires
-        owes_none(nodes, pats, rules, facts, n, a.0, r, a.1, a.2),
+        owes_none(nodes, pats, rules, facts, n, a.0, r, a.1, a.2, poss),
         0 <= r < a.1.len(),
         a.0.len() == a.1.len(),
         a.0.is_prefix_of(b.0),
         a.1.is_prefix_of(b.1),
         a.2.is_prefix_of(b.2),
     ensures
-        owes_none(nodes, pats, rules, facts, n, b.0, r, b.1, b.2),
+        owes_none(nodes, pats, rules, facts, n, b.0, r, b.1, b.2, poss),
 {
     assert(a.0[r] == b.0[r]);
     assert(a.1[r] == b.1[r]);
@@ -2317,6 +2469,7 @@ proof fn owes_mono(
             n as usize,
             (a.1, a.2),
             (b.1, b.2),
+            poss,
         );
     }
 }

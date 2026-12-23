@@ -728,6 +728,15 @@ fn reach(
     }
 }
 
+fn spend(fuel: &mut usize, x: usize) -> bool {
+    if *fuel < x {
+        *fuel = 0;
+        return false;
+    }
+    *fuel -= x;
+    true
+}
+
 // The proposal over the statuses given: the patient's clauses at the first rank, then stage by stage.
 pub fn settle(
     s: &mut ETerms,
@@ -804,6 +813,10 @@ pub fn settle(
         decreases left,
     {
         left -= 1;
+        // Each turn passes the open instances + facts, so a long ladder of negations counts too.
+        if !spend(fuel, insts.len() - ilo) || !spend(fuel, n - lo) {
+            return Err(EResource::Work);
+        }
         let ghost s1 = *s;
         proof {
             world_grow(&s0, s, pats@, rules@, j, insts@);

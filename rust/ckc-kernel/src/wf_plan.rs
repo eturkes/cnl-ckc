@@ -15,6 +15,7 @@ use crate::wf_eval::{binds_from, goal_terms, goals_below, goals_in, goals_ok};
 #[cfg(verus_keep_ghost)]
 use crate::wf_join::{prefix_push, prefix_refl, prefix_trans};
 use crate::wf_rules::*;
+use crate::wf_skew::ESkew;
 use crate::wf_terms::*;
 #[cfg(verus_keep_ghost)]
 use ckc_spec::engine::occurs;
@@ -78,10 +79,30 @@ pub open spec fn goal_roots(goals: Seq<EGoal>) -> Seq<usize> {
 }
 
 pub open spec fn naf_ok(nodes: Seq<ENode>, pats: Seq<EPat>, body: Seq<EBodyItem>, n: ENaf) -> bool {
+    let bs = binders(body_items_view(nodes, body));
     &&& n.at < body.len()
     &&& body[n.at as int] matches EBodyItem::Naf { roots } && goal_roots(n.goals@) == roots@
-    &&& goals_ok(nodes, pats, n.goals@, 0, binders(body_items_view(nodes, body)))
-    &&& conj_safe(goal_terms(nodes, n.goals@), binders(body_items_view(nodes, body)))
+    &&& goals_ok(nodes, pats, n.goals@, 0, bs)
+    &&& conj_safe(goal_terms(nodes, n.goals@), bs)
+    &&& n.run matches Some(g) ==> runs_as(nodes, pats, n.goals@, g@, bs)
+}
+
+pub open spec fn covers(a: Seq<usize>, b: Seq<usize>) -> bool {
+    forall|q: int| 0 <= q < a.len() ==> b.contains(#[trigger] a[q])
+}
+
+// The goals in another order, each still after what binds it.
+pub open spec fn runs_as(
+    nodes: Seq<ENode>,
+    pats: Seq<EPat>,
+    goals: Seq<EGoal>,
+    run: Seq<EGoal>,
+    bs: Set<nat>,
+) -> bool {
+    &&& goals_ok(nodes, pats, run, 0, bs)
+    &&& conj_safe(goal_terms(nodes, run), bs)
+    &&& covers(goal_roots(run), goal_roots(goals))
+    &&& covers(goal_roots(goals), goal_roots(run))
 }
 
 pub open spec fn group_of(r: ERule) -> EGroup {
@@ -380,7 +401,21 @@ pub proof fn rule_pats(nodes: Seq<ENode>, a: Seq<EPat>, b: Seq<EPat>, r: ERule)
         #[trigger] r.nafs@[k],
     ) by {
         assert(naf_ok(nodes, a, r.body@, r.nafs@[k]));
-        goals_pats(nodes, a, b, r.nafs@[k].goals@, 0, binders(body_items_view(nodes, r.body@)));
+        naf_pats(nodes, a, b, r.body@, r.nafs@[k]);
+    }
+}
+
+proof fn naf_pats(nodes: Seq<ENode>, a: Seq<EPat>, b: Seq<EPat>, body: Seq<EBodyItem>, n: ENaf)
+    requires
+        a.is_prefix_of(b),
+        naf_ok(nodes, a, body, n),
+    ensures
+        naf_ok(nodes, b, body, n),
+{
+    let bs = binders(body_items_view(nodes, body));
+    goals_pats(nodes, a, b, n.goals@, 0, bs);
+    if let Some(g) = n.run {
+        goals_pats(nodes, a, b, g@, 0, bs);
     }
 }
 
@@ -719,21 +754,216 @@ fn score(s: &ETerms, root: usize, w: Option<EWeight>, flags: &Vec<bool>, any: bo
     EScore { open: free > 0, apart: any && !shared, facts, uses, free }
 }
 
+// The schema positive an item holds.
+fn takes(s: &ETerms, it: &EBodyItem) -> (r: Option<usize>)
+    requires
+        terms_ok(s),
+        body_item_valid(s.arena.nodes@, it),
+    ensures
+        r matches Some(root) ==> root < s.arena.nodes@.len(),
+{
+    match it {
+        EBodyItem::Pos { root } => if is_test(s, *root) {
+            None
+        } else {
+            Some(*root)
+        },
+        _ => None,
+    }
+}
+
+// Some variable of the literal that no flag binds is in vars.
+fn meets(s: &ETerms, root: usize, flags: &Vec<bool>, vars: &Vec<bool>) -> (r: bool)
+    requires
+        terms_ok(s),
+        root < s.arena.nodes@.len(),
+{
+    if let ENodeKind::Comp { child_roots, .. } = &s.arena.nodes[root].kind {
+        let mut j = 0usize;
+        while j < child_roots.len()
+            decreases child_roots@.len() - j,
+        {
+            let c = child_roots[j];
+            if c < s.arena.nodes.len() {
+                if let ENodeKind::Var { key, .. } = &s.arena.nodes[c].kind {
+                    if *key < flags.len() && !flags[*key] && *key < vars.len() && vars[*key] {
+                        return true;
+                    }
+                }
+            }
+            j += 1;
+        }
+    }
+    false
+}
+
+fn mark(s: &ETerms, root: usize, vars: &mut Vec<bool>)
+    requires
+        terms_ok(s),
+        root < s.arena.nodes@.len(),
+{
+    if let ENodeKind::Comp { child_roots, .. } = &s.arena.nodes[root].kind {
+        let mut j = 0usize;
+        while j < child_roots.len()
+            decreases child_roots@.len() - j,
+        {
+            let c = child_roots[j];
+            if c < s.arena.nodes.len() {
+                if let ENodeKind::Var { key, .. } = &s.arena.nodes[c].kind {
+                    if *key < vars.len() {
+                        vars.set(*key, true);
+                    }
+                }
+            }
+            j += 1;
+        }
+    }
+}
+
+// Under skew a part of the body that shares no open variable with the rest nearly always holds the
+// symbolic patient's own match (a goal that names a knowledge identity needs its producer): no part
+// prunes another, each multiplies what follows it. So the part whose narrowest entry is the widest
+// goes first, while there is least to extend.
+fn widest(
+    s: &ETerms,
+    body: &Vec<EBodyItem>,
+    k: &mut ESkew,
+    used: &Vec<bool>,
+    flags: &Vec<bool>,
+) -> (r: Vec<bool>)
+    requires
+        terms_ok(s),
+        old(k).ok(),
+        body_items_valid(s.arena.nodes@, body@),
+        used@.len() == body@.len(),
+    ensures
+        final(k).ok(),
+{
+    let n = body.len();
+    let mut seen = crate::mc_safe::none_flags(n);
+    let mut best = crate::mc_safe::none_flags(n);
+    let mut wide = 0usize;
+    let mut i = 0usize;
+    while i < n
+        invariant
+            terms_ok(s),
+            k.ok(),
+            body_items_valid(s.arena.nodes@, body@),
+            used@.len() == n,
+            seen@.len() == n,
+            n == body@.len(),
+        decreases n - i,
+    {
+        let mut part = crate::mc_safe::none_flags(n);
+        let mut vars = crate::mc_safe::none_flags(flags.len());
+        let mut least = usize::MAX;
+        let mut more = !used[i] && !seen[i];
+        let mut rounds = n;
+        while more && rounds > 0
+            invariant
+                terms_ok(s),
+                k.ok(),
+                body_items_valid(s.arena.nodes@, body@),
+                used@.len() == n,
+                seen@.len() == n,
+                part@.len() == n,
+                n == body@.len(),
+            decreases rounds,
+        {
+            more = false;
+            let mut j = i;
+            while j < n
+                invariant
+                    terms_ok(s),
+                    k.ok(),
+                    body_items_valid(s.arena.nodes@, body@),
+                    used@.len() == n,
+                    seen@.len() == n,
+                    part@.len() == n,
+                    n == body@.len(),
+                decreases n - j,
+            {
+                if !used[j] && !seen[j] {
+                    assert(body_item_valid(s.arena.nodes@, &body@[j as int]));
+                    if let Some(root) = takes(s, &body[j]) {
+                        if j == i || meets(s, root, flags, &vars) {
+                            let (d, _) = k.degree(s, root, flags);
+                            if d < least {
+                                least = d;
+                            }
+                            mark(s, root, &mut vars);
+                            seen.set(j, true);
+                            part.set(j, true);
+                            more = true;
+                        }
+                    }
+                }
+                j += 1;
+            }
+            rounds -= 1;
+        }
+        if least < usize::MAX && least > wide {
+            wide = least;
+            best = part;
+        }
+        i += 1;
+    }
+    best
+}
+
+// The part to join next: the one being joined while it has items left or some item costs nothing.
+fn turn(s: &ETerms, body: &Vec<EBodyItem>, k: &mut ESkew, used: &Vec<bool>, flags: &Vec<bool>)
+    requires
+        terms_ok(s),
+        old(k).ok(),
+        body_items_valid(s.arena.nodes@, body@),
+        used@.len() == body@.len(),
+    ensures
+        final(k).ok(),
+{
+    let mut j = 0usize;
+    while j < body.len()
+        invariant
+            terms_ok(s),
+            k.ok(),
+            body_items_valid(s.arena.nodes@, body@),
+            used@.len() == body@.len(),
+        decreases body@.len() - j,
+    {
+        if !used[j] {
+            assert(body_item_valid(s.arena.nodes@, &body@[j as int]));
+            if let Some(root) = takes(s, &body[j]) {
+                let (d, _) = k.degree(s, root, flags);
+                if d == 0 || k.joins(j) {
+                    return;
+                }
+            }
+        }
+        j += 1;
+    }
+    let part = widest(s, body, k, used, flags);
+    k.join(part);
+}
+
 // The next positive to join: one that leaves nothing to find, then one that shares a bound variable,
-// then the rarest constants (facts before uses), then the fewest unknowns; None = none left.
+// then the rarest constants (facts before uses), then the fewest unknowns; under skew the one of the
+// part being joined that meets the fewest heads. None = none left.
 pub fn pick(
     s: &ETerms,
     body: &Vec<EBodyItem>,
     w: &Vec<EWeight>,
+    k: &mut ESkew,
     used: &Vec<bool>,
     flags: &Vec<bool>,
     any: bool,
 ) -> (r: Option<usize>)
     requires
         terms_ok(s),
+        old(k).ok(),
         body_items_valid(s.arena.nodes@, body@),
         used@.len() == body@.len(),
     ensures
+        final(k).ok(),
         r matches Some(j) ==> j < body@.len() && cand(s.arena.nodes@, body@, j as int),
         r is None ==> forall|j: int|
             0 <= j < body@.len() && #[trigger] cand(s.arena.nodes@, body@, j) ==> used@[j],
@@ -744,6 +974,7 @@ pub fn pick(
     while j < body.len()
         invariant
             terms_ok(s),
+            k.ok(),
             nodes == s.arena.nodes@,
             body_items_valid(nodes, body@),
             used@.len() == body@.len(),
@@ -758,12 +989,23 @@ pub fn pick(
             match &body[j] {
                 EBodyItem::Pos { root } => {
                     if !is_test(s, *root) {
-                        let weight = if j < w.len() {
-                            Some(w[j])
+                        let x = if k.on() {
+                            let (facts, free) = k.degree(s, *root, flags);
+                            EScore {
+                                open: facts > 0 && !k.joins(j),
+                                apart: false,
+                                facts,
+                                uses: 0,
+                                free,
+                            }
                         } else {
-                            None
+                            let weight = if j < w.len() {
+                                Some(w[j])
+                            } else {
+                                None
+                            };
+                            score(s, *root, weight, flags, any)
                         };
-                        let x = score(s, *root, weight, flags, any);
                         let better = match &best {
                             Some((_, y)) => less(&x, y),
                             None => true,
@@ -791,14 +1033,17 @@ fn order(
     pats: &mut Vec<EPat>,
     body: &Vec<EBodyItem>,
     w: &Vec<EWeight>,
+    k: &mut ESkew,
     nv: usize,
 ) -> (r: Option<(Vec<ELit>, Vec<bool>)>)
     requires
         terms_ok(s),
+        old(k).ok(),
         pats_ok(old(pats)@),
         body_items_valid(s.arena.nodes@, body@),
         body_below(s.arena.nodes@, body@, nv as nat),
     ensures
+        final(k).ok(),
         old(pats)@.is_prefix_of(final(pats)@),
         pats_ok(final(pats)@),
         r matches Some((pos, flags)) ==> {
@@ -831,10 +1076,12 @@ fn order(
             assert(!Set::<nat>::empty().contains(j as nat));
         }
     }
+    k.start(nv);
     let mut done = false;
     while !done
         invariant
             terms_ok(s),
+            k.ok(),
             nodes == s.arena.nodes@,
             old(pats)@.is_prefix_of(pats@),
             pats_ok(pats@),
@@ -863,7 +1110,10 @@ fn order(
                     1int
                 }),
     {
-        match pick(s, body, w, &used, &flags, pos.len() > 0) {
+        if k.on() {
+            turn(s, body, k, &used, &flags);
+        }
+        match pick(s, body, w, k, &used, &flags, pos.len() > 0) {
             None => {
                 done = true;
             },
@@ -899,6 +1149,9 @@ fn order(
                         return None;
                     },
                 };
+                if k.on() {
+                    k.bind(s, root, &flags);
+                }
                 let more = term_flags(&s.arena, root, nv);
                 flags = union_flags(&flags, &more, Ghost(pos_vars(nodes, p0)), Ghost(vars(t)));
                 let l = ELit { root, pat };
@@ -1177,20 +1430,181 @@ pub fn naf_goals(
     ok
 }
 
-// The rule of a group (contract wfc D5); None = the kernel's own defect.
-pub fn plan(s: &ETerms, pats: &mut Vec<EPat>, g: EGroup, w: &Vec<EWeight>) -> (r: Option<ERule>)
+fn within(a: &Vec<usize>, b: &Vec<usize>) -> (r: bool)
+    ensures
+        r ==> covers(a@, b@),
+{
+    let mut i = 0usize;
+    while i < a.len()
+        invariant
+            i <= a@.len(),
+            forall|q: int| 0 <= q < i ==> b@.contains(#[trigger] a@[q]),
+        decreases a@.len() - i,
+    {
+        let mut j = 0usize;
+        while j < b.len() && b[j] != a[i]
+            invariant
+                i < a@.len(),
+                j <= b@.len(),
+            decreases b@.len() - j,
+        {
+            j += 1;
+        }
+        if j == b.len() {
+            return false;
+        }
+        assert(b@[j as int] == a@[i as int]);
+        i += 1;
+    }
+    true
+}
+
+// A negation's goals as the static gate joins them, the rule's own variables bound: the same
+// guesses as for its body. What this returns is checked, not proven.
+fn naf_turn(s: &ETerms, roots: &Vec<usize>, flags: &Vec<bool>, k: &mut ESkew) -> (r: Vec<usize>)
     requires
         terms_ok(s),
+        old(k).ok(),
+        roots_valid(s.arena.nodes@, roots@),
+    ensures
+        final(k).ok(),
+{
+    let n = roots.len();
+    let mut body: Vec<EBodyItem> = Vec::with_capacity(n);
+    let mut i = 0usize;
+    while i < n
+        invariant
+            n == roots@.len(),
+            i <= n,
+            body@.len() == i,
+            roots_valid(s.arena.nodes@, roots@),
+            body_items_valid(s.arena.nodes@, body@),
+        decreases n - i,
+    {
+        body.push(EBodyItem::Pos { root: roots[i] });
+        i += 1;
+    }
+    let none: Vec<EWeight> = Vec::new();
+    let mut used = crate::mc_safe::none_flags(n);
+    let mut bound = flags.clone();
+    let mut turned: Vec<usize> = Vec::with_capacity(n);
+    k.join(Vec::new());
+    i = 0;
+    while i < n
+        invariant
+            terms_ok(s),
+            k.ok(),
+            n == roots@.len(),
+            body@.len() == n,
+            used@.len() == n,
+            roots_valid(s.arena.nodes@, roots@),
+            body_items_valid(s.arena.nodes@, body@),
+        decreases n - i,
+    {
+        turn(s, &body, k, &used, &bound);
+        if let Some(j) = pick(s, &body, &none, k, &used, &bound, i > 0) {
+            k.bind(s, roots[j], &bound);
+            mark(s, roots[j], &mut bound);
+            used.set(j, true);
+            turned.push(roots[j]);
+        }
+        i += 1;
+    }
+    // The built-ins last.
+    i = 0;
+    while i < n
+        invariant
+            n == roots@.len(),
+            used@.len() == n,
+        decreases n - i,
+    {
+        if !used[i] {
+            turned.push(roots[i]);
+        }
+        i += 1;
+    }
+    turned
+}
+
+fn naf_run(
+    s: &ETerms,
+    pats: &mut Vec<EPat>,
+    roots: &Vec<usize>,
+    flags: &Vec<bool>,
+    Ghost(b): Ghost<Set<nat>>,
+    nv: usize,
+    k: &mut ESkew,
+) -> (r: Option<Vec<EGoal>>)
+    requires
+        terms_ok(s),
+        old(k).ok(),
+        pats_ok(old(pats)@),
+        roots_valid(s.arena.nodes@, roots@),
+        flags@.len() == nv,
+        set_of(flags@, b),
+        forall|q: int, x: nat|
+            0 <= q < roots@.len() && #[trigger] vars(term_of(s.arena.nodes@, roots@[q])).contains(x)
+                ==> x < nv,
+    ensures
+        final(k).ok(),
+        old(pats)@.is_prefix_of(final(pats)@),
+        pats_ok(final(pats)@),
+        r matches Some(g) ==> {
+            &&& goals_ok(s.arena.nodes@, final(pats)@, g@, 0, b)
+            &&& conj_safe(goal_terms(s.arena.nodes@, g@), b)
+            &&& covers(goal_roots(g@), roots@)
+            &&& covers(roots@, goal_roots(g@))
+        },
+{
+    let ghost nodes = s.arena.nodes@;
+    let turned = naf_turn(s, roots, flags, k);
+    proof {
+        prefix_refl(pats@);
+    }
+    if !within(&turned, roots) || !within(roots, &turned) {
+        return None;
+    }
+    proof {
+        assert forall|q: int| 0 <= q < turned@.len() implies turned@[q] < nodes.len() by {
+            assert(roots@.contains(turned@[q]));
+        }
+        assert forall|q: int, x: nat|
+            0 <= q < turned@.len() && #[trigger] vars(term_of(nodes, turned@[q])).contains(
+                x,
+            ) implies x < nv by {
+            assert(roots@.contains(turned@[q]));
+            let p = choose|p: int| 0 <= p < roots@.len() && roots@[p] == turned@[q];
+            assert(vars(term_of(nodes, roots@[p])).contains(x));
+        }
+    }
+    let mut goals: Vec<EGoal> = Vec::with_capacity(turned.len());
+    if !naf_goals(s, pats, &turned, 0, flags, Ghost(b), nv, &mut goals) {
+        return None;
+    }
+    proof {
+        assert(goal_roots(goals@) =~= turned@);
+        assert(goal_terms(nodes, goals@).skip(0) =~= goal_terms(nodes, goals@));
+    }
+    Some(goals)
+}
+
+// The rule of a group (contract wfc D5); None = the kernel's own defect.
+pub fn plan(s: &ETerms, pats: &mut Vec<EPat>, g: EGroup, w: &Vec<EWeight>, k: &mut ESkew) -> (r:
+    Option<ERule>)
+    requires
+        terms_ok(s),
+        old(k).ok(),
         pats_ok(old(pats)@),
         group_ok(s.arena.nodes@, g),
     ensures
+        final(k).ok(),
         old(pats)@.is_prefix_of(final(pats)@),
         pats_ok(final(pats)@),
         r matches Some(r) ==> rule_ok(s.arena.nodes@, final(pats)@, r) && group_of(r) == g,
 {
     let ghost nodes = s.arena.nodes@;
     let nv = g.nv;
-    let (pos, flags) = match order(s, pats, &g.body, w, nv) {
+    let (pos, flags) = match order(s, pats, &g.body, w, k, nv) {
         Some(x) => x,
         None => {
             return None;
@@ -1245,6 +1659,7 @@ pub fn plan(s: &ETerms, pats: &mut Vec<EPat>, g: EGroup, w: &Vec<EWeight>) -> (r
     while j < g.body.len()
         invariant
             terms_ok(s),
+            k.ok(),
             nodes == s.arena.nodes@,
             old(pats)@.is_prefix_of(p0),
             p0.is_prefix_of(pats@),
@@ -1285,12 +1700,20 @@ pub fn plan(s: &ETerms, pats: &mut Vec<EPat>, g: EGroup, w: &Vec<EWeight>) -> (r
                     }
                     return None;
                 }
-                let n = ENaf { at: j, goals };
+                let ghost p2 = pats@;
+                let run = if k.on() {
+                    naf_run(s, pats, roots, &bound, Ghost(bs), nv, k)
+                } else {
+                    None
+                };
+                let n = ENaf { at: j, goals, run };
                 nafs.push(n);
                 proof {
+                    prefix_trans(p1, p2, pats@);
                     prefix_trans(p0, p1, pats@);
                     assert(goal_roots(n.goals@) =~= roots@);
                     assert(goal_terms(nodes, n.goals@).skip(0) =~= goal_terms(nodes, n.goals@));
+                    goals_pats(nodes, p2, pats@, n.goals@, 0, bs);
                     assert(naf_ok(nodes, pats@, g.body@, n));
                     assert forall|k: int| 0 <= k < nafs@.len() implies naf_ok(
                         nodes,
@@ -1301,7 +1724,7 @@ pub fn plan(s: &ETerms, pats: &mut Vec<EPat>, g: EGroup, w: &Vec<EWeight>) -> (r
                         if k < n0.len() {
                             assert(nafs@[k] == n0[k]);
                             assert(naf_ok(nodes, p1, g.body@, n0[k]));
-                            goals_pats(nodes, p1, pats@, n0[k].goals@, 0, bs);
+                            naf_pats(nodes, p1, pats@, g.body@, n0[k]);
                         }
                     }
                     assert forall|q: int|

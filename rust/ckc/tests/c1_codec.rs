@@ -920,6 +920,15 @@ fn a17_aggregate_composition_matrix() {
     c.finish();
 }
 
+// `attributed_literal` breaks the argument law of these (contract wfc D6): an atom at an integer
+// slot, an identity at a word slot, in a record or at a number slot.
+const UNSHAPED: [&str; 4] = [
+    "guideline_arg",
+    "guideline_exclusion",
+    "guideline_supersession",
+    "guideline_evaluation_date",
+];
+
 #[test]
 fn a18_recursion_composition_matrix() {
     let mut c = Cases::new("A18");
@@ -962,6 +971,11 @@ fn a18_recursion_composition_matrix() {
                         format!(
                             "ace_to_pl_error(proof,left_recursive(sentence(alpha,1),{name},{arity})).\n"
                         ),
+                    )
+                } else if UNSHAPED.contains(&name) {
+                    Out::err(
+                        1,
+                        "ace_to_pl_error(proof,admission(shape,clause(alpha,2))).\n",
                     )
                 } else {
                     Out::ok("ace_to_pl recursion ok 1 documents 1 rule clauses\n")

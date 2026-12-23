@@ -1,13 +1,24 @@
+#[cfg(verus_keep_ghost)]
+use crate::k2_engine::{root_terms, roots_valid};
 use crate::k2_reject::{
     empty_arena, one_child, push_named_atom, push_named_comp, push_usize_int, two_children,
 };
 use crate::k2_term::{ETermArena, term_line};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, root_ok};
+use crate::k2_walk::list_root;
+#[cfg(verus_keep_ghost)]
+use crate::wf_join::{prefix_push, prefix_trans};
+#[cfg(verus_keep_ghost)]
+use crate::wf_pair::added;
+use crate::wf_pair::{put_comp, put_var};
+#[cfg(verus_keep_ghost)]
+use ckc_spec::engine::list_term;
 use ckc_spec::replay::*;
 use ckc_spec::term::Term;
 use ckc_spec::wfm::*;
 use vstd::prelude::*;
+use vstd::slice::slice_to_vec;
 
 verus! {
 
@@ -566,6 +577,421 @@ pub fn line_row(model: bool, n: usize) -> (o: EOut)
         let root = wrap_answers(&mut arena, line, Ghost(line_term(n as nat)));
         proof_row(ERooted { arena, root }, Ghost(refusal_term(Refusal::AnswersLine(n as nat))))
     }
+}
+
+// --- a cycle of the static gate ---
+pub enum EPosition {
+    Item(usize),
+    Naf(usize, usize),
+}
+
+impl View for EPosition {
+    type V = Position;
+
+    open spec fn view(&self) -> Position {
+        match self {
+            EPosition::Item(i) => Position::Item(*i as nat),
+            EPosition::Naf(i, j) => Position::Naf(*i as nat, *j as nat),
+        }
+    }
+}
+
+pub open spec fn edge_shown(t: Term) -> bool {
+    exists|e: Edge| #[trigger] edge_term(e) == t
+}
+
+pub open spec fn step_shown(t: Term) -> bool {
+    exists|s: Step| #[trigger] step_term(s) == t
+}
+
+pub open spec fn entry_shown(negative: bool, t: Term) -> bool {
+    if negative {
+        edge_shown(t)
+    } else {
+        step_shown(t)
+    }
+}
+
+// The arena grew by an entry of a cycle.
+pub open spec fn entered(
+    a: Seq<crate::k2_term::ENode>,
+    b: &ETermArena,
+    r: usize,
+    negative: bool,
+) -> bool {
+    &&& arena_ok(b)
+    &&& a.is_prefix_of(b.nodes@)
+    &&& r < b.nodes@.len()
+    &&& entry_shown(negative, b.nodes@[r as int].term@)
+}
+
+// name(<args>), its name a byte literal.
+fn put_named(
+    arena: &mut ETermArena,
+    name: &[u8],
+    kids: Vec<usize>,
+    Ghost(f): Ghost<Seq<char>>,
+    Ghost(args): Ghost<Seq<Term>>,
+) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+        name@ == ckc_spec::v1text::ascii(f),
+        kids@.len() > 0,
+        roots_valid(old(arena).nodes@, kids@),
+        root_terms(old(arena).nodes@, kids@) == args,
+    ensures
+        added(old(arena).nodes@, final(arena), root, Term::Comp(ckc_spec::v1text::ascii(f), args)),
+{
+    put_comp(arena, slice_to_vec(name), kids)
+}
+
+fn put_int(arena: &mut ETermArena, n: usize) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        added(old(arena).nodes@, final(arena), root, Term::Int(n as int)),
+{
+    let ghost a = arena.nodes@;
+    let r = push_usize_int(arena, n);
+    proof {
+        prefix_push(a, arena.nodes@[r as int]);
+        assert(arena@[r as int] == arena.nodes@[r as int].term@);
+    }
+    r
+}
+
+fn put_clause(arena: &mut ETermArena, docid: &Vec<u8>, ordinal: usize) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        added(
+            old(arena).nodes@,
+            final(arena),
+            root,
+            clause_term(ClauseRef { docid: docid@, ordinal: ordinal as nat }),
+        ),
+{
+    let r = clause_root(arena, docid, ordinal);
+    assert(arena@[r as int] == arena.nodes@[r as int].term@);
+    r
+}
+
+fn put_position(arena: &mut ETermArena, at: &EPosition) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        added(old(arena).nodes@, final(arena), root, position_term(at@)),
+{
+    proof {
+        reveal_strlit("item");
+        reveal_byteslit(b"item");
+        assert(b"item"@ =~= ckc_spec::v1text::ascii("item"@));
+        reveal_strlit("naf");
+        reveal_byteslit(b"naf");
+        assert(b"naf"@ =~= ckc_spec::v1text::ascii("naf"@));
+        reveal(ckc_spec::v1text::ascii);
+    }
+    let ghost a = arena.nodes@;
+    let mut kids: Vec<usize> = Vec::new();
+    match at {
+        EPosition::Item(i) => {
+            let x = put_int(arena, *i);
+            kids.push(x);
+            let ghost b = arena.nodes@;
+            let ghost args = seq![Term::Int(*i as int)];
+            assert(root_terms(b, kids@) =~= args);
+            let r = put_named(arena, b"item", kids, Ghost("item"@), Ghost(args));
+            proof {
+                prefix_trans(a, b, arena.nodes@);
+            }
+            r
+        },
+        EPosition::Naf(i, j) => {
+            let x = put_int(arena, *i);
+            let ghost m = arena.nodes@;
+            let y = put_int(arena, *j);
+            kids.push(x);
+            kids.push(y);
+            let ghost b = arena.nodes@;
+            let ghost args = seq![Term::Int(*i as int), Term::Int(*j as int)];
+            assert(b[x as int] == m[x as int]);
+            assert(root_terms(b, kids@) =~= args);
+            let r = put_named(arena, b"naf", kids, Ghost("naf"@), Ghost(args));
+            proof {
+                prefix_trans(a, m, b);
+                prefix_trans(a, b, arena.nodes@);
+            }
+            r
+        },
+    }
+}
+
+// One edge of a negative cycle: the consumer reads the producer at the position.
+pub fn put_edge(
+    arena: &mut ETermArena,
+    docid: &Vec<u8>,
+    ordinal: usize,
+    at: &EPosition,
+    from: &Vec<u8>,
+    producer: usize,
+) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        entered(old(arena).nodes@, final(arena), root, true),
+{
+    proof {
+        reveal_strlit("edge");
+        reveal_byteslit(b"edge");
+        assert(b"edge"@ =~= ckc_spec::v1text::ascii("edge"@));
+        reveal_strlit("neg");
+        reveal_byteslit(b"neg");
+        assert(b"neg"@ =~= ckc_spec::v1text::ascii("neg"@));
+        reveal_strlit("pos");
+        reveal_byteslit(b"pos");
+        assert(b"pos"@ =~= ckc_spec::v1text::ascii("pos"@));
+        reveal(ckc_spec::v1text::ascii);
+    }
+    let negative = match at {
+        EPosition::Naf(_, _) => true,
+        EPosition::Item(_) => false,
+    };
+    let ghost e = Edge {
+        consumer: ClauseRef { docid: docid@, ordinal: ordinal as nat },
+        position: at@,
+        producer: ClauseRef { docid: from@, ordinal: producer as nat },
+        negative,
+    };
+    let ghost a = arena.nodes@;
+    let w = put_clause(arena, docid, ordinal);
+    let ghost b = arena.nodes@;
+    let x = put_position(arena, at);
+    let ghost c = arena.nodes@;
+    let y = put_clause(arena, from, producer);
+    let ghost d = arena.nodes@;
+    let z = if negative {
+        push_literal_atom(arena, b"neg", Ghost("neg"@))
+    } else {
+        push_literal_atom(arena, b"pos", Ghost("pos"@))
+    };
+    let ghost f = arena.nodes@;
+    let mut kids: Vec<usize> = Vec::new();
+    kids.push(w);
+    kids.push(x);
+    kids.push(y);
+    kids.push(z);
+    let ghost args = seq![
+        clause_term(e.consumer),
+        position_term(e.position),
+        clause_term(e.producer),
+        atom(
+            if e.negative {
+                "neg"@
+            } else {
+                "pos"@
+            },
+        ),
+    ];
+    proof {
+        prefix_push(d, f[z as int]);
+        assert(arena@[z as int] == f[z as int].term@);
+        assert(f[w as int] == b[w as int]);
+        assert(f[x as int] == c[x as int]);
+        assert(f[y as int] == d[y as int]);
+        assert(root_terms(f, kids@) =~= args);
+    }
+    let r = put_named(arena, b"edge", kids, Ghost("edge"@), Ghost(args));
+    proof {
+        prefix_trans(a, b, c);
+        prefix_trans(a, c, d);
+        prefix_trans(a, d, f);
+        prefix_trans(a, f, arena.nodes@);
+        assert(edge_term(e) == Term::Comp(ckc_spec::v1text::ascii("edge"@), args));
+    }
+    r
+}
+
+// One step of a growth cycle: the clause carries what it reads at the item in these variables.
+pub fn put_step(
+    arena: &mut ETermArena,
+    docid: &Vec<u8>,
+    ordinal: usize,
+    item: usize,
+    sources: &Vec<usize>,
+) -> (root: usize)
+    requires
+        arena_ok(old(arena)),
+    ensures
+        entered(old(arena).nodes@, final(arena), root, false),
+{
+    proof {
+        reveal_strlit("step");
+        reveal_byteslit(b"step");
+        assert(b"step"@ =~= ckc_spec::v1text::ascii("step"@));
+        reveal(ckc_spec::v1text::ascii);
+    }
+    let at = EPosition::Item(item);
+    let ghost s = Step {
+        clause: ClauseRef { docid: docid@, ordinal: ordinal as nat },
+        position: at@,
+        sources: sources@.map_values(|x: usize| x as nat),
+    };
+    let ghost a = arena.nodes@;
+    let x = put_clause(arena, docid, ordinal);
+    let ghost b = arena.nodes@;
+    let y = put_position(arena, &at);
+    let ghost c = arena.nodes@;
+    let mut vars: Vec<usize> = Vec::new();
+    let mut k = 0usize;
+    proof {
+        crate::wf_join::prefix_refl(c);
+    }
+    while k < sources.len()
+        invariant
+            arena_ok(arena),
+            c.is_prefix_of(arena.nodes@),
+            k <= sources@.len(),
+            vars@.len() == k,
+            roots_valid(arena.nodes@, vars@),
+            forall|q: int|
+                0 <= q < k ==> arena.nodes@[#[trigger] vars@[q] as int].term@ == Term::Var(
+                    sources@[q] as nat,
+                ),
+        decreases sources@.len() - k,
+    {
+        let ghost m = arena.nodes@;
+        let ghost v0 = vars@;
+        let v = put_var(arena, sources[k]);
+        proof {
+            prefix_trans(c, m, arena.nodes@);
+            assert forall|q: int| 0 <= q < k implies arena.nodes@[#[trigger] v0[q] as int].term@
+                == Term::Var(sources@[q] as nat) by {
+                assert(arena.nodes@[v0[q] as int] == m[v0[q] as int]);
+            }
+        }
+        vars.push(v);
+        k += 1;
+    }
+    let ghost d = arena.nodes@;
+    let z = list_root(arena, &vars);
+    let ghost f = arena.nodes@;
+    let mut kids: Vec<usize> = Vec::new();
+    kids.push(x);
+    kids.push(y);
+    kids.push(z);
+    let ghost args = seq![
+        clause_term(s.clause),
+        position_term(s.position),
+        list_term(s.sources.map_values(|x: nat| Term::Var(x))),
+    ];
+    proof {
+        assert(root_terms(d, vars@) =~= s.sources.map_values(|x: nat| Term::Var(x)));
+        assert(arena@[z as int] == f[z as int].term@);
+        prefix_trans(b, c, d);
+        prefix_trans(b, d, f);
+        prefix_trans(c, d, f);
+        assert(f[x as int] == b[x as int]);
+        assert(f[y as int] == c[y as int]);
+        assert(root_terms(f, kids@) =~= args);
+    }
+    let r = put_named(arena, b"step", kids, Ghost("step"@), Ghost(args));
+    proof {
+        prefix_trans(a, b, f);
+        prefix_trans(a, f, arena.nodes@);
+        assert(step_term(s) == Term::Comp(ckc_spec::v1text::ascii("step"@), args));
+    }
+    r
+}
+
+pub open spec fn cycle_of(negative: bool, ts: Seq<Term>) -> Refusal {
+    if negative {
+        Refusal::NegativeCycle(
+            ts.map_values(|t: Term| choose|e: Edge| #[trigger] edge_term(e) == t),
+        )
+    } else {
+        Refusal::GrowthCycle(ts.map_values(|t: Term| choose|s: Step| #[trigger] step_term(s) == t))
+    }
+}
+
+proof fn cycle_shown(negative: bool, ts: Seq<Term>)
+    requires
+        forall|k: int| 0 <= k < ts.len() ==> entry_shown(negative, #[trigger] ts[k]),
+    ensures
+        refusal_term(cycle_of(negative, ts)) == comp1(
+            if negative {
+                "negative_cycle"@
+            } else {
+                "growth_cycle"@
+            },
+            list_term(ts),
+        ),
+{
+    if negative {
+        let es = ts.map_values(|t: Term| choose|e: Edge| #[trigger] edge_term(e) == t);
+        assert(es.map_values(|e: Edge| edge_term(e)) =~= ts) by {
+            assert forall|k: int| 0 <= k < ts.len() implies edge_term(#[trigger] es[k])
+                == ts[k] by {
+                assert(entry_shown(negative, ts[k]));
+            }
+        }
+    } else {
+        let ss = ts.map_values(|t: Term| choose|s: Step| #[trigger] step_term(s) == t);
+        assert(ss.map_values(|s: Step| step_term(s)) =~= ts) by {
+            assert forall|k: int| 0 <= k < ts.len() implies step_term(#[trigger] ss[k])
+                == ts[k] by {
+                assert(entry_shown(negative, ts[k]));
+            }
+        }
+    }
+}
+
+// A refused cycle, its entries built in the arena.
+pub fn cycle_row(arena: ETermArena, negative: bool, entries: &Vec<usize>) -> (o: EOut)
+    requires
+        arena_ok(&arena),
+        roots_valid(arena.nodes@, entries@),
+        forall|k: int|
+            0 <= k < entries@.len() ==> entry_shown(
+                negative,
+                arena.nodes@[#[trigger] entries@[k] as int].term@,
+            ),
+    ensures
+        o@ == row_out(Row::Refused(cycle_of(negative, root_terms(arena.nodes@, entries@)))),
+{
+    let ghost ts = root_terms(arena.nodes@, entries@);
+    let mut arena = arena;
+    proof {
+        reveal_strlit("negative_cycle");
+        reveal_byteslit(b"negative_cycle");
+        assert(b"negative_cycle"@ =~= ckc_spec::v1text::ascii("negative_cycle"@));
+        reveal_strlit("growth_cycle");
+        reveal_byteslit(b"growth_cycle");
+        assert(b"growth_cycle"@ =~= ckc_spec::v1text::ascii("growth_cycle"@));
+        reveal(ckc_spec::v1text::ascii);
+        assert forall|k: int| 0 <= k < ts.len() implies entry_shown(negative, #[trigger] ts[k]) by {
+            assert(entries@[k] < arena.nodes@.len());
+        }
+        cycle_shown(negative, ts);
+    }
+    let list = list_root(&mut arena, entries);
+    let root = if negative {
+        push_literal_comp1(
+            &mut arena,
+            b"negative_cycle",
+            Ghost("negative_cycle"@),
+            list,
+            Ghost(list_term(ts)),
+        )
+    } else {
+        push_literal_comp1(
+            &mut arena,
+            b"growth_cycle",
+            Ghost("growth_cycle"@),
+            list,
+            Ghost(list_term(ts)),
+        )
+    };
+    proof_row(ERooted { arena, root }, Ghost(refusal_term(cycle_of(negative, ts))))
 }
 
 } // verus!

@@ -1,5 +1,8 @@
 use super::common::*;
 
+// Contract wfc D7 + D10: the guard scan of cs1 D6 is retired. A body that names a should, must or
+// may goal beside an exclusion record loads; admission + the static gate decide in its place.
+
 fn attributed_head(id: &str, noun: bool) -> String {
     let r = gid("product", id, 1, "[]");
     if noun {
@@ -45,12 +48,18 @@ fn body_positions(goal: &str) -> Vec<String> {
         format!("{safe}, \\+ ({safe}, {goal}, {safe}), {safe}"),
     ]
 }
+// The document's first clause after its two header records.
+fn shape(id: &str) -> String {
+    format!("admission(shape,clause({},2))", atom(id))
+}
 
 #[test]
-fn b4_guard_scan_finds_each_deontic_and_variable_operator_at_every_body_position() {
+fn b4_a_deontic_goal_beside_an_exclusion_loads_at_every_body_position() {
     let mut c = Cases::new("B4-guard-domain");
     let record = Member::raw("exclusion", vec![exclusion("alpha")]);
     for op in ["should", "must", "may", "A"] {
+        // A variable stands at no vocabulary position (the shape law).
+        let why = (op == "A").then(|| shape("condition"));
         let goal = format!("guideline_operator(actual,ctx,{op})");
         for (i, body) in body_positions(&goal).iter().enumerate() {
             let clause = canonical(&format!(
@@ -66,7 +75,7 @@ fn b4_guard_scan_finds_each_deontic_and_variable_operator_at_every_body_position
                 &mut c,
                 &format!("op={op}/position={i}/no-exclusion"),
                 std::slice::from_ref(&condition),
-                None,
+                why.as_deref(),
             );
             for reverse in [false, true] {
                 let mut members = vec![condition.clone(), record.clone()];
@@ -77,7 +86,7 @@ fn b4_guard_scan_finds_each_deontic_and_variable_operator_at_every_body_position
                     &mut c,
                     &format!("op={op}/position={i}/reverse={reverse}"),
                     &members,
-                    Some("scope_condition(sentence(condition,1))"),
+                    why.as_deref(),
                 );
             }
         }
@@ -86,27 +95,27 @@ fn b4_guard_scan_finds_each_deontic_and_variable_operator_at_every_body_position
 }
 
 #[test]
-fn b4_guard_scan_ignores_nondeontic_operators_and_nested_data_terms() {
+fn b4_other_operators_load_and_the_shape_law_refuses_nested_data() {
     let mut c = Cases::new("B4-negative-controls");
     let record = Member::raw("exclusion", vec![exclusion("alpha")]);
     let mut goals: Vec<_> = [
-        "can",
-        "-",
-        "other",
-        "'Should'",
-        "0",
-        "[]",
-        "should(x)",
-        "f(A)",
+        ("can", true),
+        ("-", true),
+        ("other", true),
+        ("'Should'", true),
+        ("0", false),
+        ("[]", false),
+        ("should(x)", false),
+        ("f(A)", false),
     ]
     .iter()
-    .map(|op| format!("guideline_operator(actual,ctx,{op})"))
+    .map(|(op, loads)| (format!("guideline_operator(actual,ctx,{op})"), *loads))
     .collect();
     goals.extend([
-        "guideline_event(actual,e,guideline_operator(actual,ctx,should))".into(),
-        "guideline_property(actual,p,','(guideline_operator(actual,ctx,must),guideline_operator(actual,ctx,A)),pos)".into(),
+        ("guideline_event(actual,e,guideline_operator(actual,ctx,should))".into(), false),
+        ("guideline_property(actual,p,','(guideline_operator(actual,ctx,must),guideline_operator(actual,ctx,A)),pos)".into(), false),
     ]);
-    for (i, goal) in goals.iter().enumerate() {
+    for (i, (goal, loads)) in goals.iter().enumerate() {
         for (at, body) in body_positions(goal).iter().enumerate() {
             let condition = Member::raw(
                 "condition",
@@ -116,7 +125,7 @@ fn b4_guard_scan_ignores_nondeontic_operators_and_nested_data_terms() {
                 &mut c,
                 &format!("goal={i}/position={at}"),
                 &[condition, record.clone()],
-                None,
+                (!loads).then(|| shape("condition")).as_deref(),
             );
         }
     }
@@ -124,7 +133,7 @@ fn b4_guard_scan_ignores_nondeontic_operators_and_nested_data_terms() {
 }
 
 #[test]
-fn b4_only_an_exclusion_head_activates_the_scan() {
+fn b4_no_exclusion_head_blocks_a_deontic_condition() {
     let mut c = Cases::new("B4-activation");
     let condition = Member::raw(
         "condition",
@@ -133,10 +142,10 @@ fn b4_only_an_exclusion_head_activates_the_scan() {
             attributed_head("condition", false)
         )],
     );
-    for (label, clauses, active) in [
+    for (label, clauses, loads) in [
         ("fact", vec![exclusion("alpha")], true),
         ("unmatched-key", vec![exclusion("other-key")], true),
-        ("variable-key", vec!["guideline_exclusion(A)".into()], true),
+        ("variable-key", vec!["guideline_exclusion(A)".into()], false),
         (
             "conditional",
             vec![format!(
@@ -152,7 +161,7 @@ fn b4_only_an_exclusion_head_activates_the_scan() {
                 attributed_head("carrier", false),
                 exclusion("alpha")
             )],
-            false,
+            true,
         ),
         (
             "naf-body-only",
@@ -161,7 +170,7 @@ fn b4_only_an_exclusion_head_activates_the_scan() {
                 attributed_head("carrier", false),
                 exclusion("alpha")
             )],
-            false,
+            true,
         ),
         (
             "nested-head-data",
@@ -177,64 +186,67 @@ fn b4_only_an_exclusion_head_activates_the_scan() {
             &mut c,
             label,
             &[condition.clone(), carrier],
-            active.then_some("scope_condition(sentence(condition,1))"),
+            (!loads).then(|| shape("carrier")).as_deref(),
         );
     }
     c.finish();
 }
 
+// An exclusion read from a recommendation that the same exclusion guards: the gate refuses the
+// loop in both load orders + names it from its least entry on.
 #[test]
-fn b4_first_database_clause_wins_and_left_recursion_keeps_precedence() {
+fn b4_an_exclusion_loop_is_refused_and_left_recursion_keeps_precedence() {
     let mut c = Cases::new("B4-order");
-    let event = Member::raw(
-        "first-event",
+    let guarded = Member::raw(
+        "condition",
         vec![format!(
-            "{} :- guideline_operator(actual,ctx,may)",
-            attributed_head("first-event", false)
+            "guideline_operator(actual,{},should) :- guideline_property(actual,p,ready,pos), \\+ {}",
+            gid("context", "condition", 1, "[]"),
+            exclusion("alpha")
         )],
     );
-    let entity = Member::raw(
-        "second-entity",
-        vec![format!(
-            "{} :- \\+ guideline_operator(actual,ctx,must)",
-            attributed_head("second-entity", true)
-        )],
+    let record = |body: &str| {
+        Member::raw(
+            "exclusion",
+            vec![format!("{} :- {body}", exclusion("alpha"))],
+        )
+    };
+    let head = attributed_head("loop", false);
+    let looped = Member::raw("loop", vec![format!("{head} :- {head}")]);
+    let outside = Member::raw(
+        "outside",
+        vec!["guideline_event(actual,e,wait) :- guideline_operator(actual,ctx,A)".into()],
     );
-    let record = Member::raw("exclusion", vec![exclusion("alpha")]);
+    let refusal = "negative_cycle([edge(clause(condition,2),naf(1,0),clause(exclusion,2),neg),edge(clause(exclusion,2),item(0),clause(condition,2),pos)])";
     for reverse in [false, true] {
-        let mut members = vec![event.clone(), entity.clone(), record.clone()];
-        if reverse {
-            members.reverse();
+        for (label, body, why) in [
+            (
+                "closed",
+                "guideline_operator(actual,A,should)",
+                Some(refusal),
+            ),
+            ("open", "guideline_operator(actual,A,must)", None),
+        ] {
+            let mut members = vec![guarded.clone(), record(body)];
+            if reverse {
+                members.reverse();
+            }
+            checked(&mut c, &format!("{label}/reverse={reverse}"), &members, why);
+            members.push(outside.clone());
+            checked(
+                &mut c,
+                &format!("{label}/admission-first/reverse={reverse}"),
+                &members,
+                Some(&shape("outside")),
+            );
+            members.push(looped.clone());
+            checked(
+                &mut c,
+                &format!("{label}/left-recursive/reverse={reverse}"),
+                &members,
+                Some("left_recursive(sentence(loop,1),guideline_event,3)"),
+            );
         }
-        let first = if reverse {
-            "second-entity"
-        } else {
-            "first-event"
-        };
-        checked(
-            &mut c,
-            &format!("reverse={reverse}"),
-            &members,
-            Some(&format!("scope_condition(sentence({},1))", atom(first))),
-        );
-        let head = attributed_head("loop", false);
-        members.push(Member::raw("loop", vec![format!("{head} :- {head}")]));
-        checked(
-            &mut c,
-            &format!("left-recursive/reverse={reverse}"),
-            &members,
-            Some("left_recursive(sentence(loop,1),guideline_event,3)"),
-        );
     }
-    let raw = Member::raw(
-        "unattributed",
-        vec!["guideline_event(actual,e,wait) :- guideline_operator(actual,ctx,should)".into()],
-    );
-    checked(
-        &mut c,
-        "site without a guideline identity",
-        &[raw, record],
-        Some("scope_condition(unattributed)"),
-    );
     c.finish();
 }

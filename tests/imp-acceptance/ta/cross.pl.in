@@ -1,0 +1,6 @@
+% S1: A guarded statement produces actual content and a deontic box.
+guideline_property(actual,'$guideline_id'(product,@DOC@,1,ref(1),[]),active,pos) :- \+ guideline_exclusion(@DOC@).
+guideline_operator(actual,'$guideline_id'(context,@DOC@,1,box(1),[]),@op@) :- \+ guideline_exclusion(@DOC@).
+guideline_event('$guideline_id'(context,@DOC@,1,box(1),[]),'$guideline_id'(product,@DOC@,1,ref(2),[]),sleep) :- \+ guideline_exclusion(@DOC@).
+% S2: This guideline is excluded by the other guideline's actual content.
+guideline_exclusion(@DOC@) :- guideline_property(actual,'$guideline_id'(product,@OTHER@,1,ref(1),[]),active,pos).

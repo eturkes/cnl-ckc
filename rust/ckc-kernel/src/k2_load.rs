@@ -209,7 +209,16 @@ pub struct ELoaded {
     pub db: Vec<EClause>,
     pub docids: Vec<usize>,
     pub coords: Vec<crate::k3_coords::ECoord>,
+    pub cells: Vec<usize>,  // per document the cell that holds its text
     pub docs: Ghost<Seq<DocFile>>,
+}
+
+pub open spec fn cell_texts(cells: Seq<usize>, pls: Seq<ESrc>) -> Seq<Seq<u8>> {
+    cells.map_values(|c: usize| src_bytes(pls[c as int]@))
+}
+
+pub open spec fn cells_in(cells: Seq<usize>, n: int) -> bool {
+    forall|k: int| 0 <= k < cells.len() ==> #[trigger] cells[k] < n
 }
 
 pub open spec fn loaded_ok(nodes: Seq<ENode>, loaded: &ELoaded) -> bool {
@@ -246,11 +255,13 @@ fn empty_loaded(arena: &ETermArena) -> (out: ELoaded)
     ensures
         loaded_ok(arena.nodes@, &out),
         out.docs@ == Seq::<DocFile>::empty(),
+        out.cells@ == Seq::<usize>::empty(),
 {
     let out = ELoaded {
         db: Vec::new(),
         docids: Vec::new(),
         coords: Vec::new(),
+        cells: Vec::new(),
         docs: Ghost(Seq::empty()),
     };
     proof {
@@ -300,10 +311,35 @@ proof fn docs_of_push(members: Seq<ckc_spec::v1text::V1File>, member: ckc_spec::
     }
 }
 
+// Member i read: a document's cell joins the cells, + its text the texts.
+proof fn texts_push(bs: Seq<Seq<u8>>, i: int, cells: Seq<usize>, pls: Seq<ESrc>, cell: usize)
+    requires
+        0 <= i < bs.len(),
+        bs[i] == src_bytes(pls[cell as int]@),
+        cell_texts(cells, pls) == bs.take(i).filter(|b: Seq<u8>| the_v1(b) is Doc),
+    ensures
+        bs.take(i + 1).filter(|b: Seq<u8>| the_v1(b) is Doc) == cell_texts(
+            if the_v1(bs[i]) is Doc {
+                cells.push(cell)
+            } else {
+                cells
+            },
+            pls,
+        ),
+{
+    let part = bs.take(i + 1);
+    assert_seqs_equal!(part.drop_last() == bs.take(i));
+    assert(part.last() == bs[i]);
+    reveal(Seq::filter);
+    assert_seqs_equal!(cell_texts(cells.push(cell), pls)
+        == cell_texts(cells, pls).push(src_bytes(pls[cell as int]@)));
+}
+
 fn append_document(
     arena: &mut ETermArena,
     loaded: &mut ELoaded,
     parsed: &EParsedV1,
+    cell: usize,
     Ghost(doc): Ghost<DocFile>,
 )
     requires
@@ -318,6 +354,7 @@ fn append_document(
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         loaded_ok(final(arena).nodes@, final(loaded)),
         final(loaded).docs@ == old(loaded).docs@.push(doc),
+        final(loaded).cells@ == old(loaded).cells@.push(cell),
 {
     let ghost before = arena.nodes@;
     let ghost docs = loaded.docs@;
@@ -340,6 +377,7 @@ fn append_document(
         assert(arena.nodes@[docid as int].term@ == ckc_spec::term::Term::Atom(doc.docid));
     }
     loaded.docids.push(docid);
+    loaded.cells.push(cell);
     let ghost prior_coords = loaded.coords@;
     let ghost next_coords = coords@;
     loaded.coords.append(&mut coords);
@@ -393,7 +431,14 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
     ensures
         arena_ok(&out.1),
         input_arena.nodes@.is_prefix_of(out.1.nodes@),
-        out.0 matches Ok(loaded) ==> loaded_ok(out.1.nodes@, &loaded),
+        out.0 matches Ok(loaded) ==> {
+            &&& loaded_ok(out.1.nodes@, &loaded)
+            &&& cells_in(loaded.cells@, pls@.len() as int)
+            &&& cell_texts(loaded.cells@, pls@) == doc_texts(
+                rows@.map_values(|r: ERow| r@),
+                srcs(pls@),
+            )
+        },
         loaded_view(out.0) == load_stage(rows@.map_values(|r: ERow| r@), srcs(pls@)),
 {
     hide(loaded_ok);
@@ -413,9 +458,14 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
     let ghost models = rows@.map_values(|r: ERow| r@);
     let paths = unique_paths_exec(rows);
     let ghost ms = members(models, srcs(pls@));
+    let ghost bs = unique_paths(models).map_values(
+        |p: Seq<u8>| src_bytes(src_of(models, srcs(pls@), p)),
+    );
     let mut loaded = empty_loaded(&arena);
     let mut i = 0usize;
     proof {
+        assert_seqs_equal!(bs.take(0).filter(|b: Seq<u8>| the_v1(b) is Doc)
+            == cell_texts(loaded.cells@, pls@));
         assert(ms.len() == paths@.len());
         assert_seqs_equal!(ms.take(0) == Seq::empty());
         reveal_with_fuel(docs_of, 1);
@@ -436,6 +486,13 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
                     #[trigger] path_views(paths@)[j],
                 ),
             loaded_ok(arena.nodes@, &loaded),
+            bs == unique_paths(models).map_values(
+                |p: Seq<u8>| src_bytes(src_of(models, srcs(pls@), p)),
+            ),
+            cells_in(loaded.cells@, pls@.len() as int),
+            cell_texts(loaded.cells@, pls@) == bs.take(i as int).filter(
+                |b: Seq<u8>| the_v1(b) is Doc,
+            ),
             loaded.docs@ == docs_of(ms.take(i as int)),
             first_bad_member(models, srcs(pls@), path_views(paths@), 0) == first_bad_member(
                 models,
@@ -452,6 +509,8 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
         proof {
             assert(source == pls@[index as int]@);
             assert(ms[i as int] == the_v1(src_bytes(source)));
+            assert(bs[i as int] == src_bytes(source));
+            texts_push(bs, i as int, loaded.cells@, pls@, index);
         }
         let parsed = match &pls[index] {
             ESrc::Bytes(bytes) => crate::v1_impl::v1_parse(bytes, &mut arena),
@@ -488,7 +547,7 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
                 proof {
                     assert(parsed@ is Doc);
                 }
-                append_document(&mut arena, &mut loaded, &parsed, Ghost(doc));
+                append_document(&mut arena, &mut loaded, &parsed, index, Ghost(doc));
                 proof {
                     prefix_chain(origin, before_doc, arena.nodes@);
                     assert_seqs_equal!(loaded.docs@ == docs_of(ms.take(i as int)) + seq![doc]);
@@ -510,6 +569,7 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
     }
     proof {
         assert_seqs_equal!(ms.take(i as int) == ms);
+        assert_seqs_equal!(bs.take(i as int) == bs);
         reveal_with_fuel(first_bad_member, 1);
         reveal(loaded_ok);
         reveal(docs_of);
@@ -532,7 +592,14 @@ pub fn load_stage_exec(arena: &mut ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
-        out matches Ok(loaded) ==> loaded_ok(final(arena).nodes@, &loaded),
+        out matches Ok(loaded) ==> {
+            &&& loaded_ok(final(arena).nodes@, &loaded)
+            &&& cells_in(loaded.cells@, pls@.len() as int)
+            &&& cell_texts(loaded.cells@, pls@) == doc_texts(
+                rows@.map_values(|r: ERow| r@),
+                srcs(pls@),
+            )
+        },
         loaded_view(out) == load_stage(rows@.map_values(|r: ERow| r@), srcs(pls@)),
 {
     let mut owned = crate::k2_reject::empty_arena();

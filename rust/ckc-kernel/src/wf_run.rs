@@ -1,10 +1,9 @@
 use crate::k2_term::*;
 #[cfg(verus_keep_ghost)]
-use crate::mc_model::goals_sat;
-#[cfg(verus_keep_ghost)]
 use crate::mc_subst::*;
 use crate::wf_inst::*;
 use crate::wf_join::*;
+use crate::wf_may::*;
 #[cfg(verus_keep_ghost)]
 use crate::wf_plan::*;
 use crate::wf_rules::*;
@@ -141,6 +140,13 @@ pub proof fn core_grow(s: &ETerms, b: Seq<ENode>, pats: Seq<EPat>, rules: Seq<ER
 {
     let a = s.arena.nodes@;
     crate::wf_eval::index_grow(s, b, pats, j.facts@, j.n as int, &j.ix);
+    may_grow(s, b, pats, &j.may);
+    assert forall|f: int| 0 <= f < j.facts@.len() implies j.may.poss@.contains(
+        term_of(b, #[trigger] j.facts@[f]),
+    ) by {
+        assert(j.facts@[f] < a.len());
+        assert(j.may.poss@.contains(term_of(a, j.facts@[f])));
+    }
     assert forall|r: int| 0 <= r < j.recs@.len() implies {
         &&& rec_ok(b, rules, j.facts@, j.n as int, #[trigger] j.recs@[r])
         &&& j.recs@[r].at < rules[j.recs@[r].rule as int].pos@.len()
@@ -248,6 +254,7 @@ pub proof fn joined_grow(
     f1: Seq<usize>,
     n: int,
     recs: Seq<ERec>,
+    poss: ISet<Term>,
 )
     requires
         terms_ok(s),
@@ -256,9 +263,9 @@ pub proof fn joined_grow(
         facts_ok(s.arena.nodes@, f0),
         f0.is_prefix_of(f1),
         0 <= n <= f0.len(),
-        joined(s.arena.nodes@, rules, f0, n, recs),
+        joined(s.arena.nodes@, rules, f0, n, recs, poss),
     ensures
-        joined(b, rules, f1, n, recs),
+        joined(b, rules, f1, n, recs, poss),
 {
     let a = s.arena.nodes@;
     assert forall|g: int, i: int, m: Map<nat, Term>|
@@ -270,9 +277,11 @@ pub proof fn joined_grow(
             0,
             i,
             m,
-        ) implies has_rec(recs, g, i, m) by {
+        ) implies has_rec(recs, g, i, m) || lost(b, rules[g].pos@, i, m, poss) by {
         assert(pos_ok(a, pats, rules[g].nv, rules[g].pos@));
         reads_grow(s, b, pats, rules[g].nv, rules[g].pos@, f0, f1, n, 0, i, m);
+        assert(rules[g].pos@[i].root < a.len());
+        assert(term_of(b, rules[g].pos@[i].root) == term_of(a, rules[g].pos@[i].root));
     }
 }
 
@@ -285,6 +294,7 @@ pub open spec fn later(a: &EJoin, b: &EJoin) -> bool {
     &&& a.ix.ch.key@.is_prefix_of(b.ix.ch.key@)
     &&& a.recs@.is_prefix_of(b.recs@)
     &&& a.rix.key@.is_prefix_of(b.rix.key@)
+    &&& b.may == a.may
 }
 
 pub open spec fn cuttable(j: &EJoin) -> bool {
@@ -336,7 +346,8 @@ pub open spec fn world_ok(
     &&& terms_ok(s)
     &&& rules_ok(s.arena.nodes@, pats, rules)
     &&& j.core_ok(s.arena.nodes@, pats, rules)
-    &&& joined(s.arena.nodes@, rules, j.facts@, j.n as int, j.recs@)
+    &&& joined(s.arena.nodes@, rules, j.facts@, j.n as int, j.recs@, j.may.poss@)
+    &&& heads_in(s.arena.nodes@, rules, j.may.poss@)
     &&& forall|i: int|
         0 <= i < insts.len() ==> inst_ok(s.arena.nodes@, rules, j.facts@, #[trigger] insts[i])
 }
@@ -591,6 +602,20 @@ pub proof fn base_grow(
     }
 }
 
+proof fn heads_seated(nodes: Seq<ENode>, pats: Seq<EPat>, rules: Seq<ERule>)
+    requires
+        rules_ok(nodes, pats, rules),
+    ensures
+        heads_at_nodes(nodes, rules),
+{
+    assert forall|g: int, h: int| 0 <= g < rules.len() && 0 <= h < rules[g].heads@.len() implies (
+    #[trigger] rules[g].heads@[h]) < nodes.len() by {
+        assert(rule_ok(nodes, pats, rules[g]));
+        assert(crate::wf_compile::group_ok(nodes, group_of(rules[g])));
+        assert(group_of(rules[g]).heads@[h] < nodes.len());
+    }
+}
+
 pub proof fn world_parts(
     s: &ETerms,
     pats: Seq<EPat>,
@@ -606,14 +631,17 @@ pub proof fn world_parts(
         pats_ok(pats),
         joins_ok(s.arena.nodes@, pats, rules),
         j.core_ok(s.arena.nodes@, pats, rules),
-        joined(s.arena.nodes@, rules, j.facts@, j.n as int, j.recs@),
+        joined(s.arena.nodes@, rules, j.facts@, j.n as int, j.recs@, j.may.poss@),
         facts_ok(s.arena.nodes@, j.facts@),
         j.n <= j.facts@.len(),
+        heads_in(s.arena.nodes@, rules, j.may.poss@),
+        heads_at_nodes(s.arena.nodes@, rules),
         forall|i: int|
             0 <= i < insts.len() ==> inst_ok(s.arena.nodes@, rules, j.facts@, #[trigger] insts[i]),
 {
     reveal(world_ok);
     rules_join(s.arena.nodes@, pats, rules);
+    heads_seated(s.arena.nodes@, pats, rules);
 }
 
 // The world at a later size of the store.
@@ -636,7 +664,8 @@ pub proof fn world_grow(
     prefix_refl(j.facts@);
     rules_grow(s, b, pats, rules);
     core_grow(s, b, pats, rules, j);
-    joined_grow(s, b, pats, rules, j.facts@, j.facts@, j.n as int, j.recs@);
+    heads_in_grow(s.arena.nodes@, b, rules, j.may.poss@);
+    joined_grow(s, b, pats, rules, j.facts@, j.facts@, j.n as int, j.recs@, j.may.poss@);
     assert forall|i: int| 0 <= i < insts.len() implies inst_ok(
         b,
         rules,
@@ -679,6 +708,7 @@ pub fn add_fact(
         world_ok(s, pats@, rules@, old(j), insts),
         node < s.arena.nodes@.len(),
         ground(term_of(s.arena.nodes@, node)),
+        old(j).may.poss@.contains(term_of(s.arena.nodes@, node)),
     ensures
         later(old(j), final(j)),
         ok ==> {
@@ -707,7 +737,7 @@ pub fn add_fact(
         prefix_refl(j0.ix.ch.key@);
         prefix_refl(j0.recs@);
         prefix_refl(j0.rix.key@);
-        joined_grow(s, nodes, pats@, rules@, j0.facts@, j.facts@, j.n as int, j.recs@);
+        joined_grow(s, nodes, pats@, rules@, j0.facts@, j.facts@, j.n as int, j.recs@, j.may.poss@);
         assert forall|i: int| 0 <= i < insts.len() implies inst_ok(
             nodes,
             rules@,
@@ -811,6 +841,11 @@ pub fn add_heads(
         proof {
             world_parts(s, pats@, rules@, j, insts);
             head_ground(nodes, pats@, rules@, j0.facts@, *i, h as int);
+            assert(rules@[i.rule as int].heads@.len() == i.heads@.len());
+            assert(term_of(nodes, i.heads@[h as int]) == apply(
+                term_of(nodes, rules@[i.rule as int].heads@[h as int]),
+                i.th@,
+            ));
         }
         if !add_fact(s, pats, rules, j, i.heads[h], Ghost(insts)) {
             proof {
@@ -1559,7 +1594,8 @@ proof fn world_step(
         world_ok(s, pats, rules, a, insts),
         b.core_ok(s.arena.nodes@, pats, rules),
         b.facts@ == a.facts@,
-        joined(s.arena.nodes@, rules, b.facts@, b.n as int, b.recs@),
+        b.may == a.may,
+        joined(s.arena.nodes@, rules, b.facts@, b.n as int, b.recs@, b.may.poss@),
     ensures
         world_ok(s, pats, rules, b, insts),
 {
@@ -1567,23 +1603,29 @@ proof fn world_step(
 }
 
 // Every partial match over no facts + the full matches of the rules without positives.
-pub fn seed(s: &ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Option<(EJoin, Vec<ERec>)>)
+pub fn seed(s: &ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>, may: EMay) -> (r: Option<
+    (EJoin, Vec<ERec>),
+>)
     requires
         terms_ok(s),
         rules_ok(s.arena.nodes@, pats@, rules@),
+        may.ok(s.arena.nodes@, pats@),
+        heads_in(s.arena.nodes@, rules@, may.poss@),
     ensures
         r matches Some((j, out)) ==> {
             &&& world_ok(s, pats@, rules@, &j, Seq::empty())
             &&& j.facts@.len() == 0
             &&& j.n == 0
+            &&& j.may == may
             &&& fulls_ok(s.arena.nodes@, rules@, j.facts@, 0, out@)
             &&& handled(s.arena.nodes@, rules@, j.facts@, 0, 0, Seq::empty(), out@)
             &&& base_ok(s.arena.nodes@, rules@, j.facts@, 0)
         },
 {
     let ghost nodes = s.arena.nodes@;
-    let mut j = EJoin::new();
+    let mut j = EJoin::new(may);
     let mut out: Vec<ERec> = Vec::new();
+    let ghost poss = may.poss@;
     proof {
         rules_join(nodes, pats@, rules@);
         assert(j.core_ok(nodes, pats@, rules@));
@@ -1597,6 +1639,8 @@ pub fn seed(s: &ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Option<(EJo
             j.core_ok(nodes, pats@, rules@),
             j.facts@.len() == 0,
             j.n == 0,
+            j.may == may,
+            poss == may.poss@,
             g <= rules@.len(),
             fulls_ok(nodes, rules@, j.facts@, 0, out@),
             forall|q: int, i: int, m: Map<nat, Term>|
@@ -1608,7 +1652,17 @@ pub fn seed(s: &ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Option<(EJo
                     0,
                     i,
                     m,
-                ) ==> found(j.recs@, out@, rules@[q].pos@.len() as int, q, i, m),
+                ) ==> found(
+                    j.recs@,
+                    out@,
+                    rules@[q].pos@.len() as int,
+                    q,
+                    i,
+                    m,
+                    nodes,
+                    rules@[q].pos@,
+                    poss,
+                ),
         decreases rules@.len() - g,
     {
         let ghost (r0, o0, f0) = (j.recs@, out@, j.facts@);
@@ -1626,13 +1680,25 @@ pub fn seed(s: &ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Option<(EJo
                     0,
                     i,
                     m,
-                ) implies found(j.recs@, out@, rules@[q].pos@.len() as int, q, i, m) by {
+                ) implies found(
+                j.recs@,
+                out@,
+                rules@[q].pos@.len() as int,
+                q,
+                i,
+                m,
+                nodes,
+                rules@[q].pos@,
+                poss,
+            ) by {
                 let k = rules@[q].pos@.len() as int;
                 if q < g {
                     assert(reads(nodes, rules@[q].pos@, f0, 0, 0, i, m));
-                    assert(found(r0, o0, k, q, i, m));
+                    assert(found(r0, o0, k, q, i, m, nodes, rules@[q].pos@, poss));
                     if i < k {
-                        has_rec_mono(r0, j.recs@, q, i, m);
+                        if has_rec(r0, q, i, m) {
+                            has_rec_mono(r0, j.recs@, q, i, m);
+                        }
                     } else {
                         has_rec_mono(o0, out@, q, i, m);
                     }
@@ -1656,8 +1722,18 @@ pub fn seed(s: &ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Option<(EJo
                 0,
                 i,
                 m,
-            ) implies has_rec(j.recs@, g, i, m) by {
-            assert(found(j.recs@, out@, rules@[g].pos@.len() as int, g, i, m));
+            ) implies has_rec(j.recs@, g, i, m) || lost(nodes, rules@[g].pos@, i, m, poss) by {
+            assert(found(
+                j.recs@,
+                out@,
+                rules@[g].pos@.len() as int,
+                g,
+                i,
+                m,
+                nodes,
+                rules@[g].pos@,
+                poss,
+            ));
         }
         assert forall|g: int, m: Map<nat, Term>|
             0 <= g < rules@.len() && #[trigger] full(
@@ -1669,7 +1745,7 @@ pub fn seed(s: &ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Option<(EJo
             ) implies has_rec(out@, g, rules@[g].pos@.len() as int, m) by {
             let k = rules@[g].pos@.len() as int;
             assert(reads(nodes, rules@[g].pos@, j.facts@, 0, 0, k, m));
-            assert(found(j.recs@, out@, k, g, k, m));
+            assert(found(j.recs@, out@, k, g, k, m, nodes, rules@[g].pos@, poss));
         }
     }
     Some((j, out))
@@ -1703,6 +1779,19 @@ fn first_rec(
     ERec { rule: g, at: 0, sub, from: Vec::new(), th: Ghost(Map::empty()) }
 }
 
+pub proof fn closed_longer(a: Seq<usize>, b: Seq<usize>, i: EInst)
+    requires
+        a.is_prefix_of(b),
+        inst_closed(a, i),
+    ensures
+        inst_closed(b, i),
+{
+    assert forall|h: int| 0 <= h < i.heads@.len() implies b.contains(#[trigger] i.heads@[h]) by {
+        let f = choose|f: int| 0 <= f < a.len() && a[f] == i.heads@[h];
+        assert(b[f] == a[f]);
+    }
+}
+
 // The load's enumeration (contract wfc D5): the base = every consequence of the clauses without a
 // negation, each founded on earlier ones; an instance with a negation waits in `insts` for a call.
 pub fn enumerate(s: &mut ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Result<
@@ -1717,6 +1806,7 @@ pub fn enumerate(s: &mut ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Re
             &&& grown(old(s), final(s))
             &&& world_ok(final(s), pats@, rules@, &j, insts@)
             &&& j.n == j.facts@.len()
+            &&& !j.may.on
             &&& base_ok(final(s).arena.nodes@, rules@, j.facts@, j.facts@.len() as int)
             &&& handled(
                 final(s).arena.nodes@,
@@ -1730,7 +1820,7 @@ pub fn enumerate(s: &mut ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Re
         },
 {
     let ghost s0 = *s;
-    let (mut j, out) = match seed(s, pats, rules) {
+    let (mut j, out) = match seed(s, pats, rules, EMay::off()) {
         Some(x) => x,
         None => {
             return Err(EResource::Work);
@@ -1758,6 +1848,140 @@ pub fn enumerate(s: &mut ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>) -> (r: Re
     }
     proof {
         grown_trans(&s0, &s1, s);
+    }
+    Ok((j, insts))
+}
+
+pub open spec fn own_ok(nodes: Seq<ENode>, own: Seq<usize>) -> bool {
+    forall|k: int|
+        0 <= k < own.len() ==> (#[trigger] own[k]) < nodes.len() && ground(term_of(nodes, own[k]))
+}
+
+// The static gate's enumeration (contract wfc D7): the given nodes + every consequence with the
+// negations dropped, each live instance kept.
+pub fn enumerate_from(s: &mut ETerms, pats: &Vec<EPat>, rules: &Vec<ERule>, own: &Vec<usize>) -> (r:
+    Result<(EJoin, Vec<EInst>), EResource>)
+    requires
+        terms_ok(old(s)),
+        rules_ok(old(s).arena.nodes@, pats@, rules@),
+        own_ok(old(s).arena.nodes@, own@),
+    ensures
+        r matches Ok((j, insts)) ==> {
+            &&& grown(old(s), final(s))
+            &&& world_ok(final(s), pats@, rules@, &j, insts@)
+            &&& j.n == j.facts@.len()
+            &&& closed_in(j.facts@, insts@)
+            &&& forall|k: int| 0 <= k < own@.len() ==> j.facts@.contains(#[trigger] own@[k])
+            &&& handled(
+                final(s).arena.nodes@,
+                rules@,
+                j.facts@,
+                j.facts@.len() as int,
+                0,
+                insts@,
+                Seq::empty(),
+            )
+        },
+{
+    let ghost s0 = *s;
+    proof {
+        heads_seated(s.arena.nodes@, pats@, rules@);
+    }
+    let may = table(s, pats, rules, own);
+    let ghost poss = may.poss@;
+    let (mut j, out) = match seed(s, pats, rules, may) {
+        Some(x) => x,
+        None => {
+            return Err(EResource::Work);
+        },
+    };
+    let mut insts: Vec<EInst> = Vec::new();
+    assert(insts@ =~= Seq::empty());
+    if let Err(e) = drain(s, pats, rules, &mut j, &mut insts, out, false, Ghost(0)) {
+        return Err(e);
+    }
+    let ghost (s1, j1) = (*s, j);
+    proof {
+        world_parts(s, pats@, rules@, &j, insts@);
+        prefix_refl(j.facts@);
+        assert forall|k: int| 0 <= k < own@.len() implies (#[trigger] own@[k])
+            < s.arena.nodes@.len() && ground(term_of(s.arena.nodes@, own@[k])) by {
+            assert(s.arena.nodes@[own@[k] as int] == s0.arena.nodes@[own@[k] as int]);
+        }
+        assert forall|k: int| 0 <= k < own@.len() implies poss.contains(
+            term_of(s.arena.nodes@, #[trigger] own@[k]),
+        ) by {
+            assert(s.arena.nodes@[own@[k] as int] == s0.arena.nodes@[own@[k] as int]);
+        }
+    }
+    let mut k = 0usize;
+    while k < own.len()
+        invariant
+            *s == s1,
+            own_ok(s.arena.nodes@, own@),
+            world_ok(s, pats@, rules@, &j, insts@),
+            j.n == j1.n,
+            j.may.poss@ == poss,
+            forall|q: int|
+                0 <= q < own@.len() ==> poss.contains(term_of(s.arena.nodes@, #[trigger] own@[q])),
+            j1.facts@.is_prefix_of(j.facts@),
+            closed_in(j.facts@, insts@),
+            k <= own@.len(),
+            forall|q: int| 0 <= q < k ==> j.facts@.contains(#[trigger] own@[q]),
+        decreases own@.len() - k,
+    {
+        let ghost f0 = j.facts@;
+        if !add_fact(s, pats, rules, &mut j, own[k], Ghost(insts@)) {
+            return Err(EResource::Work);
+        }
+        proof {
+            prefix_trans(j1.facts@, f0, j.facts@);
+            assert forall|q: int| 0 <= q < insts@.len() implies inst_closed(
+                j.facts@,
+                #[trigger] insts@[q],
+            ) by {
+                closed_longer(f0, j.facts@, insts@[q]);
+            }
+            assert forall|q: int| 0 <= q <= k implies j.facts@.contains(#[trigger] own@[q]) by {
+                if q < k {
+                    let f = choose|f: int| 0 <= f < f0.len() && f0[f] == own@[q];
+                    assert(j.facts@[f] == f0[f]);
+                }
+            }
+        }
+        k += 1;
+    }
+    let ghost f2 = j.facts@;
+    proof {
+        let nodes = s.arena.nodes@;
+        world_parts(s, pats@, rules@, &j1, insts@);
+        prefix_refl(insts@);
+        prefix_refl(nodes);
+        handled_grow(
+            s,
+            nodes,
+            pats@,
+            rules@,
+            j1.facts@,
+            f2,
+            j1.n as int,
+            0,
+            0,
+            insts@,
+            insts@,
+            Seq::empty(),
+        );
+        base_grow(s, nodes, pats@, rules@, j1.facts@, f2, 0);
+    }
+    if let Err(e) = run(s, pats, rules, &mut j, &mut insts, false, Ghost(0)) {
+        return Err(e);
+    }
+    proof {
+        grown_trans(&s0, &s1, s);
+        assert forall|q: int| 0 <= q < own@.len() implies j.facts@.contains(#[trigger] own@[q]) by {
+            let f = choose|f: int| 0 <= f < f2.len() && f2[f] == own@[q];
+            assert(j.facts@[f] == f2[f]);
+        }
     }
     Ok((j, insts))
 }

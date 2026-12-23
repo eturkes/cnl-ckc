@@ -94,7 +94,7 @@ proof fn pull_at(r: Map<nat, Term>, n: nat, m: Map<nat, Term>, x: nat)
 }
 
 // Every key of push comes from one variable below n.
-proof fn push_from(r: Map<nat, Term>, k: nat, n: nat, m: Map<nat, Term>, y: nat) -> (x: nat)
+pub proof fn push_from(r: Map<nat, Term>, k: nat, n: nat, m: Map<nat, Term>, y: nat) -> (x: nat)
     requires
         renames(r, n),
         k <= n,
@@ -134,7 +134,7 @@ proof fn push_has(r: Map<nat, Term>, k: nat, n: nat, m: Map<nat, Term>, x: nat)
     }
 }
 
-proof fn push_at(r: Map<nat, Term>, n: nat, m: Map<nat, Term>, x: nat)
+pub proof fn push_at(r: Map<nat, Term>, n: nat, m: Map<nat, Term>, x: nat)
     requires
         renames(r, n),
         x < n,

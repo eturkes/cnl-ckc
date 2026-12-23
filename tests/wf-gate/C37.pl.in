@@ -1,0 +1,3 @@
+% consultant-37 round 2: actual joins a context position with an individual position.
+guideline_arg(actual,'$guideline_id'(product,c37,1,ref(1),[]),1,actual).
+guideline_exclusion(k) :- guideline_arg(X,'$guideline_id'(product,c37,1,ref(1),[]),1,X), \+ guideline_exclusion(k).

@@ -37,6 +37,7 @@ pub struct ELit {
 pub struct ENaf {
     pub at: usize,  // its place in `body`
     pub goals: Vec<EGoal>,  // as written
+    pub run: Option<Vec<EGoal>>,  // the static gate's order
 }
 
 pub struct EGoal {

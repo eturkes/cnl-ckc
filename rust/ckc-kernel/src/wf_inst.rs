@@ -124,6 +124,10 @@ pub proof fn rule_grow(s: &ETerms, b: Seq<ENode>, pats: Seq<EPat>, r: ERule)
         assert(naf_ok(a, pats, r.body@, n));
         goals_grow(s, b, pats, n.goals@, 0, bs);
         assert(goal_terms(b, n.goals@) =~= goal_terms(a, n.goals@));
+        if let Some(g) = n.run {
+            goals_grow(s, b, pats, g@, 0, bs);
+            assert(goal_terms(b, g@) =~= goal_terms(a, g@));
+        }
     }
     assert(joins_ok(a, pats, seq![r])) by {
         assert forall|g: int| 0 <= g < seq![r].len() implies pos_ok(

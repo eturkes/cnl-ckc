@@ -356,8 +356,45 @@ pub open spec fn row_out(r: Row) -> Out {
     }
 }
 
-pub open spec fn wf_row(o: Out) -> bool {
-    exists|r: Row| #[trigger] row_out(r) == o
+// The rows a load can end in: admission of its clauses, a cycle, a bound, the kernel's own defect.
+pub open spec fn load_row(r: Row) -> bool {
+    match r {
+        Row::Refused(x) => x is Admission || x is NegativeCycle || x is GrowthCycle,
+        Row::Producer(_) => false,
+        _ => true,
+    }
+}
+
+// The rows a call can end in before its comparison: admission of the patient's clauses, a goal of
+// the question it asks, a bound, the kernel's own defect.
+pub open spec fn call_row(r: Row, asks: bool) -> bool {
+    match r {
+        Row::Refused(x) => x is Admission || x is NamespaceCollision || (asks && x is Goal),
+        Row::Producer(_) => false,
+        _ => true,
+    }
+}
+
+// `recursion-check`: its stages before the gate end it as they stand; past them the green meter
+// only of documents that pass admission + the static gate, else a load's row.
+pub open spec fn recursion_ok(
+    mpath: Seq<u8>,
+    manifest: Src,
+    pls: Seq<Src>,
+    pys: Seq<Src>,
+    o: Out,
+) -> bool {
+    match recursion_stage(mpath, manifest, pls, pys) {
+        Result::Err(x) => o == x,
+        Result::Ok((rows, rules)) => {
+            ||| {
+                &&& o == ok(rec_meter(rows.len(), rules))
+                &&& knowledge_loads(doc_texts(rows, pls))
+                &&& gated(doc_texts(rows, pls))
+            }
+            ||| exists|r: Row| load_row(r) && o == #[trigger] row_out(r)
+        },
+    }
 }
 
 // `model-check`'s line for an accepted list: manifest rows, facts.
@@ -414,6 +451,22 @@ pub open spec fn asked(ask: EAsk) -> Option<Src> {
 }
 
 // --- failures ---
+pub open spec fn carries(o: EWfOutcome, r: Row) -> bool {
+    match o {
+        EWfOutcome::Refused(x) => r is Refused && x@ == row_out(r),
+        EWfOutcome::Indeterminate(x) => !(r is Refused) && x@ == row_out(r),
+        _ => false,
+    }
+}
+
+pub open spec fn load_ends(o: EWfOutcome) -> bool {
+    exists|r: Row| load_row(r) && #[trigger] carries(o, r)
+}
+
+pub open spec fn call_ends(o: EWfOutcome, asks: bool) -> bool {
+    exists|r: Row| call_row(r, asks) && #[trigger] carries(o, r)
+}
+
 pub open spec fn reads_fact(text: Seq<u8>) -> bool {
     exists|t: Term| term_decodes(text, t)
 }
@@ -444,19 +497,23 @@ pub open spec fn input_ok(
     }
 }
 
-// A failure before any comparison: such an input, or a kernel row that names no line.
-pub open spec fn failure_ok(
+// A failure = such an input, or such a row.
+pub open spec fn load_failed(o: EWfOutcome, docs: Seq<Seq<u8>>) -> bool {
+    match o {
+        EWfOutcome::Input(x) => input_ok(x, docs, Seq::empty(), Option::None),
+        _ => load_ends(o),
+    }
+}
+
+pub open spec fn call_failed(
     o: EWfOutcome,
     docs: Seq<Seq<u8>>,
     facts: Seq<Seq<u8>>,
     query: Option<Src>,
 ) -> bool {
     match o {
-        EWfOutcome::Refused(x) => exists|r: Refusal|
-            x@ == #[trigger] row_out(Row::Refused(r)) && !(r is ModelLine) && !(r is AnswersLine),
-        EWfOutcome::Indeterminate(x) => wf_row(x@) && x@.rc == 3,
         EWfOutcome::Input(x) => input_ok(x, docs, facts, query),
-        _ => false,
+        _ => call_ends(o, query is Some),
     }
 }
 
@@ -546,7 +603,7 @@ pub open spec fn call_ok(
     o: EWfOutcome,
 ) -> bool {
     ||| compared_ok(ask, docs, facts, patient, o)
-    ||| failure_ok(o, docs.skip(patient as int), facts, asked(ask))
+    ||| call_failed(o, docs.skip(patient as int), facts, asked(ask))
 }
 
 } // verus!

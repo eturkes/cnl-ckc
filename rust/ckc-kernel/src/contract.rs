@@ -84,11 +84,12 @@ pub fn v1_recursion_check(
     requires
         ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
     ensures
-        r@ == ckc_spec::replay::recursion_output(
+        ckc_spec::wfm::recursion_ok(
             mpath@,
             m@,
             ckc_spec::replay::srcs(pls@),
             ckc_spec::replay::srcs(pys@),
+            r@,
         ),
 {
     crate::k2_impl::v1_recursion_check_impl(mpath, m, pls, pys)
@@ -838,18 +839,17 @@ pub fn wf_custody(query: &ckc_spec::replay::ESrc) -> (r: Option<ckc_spec::replay
     crate::wf_warm::custody(query)
 }
 
-// The knowledge documents (v1 bytes, load order) decoded, admitted + settled as far as they hold
-// for every patient: everything read from the knowledge base alone happens here, once.
+// The knowledge documents (v1 bytes, load order) decoded, admitted, past the static gate + settled
+// as far as they hold for every patient: everything read from the knowledge base alone happens
+// here, once.
 pub fn wf_load(docs: &Vec<Vec<u8>>) -> (r: Result<crate::wf_warm::EWarm, ckc_spec::wfm::EWfOutcome>)
     ensures
-        r matches Ok(k) ==> k.src() == ckc_spec::model::bytes_seq(docs@)
-            && ckc_spec::wfm::knowledge_loads(k.src()),
-        r matches Err(o) ==> ckc_spec::wfm::failure_ok(
-            o,
-            ckc_spec::model::bytes_seq(docs@),
-            Seq::empty(),
-            None,
-        ),
+        r matches Ok(k) ==> {
+            &&& k.src() == ckc_spec::model::bytes_seq(docs@)
+            &&& ckc_spec::wfm::knowledge_loads(k.src())
+            &&& ckc_spec::wfm::gated(k.src())
+        },
+        r matches Err(o) ==> ckc_spec::wfm::load_failed(o, ckc_spec::model::bytes_seq(docs@)),
 {
     crate::wf_warm::load(docs)
 }

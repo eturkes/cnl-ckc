@@ -7,13 +7,13 @@ use crate::mc_g1::{indicator_named, name_is};
 use crate::mc_patient::clause_names;
 #[cfg(verus_keep_ghost)]
 use crate::mc_subst::apply_of_ground;
+#[cfg(verus_keep_ghost)]
+use crate::wf_abs::letters;
 use crate::wf_compile::EStop;
 use crate::wf_load::*;
 use crate::wf_names::*;
 #[cfg(verus_keep_ghost)]
 use crate::wf_rename::*;
-#[cfg(verus_keep_ghost)]
-use crate::wf_sorts::letters;
 use crate::wf_sorts::sorts_of;
 use crate::wf_terms::*;
 #[cfg(verus_keep_ghost)]
@@ -68,7 +68,7 @@ pub open spec fn parts_ok(p: &EParts, docs: Seq<Vec<u8>>, facts: Seq<Vec<u8>>) -
 pub fn read_patient(docs: &Vec<Vec<u8>>, facts: &Vec<Vec<u8>>) -> (r: Result<EParts, EWfOutcome>)
     ensures
         r matches Ok(p) ==> parts_ok(&p, docs@, facts@),
-        r matches Err(o) ==> failure_ok(o, bytes_seq(docs@), bytes_seq(facts@), None),
+        r matches Err(o) ==> call_failed(o, bytes_seq(docs@), bytes_seq(facts@), None),
 {
     let mut out: Vec<EDoc> = Vec::with_capacity(docs.len());
     while out.len() < docs.len()
@@ -301,14 +301,14 @@ fn is_header(arena: &ETermArena, root: usize) -> (r: bool)
 
 pub fn collision_outcome(docid: &Vec<u8>, ordinal: usize) -> (o: EWfOutcome)
     ensures
-        halts(o),
+        call_ends(o, false),
 {
-    let x = crate::wf_out::collision_row(docid, ordinal);
+    let o = EWfOutcome::Refused(crate::wf_out::collision_row(docid, ordinal));
     proof {
         let r = Refusal::NamespaceCollision(ClauseRef { docid: docid@, ordinal: ordinal as nat });
-        assert(row_out(Row::Refused(r)) == x@);
+        assert(carries(o, Row::Refused(r)));
     }
-    EWfOutcome::Refused(x)
+    o
 }
 
 // Admits a patient clause + brings its fact into the store.
@@ -333,7 +333,7 @@ fn take_fact(
             &&& holds_at(final(s), i, clause_view(arena.nodes@, clause).head)
             &&& patient_clear(final(s).arena.nodes@, flag@, clause_view(arena.nodes@, clause))
         },
-        r matches Err(o) ==> halts(o),
+        r matches Err(o) ==> call_ends(o, false),
 {
     let ghost c = clause_view(arena.nodes@, clause);
     let ghost s0 = *s;
@@ -453,7 +453,7 @@ pub fn admit_patient(
             &&& suffix_ok(final(s).arena.nodes@, flag@, own@, suffix(docs_of(p.docs@), fs))
             &&& forall|i: int| 0 <= i < fs.len() ==> !header_row(#[trigger] fs[i])
         },
-        r matches Err(o) ==> halts(o),
+        r matches Err(o) ==> call_ends(o, false),
 {
     let ghost s0 = *s;
     let none: Vec<Option<usize>> = Vec::new();
@@ -699,6 +699,32 @@ pub proof fn whole_clauses(ds: Seq<DocFile>, pds: Seq<DocFile>, fs: Seq<Term>)
 {
     db_of_concat(ds, pds);
     assert(whole(ds, pds, fs).clauses =~= db_of(ds) + suffix(pds, fs));
+}
+
+// The knowledge clauses of a composition = its first ones.
+pub proof fn whole_sides(ds: Seq<DocFile>, pds: Seq<DocFile>, fs: Seq<Term>)
+    ensures
+        whole(ds, pds, fs).doc.len() == whole(ds, pds, fs).clauses.len(),
+        db_of(ds).len() <= whole(ds, pds, fs).clauses.len(),
+        forall|ci: int|
+            0 <= ci < whole(ds, pds, fs).clauses.len() ==> (#[trigger] whole(ds, pds, fs).doc[ci]
+                < whole(ds, pds, fs).patient <==> ci < db_of(ds).len()),
+        forall|ci: int|
+            0 <= ci < db_of(ds).len() ==> #[trigger] whole(ds, pds, fs).clauses[ci] == db_of(
+                ds,
+            )[ci],
+{
+    let p = whole(ds, pds, fs);
+    whole_clauses(ds, pds, fs);
+    doc_sides(ds, pds);
+    db_of_concat(ds, pds);
+    let di = doc_index(ds + pds);
+    assert forall|ci: int| 0 <= ci < p.clauses.len() implies (#[trigger] p.doc[ci] < p.patient
+        <==> ci < db_of(ds).len()) by {
+        if ci < di.len() {
+            assert(p.doc[ci] == di[ci]);
+        }
+    }
 }
 
 // Knowledge cleared + the suffix cleared ⇒ the composition is admitted.

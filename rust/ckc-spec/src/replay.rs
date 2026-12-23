@@ -7,9 +7,11 @@ verus! {
 
 // Trusted spec: aggregate obligation replay + recursion scan (contract
 // m5u2 K2; legacy law ace_to_pl.pl aggregate_check_mode /
-// recursion_check_mode). Every mode = one spec fn from inputs to the exact
-// (rc, stdout, stderr) triple; stage order mirrors the legacy pipeline so
-// the first reject wins identically. The shell owns file I/O: it hands the
+// recursion_check_mode). A mode = one spec fn from inputs to the exact
+// (rc, stdout, stderr) triple; `recursion-check` is exact up to its static
+// gate (`recursion_stage`), past it `wfm::recursion_ok` = the green meter's
+// promise + the rows it can end in. Stage order mirrors the legacy pipeline
+// so the first reject wins identically. The shell owns file I/O: it hands the
 // kernel one Src per file it read (manifest, every manifest cell, query).
 // --- outputs ---
 pub ghost struct Out {
@@ -265,6 +267,13 @@ pub open spec fn docs_of(ms: Seq<V1File>) -> Seq<DocFile>
             _ => docs_of(ms.drop_first()),
         }
     }
+}
+
+// The texts of the loaded documents: one per distinct path, a member that is no document apart.
+pub open spec fn doc_texts(rows: Seq<MRow>, pls: Seq<Src>) -> Seq<Seq<u8>> {
+    unique_paths(rows).map_values(|p: Seq<u8>| src_bytes(src_of(rows, pls, p))).filter(
+        |b: Seq<u8>| the_v1(b) is Doc,
+    )
 }
 
 // The loaded program: per document its two records then every clause, in file order.
@@ -705,115 +714,40 @@ pub open spec fn first_left_recursive(rs: Seq<DocClause>) -> Option<DocClause>
     }
 }
 
-// --- guard scan (contract cs1 D6) ---
-// A goal that could resolve against a scope-guarded edge clause: a
-// `guideline_operator/3` goal whose operator is should, must, may or a variable.
-pub open spec fn edge_goal(t: Term) -> bool
-    decreases t,
-{
-    match t {
-        Term::Comp(name, args) => if name == comma_name() && args.len() == 2 {
-            edge_goal(args[0]) || edge_goal(args[1])
-        } else {
-            name == ascii("guideline_operator"@) && args.len() == 3 && match args[2] {
-                Term::Atom(op) => op == ascii("should"@) || op == ascii("must"@) || op == ascii(
-                    "may"@,
-                ),
-                Term::Var(_) => true,
-                _ => false,
-            }
-        },
-        _ => false,
-    }
-}
-
-pub open spec fn any_edge(gs: Seq<Term>) -> bool
-    decreases gs.len(),
-{
-    gs.len() > 0 && (edge_goal(gs[0]) || any_edge(gs.drop_first()))
-}
-
-pub open spec fn item_edge(it: BodyItem) -> bool {
-    match it {
-        BodyItem::Pos(l) => edge_goal(l),
-        BodyItem::Naf(gs) => any_edge(gs),
-    }
-}
-
-pub open spec fn items_edge(items: Seq<BodyItem>) -> bool
-    decreases items.len(),
-{
-    items.len() > 0 && (item_edge(items[0]) || items_edge(items.drop_first()))
-}
-
-pub open spec fn body_edge(c: DocClause) -> bool {
-    items_edge(c.body)
-}
-
-pub open spec fn holds_exclusion(cs: Seq<DocClause>) -> bool {
-    exists|i: int|
-        0 <= i < cs.len() && lit_fa((#[trigger] cs[i]).head) == Option::Some(
-            (ascii("guideline_exclusion"@), 1nat),
-        )
-}
-
-// The first clause (db order) whose body names a guarded edge.
-pub open spec fn first_edge_condition(cs: Seq<DocClause>) -> Option<DocClause>
-    decreases cs.len(),
-{
-    if cs.len() == 0 {
-        Option::None
-    } else if body_edge(cs[0]) {
-        Option::Some(cs[0])
-    } else {
-        first_edge_condition(cs.drop_first())
-    }
-}
-
 pub open spec fn rec_meter(rows: nat, rules: nat) -> Seq<u8> {
     ascii("ace_to_pl recursion ok "@) + udec_bytes(rows) + ascii(" documents "@) + udec_bytes(rules)
         + ascii(" rule clauses\n"@)
 }
 
-pub open spec fn recursion_output(
+// `recursion-check` before the static gate: an output that ends it | the rows + how many rule
+// clauses their documents hold.
+pub open spec fn recursion_stage(
     mpath: Seq<u8>,
     manifest: Src,
     pls: Seq<Src>,
     pys: Seq<Src>,
-) -> Out {
+) -> Result<(Seq<MRow>, nat), Out> {
     match manifest_stage(mpath, manifest, pls, pys) {
-        Result::Err(o) => o,
-        Result::Ok(rows) => if rows.len() == 0 {
-            ok(rec_meter(0, 0))
-        } else {
-            match load_stage(rows, pls) {
-                Result::Err(o) => o,
-                Result::Ok(docs) => {
-                    let db = db_of(docs);
-                    let rs = rules(db);
-                    match first_left_recursive(rs) {
-                        Option::Some(c) => match c.head {  // heads are compounds (wf_literal)
-                            Term::Comp(name, args) => proof_fail(
+        Result::Err(o) => Result::Err(o),
+        Result::Ok(rows) => match load_stage(rows, pls) {
+            Result::Err(o) => Result::Err(o),
+            Result::Ok(docs) => {
+                let rs = rules(db_of(docs));
+                match first_left_recursive(rs) {
+                    Option::Some(c) => match c.head {  // heads are compounds (wf_literal)
+                        Term::Comp(name, args) => Result::Err(
+                            proof_fail(
                                 Term::Comp(
                                     ascii("left_recursive"@),
                                     seq![site(c), Term::Atom(name), Term::Int(args.len() as int)],
                                 ),
                             ),
-                            _ => ok(rec_meter(rows.len(), rs.len())),
-                        },
-                        Option::None => if holds_exclusion(db) {
-                            match first_edge_condition(db) {
-                                Option::Some(c) => proof_fail(
-                                    Term::Comp(ascii("scope_condition"@), seq![site(c)]),
-                                ),
-                                Option::None => ok(rec_meter(rows.len(), rs.len())),
-                            }
-                        } else {
-                            ok(rec_meter(rows.len(), rs.len()))
-                        },
-                    }
-                },
-            }
+                        ),
+                        _ => Result::Ok((rows, rs.len())),
+                    },
+                    Option::None => Result::Ok((rows, rs.len())),
+                }
+            },
         },
     }
 }

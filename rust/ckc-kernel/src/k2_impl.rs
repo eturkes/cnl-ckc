@@ -1,5 +1,10 @@
+#[cfg(verus_keep_ghost)]
+use crate::k2_load::{cell_texts, cells_in};
 use ckc_spec::answers::*;
+#[cfg(verus_keep_ghost)]
+use ckc_spec::model::bytes_seq;
 use ckc_spec::replay::*;
+use ckc_spec::wfm::*;
 use vstd::prelude::*;
 
 verus! {
@@ -86,23 +91,36 @@ pub fn v1_aggregate_check_impl(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Ve
     crate::k2_output::meter_out(rows.len(), obs.len(), false)
 }
 
-pub fn v1_recursion_check_impl(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ESrc>) -> (r:
-    EOut)
+// The rows, the documents' cells + how many rule clauses they hold.
+type EStage = (Vec<ERow>, Vec<usize>, usize);
+
+pub open spec fn stage_view(r: Result<EStage, EOut>) -> Result<(Seq<MRow>, nat), Out> {
+    match r {
+        Ok((rows, _, rules)) => Result::Ok((rows@.map_values(|r: ERow| r@), rules as nat)),
+        Err(o) => Result::Err(o@),
+    }
+}
+
+fn recursion_stage_exec(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ESrc>) -> (r: Result<
+    EStage,
+    EOut,
+>)
     requires
         cells_ok(m@, srcs(pls@), srcs(pys@)),
     ensures
-        r@ == recursion_output(mpath@, m@, srcs(pls@), srcs(pys@)),
+        stage_view(r) == recursion_stage(mpath@, m@, srcs(pls@), srcs(pys@)),
+        r matches Ok((rows, cells, _)) ==> {
+            &&& cells_in(cells@, pls@.len() as int)
+            &&& cell_texts(cells@, pls@) == doc_texts(rows@.map_values(|r: ERow| r@), srcs(pls@))
+        },
 {
     let rows = match crate::k2_load::manifest_stage_exec(mpath, m, pls, pys) {
-        Err(out) => return out,
+        Err(out) => return Err(out),
         Ok(rows) => rows,
     };
-    if rows.len() == 0 {
-        return crate::k2_output::meter_out(0, 0, true);
-    }
     let mut arena = crate::k2_reject::empty_arena();
     let loaded = match crate::k2_load::load_stage_exec(&mut arena, &rows, pls) {
-        Err(out) => return out,
+        Err(out) => return Err(out),
         Ok(loaded) => loaded,
     };
     let indices = crate::k2_recursion::rule_census(&arena, &loaded.db);
@@ -114,17 +132,71 @@ pub fn v1_recursion_check_impl(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Ve
             &mut arena,
             &loaded.db[index],
         ) {
-            return out;
-        }
-    } else if crate::k2_recursion::holds_exclusion_exec(&arena, &loaded.db) {
-        if let Some(index) = crate::k2_recursion::first_edge_condition_exec(&arena, &loaded.db) {
-            proof {
-                assert(crate::k2_engine::clause_valid(arena.nodes@, &loaded.db@[index as int]));
-            }
-            return crate::k2_recursion::scope_condition_error(&mut arena, &loaded.db[index]);
+            return Err(out);
         }
     }
-    crate::k2_output::meter_out(rows.len(), indices.len(), true)
+    Ok((rows, loaded.cells, indices.len()))
+}
+
+fn cells_read(pls: &Vec<ESrc>, cells: &Vec<usize>) -> (out: Vec<Vec<u8>>)
+    requires
+        cells_in(cells@, pls@.len() as int),
+    ensures
+        bytes_seq(out@) == cell_texts(cells@, pls@),
+{
+    let mut out: Vec<Vec<u8>> = Vec::with_capacity(cells.len());
+    let mut i = 0usize;
+    while i < cells.len()
+        invariant
+            i <= cells@.len(),
+            cells_in(cells@, pls@.len() as int),
+            out@.len() == i,
+            forall|k: int|
+                0 <= k < i ==> (#[trigger] out@[k])@ == src_bytes(pls@[cells@[k] as int]@),
+        decreases cells@.len() - i,
+    {
+        let c = cells[i];
+        out.push(
+            match &pls[c] {
+                ESrc::Bytes(b) => crate::k4_bytes::copy(b.as_slice()),
+                _ => Vec::new(),
+            },
+        );
+        proof {
+            assert(out@[i as int]@ =~= src_bytes(pls@[c as int]@));
+        }
+        i += 1;
+    }
+    assert(bytes_seq(out@) =~= cell_texts(cells@, pls@));
+    out
+}
+
+pub fn v1_recursion_check_impl(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ESrc>) -> (r:
+    EOut)
+    requires
+        cells_ok(m@, srcs(pls@), srcs(pys@)),
+    ensures
+        recursion_ok(mpath@, m@, srcs(pls@), srcs(pys@), r@),
+{
+    let (rows, cells, rules) = match recursion_stage_exec(mpath, m, pls, pys) {
+        Err(out) => return out,
+        Ok(v) => v,
+    };
+    let docs = cells_read(pls, &cells);
+    match crate::wf_warm::admit(&docs) {
+        Ok(_) => crate::k2_output::meter_out(rows.len(), rules, true),
+        Err(EWfOutcome::Refused(x)) => x,
+        Err(EWfOutcome::Indeterminate(x)) => x,
+        Err(_) => {
+            // The stages before the gate decoded every document.
+            let x = crate::wf_out::unsettled_row();
+            proof {
+                let r = Row::Unsettled;
+                assert(row_out(r) == x@);
+            }
+            x
+        },
+    }
 }
 
 pub fn v1_answer_impl(
