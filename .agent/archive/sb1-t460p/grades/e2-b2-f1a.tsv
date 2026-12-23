@@ -1,0 +1,45 @@
+chunk_rc	0
+identity	target	F1a-g100-s1	MATCH	queries-checked=3	bad=0
+kb	target	d9d3204dae6134c85beb29544b5c114e2c2eb91a0b2ec40c23477be2d458c689	receipt=unchecked
+x3_host_config	same
+unit_cpus	2-3,6-7	ok
+#call	run	block	arm	query	outcome	scored_s	peak_rss_gb	hwm_sum_gb	sha_ok	budget	memory_basis	bound_gb
+call	1	1	target	q-all	verified	154.512	25.78	28.79	yes	ok	bound	28.79
+call	2	1	target	q-one	verified	0.094	15.08	18.31	yes	ok	bound	18.31
+call	3	1	target	q-patient	verified	0.071	15.07	18.30	yes	ok	bound	18.31
+call	4	2	target	q-all	verified	155.182	25.69	28.79	yes	ok	bound	28.79
+call	5	2	target	q-one	verified	0.080	15.08	18.31	yes	ok	bound	18.31
+call	6	2	target	q-patient	verified	0.058	15.08	18.30	yes	ok	bound	18.31
+call	7	3	target	q-all	verified	157.120	25.70	28.79	yes	ok	bound	28.79
+call	8	3	target	q-one	verified	0.089	15.08	18.31	yes	ok	bound	18.31
+call	9	3	target	q-patient	verified	0.062	15.08	18.30	yes	ok	bound	18.31
+call	10	4	target	q-all	verified	151.976	25.66	28.79	yes	ok	bound	28.79
+call	11	4	target	q-one	verified	0.087	15.07	18.29	yes	ok	bound	18.31
+call	12	4	target	q-patient	verified	0.063	15.08	18.30	yes	ok	bound	18.31
+call	13	5	target	q-all	verified	149.509	25.71	28.79	yes	ok	bound	28.79
+call	14	5	target	q-one	verified	0.078	15.08	18.31	yes	ok	bound	18.31
+call	15	5	target	q-patient	verified	0.056	15.08	18.30	yes	ok	bound	18.31
+call	16	6	target	q-all	verified	148.823	25.80	28.79	yes	ok	bound	28.79
+call	17	6	target	q-one	verified	0.096	15.08	18.30	yes	ok	bound	18.31
+call	18	6	target	q-patient	verified	0.069	15.08	18.31	yes	ok	bound	18.31
+call	19	7	target	q-all	verified	153.881	25.75	28.79	yes	ok	bound	28.79
+call	20	7	target	q-one	verified	0.096	15.08	18.31	yes	ok	bound	18.31
+call	21	7	target	q-patient	verified	0.065	15.08	18.30	yes	ok	bound	18.31
+#stat	arm	query	n	median_s	iqr_s	max_s	max_peak_rss_gb
+stat	target	q-all	7	153.881	4.104	157.120	25.80
+stat	target	q-one	7	0.089	0.012	0.096	15.08
+stat	target	q-patient	7	0.063	0.007	0.071	15.08
+load	target	14052.5	rss_at_ready_gb=14.78	ready
+#block	n	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	calls_without_sink	host_foreign_cpus	calls_untimed
+block	1	1796922291590307	1796922454427588	accepted	-	0.067	1.08	3676	13864	99.0	0	1.573	0
+block	2	1796922454441060	1796922618004933	accepted	-	0.120	1.11	4394	17304	99.0	0	2.478	0
+block	3	1796922618009722	1796922783600733	accepted	-	0.064	1.04	14951	51894	99.0	0	2.857	0
+block	4	1796922783605298	1796922943651294	accepted	-	0.034	1.06	208	832	95.0	0	0.889	0
+block	5	1796922943655974	1796923101095189	accepted	-	0.036	1.04	728	2912	97.0	0	0.993	0
+block	6	1796923101099675	1796923257886489	accepted	-	0.039	1.01	2772	11088	97.0	0	0.830	0
+block	7	1796923257891220	1796923420258541	accepted	-	0.071	1.06	0	0	92.0	0	0.752	0
+#load_bound	sampled_peak_bytes	bound_bytes	reason
+load_bound	18008502272	18270597120	-
+#load_window	arm	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	host_foreign_cpus
+load_window	target	1796908209058245	1796922261519105	accepted	-	-0.000	1.28	25336	101320	99.0	0.971
+summary	identity=ok	sha_bad=0	sha_unchecked=0	budget_fail=0	blocks=7	accepted=7	rejected=0	unassessed=0	incomplete=0	x3=same	pinned=ok	memory_unbounded=0	runs_plan=ok

@@ -1,0 +1,83 @@
+chunk_rc	0
+identity	baseline	F1b-g001-s0	MATCH	queries-checked=1	bad=0
+kb	baseline	8b7e68ed88a18170d583531bc4a31c72f2713582378861141821fbc30ced23cd	receipt=unchecked
+identity	target	F1b-g100-s1	MATCH	queries-checked=1	bad=0
+kb	target	fe3aedccf37737da59be1ee1804690fedfe57ff5824f1645b70503cc99e0fce1	receipt=unchecked
+x3_host_config	same
+unit_cpus	2-3,6-7	ok
+#call	run	block	arm	query	outcome	scored_s	peak_rss_gb	hwm_sum_gb	sha_ok	budget	memory_basis	bound_gb
+call	1	1	baseline	q-one	verified	0.048	5.37	5.39	yes	ok	bound	5.39
+call	2	1	target	q-one	verified	0.049	5.37	5.39	yes	ok	bound	5.39
+call	3	2	target	q-one	verified	0.045	5.37	5.39	yes	ok	bound	5.39
+call	4	2	baseline	q-one	verified	0.045	5.37	5.39	yes	ok	bound	5.39
+call	5	3	target	q-one	verified	0.049	5.37	5.39	yes	ok	bound	5.39
+call	6	3	baseline	q-one	verified	0.051	5.37	5.39	yes	ok	bound	5.39
+call	7	4	baseline	q-one	verified	0.053	5.37	5.39	yes	ok	bound	5.39
+call	8	4	target	q-one	verified	0.051	5.37	5.38	yes	ok	bound	5.39
+call	9	5	target	q-one	verified	0.059	5.37	5.38	yes	ok	bound	5.39
+call	10	5	baseline	q-one	verified	0.046	5.37	5.38	yes	ok	bound	5.39
+call	11	6	baseline	q-one	verified	0.045	5.37	5.39	yes	ok	bound	5.39
+call	12	6	target	q-one	verified	0.044	5.37	5.39	yes	ok	bound	5.39
+call	13	7	target	q-one	verified	0.047	5.37	5.39	yes	ok	bound	5.39
+call	14	7	baseline	q-one	verified	0.046	5.37	5.39	yes	ok	bound	5.39
+call	15	8	baseline	q-one	verified	0.045	5.37	5.39	yes	ok	bound	5.39
+call	16	8	target	q-one	verified	0.045	5.37	5.39	yes	ok	bound	5.39
+call	17	9	target	q-one	verified	0.046	5.37	5.39	yes	ok	bound	5.39
+call	18	9	baseline	q-one	verified	0.046	5.37	5.39	yes	ok	bound	5.39
+call	19	10	target	q-one	verified	0.049	5.37	5.39	yes	ok	bound	5.39
+call	20	10	baseline	q-one	verified	0.046	5.37	5.39	yes	ok	bound	5.39
+call	21	11	target	q-one	verified	0.051	5.37	5.39	yes	ok	bound	5.39
+call	22	11	baseline	q-one	verified	0.053	5.37	5.38	yes	ok	bound	5.39
+call	23	12	target	q-one	verified	0.061	5.37	5.38	yes	ok	bound	5.39
+call	24	12	baseline	q-one	verified	0.045	5.36	5.38	yes	ok	bound	5.39
+call	25	13	baseline	q-one	verified	0.054	5.37	5.39	yes	ok	bound	5.39
+call	26	13	target	q-one	verified	0.053	5.37	5.38	yes	ok	bound	5.39
+call	27	14	target	q-one	verified	0.053	5.37	5.39	yes	ok	bound	5.39
+call	28	14	baseline	q-one	verified	0.051	5.37	5.38	yes	ok	bound	5.39
+call	29	15	target	q-one	verified	0.050	5.37	5.39	yes	ok	bound	5.39
+call	30	15	baseline	q-one	verified	0.047	5.37	5.38	yes	ok	bound	5.39
+call	31	16	target	q-one	verified	0.052	5.37	5.39	yes	ok	bound	5.39
+call	32	16	baseline	q-one	verified	0.047	5.37	5.38	yes	ok	bound	5.39
+call	33	17	target	q-one	verified	0.047	5.37	5.39	yes	ok	bound	5.39
+call	34	17	baseline	q-one	verified	0.047	5.37	5.39	yes	ok	bound	5.39
+call	35	18	baseline	q-one	verified	0.061	5.37	5.39	yes	ok	bound	5.39
+call	36	18	target	q-one	verified	0.047	5.36	5.38	yes	ok	bound	5.39
+call	37	19	baseline	q-one	verified	0.049	5.37	5.39	yes	ok	bound	5.39
+call	38	19	target	q-one	verified	0.049	5.37	5.39	yes	ok	bound	5.39
+call	39	20	baseline	q-one	verified	0.057	5.37	5.39	yes	ok	bound	5.39
+call	40	20	target	q-one	verified	0.048	5.37	5.38	yes	ok	bound	5.39
+#stat	arm	query	n	median_s	iqr_s	max_s	max_peak_rss_gb
+stat	baseline	q-one	20	0.047	0.006	0.061	5.37
+stat	target	q-one	20	0.049	0.005	0.061	5.37
+load	target	54.9	rss_at_ready_gb=5.28	ready
+load	baseline	0.5	rss_at_ready_gb=0.07	ready
+#block	n	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	calls_without_sink	host_foreign_cpus	calls_untimed
+block	1	1797143342692743	1797143342795208	accepted	-	0.030	1.02	78	312	97.0	0	3.557	0
+block	2	1797143372703421	1797143372798480	accepted	-	0.005	1.01	0	0	93.0	0	3.496	0
+block	3	1797143402703805	1797143402810337	accepted	-	0.013	1.02	0	0	85.0	0	1.963	0
+block	4	1797143432704690	1797143432815925	accepted	-	-0.001	1.01	0	0	86.0	0	1.560	0
+block	5	1797143462703675	1797143462814466	accepted	-	-0.006	1.01	0	0	90.0	0	1.798	0
+block	6	1797143492703715	1797143492798892	accepted	-	0.041	1.01	0	0	90.0	0	3.658	0
+block	7	1797143522704299	1797143522802766	accepted	-	0.002	1.01	0	0	87.0	0	1.704	0
+block	8	1797143552703759	1797143552799939	accepted	-	0.005	1.01	0	0	91.0	0	1.294	0
+block	9	1797143582703689	1797143582801717	accepted	-	0.004	1.03	0	0	91.0	0	3.538	0
+block	10	1797143612704129	1797143612804536	accepted	-	0.036	1.01	0	0	89.0	0	2.149	0
+block	11	1797143642705434	1797143642816664	accepted	-	0.023	1.01	0	0	91.0	0	1.744	0
+block	12	1797143672703483	1797143672814733	accepted	-	-0.013	1.02	2	8	93.0	0	3.218	0
+block	13	1797143702704771	1797143702819040	accepted	-	0.018	1.01	0	0	86.0	0	1.863	0
+block	14	1797143732705233	1797143732816422	accepted	-	0.042	1.02	0	0	84.0	0	2.655	0
+block	15	1797143762709231	1797143762811882	accepted	-	0.022	1.02	0	0	80.0	0	0.839	0
+block	16	1797143792705582	1797143792810462	accepted	-	0.018	1.01	0	0	80.0	0	1.622	0
+block	17	1797143822703831	1797143822803847	accepted	-	-0.000	1.01	0	0	81.0	0	1.722	0
+block	18	1797143852705832	1797143852820999	accepted	-	0.046	1.01	0	0	80.0	0	1.855	0
+block	19	1797143882703833	1797143882807754	accepted	-	0.014	1.01	0	0	85.0	0	2.665	0
+block	20	1797143912706487	1797143912817655	accepted	-	0.018	1.01	0	0	76.0	0	1.708	0
+#load_bound	sampled_peak_bytes	bound_bytes	reason
+load_bound	5359759360	5376782336	-
+#load_window	arm	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	host_foreign_cpus
+load_window	target	1797143287121890	1797143342048653	accepted	-	0.018	1.03	1100	4400	97.0	2.288
+load_window	baseline	1797143342052896	1797143342557311	accepted	-	0.017	1.02	96	384	97.0	3.497
+ratio_harness	q-one.pl	pairs=20	complete	R=1.040383504	UB95=1.080704815
+ratio_recomputed	all	pairs=20	R=1.040383504	UB95=1.080704815
+ratio_recomputed	accepted	pairs=20	R=1.040383504	UB95=1.080704815
+summary	identity=ok	sha_bad=0	sha_unchecked=0	budget_fail=0	blocks=20	accepted=20	rejected=0	unassessed=0	incomplete=0	x3=same	pinned=ok	memory_unbounded=0	runs_plan=ok

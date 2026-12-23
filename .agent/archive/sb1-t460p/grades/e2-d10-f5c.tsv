@@ -1,0 +1,29 @@
+chunk_rc	0
+identity	target	F5c-g100-s1	MATCH	queries-checked=3	bad=0
+kb	target	d9d3204dae6134c85beb29544b5c114e2c2eb91a0b2ec40c23477be2d458c689	receipt=unchecked
+x3_host_config	same
+unit_cpus	2-3,6-7	ok
+#call	run	block	arm	query	outcome	scored_s	peak_rss_gb	hwm_sum_gb	sha_ok	budget	memory_basis	bound_gb
+call	1	1	target	q-all	verified	154.826	25.88	28.68	yes	ok	bound	28.68
+call	2	1	target	q-one	verified	0.130	15.13	18.19	yes	ok	bound	18.19
+call	3	1	target	q-patient	verified	0.103	15.12	18.19	yes	ok	bound	18.19
+call	4	2	target	q-all	verified	147.915	25.83	28.68	yes	ok	bound	28.68
+call	5	2	target	q-one	verified	0.128	15.13	18.19	yes	ok	bound	18.19
+call	6	2	target	q-patient	verified	0.093	15.13	18.19	yes	ok	bound	18.19
+call	7	3	target	q-all	verified	145.410	25.83	28.68	yes	ok	bound	28.68
+call	8	3	target	q-one	verified	0.128	15.13	18.19	yes	ok	bound	18.19
+call	9	3	target	q-patient	verified	0.092	15.13	18.19	yes	ok	bound	18.19
+#stat	arm	query	n	median_s	iqr_s	max_s	max_peak_rss_gb
+stat	target	q-all	3	147.915	4.708	154.826	25.88
+stat	target	q-one	3	0.128	0.001	0.130	15.13
+stat	target	q-patient	3	0.093	0.005	0.103	15.13
+load	target	14522.1	rss_at_ready_gb=14.82	ready
+#block	n	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	calls_without_sink	host_foreign_cpus	calls_untimed
+block	1	1796891340319910	1796891503700810	accepted	-	0.039	1.10	0	0	81.0	0	0.393	0
+block	2	1796891503707152	1796891659673173	accepted	-	0.020	1.01	0	0	83.0	0	0.262	0
+block	3	1796891659678866	1796891812778787	accepted	-	0.012	1.02	0	0	82.0	0	0.240	0
+#load_bound	sampled_peak_bytes	bound_bytes	reason
+load_bound	17891397632	18157346816	-
+#load_window	arm	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	host_foreign_cpus
+load_window	target	1796876788445710	1796891310565457	accepted	-	0.011	1.14	24578	92264	99.0	0.539
+summary	identity=ok	sha_bad=0	sha_unchecked=0	budget_fail=0	blocks=3	accepted=3	rejected=0	unassessed=0	incomplete=0	x3=same	pinned=ok	memory_unbounded=0	runs_plan=ok

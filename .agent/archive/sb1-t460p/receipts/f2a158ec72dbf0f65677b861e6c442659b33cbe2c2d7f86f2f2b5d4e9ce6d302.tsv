@@ -1,0 +1,14 @@
+format	sb1-ta-receipt 1
+kb_identity	f2a158ec72dbf0f65677b861e6c442659b33cbe2c2d7f86f2f2b5d4e9ce6d302
+knowledge_documents	49200
+knowledge_bytes	1154376150
+verdict	admitted
+ta_source_commit	5fc797b84fe57dc0df3a54fdce75d31134afa924
+ta_binary_sha256	e13d89e473e423129ce765c287183a200dd762f2b19fd19540e44416a13e47c3
+dc	1
+cap_bytes	30064771072
+vmhwm_bytes	11241652224
+parse_seconds	39.006429947
+analysis_seconds	1741.988148282
+host	t460p
+command	timeout 43200 <repo>/.scratch/worktrees/sbl/rust/target/bench/sbl/bin/ta-e13d89e473e423129ce765c287183a200dd762f2b19fd19540e44416a13e47c3 --root <repo>/.scratch/worktrees/sbl --composition <repo>/.scratch/worktrees/rerun/rust/target/bench/sb1-frozen/F2-g100-s1/composition.tsv --patient last --dc --out <repo>/.scratch/worktrees/sbl/rust/target/bench/sbl/census/runs/census-04/metrics --redesign

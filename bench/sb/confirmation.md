@@ -52,3 +52,40 @@ The largest new sampled load peak L was 16,498,376,704 bytes. The largest comple
 Each load bound includes the harness, the prepared server and the census. The census contribution is the larger of its wait4-reported peak and its retained observed HWM. The small difference between U and L at ×100 (249,856–290,816 bytes) is the harness's later HWM, not an omitted process. The kernel's wait4 accounting can retain a spawner's high-water floor (all 18 q-one and q-patient producers' wait4 peaks equal the server's prior HWM; each q-all producer's exceeds it), so these terms are conservative accounting values, not isolated post-exec working-set measurements. No inherited term was subtracted. All ×100 runs reached a hottest sampled zone of 100 °C; this was recorded and was not an exclusion. Three host-wide swap-traffic diagnostic cells are missing (`NA`: c4u-02 `pswpin` at host-samples line 1028, c4u-06 `pswpin` at line 349, c4u-09 `pswpout` at line 81); they are diagnostics, not grading inputs — X2 reads the campaign unit's own swap, 0 throughout.
 
 This result closes the amended **load-memory hold only**. The original C4t-2 transferred-estimator control remains failed, and its direct peak remains in the maximum. The original confirmation decision remains its separately recorded confirmation-half result. Overall D11 remains HOLD pending the required TAS/slice evidence and other outstanding predicates. The repair supports one measured bounded execution per fixed identity under the recorded host regime; it does not establish a future-run tail bound, arbitrary clinical-workload scaling, production verification or readiness to freeze MC and TA while their remaining obligations are open.
+
+## t460p campaign (closed: HOLD, superseded)
+
+Every graded SB1 component measured again on the reference machine t460p (user ruling, AskUserQuestion: "Re-measure all here"); the pool campaign above = recorded history outside the verdict. **No D11 verdict exists**: the user closed the campaign before phase D finished (AskUserQuestion: "Close it (Recommended)"), because contract `wfc` replaces the certificate path it measures; the replacement's ×100 checkpoint = contract `wfc` P11. Results + checksums of the deleted raw data = `.agent/archive/sb1-t460p/` (its README names each table).
+
+Form of every acquisition: one system unit of the campaign user in `sb1.slice` on CPUs 2 3 6 7, every other top-level slice + scope on CPUs 0 1 4 5, the host's resident chain node stopped, sleep + lid switch inhibited, host records + 1 s host samples. Executables sealed from 5094f1df: ckc-50ab803a…, checker-d66cafb4…, ta-server-aa29250c…, census ta-e13d89e4…; campaign worktree 5fc797b8 (E2, F, A) → 25944360 (C, D: run units without swap).
+
+| phase | component | window (UTC) | result |
+|---|---|---|---|
+| E2 | B1 slice rows + R | 2026-12-03 17:13 → 12-10 20:08 | 14/14 classes go; 54 selected blocks, one attempt each, no budget failure; q-all max 158.419 s (d05-mx-shard); peak live <= 26.30 GB; R (r1-f1b, 7 pairs) 1.489669081, UB95 1.730278042 |
+| F | the 13 DC-shaped identities | → 12-13 00:38 | 13/13 go, 9/9 calls verified + 3/3 blocks each; q-all max 171.40 s (dc09-f5c); memory bound <= 29,896,597,504 B (F5b); the prototype slowdown screen (<= 6.8) passes |
+| A | census receipts | 12-13 00:47 → 06:09 | 9/9 admitted; analysis 2.8 s (G1) … 1,872.4 s (F3), at ×100 1.10–1.19 × the pool's; parse at ×100 35.6–40.2 s; VmHWM <= 11.27 GB |
+| C | static-path confirmation | 12-13 06:17 → 21:17 | 15/15 chunks on their first attempt, 300 selected blocks, all accepted under X1–X4; every identity ok, every output digest = the frozen oracle's, no budget or memory failure; q-all medians 116.527 s (F1b) … 172.299 s (MX-shard), max 185.988 s (c11, MX-bridge-b4); lifecycle peak <= 17,629,118,464 B (c11); R r01 (F1b, 20 pairs) 1.040383504, UB95 1.080704815; r02 (F1a, report) 0.991728405, UB95 1.036671841; `ckc bench decide` = `verdict=hold holds=7` = the 7 composite full loads above 1,800 s (1,836.5–1,974.2 s; a load time is reported, not gated: user ruling) |
+| D, first run | direct load-memory repair | 12-13 21:18 → 23:33 | 4 of 9 identities, every call verified; uncredited: the host's kernel changed during the pause that followed |
+
+| phase D, first run | load s | load bound U (B) | q-all s |
+|---|---|---|---|
+| c4u-01 G1 | 3.9 | 187,736,064 | 1.504 |
+| c4u-02 F1b ×100 | 1,252.1 | 16,525,115,392 | 118.586 |
+| c4u-03 F1a ×100 | 1,992.6 | 16,511,004,672 | 161.665 |
+| c4u-04 F3 ×100 | 1,928.4 | 16,486,862,848 | 157.372 |
+
+Never run: D's repeat over all nine identities, the regrade of C with the measured load overhead, the drift checks. Evidence for D11's predicates stays as measured: every selected call of E2, F + C verified within 300 s + 32 GB, R's upper bound <= 2 on both paths, every identity admitted, the lemma spike 124 verified + 0 errors (`prototype/sb1/spike/evidence/`).
+
+| instance | knowledge identity | analysis here (s) | analysis pool (s) | ratio |
+|---|---|---|---|---|
+| G1 (F1b-g001-s0) | 8b7e68ed | 2.8 | 2.4 | — |
+| F1b-g100-s1 | fe3aedcc | 1,128.9 | 1,015.5 | 1.112 |
+| F1a-g100-s1 | d9d3204d | 1,855.4 | 1,624.4 | 1.142 |
+| F2-g100-s1 | f2a158ec | 1,742.0 | 1,462.5 | 1.191 |
+| F3-g100-s1 | e3220862 | 1,872.4 | 1,581.9 | 1.184 |
+| F4-g100-s1 | 7b255377 | 1,852.4 | 1,596.4 | 1.160 |
+| F4-g100-s1-f4-l2 | 01048e95 | 1,791.9 | 1,572.4 | 1.140 |
+| MX-g100-s1-mx-bridge-b4 | 9cb2bb81 | 1,761.6 | 1,595.5 | 1.104 |
+| MX-g100-s1-mx-shard | 5c9ed5fa | 1,784.1 | 1,574.3 | 1.133 |
+
+Conditions, recorded + never excluding: 15 of the 27 E2 + F loads + 8 of their timed-block sets ran throttled or beside other sessions' work; in C 222 of the 260 chunk blocks + 8 of the 40 R-pair blocks ran throttled (block maxima 97–100 °C), 10 of the 15 load windows too; other work on all CPUs = block means 1.55–3.42 CPU, on the campaign's CPUs <= 0.29. Core shielding does not show that such noise only slows a call → every number stands as observed.

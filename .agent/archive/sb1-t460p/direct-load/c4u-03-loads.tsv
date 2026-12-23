@@ -1,0 +1,2 @@
+arm	start_ns	ready_ns	load_ns	rss_at_ready_bytes	outcome	detail
+target	5059845	1992642820513	1992637760668	5193519104	ready	

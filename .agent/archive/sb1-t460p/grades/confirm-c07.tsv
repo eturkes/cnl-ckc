@@ -1,0 +1,97 @@
+chunk_rc	0
+identity	target	F5a-g100-s1	MATCH	queries-checked=3	bad=0
+kb	target	d9d3204dae6134c85beb29544b5c114e2c2eb91a0b2ec40c23477be2d458c689	receipt=unchecked
+x3_host_config	same
+unit_cpus	2-3,6-7	ok
+#call	run	block	arm	query	outcome	scored_s	peak_rss_gb	hwm_sum_gb	sha_ok	budget	memory_basis	bound_gb
+call	1	1	target	q-all	verified	152.279	16.72	17.36	yes	ok	bound	17.36
+call	2	1	target	q-one	verified	0.066	6.38	6.88	yes	ok	bound	6.89
+call	3	1	target	q-patient	verified	0.046	6.38	6.88	yes	ok	bound	6.89
+call	4	2	target	q-all	verified	151.637	16.79	17.38	yes	ok	bound	17.38
+call	5	2	target	q-one	verified	0.065	6.65	6.90	yes	ok	bound	6.90
+call	6	2	target	q-patient	verified	0.045	6.64	6.89	yes	ok	bound	6.90
+call	7	3	target	q-all	verified	152.519	17.05	17.39	yes	ok	bound	17.39
+call	8	3	target	q-one	verified	0.051	6.70	6.91	yes	ok	bound	6.91
+call	9	3	target	q-patient	verified	0.049	6.69	6.91	yes	ok	bound	6.91
+call	10	4	target	q-all	verified	157.960	17.10	17.39	yes	ok	bound	17.39
+call	11	4	target	q-one	verified	0.072	6.70	6.91	yes	ok	bound	6.91
+call	12	4	target	q-patient	verified	0.049	6.69	6.90	yes	ok	bound	6.91
+call	13	5	target	q-all	verified	155.836	17.12	17.40	yes	ok	bound	17.40
+call	14	5	target	q-one	verified	0.054	6.71	6.92	yes	ok	bound	6.93
+call	15	5	target	q-patient	verified	0.047	6.71	6.92	yes	ok	bound	6.93
+call	16	6	target	q-all	verified	152.475	17.07	17.40	yes	ok	bound	17.40
+call	17	6	target	q-one	verified	0.057	6.71	6.93	yes	ok	bound	6.93
+call	18	6	target	q-patient	verified	0.054	6.71	6.93	yes	ok	bound	6.93
+call	19	7	target	q-all	verified	150.095	17.14	17.42	yes	ok	bound	17.42
+call	20	7	target	q-one	verified	0.052	6.56	6.94	yes	ok	bound	6.94
+call	21	7	target	q-patient	verified	0.052	6.56	6.93	yes	ok	bound	6.94
+call	22	8	target	q-all	verified	153.444	17.04	17.42	yes	ok	bound	17.42
+call	23	8	target	q-one	verified	0.048	6.69	6.94	yes	ok	bound	6.94
+call	24	8	target	q-patient	verified	0.045	6.69	6.94	yes	ok	bound	6.94
+call	25	9	target	q-all	verified	158.446	17.09	17.42	yes	ok	bound	17.42
+call	26	9	target	q-one	verified	0.069	6.57	6.94	yes	ok	bound	6.94
+call	27	9	target	q-patient	verified	0.049	6.57	6.94	yes	ok	bound	6.94
+call	28	10	target	q-all	verified	157.717	16.93	17.42	yes	ok	bound	17.42
+call	29	10	target	q-one	verified	0.063	6.59	6.94	yes	ok	bound	6.94
+call	30	10	target	q-patient	verified	0.046	6.59	6.94	yes	ok	bound	6.94
+call	31	11	target	q-all	verified	153.131	17.06	17.42	yes	ok	bound	17.42
+call	32	11	target	q-one	verified	0.049	6.68	6.93	yes	ok	bound	6.94
+call	33	11	target	q-patient	verified	0.049	6.68	6.93	yes	ok	bound	6.94
+call	34	12	target	q-all	verified	154.757	17.13	17.42	yes	ok	bound	17.42
+call	35	12	target	q-one	verified	0.064	6.70	6.93	yes	ok	bound	6.94
+call	36	12	target	q-patient	verified	0.046	6.70	6.93	yes	ok	bound	6.94
+call	37	13	target	q-all	verified	155.108	17.13	17.42	yes	ok	bound	17.42
+call	38	13	target	q-one	verified	0.055	6.55	6.93	yes	ok	bound	6.94
+call	39	13	target	q-patient	verified	0.055	6.57	6.94	yes	ok	bound	6.94
+call	40	14	target	q-all	verified	151.844	17.01	17.42	yes	ok	bound	17.42
+call	41	14	target	q-one	verified	0.051	6.58	6.93	yes	ok	bound	6.94
+call	42	14	target	q-patient	verified	0.049	6.58	6.93	yes	ok	bound	6.94
+call	43	15	target	q-all	verified	149.190	17.05	17.42	yes	ok	bound	17.42
+call	44	15	target	q-one	verified	0.050	6.70	6.94	yes	ok	bound	6.94
+call	45	15	target	q-patient	verified	0.050	6.70	6.94	yes	ok	bound	6.94
+call	46	16	target	q-all	verified	150.604	17.15	17.42	yes	ok	bound	17.42
+call	47	16	target	q-one	verified	0.050	6.50	6.93	yes	ok	bound	6.94
+call	48	16	target	q-patient	verified	0.045	6.50	6.93	yes	ok	bound	6.94
+call	49	17	target	q-all	verified	151.684	16.89	17.42	yes	ok	bound	17.42
+call	50	17	target	q-one	verified	0.048	6.65	6.93	yes	ok	bound	6.94
+call	51	17	target	q-patient	verified	0.044	6.65	6.93	yes	ok	bound	6.94
+call	52	18	target	q-all	verified	150.053	17.11	17.42	yes	ok	bound	17.42
+call	53	18	target	q-one	verified	0.048	6.60	6.94	yes	ok	bound	6.94
+call	54	18	target	q-patient	verified	0.045	6.59	6.94	yes	ok	bound	6.94
+call	55	19	target	q-all	verified	148.541	16.98	17.42	yes	ok	bound	17.42
+call	56	19	target	q-one	verified	0.053	6.50	6.93	yes	ok	bound	6.94
+call	57	19	target	q-patient	verified	0.048	6.52	6.94	yes	ok	bound	6.94
+call	58	20	target	q-all	verified	150.715	16.91	17.42	yes	ok	bound	17.42
+call	59	20	target	q-one	verified	0.049	6.66	6.94	yes	ok	bound	6.94
+call	60	20	target	q-patient	verified	0.046	6.66	6.94	yes	ok	bound	6.94
+#stat	arm	query	n	median_s	iqr_s	max_s	max_peak_rss_gb
+stat	target	q-all	20	152.377	4.158	158.446	17.15
+stat	target	q-one	20	0.053	0.014	0.072	6.71
+stat	target	q-patient	20	0.048	0.003	0.055	6.71
+load	target	53.5	rss_at_ready_gb=5.19	ready
+#block	n	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	calls_without_sink	host_foreign_cpus	calls_untimed
+block	1	1797168889013527	1797169049682355	accepted	-	0.026	1.02	0	0	93.0	0	0.417	0
+block	2	1797169049687938	1797169209547893	accepted	-	0.025	1.07	264	1056	97.0	0	1.255	0
+block	3	1797169209553232	1797169370391998	accepted	-	0.051	1.05	3348	13064	99.0	0	2.323	0
+block	4	1797169370397713	1797169537002089	accepted	-	0.154	1.69	13690	49008	99.0	0	3.271	0
+block	5	1797169537011420	1797169701142685	accepted	-	0.060	1.12	17208	62536	99.0	0	3.596	0
+block	6	1797169701148428	1797169861873308	accepted	-	0.042	1.04	18290	64512	99.0	0	3.222	0
+block	7	1797169861879298	1797170020041740	accepted	-	0.036	1.07	17778	62000	98.0	0	2.007	0
+block	8	1797170020047659	1797170181682324	accepted	-	0.026	1.04	9394	37168	99.0	0	2.163	0
+block	9	1797170181687729	1797170348215867	accepted	-	0.049	1.03	25418	85624	99.0	0	3.551	0
+block	10	1797170348221513	1797170514310511	accepted	-	0.046	1.41	16172	54848	99.0	0	2.843	0
+block	11	1797170514315843	1797170675601784	accepted	-	0.043	1.43	1970	7192	98.0	0	1.073	0
+block	12	1797170675610182	1797170838856063	accepted	-	0.038	1.04	3058	12208	99.0	0	1.799	0
+block	13	1797170838861048	1797171002216860	accepted	-	0.045	1.02	876	3504	98.0	0	1.607	0
+block	14	1797171002222413	1797171162346729	accepted	-	0.035	1.02	1514	5864	98.0	0	1.009	0
+block	15	1797171162352290	1797171319521913	accepted	-	0.032	1.09	2688	10752	97.0	0	1.259	0
+block	16	1797171319527252	1797171478154746	accepted	-	0.037	1.04	282	1128	96.0	0	1.281	0
+block	17	1797171478159985	1797171637803771	accepted	-	0.054	2.45	2844	11368	98.0	0	1.166	0
+block	18	1797171637809284	1797171796026848	accepted	-	0.028	1.10	132	528	95.0	0	0.995	0
+block	19	1797171796032153	1797171952960829	accepted	-	0.030	1.02	1898	7592	97.0	0	1.013	0
+block	20	1797171952965854	1797172112258673	accepted	-	0.034	1.05	1274	5088	96.0	0	1.419	0
+#load_bound	sampled_peak_bytes	bound_bytes	reason
+load_bound	5207011328	5222666240	-
+#load_window	arm	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	host_foreign_cpus
+load_window	target	1797168835399833	1797168888886133	accepted	-	0.016	1.02	212	760	96.0	0.689
+summary	identity=ok	sha_bad=0	sha_unchecked=0	budget_fail=0	blocks=20	accepted=20	rejected=0	unassessed=0	incomplete=0	x3=same	pinned=ok	memory_unbounded=0	runs_plan=ok

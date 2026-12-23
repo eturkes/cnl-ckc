@@ -1,0 +1,21 @@
+chunk_rc	0
+identity	target	F1b-g100-s1	MATCH	queries-checked=3	bad=0
+kb	target	fe3aedccf37737da59be1ee1804690fedfe57ff5824f1645b70503cc99e0fce1	receipt=integrated
+x3_host_config	same
+unit_cpus	2-3,6-7	ok
+#call	run	block	arm	query	outcome	scored_s	peak_rss_gb	hwm_sum_gb	sha_ok	budget	memory_basis	bound_gb
+call	1	1	target	q-all	verified	118.586	15.29	15.67	yes	ok	bound	15.67
+call	2	1	target	q-one	verified	0.047	6.24	6.62	yes	ok	bound	6.62
+call	3	1	target	q-patient	verified	0.045	6.24	6.62	yes	ok	bound	6.62
+#stat	arm	query	n	median_s	iqr_s	max_s	max_peak_rss_gb
+stat	target	q-all	1	118.586	0.000	118.586	15.29
+stat	target	q-one	1	0.047	0.000	0.047	6.24
+stat	target	q-patient	1	0.045	0.000	0.045	6.24
+load	target	1252.1	rss_at_ready_gb=5.28	ready
+#block	n	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	calls_without_sink	host_foreign_cpus	calls_untimed
+block	1	1797199126825791	1797199252698576	accepted	-	0.022	1.03	130	520	97.0	0	0.921	0
+#load_bound	sampled_peak_bytes	bound_bytes	reason
+load_bound	16524595200	16525115392	-
+#load_window	arm	start_us	end_us	verdict	why	foreign_cpus	max_gap_s	throttle_core	throttle_package	max_temp_c	host_foreign_cpus
+load_window	target	1797197871123478	1797199123258271	accepted	-	0.018	1.13	204735	676384	100.0	3.355
+summary	identity=ok	sha_bad=0	sha_unchecked=0	budget_fail=0	blocks=1	accepted=1	rejected=0	unassessed=0	incomplete=0	x3=same	pinned=ok	memory_unbounded=0	runs_plan=ok

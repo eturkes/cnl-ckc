@@ -1,0 +1,152 @@
+preflight	lp-pf2	quiet_windows=4	order=ok	x3=same	policy=ok	verdict=go
+#attempt	chunk	attempt	rc	identity	sha_bad	sha_unchecked	memory_unbounded	pinned	valid_blocks
+#block	chunk	attempt	block	grade	validity
+#selected	chunk	block	attempt
+block	d01-f3	d01-f3	1	accepted	valid
+block	d01-f3	d01-f3	2	accepted	valid
+block	d01-f3	d01-f3	3	accepted	valid
+attempt	d01-f3	d01-f3	0	ok	0	0	0	ok	3
+vector	d01-f3	d01-f3	valid
+selected	d01-f3	1	d01-f3
+selected	d01-f3	2	d01-f3
+selected	d01-f3	3	d01-f3
+lifecycle_bound	d01-f3	d01-f3	29194784768
+chunk	d01-f3	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d02-f4-l2	d02-f4-l2	1	accepted	valid
+block	d02-f4-l2	d02-f4-l2	2	accepted	valid
+block	d02-f4-l2	d02-f4-l2	3	accepted	valid
+attempt	d02-f4-l2	d02-f4-l2	0	ok	0	0	0	ok	3
+vector	d02-f4-l2	d02-f4-l2	valid
+selected	d02-f4-l2	1	d02-f4-l2
+selected	d02-f4-l2	2	d02-f4-l2
+selected	d02-f4-l2	3	d02-f4-l2
+lifecycle_bound	d02-f4-l2	d02-f4-l2	29233569792
+chunk	d02-f4-l2	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d03-f4	d03-f4	1	accepted	valid
+block	d03-f4	d03-f4	2	accepted	valid
+block	d03-f4	d03-f4	3	accepted	valid
+attempt	d03-f4	d03-f4	0	ok	0	0	0	ok	3
+vector	d03-f4	d03-f4	valid
+selected	d03-f4	1	d03-f4
+selected	d03-f4	2	d03-f4
+selected	d03-f4	3	d03-f4
+lifecycle_bound	d03-f4	d03-f4	29209133056
+chunk	d03-f4	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d04-mx-bridge-b4	d04-mx-bridge-b4	1	accepted	valid
+block	d04-mx-bridge-b4	d04-mx-bridge-b4	2	accepted	valid
+block	d04-mx-bridge-b4	d04-mx-bridge-b4	3	accepted	valid
+attempt	d04-mx-bridge-b4	d04-mx-bridge-b4	0	ok	0	0	0	ok	3
+vector	d04-mx-bridge-b4	d04-mx-bridge-b4	valid
+selected	d04-mx-bridge-b4	1	d04-mx-bridge-b4
+selected	d04-mx-bridge-b4	2	d04-mx-bridge-b4
+selected	d04-mx-bridge-b4	3	d04-mx-bridge-b4
+lifecycle_bound	d04-mx-bridge-b4	d04-mx-bridge-b4	29288435712
+chunk	d04-mx-bridge-b4	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d05-mx-shard	d05-mx-shard	1	accepted	valid
+block	d05-mx-shard	d05-mx-shard	2	accepted	valid
+block	d05-mx-shard	d05-mx-shard	3	accepted	valid
+attempt	d05-mx-shard	d05-mx-shard	0	ok	0	0	0	ok	3
+vector	d05-mx-shard	d05-mx-shard	valid
+selected	d05-mx-shard	1	d05-mx-shard
+selected	d05-mx-shard	2	d05-mx-shard
+selected	d05-mx-shard	3	d05-mx-shard
+lifecycle_bound	d05-mx-shard	d05-mx-shard	29226606592
+chunk	d05-mx-shard	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d06-f2	d06-f2	1	accepted	valid
+block	d06-f2	d06-f2	2	accepted	valid
+block	d06-f2	d06-f2	3	accepted	valid
+attempt	d06-f2	d06-f2	0	ok	0	0	0	ok	3
+vector	d06-f2	d06-f2	valid
+selected	d06-f2	1	d06-f2
+selected	d06-f2	2	d06-f2
+selected	d06-f2	3	d06-f2
+lifecycle_bound	d06-f2	d06-f2	28784439296
+chunk	d06-f2	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d07-mx-key	d07-mx-key	1	accepted	valid
+block	d07-mx-key	d07-mx-key	2	accepted	valid
+block	d07-mx-key	d07-mx-key	3	accepted	valid
+attempt	d07-mx-key	d07-mx-key	0	ok	0	0	0	ok	3
+vector	d07-mx-key	d07-mx-key	valid
+selected	d07-mx-key	1	d07-mx-key
+selected	d07-mx-key	2	d07-mx-key
+selected	d07-mx-key	3	d07-mx-key
+lifecycle_bound	d07-mx-key	d07-mx-key	29194846208
+chunk	d07-mx-key	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d08-mx	d08-mx	1	accepted	valid
+block	d08-mx	d08-mx	2	accepted	valid
+block	d08-mx	d08-mx	3	accepted	valid
+attempt	d08-mx	d08-mx	0	ok	0	0	0	ok	3
+vector	d08-mx	d08-mx	valid
+selected	d08-mx	1	d08-mx
+selected	d08-mx	2	d08-mx
+selected	d08-mx	3	d08-mx
+lifecycle_bound	d08-mx	d08-mx	29260800000
+chunk	d08-mx	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d09-f5a	d09-f5a	1	accepted	valid
+block	d09-f5a	d09-f5a	2	accepted	valid
+block	d09-f5a	d09-f5a	3	accepted	valid
+attempt	d09-f5a	d09-f5a	0	ok	0	0	0	ok	3
+vector	d09-f5a	d09-f5a	valid
+selected	d09-f5a	1	d09-f5a
+selected	d09-f5a	2	d09-f5a
+selected	d09-f5a	3	d09-f5a
+lifecycle_bound	d09-f5a	d09-f5a	28765843456
+chunk	d09-f5a	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d10-f5c	d10-f5c	1	accepted	valid
+block	d10-f5c	d10-f5c	2	accepted	valid
+block	d10-f5c	d10-f5c	3	accepted	valid
+attempt	d10-f5c	d10-f5c	0	ok	0	0	0	ok	3
+vector	d10-f5c	d10-f5c	valid
+selected	d10-f5c	1	d10-f5c
+selected	d10-f5c	2	d10-f5c
+selected	d10-f5c	3	d10-f5c
+lifecycle_bound	d10-f5c	d10-f5c	28695592960
+chunk	d10-f5c	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d11-f5b	d11-f5b	1	accepted	valid
+block	d11-f5b	d11-f5b	2	accepted	valid
+block	d11-f5b	d11-f5b	3	accepted	valid
+attempt	d11-f5b	d11-f5b	0	ok	0	0	0	ok	3
+vector	d11-f5b	d11-f5b	valid
+selected	d11-f5b	1	d11-f5b
+selected	d11-f5b	2	d11-f5b
+selected	d11-f5b	3	d11-f5b
+lifecycle_bound	d11-f5b	d11-f5b	28849446912
+chunk	d11-f5b	selected=3	blocks=3	attempts=1	budget_fail=0
+block	b2-f1a	b2-f1a	1	accepted	valid
+block	b2-f1a	b2-f1a	2	accepted	valid
+block	b2-f1a	b2-f1a	3	accepted	valid
+block	b2-f1a	b2-f1a	4	accepted	valid
+block	b2-f1a	b2-f1a	5	accepted	valid
+block	b2-f1a	b2-f1a	6	accepted	valid
+block	b2-f1a	b2-f1a	7	accepted	valid
+attempt	b2-f1a	b2-f1a	0	ok	0	0	0	ok	7
+vector	b2-f1a	b2-f1a	valid
+selected	b2-f1a	1	b2-f1a
+selected	b2-f1a	2	b2-f1a
+selected	b2-f1a	3	b2-f1a
+selected	b2-f1a	4	b2-f1a
+selected	b2-f1a	5	b2-f1a
+selected	b2-f1a	6	b2-f1a
+selected	b2-f1a	7	b2-f1a
+lifecycle_bound	b2-f1a	b2-f1a	28805935104
+chunk	b2-f1a	selected=7	blocks=7	attempts=1	budget_fail=0
+block	b1-f1b	b1-f1b	1	accepted	valid
+block	b1-f1b	b1-f1b	2	accepted	valid
+block	b1-f1b	b1-f1b	3	accepted	valid
+block	b1-f1b	b1-f1b	4	accepted	valid
+block	b1-f1b	b1-f1b	5	accepted	valid
+block	b1-f1b	b1-f1b	6	accepted	valid
+block	b1-f1b	b1-f1b	7	accepted	valid
+attempt	b1-f1b	b1-f1b	0	ok	0	0	0	ok	7
+vector	b1-f1b	b1-f1b	valid
+selected	b1-f1b	1	b1-f1b
+selected	b1-f1b	2	b1-f1b
+selected	b1-f1b	3	b1-f1b
+selected	b1-f1b	4	b1-f1b
+selected	b1-f1b	5	b1-f1b
+selected	b1-f1b	6	b1-f1b
+selected	b1-f1b	7	b1-f1b
+lifecycle_bound	b1-f1b	b1-f1b	27176222720
+chunk	b1-f1b	selected=7	blocks=7	attempts=1	budget_fail=0
+hold	r1-f1b: no original attempt
+decide	verdict=hold	holds=1

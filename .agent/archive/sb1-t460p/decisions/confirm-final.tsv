@@ -1,0 +1,654 @@
+preflight	lp-pf2	quiet_windows=4	order=ok	x3=same	policy=ok	verdict=go
+#attempt	chunk	attempt	rc	identity	sha_bad	sha_unchecked	memory_unbounded	pinned	valid_blocks
+#block	chunk	attempt	block	grade	validity
+#selected	chunk	block	attempt
+block	r01	r01	1	accepted	valid
+block	r01	r01	2	accepted	valid
+block	r01	r01	3	accepted	valid
+block	r01	r01	4	accepted	valid
+block	r01	r01	5	accepted	valid
+block	r01	r01	6	accepted	valid
+block	r01	r01	7	accepted	valid
+block	r01	r01	8	accepted	valid
+block	r01	r01	9	accepted	valid
+block	r01	r01	10	accepted	valid
+block	r01	r01	11	accepted	valid
+block	r01	r01	12	accepted	valid
+block	r01	r01	13	accepted	valid
+block	r01	r01	14	accepted	valid
+block	r01	r01	15	accepted	valid
+block	r01	r01	16	accepted	valid
+block	r01	r01	17	accepted	valid
+block	r01	r01	18	accepted	valid
+block	r01	r01	19	accepted	valid
+block	r01	r01	20	accepted	valid
+attempt	r01	r01	0	ok	0	0	0	ok	20
+selected	r01	1	r01
+selected	r01	2	r01
+selected	r01	3	r01
+selected	r01	4	r01
+selected	r01	5	r01
+selected	r01	6	r01
+selected	r01	7	r01
+selected	r01	8	r01
+selected	r01	9	r01
+selected	r01	10	r01
+selected	r01	11	r01
+selected	r01	12	r01
+selected	r01	13	r01
+selected	r01	14	r01
+selected	r01	15	r01
+selected	r01	16	r01
+selected	r01	17	r01
+selected	r01	18	r01
+selected	r01	19	r01
+selected	r01	20	r01
+ratio	r01	gate	pairs=20	R=1.040383504	UB95=1.080704815
+chunk	r01	selected=20	blocks=20	attempts=1	budget_fail=0
+block	r02	r02	1	accepted	valid
+block	r02	r02	2	accepted	valid
+block	r02	r02	3	accepted	valid
+block	r02	r02	4	accepted	valid
+block	r02	r02	5	accepted	valid
+block	r02	r02	6	accepted	valid
+block	r02	r02	7	accepted	valid
+block	r02	r02	8	accepted	valid
+block	r02	r02	9	accepted	valid
+block	r02	r02	10	accepted	valid
+block	r02	r02	11	accepted	valid
+block	r02	r02	12	accepted	valid
+block	r02	r02	13	accepted	valid
+block	r02	r02	14	accepted	valid
+block	r02	r02	15	accepted	valid
+block	r02	r02	16	accepted	valid
+block	r02	r02	17	accepted	valid
+block	r02	r02	18	accepted	valid
+block	r02	r02	19	accepted	valid
+block	r02	r02	20	accepted	valid
+attempt	r02	r02	0	ok	0	0	0	ok	20
+selected	r02	1	r02
+selected	r02	2	r02
+selected	r02	3	r02
+selected	r02	4	r02
+selected	r02	5	r02
+selected	r02	6	r02
+selected	r02	7	r02
+selected	r02	8	r02
+selected	r02	9	r02
+selected	r02	10	r02
+selected	r02	11	r02
+selected	r02	12	r02
+selected	r02	13	r02
+selected	r02	14	r02
+selected	r02	15	r02
+selected	r02	16	r02
+selected	r02	17	r02
+selected	r02	18	r02
+selected	r02	19	r02
+selected	r02	20	r02
+ratio	r02	report	pairs=20	R=0.991728405	UB95=1.036671841
+chunk	r02	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c01	c01	1	accepted	valid
+block	c01	c01	2	accepted	valid
+block	c01	c01	3	accepted	valid
+block	c01	c01	4	accepted	valid
+block	c01	c01	5	accepted	valid
+block	c01	c01	6	accepted	valid
+block	c01	c01	7	accepted	valid
+block	c01	c01	8	accepted	valid
+block	c01	c01	9	accepted	valid
+block	c01	c01	10	accepted	valid
+block	c01	c01	11	accepted	valid
+block	c01	c01	12	accepted	valid
+block	c01	c01	13	accepted	valid
+block	c01	c01	14	accepted	valid
+block	c01	c01	15	accepted	valid
+block	c01	c01	16	accepted	valid
+block	c01	c01	17	accepted	valid
+block	c01	c01	18	accepted	valid
+block	c01	c01	19	accepted	valid
+block	c01	c01	20	accepted	valid
+attempt	c01	c01	0	ok	0	0	0	ok	20
+selected	c01	1	c01
+selected	c01	2	c01
+selected	c01	3	c01
+selected	c01	4	c01
+selected	c01	5	c01
+selected	c01	6	c01
+selected	c01	7	c01
+selected	c01	8	c01
+selected	c01	9	c01
+selected	c01	10	c01
+selected	c01	11	c01
+selected	c01	12	c01
+selected	c01	13	c01
+selected	c01	14	c01
+selected	c01	15	c01
+selected	c01	16	c01
+selected	c01	17	c01
+selected	c01	18	c01
+selected	c01	19	c01
+selected	c01	20	c01
+chunk	c01	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c02	c02	1	accepted	valid
+block	c02	c02	2	accepted	valid
+block	c02	c02	3	accepted	valid
+block	c02	c02	4	accepted	valid
+block	c02	c02	5	accepted	valid
+block	c02	c02	6	accepted	valid
+block	c02	c02	7	accepted	valid
+block	c02	c02	8	accepted	valid
+block	c02	c02	9	accepted	valid
+block	c02	c02	10	accepted	valid
+block	c02	c02	11	accepted	valid
+block	c02	c02	12	accepted	valid
+block	c02	c02	13	accepted	valid
+block	c02	c02	14	accepted	valid
+block	c02	c02	15	accepted	valid
+block	c02	c02	16	accepted	valid
+block	c02	c02	17	accepted	valid
+block	c02	c02	18	accepted	valid
+block	c02	c02	19	accepted	valid
+block	c02	c02	20	accepted	valid
+attempt	c02	c02	0	ok	0	0	0	ok	20
+selected	c02	1	c02
+selected	c02	2	c02
+selected	c02	3	c02
+selected	c02	4	c02
+selected	c02	5	c02
+selected	c02	6	c02
+selected	c02	7	c02
+selected	c02	8	c02
+selected	c02	9	c02
+selected	c02	10	c02
+selected	c02	11	c02
+selected	c02	12	c02
+selected	c02	13	c02
+selected	c02	14	c02
+selected	c02	15	c02
+selected	c02	16	c02
+selected	c02	17	c02
+selected	c02	18	c02
+selected	c02	19	c02
+selected	c02	20	c02
+chunk	c02	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c03	c03	1	accepted	valid
+block	c03	c03	2	accepted	valid
+block	c03	c03	3	accepted	valid
+block	c03	c03	4	accepted	valid
+block	c03	c03	5	accepted	valid
+block	c03	c03	6	accepted	valid
+block	c03	c03	7	accepted	valid
+block	c03	c03	8	accepted	valid
+block	c03	c03	9	accepted	valid
+block	c03	c03	10	accepted	valid
+block	c03	c03	11	accepted	valid
+block	c03	c03	12	accepted	valid
+block	c03	c03	13	accepted	valid
+block	c03	c03	14	accepted	valid
+block	c03	c03	15	accepted	valid
+block	c03	c03	16	accepted	valid
+block	c03	c03	17	accepted	valid
+block	c03	c03	18	accepted	valid
+block	c03	c03	19	accepted	valid
+block	c03	c03	20	accepted	valid
+attempt	c03	c03	0	ok	0	0	0	ok	20
+selected	c03	1	c03
+selected	c03	2	c03
+selected	c03	3	c03
+selected	c03	4	c03
+selected	c03	5	c03
+selected	c03	6	c03
+selected	c03	7	c03
+selected	c03	8	c03
+selected	c03	9	c03
+selected	c03	10	c03
+selected	c03	11	c03
+selected	c03	12	c03
+selected	c03	13	c03
+selected	c03	14	c03
+selected	c03	15	c03
+selected	c03	16	c03
+selected	c03	17	c03
+selected	c03	18	c03
+selected	c03	19	c03
+selected	c03	20	c03
+chunk	c03	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c04	c04	1	accepted	valid
+block	c04	c04	2	accepted	valid
+block	c04	c04	3	accepted	valid
+block	c04	c04	4	accepted	valid
+block	c04	c04	5	accepted	valid
+block	c04	c04	6	accepted	valid
+block	c04	c04	7	accepted	valid
+block	c04	c04	8	accepted	valid
+block	c04	c04	9	accepted	valid
+block	c04	c04	10	accepted	valid
+block	c04	c04	11	accepted	valid
+block	c04	c04	12	accepted	valid
+block	c04	c04	13	accepted	valid
+block	c04	c04	14	accepted	valid
+block	c04	c04	15	accepted	valid
+block	c04	c04	16	accepted	valid
+block	c04	c04	17	accepted	valid
+block	c04	c04	18	accepted	valid
+block	c04	c04	19	accepted	valid
+block	c04	c04	20	accepted	valid
+attempt	c04	c04	0	ok	0	0	0	ok	20
+selected	c04	1	c04
+selected	c04	2	c04
+selected	c04	3	c04
+selected	c04	4	c04
+selected	c04	5	c04
+selected	c04	6	c04
+selected	c04	7	c04
+selected	c04	8	c04
+selected	c04	9	c04
+selected	c04	10	c04
+selected	c04	11	c04
+selected	c04	12	c04
+selected	c04	13	c04
+selected	c04	14	c04
+selected	c04	15	c04
+selected	c04	16	c04
+selected	c04	17	c04
+selected	c04	18	c04
+selected	c04	19	c04
+selected	c04	20	c04
+chunk	c04	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c05	c05	1	accepted	valid
+block	c05	c05	2	accepted	valid
+block	c05	c05	3	accepted	valid
+block	c05	c05	4	accepted	valid
+block	c05	c05	5	accepted	valid
+block	c05	c05	6	accepted	valid
+block	c05	c05	7	accepted	valid
+block	c05	c05	8	accepted	valid
+block	c05	c05	9	accepted	valid
+block	c05	c05	10	accepted	valid
+block	c05	c05	11	accepted	valid
+block	c05	c05	12	accepted	valid
+block	c05	c05	13	accepted	valid
+block	c05	c05	14	accepted	valid
+block	c05	c05	15	accepted	valid
+block	c05	c05	16	accepted	valid
+block	c05	c05	17	accepted	valid
+block	c05	c05	18	accepted	valid
+block	c05	c05	19	accepted	valid
+block	c05	c05	20	accepted	valid
+attempt	c05	c05	0	ok	0	0	0	ok	20
+selected	c05	1	c05
+selected	c05	2	c05
+selected	c05	3	c05
+selected	c05	4	c05
+selected	c05	5	c05
+selected	c05	6	c05
+selected	c05	7	c05
+selected	c05	8	c05
+selected	c05	9	c05
+selected	c05	10	c05
+selected	c05	11	c05
+selected	c05	12	c05
+selected	c05	13	c05
+selected	c05	14	c05
+selected	c05	15	c05
+selected	c05	16	c05
+selected	c05	17	c05
+selected	c05	18	c05
+selected	c05	19	c05
+selected	c05	20	c05
+chunk	c05	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c06	c06	1	accepted	valid
+block	c06	c06	2	accepted	valid
+block	c06	c06	3	accepted	valid
+block	c06	c06	4	accepted	valid
+block	c06	c06	5	accepted	valid
+block	c06	c06	6	accepted	valid
+block	c06	c06	7	accepted	valid
+block	c06	c06	8	accepted	valid
+block	c06	c06	9	accepted	valid
+block	c06	c06	10	accepted	valid
+block	c06	c06	11	accepted	valid
+block	c06	c06	12	accepted	valid
+block	c06	c06	13	accepted	valid
+block	c06	c06	14	accepted	valid
+block	c06	c06	15	accepted	valid
+block	c06	c06	16	accepted	valid
+block	c06	c06	17	accepted	valid
+block	c06	c06	18	accepted	valid
+block	c06	c06	19	accepted	valid
+block	c06	c06	20	accepted	valid
+attempt	c06	c06	0	ok	0	0	0	ok	20
+selected	c06	1	c06
+selected	c06	2	c06
+selected	c06	3	c06
+selected	c06	4	c06
+selected	c06	5	c06
+selected	c06	6	c06
+selected	c06	7	c06
+selected	c06	8	c06
+selected	c06	9	c06
+selected	c06	10	c06
+selected	c06	11	c06
+selected	c06	12	c06
+selected	c06	13	c06
+selected	c06	14	c06
+selected	c06	15	c06
+selected	c06	16	c06
+selected	c06	17	c06
+selected	c06	18	c06
+selected	c06	19	c06
+selected	c06	20	c06
+chunk	c06	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c07	c07	1	accepted	valid
+block	c07	c07	2	accepted	valid
+block	c07	c07	3	accepted	valid
+block	c07	c07	4	accepted	valid
+block	c07	c07	5	accepted	valid
+block	c07	c07	6	accepted	valid
+block	c07	c07	7	accepted	valid
+block	c07	c07	8	accepted	valid
+block	c07	c07	9	accepted	valid
+block	c07	c07	10	accepted	valid
+block	c07	c07	11	accepted	valid
+block	c07	c07	12	accepted	valid
+block	c07	c07	13	accepted	valid
+block	c07	c07	14	accepted	valid
+block	c07	c07	15	accepted	valid
+block	c07	c07	16	accepted	valid
+block	c07	c07	17	accepted	valid
+block	c07	c07	18	accepted	valid
+block	c07	c07	19	accepted	valid
+block	c07	c07	20	accepted	valid
+attempt	c07	c07	0	ok	0	0	0	ok	20
+selected	c07	1	c07
+selected	c07	2	c07
+selected	c07	3	c07
+selected	c07	4	c07
+selected	c07	5	c07
+selected	c07	6	c07
+selected	c07	7	c07
+selected	c07	8	c07
+selected	c07	9	c07
+selected	c07	10	c07
+selected	c07	11	c07
+selected	c07	12	c07
+selected	c07	13	c07
+selected	c07	14	c07
+selected	c07	15	c07
+selected	c07	16	c07
+selected	c07	17	c07
+selected	c07	18	c07
+selected	c07	19	c07
+selected	c07	20	c07
+chunk	c07	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c08	c08	1	accepted	valid
+block	c08	c08	2	accepted	valid
+block	c08	c08	3	accepted	valid
+block	c08	c08	4	accepted	valid
+block	c08	c08	5	accepted	valid
+block	c08	c08	6	accepted	valid
+block	c08	c08	7	accepted	valid
+block	c08	c08	8	accepted	valid
+block	c08	c08	9	accepted	valid
+block	c08	c08	10	accepted	valid
+block	c08	c08	11	accepted	valid
+block	c08	c08	12	accepted	valid
+block	c08	c08	13	accepted	valid
+block	c08	c08	14	accepted	valid
+block	c08	c08	15	accepted	valid
+block	c08	c08	16	accepted	valid
+block	c08	c08	17	accepted	valid
+block	c08	c08	18	accepted	valid
+block	c08	c08	19	accepted	valid
+block	c08	c08	20	accepted	valid
+attempt	c08	c08	0	ok	0	0	0	ok	20
+selected	c08	1	c08
+selected	c08	2	c08
+selected	c08	3	c08
+selected	c08	4	c08
+selected	c08	5	c08
+selected	c08	6	c08
+selected	c08	7	c08
+selected	c08	8	c08
+selected	c08	9	c08
+selected	c08	10	c08
+selected	c08	11	c08
+selected	c08	12	c08
+selected	c08	13	c08
+selected	c08	14	c08
+selected	c08	15	c08
+selected	c08	16	c08
+selected	c08	17	c08
+selected	c08	18	c08
+selected	c08	19	c08
+selected	c08	20	c08
+chunk	c08	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c09	c09	1	accepted	valid
+block	c09	c09	2	accepted	valid
+block	c09	c09	3	accepted	valid
+block	c09	c09	4	accepted	valid
+block	c09	c09	5	accepted	valid
+block	c09	c09	6	accepted	valid
+block	c09	c09	7	accepted	valid
+block	c09	c09	8	accepted	valid
+block	c09	c09	9	accepted	valid
+block	c09	c09	10	accepted	valid
+block	c09	c09	11	accepted	valid
+block	c09	c09	12	accepted	valid
+block	c09	c09	13	accepted	valid
+block	c09	c09	14	accepted	valid
+block	c09	c09	15	accepted	valid
+block	c09	c09	16	accepted	valid
+block	c09	c09	17	accepted	valid
+block	c09	c09	18	accepted	valid
+block	c09	c09	19	accepted	valid
+block	c09	c09	20	accepted	valid
+attempt	c09	c09	0	ok	0	0	0	ok	20
+selected	c09	1	c09
+selected	c09	2	c09
+selected	c09	3	c09
+selected	c09	4	c09
+selected	c09	5	c09
+selected	c09	6	c09
+selected	c09	7	c09
+selected	c09	8	c09
+selected	c09	9	c09
+selected	c09	10	c09
+selected	c09	11	c09
+selected	c09	12	c09
+selected	c09	13	c09
+selected	c09	14	c09
+selected	c09	15	c09
+selected	c09	16	c09
+selected	c09	17	c09
+selected	c09	18	c09
+selected	c09	19	c09
+selected	c09	20	c09
+chunk	c09	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c10	c10	1	accepted	valid
+block	c10	c10	2	accepted	valid
+block	c10	c10	3	accepted	valid
+block	c10	c10	4	accepted	valid
+block	c10	c10	5	accepted	valid
+block	c10	c10	6	accepted	valid
+block	c10	c10	7	accepted	valid
+block	c10	c10	8	accepted	valid
+block	c10	c10	9	accepted	valid
+block	c10	c10	10	accepted	valid
+block	c10	c10	11	accepted	valid
+block	c10	c10	12	accepted	valid
+block	c10	c10	13	accepted	valid
+block	c10	c10	14	accepted	valid
+block	c10	c10	15	accepted	valid
+block	c10	c10	16	accepted	valid
+block	c10	c10	17	accepted	valid
+block	c10	c10	18	accepted	valid
+block	c10	c10	19	accepted	valid
+block	c10	c10	20	accepted	valid
+attempt	c10	c10	0	ok	0	0	0	ok	20
+selected	c10	1	c10
+selected	c10	2	c10
+selected	c10	3	c10
+selected	c10	4	c10
+selected	c10	5	c10
+selected	c10	6	c10
+selected	c10	7	c10
+selected	c10	8	c10
+selected	c10	9	c10
+selected	c10	10	c10
+selected	c10	11	c10
+selected	c10	12	c10
+selected	c10	13	c10
+selected	c10	14	c10
+selected	c10	15	c10
+selected	c10	16	c10
+selected	c10	17	c10
+selected	c10	18	c10
+selected	c10	19	c10
+selected	c10	20	c10
+chunk	c10	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c11	c11	1	accepted	valid
+block	c11	c11	2	accepted	valid
+block	c11	c11	3	accepted	valid
+block	c11	c11	4	accepted	valid
+block	c11	c11	5	accepted	valid
+block	c11	c11	6	accepted	valid
+block	c11	c11	7	accepted	valid
+block	c11	c11	8	accepted	valid
+block	c11	c11	9	accepted	valid
+block	c11	c11	10	accepted	valid
+block	c11	c11	11	accepted	valid
+block	c11	c11	12	accepted	valid
+block	c11	c11	13	accepted	valid
+block	c11	c11	14	accepted	valid
+block	c11	c11	15	accepted	valid
+block	c11	c11	16	accepted	valid
+block	c11	c11	17	accepted	valid
+block	c11	c11	18	accepted	valid
+block	c11	c11	19	accepted	valid
+block	c11	c11	20	accepted	valid
+attempt	c11	c11	0	ok	0	0	0	ok	20
+selected	c11	1	c11
+selected	c11	2	c11
+selected	c11	3	c11
+selected	c11	4	c11
+selected	c11	5	c11
+selected	c11	6	c11
+selected	c11	7	c11
+selected	c11	8	c11
+selected	c11	9	c11
+selected	c11	10	c11
+selected	c11	11	c11
+selected	c11	12	c11
+selected	c11	13	c11
+selected	c11	14	c11
+selected	c11	15	c11
+selected	c11	16	c11
+selected	c11	17	c11
+selected	c11	18	c11
+selected	c11	19	c11
+selected	c11	20	c11
+chunk	c11	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c12	c12	1	accepted	valid
+block	c12	c12	2	accepted	valid
+block	c12	c12	3	accepted	valid
+block	c12	c12	4	accepted	valid
+block	c12	c12	5	accepted	valid
+block	c12	c12	6	accepted	valid
+block	c12	c12	7	accepted	valid
+block	c12	c12	8	accepted	valid
+block	c12	c12	9	accepted	valid
+block	c12	c12	10	accepted	valid
+block	c12	c12	11	accepted	valid
+block	c12	c12	12	accepted	valid
+block	c12	c12	13	accepted	valid
+block	c12	c12	14	accepted	valid
+block	c12	c12	15	accepted	valid
+block	c12	c12	16	accepted	valid
+block	c12	c12	17	accepted	valid
+block	c12	c12	18	accepted	valid
+block	c12	c12	19	accepted	valid
+block	c12	c12	20	accepted	valid
+attempt	c12	c12	0	ok	0	0	0	ok	20
+selected	c12	1	c12
+selected	c12	2	c12
+selected	c12	3	c12
+selected	c12	4	c12
+selected	c12	5	c12
+selected	c12	6	c12
+selected	c12	7	c12
+selected	c12	8	c12
+selected	c12	9	c12
+selected	c12	10	c12
+selected	c12	11	c12
+selected	c12	12	c12
+selected	c12	13	c12
+selected	c12	14	c12
+selected	c12	15	c12
+selected	c12	16	c12
+selected	c12	17	c12
+selected	c12	18	c12
+selected	c12	19	c12
+selected	c12	20	c12
+chunk	c12	selected=20	blocks=20	attempts=1	budget_fail=0
+block	c13	c13	1	accepted	valid
+block	c13	c13	2	accepted	valid
+block	c13	c13	3	accepted	valid
+block	c13	c13	4	accepted	valid
+block	c13	c13	5	accepted	valid
+block	c13	c13	6	accepted	valid
+block	c13	c13	7	accepted	valid
+block	c13	c13	8	accepted	valid
+block	c13	c13	9	accepted	valid
+block	c13	c13	10	accepted	valid
+block	c13	c13	11	accepted	valid
+block	c13	c13	12	accepted	valid
+block	c13	c13	13	accepted	valid
+block	c13	c13	14	accepted	valid
+block	c13	c13	15	accepted	valid
+block	c13	c13	16	accepted	valid
+block	c13	c13	17	accepted	valid
+block	c13	c13	18	accepted	valid
+block	c13	c13	19	accepted	valid
+block	c13	c13	20	accepted	valid
+attempt	c13	c13	0	ok	0	0	0	ok	20
+selected	c13	1	c13
+selected	c13	2	c13
+selected	c13	3	c13
+selected	c13	4	c13
+selected	c13	5	c13
+selected	c13	6	c13
+selected	c13	7	c13
+selected	c13	8	c13
+selected	c13	9	c13
+selected	c13	10	c13
+selected	c13	11	c13
+selected	c13	12	c13
+selected	c13	13	c13
+selected	c13	14	c13
+selected	c13	15	c13
+selected	c13	16	c13
+selected	c13	17	c13
+selected	c13	18	c13
+selected	c13	19	c13
+selected	c13	20	c13
+chunk	c13	selected=20	blocks=20	attempts=1	budget_fail=0
+#receipt	kb_identity	loads	full_load_s	charged_gb	status
+receipt	01048e95086add0bd0ce2342757b04c8ae28ae70510df79a9de1d61052bda5fc	1	1881.7	17.56	over
+receipt	5c9ed5faabf7cfcc32cf770b03340f618ea6bb2527101915eb72be686765d73b	1	1877.7	17.50	over
+receipt	7b2553776490915d427f7ff1e5232005f1366c0934ebc5dba6cb8e95d38f819c	1	1946.6	17.60	over
+receipt	8b7e68ed88a18170d583531bc4a31c72f2713582378861141821fbc30ced23cd	2	3.7	5.37	ok
+receipt	9cb2bb819397f486f80b42782ad597ff397058bf9b506dbb541702a939a65097	1	1853.3	17.63	over
+receipt	d9d3204dae6134c85beb29544b5c114e2c2eb91a0b2ec40c23477be2d458c689	5	1948.0	17.18	over
+receipt	e3220862b562d614370bb42b2ab99168e1a76dff570da07af2cb366f75781f3d	3	1974.2	17.52	over
+receipt	f2a158ec72dbf0f65677b861e6c442659b33cbe2c2d7f86f2f2b5d4e9ce6d302	1	1836.5	17.17	over
+receipt	fe3aedccf37737da59be1ee1804690fedfe57ff5824f1645b70503cc99e0fce1	2	1222.9	16.47	ok
+hold	receipt 01048e95086add0bd0ce2342757b04c8ae28ae70510df79a9de1d61052bda5fc: full load 1881.7 s above 1,800 s
+hold	receipt 5c9ed5faabf7cfcc32cf770b03340f618ea6bb2527101915eb72be686765d73b: full load 1877.7 s above 1,800 s
+hold	receipt 7b2553776490915d427f7ff1e5232005f1366c0934ebc5dba6cb8e95d38f819c: full load 1946.6 s above 1,800 s
+hold	receipt 9cb2bb819397f486f80b42782ad597ff397058bf9b506dbb541702a939a65097: full load 1853.3 s above 1,800 s
+hold	receipt d9d3204dae6134c85beb29544b5c114e2c2eb91a0b2ec40c23477be2d458c689: full load 1948.0 s above 1,800 s
+hold	receipt e3220862b562d614370bb42b2ab99168e1a76dff570da07af2cb366f75781f3d: full load 1974.2 s above 1,800 s
+hold	receipt f2a158ec72dbf0f65677b861e6c442659b33cbe2c2d7f86f2f2b5d4e9ce6d302: full load 1836.5 s above 1,800 s
+decide	verdict=hold	holds=7

@@ -1,0 +1,64 @@
+preflight	lp-pf2	quiet_windows=4	order=ok	x3=same	policy=ok	verdict=go
+#attempt	chunk	attempt	rc	identity	sha_bad	sha_unchecked	memory_unbounded	pinned	valid_blocks
+#block	chunk	attempt	block	grade	validity
+#selected	chunk	block	attempt
+block	d01-f3	d01-f3	1	accepted	valid
+block	d01-f3	d01-f3	2	accepted	valid
+block	d01-f3	d01-f3	3	accepted	valid
+attempt	d01-f3	d01-f3	0	ok	0	0	0	ok	3
+vector	d01-f3	d01-f3	valid
+selected	d01-f3	1	d01-f3
+selected	d01-f3	2	d01-f3
+selected	d01-f3	3	d01-f3
+lifecycle_bound	d01-f3	d01-f3	29194784768
+chunk	d01-f3	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d02-f4-l2	d02-f4-l2	1	accepted	valid
+block	d02-f4-l2	d02-f4-l2	2	accepted	valid
+block	d02-f4-l2	d02-f4-l2	3	accepted	valid
+attempt	d02-f4-l2	d02-f4-l2	0	ok	0	0	0	ok	3
+vector	d02-f4-l2	d02-f4-l2	valid
+selected	d02-f4-l2	1	d02-f4-l2
+selected	d02-f4-l2	2	d02-f4-l2
+selected	d02-f4-l2	3	d02-f4-l2
+lifecycle_bound	d02-f4-l2	d02-f4-l2	29233569792
+chunk	d02-f4-l2	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d03-f4	d03-f4	1	accepted	valid
+block	d03-f4	d03-f4	2	accepted	valid
+block	d03-f4	d03-f4	3	accepted	valid
+attempt	d03-f4	d03-f4	0	ok	0	0	0	ok	3
+vector	d03-f4	d03-f4	valid
+selected	d03-f4	1	d03-f4
+selected	d03-f4	2	d03-f4
+selected	d03-f4	3	d03-f4
+lifecycle_bound	d03-f4	d03-f4	29209133056
+chunk	d03-f4	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d04-mx-bridge-b4	d04-mx-bridge-b4	1	accepted	valid
+block	d04-mx-bridge-b4	d04-mx-bridge-b4	2	accepted	valid
+block	d04-mx-bridge-b4	d04-mx-bridge-b4	3	accepted	valid
+attempt	d04-mx-bridge-b4	d04-mx-bridge-b4	0	ok	0	0	0	ok	3
+vector	d04-mx-bridge-b4	d04-mx-bridge-b4	valid
+selected	d04-mx-bridge-b4	1	d04-mx-bridge-b4
+selected	d04-mx-bridge-b4	2	d04-mx-bridge-b4
+selected	d04-mx-bridge-b4	3	d04-mx-bridge-b4
+lifecycle_bound	d04-mx-bridge-b4	d04-mx-bridge-b4	29288435712
+chunk	d04-mx-bridge-b4	selected=3	blocks=3	attempts=1	budget_fail=0
+block	d05-mx-shard	d05-mx-shard	1	accepted	valid
+block	d05-mx-shard	d05-mx-shard	2	accepted	valid
+block	d05-mx-shard	d05-mx-shard	3	accepted	valid
+attempt	d05-mx-shard	d05-mx-shard	0	ok	0	0	0	ok	3
+vector	d05-mx-shard	d05-mx-shard	valid
+selected	d05-mx-shard	1	d05-mx-shard
+selected	d05-mx-shard	2	d05-mx-shard
+selected	d05-mx-shard	3	d05-mx-shard
+lifecycle_bound	d05-mx-shard	d05-mx-shard	29226606592
+chunk	d05-mx-shard	selected=3	blocks=3	attempts=1	budget_fail=0
+hold	d06-f2: no original attempt
+hold	d07-mx-key: no original attempt
+hold	d08-mx: no original attempt
+hold	d09-f5a: no original attempt
+hold	d10-f5c: no original attempt
+hold	d11-f5b: no original attempt
+hold	b2-f1a: no original attempt
+hold	b1-f1b: no original attempt
+hold	r1-f1b: no original attempt
+decide	verdict=hold	holds=9
