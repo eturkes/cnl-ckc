@@ -619,18 +619,38 @@ Authoring notes:
 
 A consumer loads `guidelines/schema.pl`, every compiled document of the
 guidelines that it combines, and the facts of one patient. Before the
-first document loads, declare every schema predicate as tabled:
+first document loads, run these two blocks in this order. The first
+block declares every schema predicate as tabled:
 
 ```prolog
 :- table guideline_schema_version/1, guideline_document/4, guideline_entity/4, guideline_cardinality/5, guideline_event/3, guideline_arg/4, guideline_pp/4, guideline_property/4, guideline_operator/3, guideline_interval/6, guideline_recurrence/4, guideline_frequency/5, guideline_order/4, guideline_recurrence_window/7, guideline_range/3, guideline_grade/5, guideline_preference/4, guideline_qualifier/4, guideline_unit/3, guideline_exclusion/1, guideline_supersession/4, guideline_evaluation_date/1.
 ```
+
+The second block loads each negation `\+` of a document as
+`not_exists/1`:
+
+```prolog
+:- multifile(user:goal_expansion/2).
+:- dynamic(user:goal_expansion/2).
+user:goal_expansion(\+ G, not_exists(G)) :- guideline_goal(G).
+guideline_goal((G, _)) :- !, guideline_goal(G).
+guideline_goal(G) :- callable(G), functor(G, F, _), sub_atom(F, 0, _, _, guideline_).
+```
+
+The documents use `\+` for negation as failure. Under tabling, `\+`
+itself is not safe. When the evaluation of a goal reaches the same goal
+again inside a negation, `\+` reads the unfinished table of that goal as
+empty. SWI-Prolog then lists a wrong statement and gives no warning. This
+also occurs when no statement depends on its own negation, because one
+goal can stand for many statements. `not_exists/1` waits for the finished
+table. The block acts on files that load after it.
 
 Without tabling, a standard engine does not finish a broad question
 when the facts of a patient make the rules apply. For example, plain
 left-to-right search over the CDC documents and a patient of three
 sentences does not finish the list of every "should" statement. It does
 answer the two dose questions of the gate, whether an opioid dosage
-includes at least 50 or exactly 60 MME per day. With the declaration, SWI-Prolog 10.0.2 lists
+includes at least 50 or exactly 60 MME per day. With the two blocks, SWI-Prolog 10.0.2 lists
 every "should" statement that the composition derives in seconds, and
 gives each committed question its committed answer. Some rules derive an
 entity of their own, such as a patient in their conclusion, so a
@@ -643,15 +663,13 @@ effective date, for example `guideline_evaluation_date(20221201).`
 (section "Superseded statements"). A program that presents current
 guidance states today's date or no date.
 
-The documents use `\+` for negation as failure. Under tabling, `\+` is
-correct when no goal depends on its own negation. For a recursion
-through negation, SWI-Prolog gives an answer and no warning. The gate
-checks the corpus with the patient worlds in `tests/consumer/` and the
-patient world of `tests/queries/green/dose-arithmetic`: it evaluates
-each composition again with `tnot/1` in place of `\+`, under the
-well-founded semantics, and requires the same answers and no undefined
-answer. A composition that you extend needs the same check. The gate
-runs this recipe in SWI-Prolog 10.0.2. Other engines are not tested.
+The gate checks the corpus with the patient worlds in `tests/consumer/`
+and the patient world of `tests/queries/green/dose-arithmetic`: it
+evaluates each composition again with `tnot/1` over one predicate for
+each negation, under the well-founded semantics, and requires the same
+answers and no undefined answer. A composition that you extend needs the
+same check. The gate runs this recipe in SWI-Prolog 10.0.2. Other engines
+are not tested.
 
 The engine of this repository searches without tabling. It answers the
 committed questions and the two dose questions of the gate. A

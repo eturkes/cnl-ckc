@@ -1,6 +1,6 @@
 // Consumer recipe (contract cr): the tabling declaration of REFERENCE § Loading a whole
 // knowledge base lets a standard engine answer over every committed document + one patient;
-// a well-founded rerun (tnot for every `\+`) must agree with no undefined answer.
+// a well-founded rerun (tnot over one predicate per `\+`) must agree with no undefined answer.
 // Fixtures `tests/consumer/`; the dose world is the dose-arithmetic query fixture's.
 use std::collections::BTreeMap;
 use std::fs;
@@ -43,16 +43,25 @@ impl Drop for Scratch {
     }
 }
 
-// The first `prolog` block after the heading.
-fn recipe() -> String {
+// The section's `prolog` blocks: [0] the one `:- table` directive, [1] the negations.
+fn recipe_blocks() -> Vec<String> {
     let text = fs::read_to_string(root().join("docs/REFERENCE.md")).unwrap();
-    let at = text.find(HEADING).expect("REFERENCE: no recipe heading") + HEADING.len();
-    let at = at
-        + text[at..]
-            .find("```prolog\n")
-            .expect("REFERENCE: no prolog block")
-        + 10;
-    text[at..at + text[at..].find("```\n").unwrap()].to_owned()
+    let mut at = text.find(HEADING).expect("REFERENCE: no recipe heading") + HEADING.len();
+    let end = at + text[at..].find("\n### ").unwrap_or(text.len() - at);
+    let mut blocks = Vec::new();
+    while let Some(i) = text[at..end].find("```prolog\n") {
+        let from = at + i + 10;
+        let to = from + text[from..].find("```\n").unwrap();
+        blocks.push(text[from..to].to_owned());
+        at = to + 4;
+    }
+    assert_eq!(blocks.len(), 2, "REFERENCE recipe = table, negations");
+    blocks
+}
+
+// What a consumer loads before the first document.
+fn recipe() -> String {
+    recipe_blocks().concat()
 }
 
 fn sorted(dir: &Path) -> Vec<PathBuf> {
@@ -91,14 +100,16 @@ enum Mode {
     WellFounded,
 }
 
-// Load order: the recipe declaration (absent in Plain), the well-founded rewrite, the driver,
-// guidelines/schema.pl, every committed document of every guideline, then `extra`.
+// Load order: the recipe (absent in Plain; its first block alone under the well-founded rewrite, which
+// reads the documents' own `\+`), the driver, guidelines/schema.pl, every committed document of every
+// guideline, then `extra`.
 fn load(s: &Scratch, mode: Mode, extra: &[PathBuf]) -> Vec<PathBuf> {
     let mut v = Vec::new();
-    if mode != Mode::Plain {
+    if mode == Mode::Recipe {
         v.push(s.file("recipe.pl", &recipe()));
     }
     if mode == Mode::WellFounded {
+        v.push(s.file("recipe.pl", &recipe_blocks()[0]));
         v.push(s.fixture("wfs.pl"));
     }
     v.push(s.fixture("driver.pl"));
@@ -217,7 +228,7 @@ fn recipe_tables_every_schema_predicate() {
                 .map(str::to_owned)
         })
         .collect();
-    let recipe = recipe();
+    let recipe = recipe_blocks().remove(0);
     let tabled: Vec<String> = recipe
         .trim_end()
         .strip_prefix(":- table ")
@@ -250,6 +261,45 @@ fn committed_questions_keep_their_answers_under_the_recipe() {
     let rows: Vec<&str> = out.lines().filter(|l| l.starts_with("answer ")).collect();
     assert_eq!(rows.len(), calls.len(), "{out}");
     assert!(rows.iter().all(|r| r.ends_with(" same")), "{out}");
+}
+
+// A goal that meets its own pattern inside a negation while no statement depends on its own
+// negation: the second block reads the finished table; the documents' own `\+` lists a statement
+// that does not hold.
+#[test]
+fn a_negation_waits_for_the_table_it_reads() {
+    let s = Scratch::new("call-loop");
+    let docs = ["loop-kb.pl", "loop-patient.pl"].map(|f| s.fixture(f));
+    let manifest = docs
+        .iter()
+        .map(|d| format!("{}\t{}\n", d.display(), d.display()))
+        .collect::<String>();
+    let gate = Command::new(env!("CARGO_BIN_EXE_ckc"))
+        .args(["v1", "recursion-check"])
+        .arg(s.file("manifest.tsv", &manifest))
+        .output()
+        .unwrap();
+    assert!(gate.status.success(), "{gate:?}");
+    let seen = |name: &str, text: &str| {
+        let mut files = vec![s.file(name, text), root().join("guidelines/schema.pl")];
+        files.extend(docs.iter().cloned());
+        swipl(
+            &s,
+            &files,
+            "forall(guideline_property(actual, X, seen, pos), (arg(2, X, D), writeln(D)))",
+        )
+    };
+    assert_eq!(seen("recipe.pl", &recipe()), "loop-patient\n");
+    let mut wrong = seen("without-the-second.pl", &recipe_blocks()[0])
+        .lines()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    wrong.sort();
+    assert_eq!(
+        wrong,
+        ["loop-kb", "loop-patient"],
+        "plain \\+ is right here: the text is stale"
+    );
 }
 
 // Each world: the recipe finishes every open goal; the well-founded run gives the same answer
