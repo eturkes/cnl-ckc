@@ -1,11 +1,8 @@
 use crate::k2_term::ETermArena;
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::arena_ok;
-use crate::m6_drs::ERoot;
-#[cfg(verus_keep_ghost)]
-use crate::m6_drs::{root_models, root_valid, roots_valid};
 use crate::m6_model::*;
-use crate::m6_scope::{deontic_edge, has_deontic};
+use crate::m6_scope::deontic_group;
 use crate::m6_symbols::Sym;
 use crate::m6_term::*;
 #[cfg(verus_keep_ghost)]
@@ -433,36 +430,6 @@ pub fn clauses_nvars(arena: &mut ETermArena, cs: &Vec<Clause>) -> (out: usize)
     out
 }
 
-pub fn has_deontic_edge(arena: &ETermArena, g: &Group) -> (out: bool)
-    requires
-        arena_ok(arena),
-        group_valid(arena.nodes@, g),
-    ensures
-        out == spec::has_deontic_edge(g@),
-{
-    let mut i = 0usize;
-    while i < g.clauses.len()
-        invariant
-            arena_ok(arena),
-            group_valid(arena.nodes@, g),
-            i <= g.clauses.len(),
-            forall|j: int| 0 <= j < i ==> !spec::deontic_edge(#[trigger] g@.clauses[j].head),
-        decreases g.clauses.len() - i,
-    {
-        proof {
-            assert(clause_valid(arena.nodes@, &g.clauses@[i as int]));
-        }
-        if deontic_edge(arena, &g.clauses[i].head) {
-            proof {
-                assert(spec::deontic_edge(g@.clauses[i as int].head));
-            }
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-
 fn previous_date(arena: &mut ETermArena, date: usize) -> (out: T)
     requires
         arena_ok(old(arena)),
@@ -500,7 +467,7 @@ pub fn date_group(arena: &mut ETermArena, g: &Group, date: usize) -> (out: Group
         group_valid(final(arena).nodes@, &out),
         out@ == spec::date_group(g@, date as nat),
 {
-    if !has_deontic_edge(arena, g) {
+    if !deontic_group(arena, g) {
         return Group {
             k: g.k,
             pairs: copy_map(arena, &g.pairs),
@@ -565,7 +532,7 @@ pub fn date_group(arena: &mut ETermArena, g: &Group, date: usize) -> (out: Group
             start == old(arena).nodes@,
             start.is_prefix_of(arena.nodes@),
             group_valid(arena.nodes@, g),
-            spec::has_deontic_edge(g@),
+            spec::deontic_group(g@),
             clauses_valid(arena.nodes@, clauses@),
             map_valid(arena.nodes@, pairs@),
             map_model(pairs@) == g@.pairs.push((v@, Term::Int(date as int - 1))),
@@ -684,76 +651,15 @@ pub fn date_groups(arena: &mut ETermArena, gs: &Vec<Group>, date: usize) -> (out
     out
 }
 
-spec fn root_has_deontic(root: spec::Root) -> bool {
-    match root {
-        spec::Root::Anchored(c) | spec::Root::Boxed(c) => spec::has_deontic(c),
-        spec::Root::Rule(_, _) => false,
-    }
-}
-
-pub fn root_deontic(arena: &ETermArena, roots: &Vec<ERoot>) -> (out: bool)
-    requires
-        arena_ok(arena),
-        roots_valid(arena.nodes@, roots@),
-    ensures
-        out == spec::root_deontic(root_models(roots@)),
-{
-    let mut i = 0usize;
-    while i < roots.len()
-        invariant
-            arena_ok(arena),
-            roots_valid(arena.nodes@, roots@),
-            i <= roots.len(),
-            forall|j: int| 0 <= j < i ==> !root_has_deontic(#[trigger] root_models(roots@)[j]),
-        decreases roots.len() - i,
-    {
-        proof {
-            assert(root_valid(arena.nodes@, &roots@[i as int]));
-        }
-        let found = match &roots[i] {
-            ERoot::Anchored(c) | ERoot::Boxed(c) => has_deontic(arena, c),
-            ERoot::Rule(_, _) => false,
-        };
-        if found {
-            proof {
-                assert(root_has_deontic(root_models(roots@)[i as int]));
-            }
-            return true;
-        }
-        i += 1;
-    }
-    proof {
-        assert forall|j: int| 0 <= j < roots.len() implies !match #[trigger] root_models(
-            roots@,
-        )[j] {
-            spec::Root::Anchored(c) => spec::has_deontic(c),
-            spec::Root::Boxed(c) => spec::has_deontic(c),
-            spec::Root::Rule(_, _) => false,
-        } by {
-            assert(!root_has_deontic(root_models(roots@)[j]));
-        }
-    }
-    false
-}
-
-pub open spec fn pass_result(out: Result<(Vec<Group>, Vec<Clause>), T>) -> Result<
-    (Seq<spec::Group>, Seq<DocClause>),
-    Term,
-> {
-    match out {
-        Ok((groups, records)) => Ok((group_models(groups@), clause_models(records@))),
-        Err(e) => Err(e@),
-    }
+pub open spec fn pass_models(out: (Vec<Group>, Vec<Clause>)) -> (Seq<spec::Group>, Seq<DocClause>) {
+    (group_models(out.0@), clause_models(out.1@))
 }
 
 pub open spec fn pass_valid(
     nodes: Seq<crate::k2_term::ENode>,
-    out: &Result<(Vec<Group>, Vec<Clause>), T>,
+    out: &(Vec<Group>, Vec<Clause>),
 ) -> bool {
-    match out {
-        Ok((groups, records)) => groups_valid(nodes, groups@) && clauses_valid(nodes, records@),
-        Err(e) => valid(nodes, e),
-    }
+    groups_valid(nodes, out.0@) && clauses_valid(nodes, out.1@)
 }
 
 pub fn supersession_pass(
@@ -761,22 +667,19 @@ pub fn supersession_pass(
     tab: &Option<EEnv>,
     docid: &Vec<u8>,
     s: usize,
-    roots: &Vec<ERoot>,
     gs: Vec<Group>,
-) -> (out: Result<(Vec<Group>, Vec<Clause>), T>)
+) -> (out: (Vec<Group>, Vec<Clause>))
     requires
         arena_ok(old(arena)),
-        roots_valid(old(arena).nodes@, roots@),
         groups_valid(old(arena).nodes@, gs@),
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
         pass_valid(final(arena).nodes@, &out),
-        pass_result(out) == spec::supersession_pass(
+        pass_models(out) == spec::supersession_pass(
             tab_view(tab),
             docid@,
             s as nat,
-            root_models(roots@),
             group_models(gs@),
         ),
 {
@@ -786,15 +689,12 @@ pub fn supersession_pass(
     }
     let env = match tab {
         Some(env) => env,
-        None => return Ok((gs, empty_records)),
+        None => return (gs, empty_records),
     };
     let sup = match superseding_of(&env.tab.supersessions, docid) {
         Some(sup) => sup,
-        None => return Ok((gs, empty_records)),
+        None => return (gs, empty_records),
     };
-    if root_deontic(arena, roots) {
-        return Err(crate::m7_strength::shape(arena, &Sym::SupersessionShape, &Sym::RootDeontic));
-    }
     let ghost start = arena.nodes@;
     let groups = date_groups(arena, &gs, sup.date);
     let ghost middle = arena.nodes@;
@@ -818,7 +718,7 @@ pub fn supersession_pass(
     proof {
         assert_seqs_equal!(clause_models(records@) == seq![ckc_spec::engine::fact_clause(spec::supersession_record(docid@, s as nat, sup@))]);
     }
-    Ok((groups, records))
+    (groups, records)
 }
 
 } // verus!

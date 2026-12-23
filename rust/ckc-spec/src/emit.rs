@@ -3989,49 +3989,14 @@ pub open spec fn group_clauses(gs: Seq<Group>) -> Seq<DocClause> {
     gs.map_values(|g: Group| g.clauses).flatten()
 }
 
-// --- scope exclusions (contract cs1 D2–D5: documents with a scope + exclusion pair) ---
+// --- scope exclusions (contracts cs1 D2–D4, dc D2: documents with a scope + exclusion pair) ---
 // An exclusion rule denies that the guideline's recommendations (the scope
 // noun) apply (the exclusion verb) under its condition; it compiles to its own
-// clauses + one ground record `guideline_exclusion(Key)`, and every
-// should|must|may edge clause of the document ends with `\+ guideline_exclusion(Key)`.
+// clauses + one ground record `guideline_exclusion(Key)`, and every clause of a
+// statement holding a should|must|may box (an edge head or an operator goal),
+// exclusion statements aside (dc E1), ends with `\+ guideline_exclusion(Key)`.
 pub open spec fn deontic(name: Seq<u8>) -> bool {
     name == ascii("should"@) || name == ascii("must"@) || name == ascii("may"@)
-}
-
-// A should|must|may box anywhere inside t.
-pub open spec fn has_deontic(t: Term) -> bool
-    decreases t, 0int,
-{
-    match t {
-        Term::Comp(name, args) => (deontic(name) && args.len() == 1) || has_deontic_all(args),
-        _ => false,
-    }
-}
-
-pub open spec fn has_deontic_all(ts: Seq<Term>) -> bool
-    decreases ts, 1int,
-{
-    ts.len() > 0 && (has_deontic(ts[0]) || has_deontic_all(ts.drop_first()))
-}
-
-// A classical negation box anywhere inside t that holds a should|must|may box.
-pub open spec fn negated_deontic(t: Term) -> bool
-    decreases t, 0int,
-{
-    match t {
-        Term::Comp(name, args) => if name == ascii("-"@) && args.len() == 1 {
-            has_deontic(args[0])
-        } else {
-            negated_deontic_all(args)
-        },
-        _ => false,
-    }
-}
-
-pub open spec fn negated_deontic_all(ts: Seq<Term>) -> bool
-    decreases ts, 1int,
-{
-    ts.len() > 0 && (negated_deontic(ts[0]) || negated_deontic_all(ts.drop_first()))
 }
 
 // The anchor-stripped leaves of a box's conditions, when every condition is an
@@ -4142,59 +4107,45 @@ pub ghost enum Scope {
     Reject(Seq<char>),
 }
 
-// A rule sentence's scope class (D4 order: deontic_condition, negated_deontic,
-// subject, consequent).
+// A rule sentence's scope class (cs1 D4 order: subject, consequent; dc D1 retired
+// deontic_condition + negated_deontic).
 pub open spec fn rule_scope(tab: Vocabulary, ante: Term, cons: Term) -> Scope {
     match curry(ante, cons, 64) {
         Result::Err(_) => Scope::Plain,
-        Result::Ok((segs, fcons)) => if exists|i: int|
-            0 <= i < segs.len() && has_deontic(#[trigger] segs[i].conds) {
-            Scope::Reject("deontic_condition"@)
-        } else if negated_deontic(fcons) {
-            Scope::Reject("negated_deontic"@)
-        } else {
-            match box_parts(fcons) {
+        Result::Ok((_, fcons)) => match box_parts(fcons) {
+            Option::None => Scope::Plain,
+            Option::Some((_, l)) => match list_items(l) {
                 Option::None => Scope::Plain,
-                Option::Some((_, l)) => match list_items(l) {
+                Option::Some(cs) => match verb_box(tab, cs) {
                     Option::None => Scope::Plain,
-                    Option::Some(cs) => match verb_box(tab, cs) {
+                    Option::Some(b) => match box_parts(b) {
                         Option::None => Scope::Plain,
-                        Option::Some(b) => match box_parts(b) {
+                        Option::Some((dom, bl)) => match list_items(bl) {
                             Option::None => Scope::Plain,
-                            Option::Some((dom, bl)) => match list_items(bl) {
-                                Option::None => Scope::Plain,
-                                Option::Some(bcs) => {
-                                    let ls = group_leaves(bl);
-                                    let x = arg(verb_leaf(tab, ls), 2);
-                                    if !dom.contains(x) || noun_in(ls, x) != Option::Some(
-                                        Term::Atom(tab.scopes[0].0),
-                                    ) {
-                                        Scope::Reject("subject"@)
-                                    } else if cs.len() == 1 && exclusion_box(tab, dom, bcs) {
-                                        Scope::Exclusion
-                                    } else {
-                                        Scope::Reject("consequent"@)
-                                    }
-                                },
+                            Option::Some(bcs) => {
+                                let ls = group_leaves(bl);
+                                let x = arg(verb_leaf(tab, ls), 2);
+                                if !dom.contains(x) || noun_in(ls, x) != Option::Some(
+                                    Term::Atom(tab.scopes[0].0),
+                                ) {
+                                    Scope::Reject("subject"@)
+                                } else if cs.len() == 1 && exclusion_box(tab, dom, bcs) {
+                                    Scope::Exclusion
+                                } else {
+                                    Scope::Reject("consequent"@)
+                                }
                             },
                         },
                     },
                 },
-            }
+            },
         },
     }
 }
 
-// A root sentence's scope class (D4 order: root_deontic, root).
+// A root sentence's scope class (cs1 D4: root; dc D1 retired root_deontic).
 pub open spec fn root_scope(tab: Vocabulary, roots: Seq<Root>) -> Scope {
     if exists|i: int|
-        0 <= i < roots.len() && match #[trigger] roots[i] {
-            Root::Anchored(c) => has_deontic(c),
-            Root::Boxed(c) => has_deontic(c),
-            Root::Rule(_, _) => false,
-        } {
-        Scope::Reject("root_deontic"@)
-    } else if exists|i: int|
         0 <= i < roots.len() && match #[trigger] roots[i] {
             Root::Boxed(c) => verb_box(tab, seq![c]) is Some,
             _ => false,
@@ -4216,25 +4167,44 @@ pub open spec fn deontic_edge(h: Term) -> bool {
     }
 }
 
-// D5: a should|must|may edge clause ends with the guard.
-pub open spec fn guard(c: DocClause, key: Seq<u8>) -> DocClause {
-    if deontic_edge(c.head) {
-        DocClause { head: c.head, body: c.body.push(BodyItem::Naf(seq![exclusion_record(key)])) }
-    } else {
-        c
+// dc D2: a condition's should|must|may box = a positive operator goal (NAF holds
+// none: an operator inside `does not provably` rejects at translation, dc E2).
+pub open spec fn deontic_goal(it: BodyItem) -> bool {
+    match it {
+        BodyItem::Pos(t) => deontic_edge(t),
+        BodyItem::Naf(_) => false,
     }
 }
 
-// D3 + D5 over one group: guards on its edges; an exclusion's record ends it.
+// dc D2: a deontic group = a variant holding a should|must|may box anywhere: an
+// edge head (a consequent box, any depth) or an operator goal (a condition box).
+pub open spec fn deontic_group(g: Group) -> bool {
+    has_deontic_edge(g) || exists|i: int, j: int|
+        0 <= i < g.clauses.len() && 0 <= j < g.clauses[i].body.len() && deontic_goal(
+            #[trigger] g.clauses[i].body[j],
+        )
+}
+
+pub open spec fn guard(c: DocClause, key: Seq<u8>) -> DocClause {
+    DocClause { head: c.head, body: c.body.push(BodyItem::Naf(seq![exclusion_record(key)])) }
+}
+
+// cs1 D3 + dc D2/E1 over one group: an exclusion variant ends with its record and
+// takes no guard; every clause of any other deontic group ends with the guard.
 pub open spec fn scoped_group(g: Group, key: Seq<u8>, excl: bool) -> Group {
-    let cs = g.clauses.map_values(|c: DocClause| guard(c, key));
-    Group {
-        clauses: if excl && g.clauses.len() > 0 {
-            cs.push(DocClause { head: exclusion_record(key), body: g.clauses[0].body })
-        } else {
-            cs
-        },
-        ..g
+    if excl {
+        Group {
+            clauses: if g.clauses.len() > 0 {
+                g.clauses.push(DocClause { head: exclusion_record(key), body: g.clauses[0].body })
+            } else {
+                g.clauses
+            },
+            ..g
+        }
+    } else if deontic_group(g) {
+        Group { clauses: g.clauses.map_values(|c: DocClause| guard(c, key)), ..g }
+    } else {
+        g
     }
 }
 
@@ -4271,9 +4241,10 @@ pub open spec fn scope_pass(tab: Option<Env>, roots: Seq<Root>, gs: Seq<Group>) 
 
 // --- superseded statements (contract sup1 D2–D5: a table row naming the document) ---
 // A superseded document keeps its clauses (ex nunc: the statement held before its
-// supersession took effect). Every group holding a should|must|may edge gains, on
-// each clause, `guideline_evaluation_date(V), guideline_satisfies(exactly, V, less,
-// Date)`: an earlier evaluation date the consumer states = a necessary condition.
+// supersession took effect). Every deontic group (dc D3: a should|must|may box
+// anywhere, roots + condition-only statements included) gains, on each clause,
+// `guideline_evaluation_date(V), guideline_satisfies(exactly, V, less, Date)`: an
+// earlier evaluation date the consumer states = a necessary condition.
 // Every sentence bundle ends with `guideline_supersession(DocId, S, source(Citation,
 // Url), Date)`, outside the groups (no obligation, no '$guideline_id' identity).
 pub open spec fn superseding_of(rows: Seq<(Seq<u8>, Superseding)>, docid: Seq<u8>) -> Option<
@@ -4364,10 +4335,10 @@ pub open spec fn has_deontic_edge(g: Group) -> bool {
     exists|i: int| 0 <= i < g.clauses.len() && deontic_edge(#[trigger] g.clauses[i].head)
 }
 
-// D4 over one group: the witness pairs gain V ↦ Date − 1 (a numeric replay
-// witness below Date, not always a calendar date).
+// sup1 D4 + dc D3 over one group: the witness pairs gain V ↦ Date − 1 (a numeric
+// replay witness below Date, not always a calendar date).
 pub open spec fn date_group(g: Group, date: nat) -> Group {
-    if !has_deontic_edge(g) {
+    if !deontic_group(g) {
         g
     } else {
         let v = Term::Var(clauses_nvars(g.clauses));
@@ -4383,38 +4354,20 @@ pub open spec fn date_group(g: Group, date: nat) -> Group {
     }
 }
 
-pub open spec fn root_deontic(roots: Seq<Root>) -> bool {
-    exists|i: int|
-        0 <= i < roots.len() && match #[trigger] roots[i] {
-            Root::Anchored(c) => has_deontic(c),
-            Root::Boxed(c) => has_deontic(c),
-            Root::Rule(_, _) => false,
-        }
-}
-
-// D2 + D4 + D5 over one translated sentence, after the scope pass: the guarded
-// groups + the sentence's record.
-pub open spec fn supersession_pass(
-    tab: Option<Env>,
-    docid: Seq<u8>,
-    s: nat,
-    roots: Seq<Root>,
-    gs: Seq<Group>,
-) -> Result<(Seq<Group>, Seq<DocClause>), Term> {
+// sup1 D2 + D4 (dc D3) over one translated sentence, after the scope pass: the
+// dated groups + the sentence's record.
+pub open spec fn supersession_pass(tab: Option<Env>, docid: Seq<u8>, s: nat, gs: Seq<Group>) -> (
+    Seq<Group>,
+    Seq<DocClause>,
+) {
     match tab {
-        Option::None => Result::Ok((gs, Seq::empty())),
+        Option::None => (gs, Seq::empty()),
         Option::Some(env) => match superseding_of(env.tab.supersessions, docid) {
-            Option::None => Result::Ok((gs, Seq::empty())),
-            Option::Some(sup) => if root_deontic(roots) {
-                Result::Err(s1_shape("supersession_shape"@, "root_deontic"@))
-            } else {
-                Result::Ok(
-                    (
-                        gs.map_values(|g: Group| date_group(g, sup.date)),
-                        seq![fact_clause(supersession_record(docid, s, sup))],
-                    ),
-                )
-            },
+            Option::None => (gs, Seq::empty()),
+            Option::Some(sup) => (
+                gs.map_values(|g: Group| date_group(g, sup.date)),
+                seq![fact_clause(supersession_record(docid, s, sup))],
+            ),
         },
     }
 }
@@ -4513,15 +4466,9 @@ pub open spec fn project_from(
                 } else {
                     match scope_pass(tab, of_sentence(tagged, s as int), gs0) {
                         Result::Err(e) => Result::Err(err_at(s, e)),
-                        Result::Ok(gs1) => match supersession_pass(
-                            tab,
-                            docid,
-                            s,
-                            of_sentence(tagged, s as int),
-                            gs1,
-                        ) {
-                            Result::Err(e) => Result::Err(err_at(s, e)),
-                            Result::Ok((gs, records)) => match project_from(
+                        Result::Ok(gs1) => {
+                            let (gs, records) = supersession_pass(tab, docid, s, gs1);
+                            match project_from(
                                 tagged,
                                 s + 1,
                                 count,
@@ -4536,7 +4483,7 @@ pub open spec fn project_from(
                                 Result::Ok(rest) => Result::Ok(
                                     seq![Projected { s, groups: gs, records }] + rest,
                                 ),
-                            },
+                            }
                         },
                     }
                 }

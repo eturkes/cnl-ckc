@@ -29,13 +29,8 @@ fn policy_trace(
         "builtin(guideline_satisfies(exactly,{value},less,{}))",
         scene.date.unwrap()
     ));
-    let head = &scene.groups[0][0].heads[at];
-    if scene.scope
-        && head.starts_with("guideline_operator(")
-        && [",should)", ",must)", ",may)"]
-            .iter()
-            .any(|end| head.ends_with(end))
-    {
+    // contract dc D2: every clause of a deontic statement ends with the scope guard.
+    if scene.scope && scene.groups[0][0].deontic() {
         children.push("naf(guideline_exclusion(alpha))".into());
     }
     policy.trace(at, &children)
@@ -137,13 +132,11 @@ fn p4_date_worlds() {
                     }
                     install(&c, &members);
                     let first = ds.iter().position(|n| *n < DATE);
-                    for (at, head) in scene.groups[0][0].heads.iter().enumerate() {
-                        let edge = head.starts_with("guideline_operator(")
-                            && [",should)", ",must)", ",may)"]
-                                .iter()
-                                .any(|end| head.ends_with(end));
+                    // contract dc D2: an active exclusion blocks every head of a deontic statement.
+                    let gated = scene.groups[0][0].deontic();
+                    for (at, _) in scene.groups[0][0].heads.iter().enumerate() {
                         let holds =
-                            present && first.is_some() && !(edge && scene.scope && excluded);
+                            present && first.is_some() && !(gated && scene.scope && excluded);
                         let roots = holds.then(|| {
                             vec![policy_trace(
                                 &scene,

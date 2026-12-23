@@ -318,6 +318,11 @@ fn refs(items: &[Item]) -> Vec<Term> {
     }
     out
 }
+fn deontic(t: &Term) -> bool {
+    t.name() == "guideline_operator"
+        && t.args().len() == 3
+        && ["should", "must", "may"].contains(&t.args()[2].name())
+}
 #[derive(Clone, Debug)]
 pub enum Goal {
     Pos(Term),
@@ -684,13 +689,17 @@ impl Product {
             if exclusion && let Some(k) = key {
                 heads.push(c("guideline_exclusion", vec![a(k)]));
             }
+            // contract dc D2 + E1: every clause of a variant holding a should|must|may box (an
+            // edge head or a positive operator goal) ends with the scope guard; an exclusion
+            // variant takes none.
+            let guarded = !exclusion
+                && (heads.iter().any(deontic)
+                    || g.body
+                        .iter()
+                        .any(|b| matches!(b, Goal::Pos(t) if deontic(t))));
             for h in heads {
                 let mut body = g.body.clone();
-                if !body.is_empty()
-                    && h.name() == "guideline_operator"
-                    && ["should", "must", "may"].contains(&h.args()[2].name())
-                    && let Some(k) = key
-                {
+                if guarded && let Some(k) = key {
                     body.push(Goal::Naf(vec![c("guideline_exclusion", vec![a(k)])]));
                 }
                 let mut vars = BTreeMap::new();

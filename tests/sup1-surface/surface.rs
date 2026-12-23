@@ -219,7 +219,7 @@ fn p2_unmatched_document_and_passage_rows_preserve_projection() {
     checks.finish("P2 unmatched kinds no compile effect");
 }
 #[test]
-fn p2_root_deontic_rejects_and_existing_reject_order() {
+fn p2_root_deontic_admitted_dated_and_existing_reject_order() {
     let compiler = compiler();
     let scratch = Scratch::new("rejects");
     let mut checks = Checks::default();
@@ -249,25 +249,34 @@ fn p2_root_deontic_rejects_and_existing_reject_order() {
                         &scene.ace,
                         Some(scene.table(true).as_bytes()),
                     );
-                    let why = if scoped {
-                        "scope_shape"
-                    } else {
-                        "supersession_shape"
+                    // contract dc D1 + D3: admitted; every clause of the root sentence carries the
+                    // date goals, then the scope guard where scoped (dc D2).
+                    let s = if second { 2 } else { 1 };
+                    let marker = format!("% S{s}:");
+                    let lines: Vec<&str> = got
+                        .stdout
+                        .split_once(marker.as_str())
+                        .map(|(_, rest)| {
+                            rest.lines()
+                                .skip(1)
+                                .take_while(|l| !l.starts_with("% S"))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let date = "guideline_evaluation_date(";
+                    let guarded = |l: &&str| {
+                        l.contains(date)
+                            && (!scoped || l.ends_with("\\+ guideline_exclusion('scope-alpha')."))
                     };
-                    let expected = Run::err(
-                        1,
-                        format!(
-                            "ace_to_pl_error(unsupported,{why}(root_deontic,{})).\n",
-                            if second { 2 } else { 1 }
-                        ),
-                    );
-                    checks.output(
-                        &got,
-                        &expected,
-                        &format!(
-                            "{op}/{wrapper:?}/scoped={scoped}/S{}",
-                            if second { 2 } else { 1 }
-                        ),
+                    let clauses: Vec<&&str> = lines
+                        .iter()
+                        .filter(|l| {
+                            l.starts_with("guideline_") && !l.starts_with("guideline_supersession(")
+                        })
+                        .collect();
+                    checks.require(
+                        got.success() && got.stderr.is_empty() && !clauses.is_empty() && clauses.iter().all(|l| guarded(l)),
+                        format!("{op}/{wrapper:?}/scoped={scoped}/S{s}: admitted + dated root expected; {}", got.describe()),
                     );
                 }
             }
@@ -451,7 +460,10 @@ fn p5c_admitted_citations_compile_to_canonical_documents() {
         );
         write(work.join("doc.pl"), &doc.stdout);
         let codec = native(work, &["v1", "check", "doc.pl"]);
-        checks.require(codec.success(), format!("{name} codec; {}", codec.describe()));
+        checks.require(
+            codec.success(),
+            format!("{name} codec; {}", codec.describe()),
+        );
         let dump = compiler.dump(work, ace);
         let certified = certify(work, "doc", ace, &dump.stdout, &doc.stdout, Some(&table));
         checks.require(

@@ -1,0 +1,9 @@
+condition	If a man @op@ sleep then the man smiles.
+negated	If a man waits then it is false that the man @op@ sleep.
+root	A man @op@ sleep.
+consequent	If a man waits then the man @op@ see a woman.
+new_entity	If a man waits then a woman @op@ see the man.
+nested	If a man waits then it is possible that the man @op@ sleep.
+split	If a man waits or a woman smiles then a dog @op@ see a cat.
+nondeontic	If a man waits then the man can sleep.
+mixed_arms	If a man @op@ sleep or a woman waits then a dog sees a cat.

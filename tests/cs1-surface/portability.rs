@@ -265,8 +265,10 @@ fn a8_swi_native_complete_worlds_and_empty_stderr() {
         ];
         let mut expected = String::new();
         for (label, goal) in &goals {
+            // contract dc D2: the whole statement is gated — its edges, the `can` wrapper of a
+            // nested should + the payload of a box.
             let yes = match *label {
-                "should" | "must" | "may" | "nested-should" => gated,
+                "should" | "must" | "may" | "nested-should" | "can" | "payload" => gated,
                 "exclusion" => has_patient && !gated,
                 _ => has_patient,
             };

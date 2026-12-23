@@ -56,7 +56,6 @@ pub enum Sym {
     Countable,
     DeferredOperator,
     Degree,
-    DeonticCondition,
     Disjunction,
     DisjunctiveAntecedent,
     Docid,
@@ -120,7 +119,6 @@ pub enum Sym {
     NafPlacement,
     NafSafety,
     NafShape,
-    NegatedDeontic,
     NoBound,
     NoPreferred,
     Noncanonical,
@@ -161,7 +159,6 @@ pub enum Sym {
     ReservedNameCollision,
     Root,
     RootCondition,
-    RootDeontic,
     RuleWithoutAntecedent,
     RuleWithoutConsequent,
     ScopeShape,
@@ -175,7 +172,6 @@ pub enum Sym {
     Source,
     Strength,
     Subject,
-    SupersessionShape,
     Target,
     TemporalShape,
     True,
@@ -256,7 +252,6 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::Countable => ckc_spec::v1text::ascii("countable"@),
         Sym::DeferredOperator => ckc_spec::v1text::ascii("deferred_operator"@),
         Sym::Degree => ckc_spec::v1text::ascii("degree"@),
-        Sym::DeonticCondition => ckc_spec::v1text::ascii("deontic_condition"@),
         Sym::Disjunction => ckc_spec::v1text::ascii("disjunction"@),
         Sym::DisjunctiveAntecedent => ckc_spec::v1text::ascii("disjunctive_antecedent"@),
         Sym::Docid => ckc_spec::v1text::ascii("docid"@),
@@ -324,7 +319,6 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::NafPlacement => ckc_spec::v1text::ascii("naf_placement"@),
         Sym::NafSafety => ckc_spec::v1text::ascii("naf_safety"@),
         Sym::NafShape => ckc_spec::v1text::ascii("naf_shape"@),
-        Sym::NegatedDeontic => ckc_spec::v1text::ascii("negated_deontic"@),
         Sym::NoBound => ckc_spec::v1text::ascii("no_bound"@),
         Sym::NoPreferred => ckc_spec::v1text::ascii("no_preferred"@),
         Sym::Noncanonical => ckc_spec::v1text::ascii("noncanonical"@),
@@ -365,7 +359,6 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::ReservedNameCollision => ckc_spec::v1text::ascii("reserved_name_collision"@),
         Sym::Root => ckc_spec::v1text::ascii("root"@),
         Sym::RootCondition => ckc_spec::v1text::ascii("root_condition"@),
-        Sym::RootDeontic => ckc_spec::v1text::ascii("root_deontic"@),
         Sym::RuleWithoutAntecedent => ckc_spec::v1text::ascii("rule_without_antecedent"@),
         Sym::RuleWithoutConsequent => ckc_spec::v1text::ascii("rule_without_consequent"@),
         Sym::ScopeShape => ckc_spec::v1text::ascii("scope_shape"@),
@@ -379,7 +372,6 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::Source => ckc_spec::v1text::ascii("source"@),
         Sym::Strength => ckc_spec::v1text::ascii("strength"@),
         Sym::Subject => ckc_spec::v1text::ascii("subject"@),
-        Sym::SupersessionShape => ckc_spec::v1text::ascii("supersession_shape"@),
         Sym::Target => ckc_spec::v1text::ascii("target"@),
         Sym::TemporalShape => ckc_spec::v1text::ascii("temporal_shape"@),
         Sym::True => ckc_spec::v1text::ascii("true"@),
@@ -460,7 +452,6 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::Countable => bytes_countable(),
         Sym::DeferredOperator => bytes_deferredoperator(),
         Sym::Degree => bytes_degree(),
-        Sym::DeonticCondition => bytes_deonticcondition(),
         Sym::Disjunction => bytes_disjunction(),
         Sym::DisjunctiveAntecedent => bytes_disjunctiveantecedent(),
         Sym::Docid => bytes_docid(),
@@ -524,7 +515,6 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::NafPlacement => bytes_nafplacement(),
         Sym::NafSafety => bytes_nafsafety(),
         Sym::NafShape => bytes_nafshape(),
-        Sym::NegatedDeontic => bytes_negateddeontic(),
         Sym::NoBound => bytes_nobound(),
         Sym::NoPreferred => bytes_nopreferred(),
         Sym::Noncanonical => bytes_noncanonical(),
@@ -565,7 +555,6 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::ReservedNameCollision => bytes_reservednamecollision(),
         Sym::Root => bytes_root(),
         Sym::RootCondition => bytes_rootcondition(),
-        Sym::RootDeontic => bytes_rootdeontic(),
         Sym::RuleWithoutAntecedent => bytes_rulewithoutantecedent(),
         Sym::RuleWithoutConsequent => bytes_rulewithoutconsequent(),
         Sym::ScopeShape => bytes_scopeshape(),
@@ -579,7 +568,6 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::Source => bytes_source(),
         Sym::Strength => bytes_strength(),
         Sym::Subject => bytes_subject(),
-        Sym::SupersessionShape => bytes_supersessionshape(),
         Sym::Target => bytes_target(),
         Sym::TemporalShape => bytes_temporalshape(),
         Sym::True => bytes_true(),
@@ -1327,20 +1315,6 @@ fn bytes_degree() -> (out: Vec<u8>)
         reveal_strlit("degree");
         reveal(ckc_spec::v1text::ascii);
         vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("degree"@));
-    }
-    slice_to_vec(b)
-}
-
-fn bytes_deonticcondition() -> (out: Vec<u8>)
-    ensures
-        out@ == ckc_spec::v1text::ascii("deontic_condition"@),
-{
-    let b: &[u8] = b"deontic_condition";
-    proof {
-        reveal_byteslit(b"deontic_condition");
-        reveal_strlit("deontic_condition");
-        reveal(ckc_spec::v1text::ascii);
-        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("deontic_condition"@));
     }
     slice_to_vec(b)
 }
@@ -2227,20 +2201,6 @@ fn bytes_nafshape() -> (out: Vec<u8>)
     slice_to_vec(b)
 }
 
-fn bytes_negateddeontic() -> (out: Vec<u8>)
-    ensures
-        out@ == ckc_spec::v1text::ascii("negated_deontic"@),
-{
-    let b: &[u8] = b"negated_deontic";
-    proof {
-        reveal_byteslit(b"negated_deontic");
-        reveal_strlit("negated_deontic");
-        reveal(ckc_spec::v1text::ascii);
-        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("negated_deontic"@));
-    }
-    slice_to_vec(b)
-}
-
 fn bytes_nobound() -> (out: Vec<u8>)
     ensures
         out@ == ckc_spec::v1text::ascii("no_bound"@),
@@ -2801,20 +2761,6 @@ fn bytes_rootcondition() -> (out: Vec<u8>)
     slice_to_vec(b)
 }
 
-fn bytes_rootdeontic() -> (out: Vec<u8>)
-    ensures
-        out@ == ckc_spec::v1text::ascii("root_deontic"@),
-{
-    let b: &[u8] = b"root_deontic";
-    proof {
-        reveal_byteslit(b"root_deontic");
-        reveal_strlit("root_deontic");
-        reveal(ckc_spec::v1text::ascii);
-        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("root_deontic"@));
-    }
-    slice_to_vec(b)
-}
-
 fn bytes_rulewithoutantecedent() -> (out: Vec<u8>)
     ensures
         out@ == ckc_spec::v1text::ascii("rule_without_antecedent"@),
@@ -2993,20 +2939,6 @@ fn bytes_subject() -> (out: Vec<u8>)
         reveal_strlit("subject");
         reveal(ckc_spec::v1text::ascii);
         vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("subject"@));
-    }
-    slice_to_vec(b)
-}
-
-fn bytes_supersessionshape() -> (out: Vec<u8>)
-    ensures
-        out@ == ckc_spec::v1text::ascii("supersession_shape"@),
-{
-    let b: &[u8] = b"supersession_shape";
-    proof {
-        reveal_byteslit(b"supersession_shape");
-        reveal_strlit("supersession_shape");
-        reveal(ckc_spec::v1text::ascii);
-        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("supersession_shape"@));
     }
     slice_to_vec(b)
 }

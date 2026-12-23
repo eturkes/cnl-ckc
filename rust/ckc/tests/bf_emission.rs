@@ -221,9 +221,32 @@ impl Drop for Compiler {
     }
 }
 
+// contract dc D2: the immutable pre-bf baseline guards the scope probe's should edge alone; DC
+// ends every clause of the statement (the probe's one rule sentence = its rule clauses; the
+// schema + document records stay outside) with that guard, after the binding-first order (the
+// scope pass runs after `bf_order`).
+fn dc_whole_statement(mut want: Vec<prolog::Clause>) -> Vec<prolog::Clause> {
+    let guard = want
+        .iter()
+        .find_map(|c| c.body.last().filter(|i| prolog::scope_guard(i)).cloned());
+    if let Some(guard) = guard {
+        for c in &mut want {
+            if !c.body.is_empty() && !c.body.last().is_some_and(prolog::scope_guard) {
+                c.body.push(guard.clone());
+            }
+        }
+    }
+    want
+}
+
 fn mismatches(id: &str, got: &str, failures: &mut Vec<String>) {
     let before = prolog::clauses(&text(id, "before.pl.in"));
     let want: Vec<_> = before.iter().map(prolog::reordered).collect();
+    let want = if id == "scope" {
+        dc_whole_statement(want)
+    } else {
+        want
+    };
     assert!(
         before
             .iter()

@@ -16,7 +16,8 @@ fn policy_roots(
     payload: bool,
 ) -> Vec<String> {
     let mut children = patient.fact_traces()[..2].to_vec();
-    if !payload && let Some(key) = key {
+    // contract dc D2: every clause of the statement (edge + payload) ends with the scope guard.
+    if let Some(key) = key {
         children.push(format!("naf({})", exclusion(key)));
     }
     let at = usize::from(nested) + usize::from(payload);
@@ -138,7 +139,7 @@ fn blocked(states: &[PatientState], first_key: bool) -> bool {
         .any(|s| (if first_key { s.pain } else { s.fever }) && !s.discharged)
 }
 #[test]
-fn b3_generated_patient_worlds_gate_edges_not_payloads_or_other_keys() {
+fn b3_generated_patient_worlds_gate_whole_statements_not_other_keys() {
     let mut c = Cases::new("B3-world-property");
     for keys in [["alpha", "beta"], ["9", "a--z-"]] {
         for mask in 0..8 {
@@ -187,12 +188,15 @@ fn b3_generated_patient_worlds_gate_edges_not_payloads_or_other_keys() {
                         &goal,
                         roots.as_deref(),
                     );
+                    // contract dc D2: the payload + a nested `can` wrapper block with their edge.
                     let goal = policy_goal(&claims[i].id, op, *nested, true, "case");
+                    let roots =
+                        derives.then(|| policy_roots(&claims[i], &facts, *key, *nested, true));
                     boolean(
                         &mut c,
                         &format!("{label}/payload-{i}"),
                         &goal,
-                        Some(&policy_roots(&claims[i], &facts, *key, *nested, true)),
+                        roots.as_deref(),
                     );
                     if *nested {
                         let ctx = context(
@@ -200,11 +204,16 @@ fn b3_generated_patient_worlds_gate_edges_not_payloads_or_other_keys() {
                             1,
                             &format!("[{}]", gid("product", "case", 1, "[]")),
                         );
+                        let mut children = facts.fact_traces()[..2].to_vec();
+                        if let Some(key) = key {
+                            children.push(format!("naf({})", exclusion(key)));
+                        }
+                        let roots = derives.then(|| vec![claims[i].trace(0, &children)]);
                         boolean(
                             &mut c,
-                            &format!("{label}/can-remains-{i}"),
+                            &format!("{label}/can-wrapper-{i}"),
                             &format!("guideline_operator(actual,{ctx},can)"),
-                            Some(&[claims[i].trace(0, &facts.fact_traces()[..2])]),
+                            roots.as_deref(),
                         );
                     }
                 }
@@ -310,7 +319,7 @@ fn b3_any_loaded_patient_excludes_the_key_for_every_patient() {
             c.answer(
                 &format!("payload={id}/discharge={discharge}"),
                 &policy_goal("policy", "should", false, true, id),
-                true,
+                !blocked(&states, true),
             );
         }
     }

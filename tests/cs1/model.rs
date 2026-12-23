@@ -35,24 +35,34 @@ impl Group {
         heads
     }
     pub fn clauses(&self, key: Option<&str>) -> Vec<String> {
+        // contract dc D2 + E1: every clause of a variant holding a should|must|may box (an edge
+        // head or a positive operator goal) ends with the scope guard; an exclusion variant
+        // takes none.
+        let guard = key.filter(|_| {
+            !self.record
+                && (self.heads.iter().any(|h| edge(h)) || self.body.iter().any(|g| edge(g)))
+        });
         self.heads(key)
             .iter()
             .map(|head| {
-                let mut body = self.body.clone();
-                if let Some(key) = key
-                    && head.starts_with("guideline_operator(")
-                    && [",should)", ",must)", ",may)"]
-                        .iter()
-                        .any(|suffix| head.ends_with(suffix))
-                {
-                    body.push(format!("\\+ {}", exclusion(key)));
+                // The compiler runs the body binding-first (contract bf), then appends the guard
+                // (dc D2: pass order), so the guard stays last.
+                let text = if self.body.is_empty() {
+                    head.clone()
+                } else {
+                    let ordered = crate::reorder::document(&format!(
+                        "{}.",
+                        canonical(&format!("{head} :- {}", self.body.join(", ")))
+                    ));
+                    ordered.strip_suffix('.').unwrap().to_owned()
+                };
+                match guard {
+                    Some(key) if self.body.is_empty() => {
+                        format!("{text} :- \\+ {}", exclusion(key))
+                    }
+                    Some(key) => format!("{text}, \\+ {}", exclusion(key)),
+                    None => text,
                 }
-                // The compiler runs the body binding-first (contract bf).
-                let ordered = crate::reorder::document(&format!(
-                    "{}.",
-                    canonical(&format!("{head} :- {}", body.join(", ")))
-                ));
-                ordered.strip_suffix('.').unwrap().to_owned()
             })
             .collect()
     }
@@ -66,6 +76,12 @@ impl Group {
         let heads: Vec<_> = self.heads(key).iter().map(|h| self.bind(id, h)).collect();
         crate::reorder::document(&proof(id, self.k, &facts, &heads))
     }
+}
+fn edge(g: &str) -> bool {
+    g.starts_with("guideline_operator(")
+        && [",should)", ",must)", ",may)"]
+            .iter()
+            .any(|s| g.ends_with(s))
 }
 #[derive(Clone)]
 pub struct Scene {

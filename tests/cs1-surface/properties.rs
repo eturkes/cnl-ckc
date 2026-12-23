@@ -120,7 +120,7 @@ fn a5_plain_indefinite_subject_count_boundary_property() {
 }
 
 #[test]
-fn a5_duplicate_grade_precedes_root_deontic_scope_reject() {
+fn a5_duplicate_grade_rejects_before_scope() {
     let scratch = Scratch::new("grade-precedence");
     let compiler = Compiler::new(&scratch.0);
     let mut checks = Checks::default();
@@ -144,7 +144,7 @@ fn a5_duplicate_grade_precedes_root_deontic_scope_reject() {
                 && got.stderr
                     == "ace_to_pl_error(unsupported,grade_shape(duplicate_dimension,1)).\n",
             format!(
-                "{label}: expected duplicate_dimension before root_deontic; {}",
+                "{label}: expected duplicate_dimension before the scope pass; {}",
                 got.describe()
             ),
         );

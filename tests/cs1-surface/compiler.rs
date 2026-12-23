@@ -288,67 +288,67 @@ fn reds() -> Vec<Red> {
         Red {
             id: "deontic-condition",
             ace: "If a patient should sleep then the patient waits.\n",
-            why: "deontic_condition",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "deontic-condition-must",
             ace: "If a patient must sleep then the patient waits.\n",
-            why: "deontic_condition",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "deontic-condition-may",
             ace: "If a patient may sleep then the patient waits.\n",
-            why: "deontic_condition",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "deontic-split",
             ace: "If a man should sleep or a woman waits then a patient works.\n",
-            why: "deontic_condition",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "deontic-condition-nested",
             ace: "If it is possible that a patient should sleep then a man waits.\n",
-            why: "deontic_condition",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "negated-deontic-nested",
             ace: "If a patient sleeps then it is false that it is possible that the patient must wait.\n",
-            why: "negated_deontic",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "negated-deontic",
             ace: "If a patient sleeps then it is false that the patient should wait.\n",
-            why: "negated_deontic",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "negated-must",
             ace: "If a patient sleeps then it is false that the patient must wait.\n",
-            why: "negated_deontic",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "negated-may",
             ace: "If a patient sleeps then it is false that the patient may wait.\n",
-            why: "negated_deontic",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "root-deontic",
             ace: "A patient should wait.\n",
-            why: "root_deontic",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "root-nested-deontic",
             ace: "It is possible that a patient must wait.\n",
-            why: "root_deontic",
+            why: "",
             sentence: 1,
         },
         Red {
@@ -432,25 +432,25 @@ fn reds() -> Vec<Red> {
         Red {
             id: "order-condition-negated",
             ace: "If a patient should sleep then it is false that the patient must wait.\n",
-            why: "deontic_condition",
+            why: "",
             sentence: 1,
         },
         Red {
             id: "order-condition-subject",
             ace: "If a patient should sleep then it is false that an opioid-dosage-recommendation applies to the patient.\n",
-            why: "deontic_condition",
+            why: "subject",
             sentence: 1,
         },
         Red {
             id: "order-negated-subject",
             ace: "If a patient sleeps then it is false that an opioid-dosage-recommendation applies to a man who should wait.\n",
-            why: "negated_deontic",
+            why: "subject",
             sentence: 1,
         },
         Red {
             id: "order-root-deontic",
             ace: "It is false that a recommendation applies and a patient should wait.\n",
-            why: "root_deontic",
+            why: "root",
             sentence: 1,
         },
         Red {
@@ -604,6 +604,14 @@ fn a5_scope_shape_rejects_precedence_and_sentence_order() {
     let mut checks = Checks::default();
     for red in reds() {
         let got = &r.reds[red.id];
+        // contract dc D1: `why: ""` = a shape the retired reasons rejected, admitted now.
+        if red.why.is_empty() {
+            checks.require(
+                got.rc == Some(0) && got.stderr.is_empty() && !got.stdout.is_empty(),
+                format!("{} expected admitted (rc=0); {}", red.id, got.describe()),
+            );
+            continue;
+        }
         let want = format!(
             "ace_to_pl_error(unsupported,scope_shape({},{})).\n",
             red.why, red.sentence

@@ -48,13 +48,16 @@ pub struct Group {
     pub heads: Vec<String>,
 }
 impl Group {
+    // contract dc D2/D3 (R1): a should|must|may box anywhere = an edge head or a positive
+    // operator goal (a condition's box).
     pub fn deontic(&self) -> bool {
-        self.heads.iter().any(|h| {
-            h.starts_with("guideline_operator(")
+        let op = |g: &String| {
+            g.starts_with("guideline_operator(")
                 && [",should)", ",must)", ",may)"]
                     .iter()
-                    .any(|end| h.ends_with(end))
-        })
+                    .any(|end| g.ends_with(end))
+        };
+        self.heads.iter().any(op) || self.body.iter().any(op)
     }
     pub fn clauses(&self, date: Option<i64>, scope: bool) -> Vec<String> {
         self.heads
@@ -67,12 +70,8 @@ impl Group {
                     // Fresh relative to every model clause; canonical numbering is per line.
                     body.extend(date_goals("Z", date));
                 }
-                if scope
-                    && head.starts_with("guideline_operator(")
-                    && [",should)", ",must)", ",may)"]
-                        .iter()
-                        .any(|end| head.ends_with(end))
-                {
+                // contract dc D2: every clause of a deontic statement ends with the scope guard.
+                if scope && self.deontic() {
                     body.push("\\+ guideline_exclusion(alpha)".into());
                 }
                 canonical(&if body.is_empty() {

@@ -38,13 +38,15 @@
 %   in antecedents + questions, value comparisons through guideline_satisfies/4|6
 %   (contract nt1; the nt1_ prefix; definitions = guidelines/schema.pl),
 %   with its scope + exclusion pair an exclusion rule's record
-%   guideline_exclusion(Key) and \+ guideline_exclusion(Key) on every
-%   should/must/may edge clause (contract cs1; the cs1_ prefix),
+%   guideline_exclusion(Key) and \+ guideline_exclusion(Key) ending every
+%   clause of each variant holding a should/must/may box anywhere, exclusion
+%   variants aside (contracts cs1 + dc; the cs1_ prefix),
 %   with a supersession row naming the document a record
 %   guideline_supersession(DocId, S, source(Citation, Url), Date) ending every
 %   sentence block and guideline_evaluation_date(V), guideline_satisfies(exactly,
-%   V, less, Date) on every clause of each should/must/may variant, before the
-%   scope guard (contract sup1; the sup1_ prefix),
+%   V, less, Date) on every clause of each variant holding a should/must/may
+%   box, roots included, before the scope guard (contracts sup1 + dc; the sup1_
+%   prefix),
 %   and, with or without a table, a rule consequent's formula `Y = E` as a
 %   guideline_product/6 | guideline_quotient/6 chain whose result is Y's
 %   cardinality (contract da2; the da2_ prefix), its operand witnesses the
@@ -53,7 +55,7 @@
 %   and admits relation/3 leaves + upper-bound condition lists in questions;
 %   rejects add unsupported temporal_shape(Why,S), grade_shape(Why,S),
 %   preference_shape(Why,S), qualifier_shape(Why,S), scope_shape(Why,S),
-%   supersession_shape(root_deontic,S), formula_shape(Why,S) and the load class
+%   formula_shape(Why,S) and the load class
 %   vocabulary_load (exit 2). Law = docs/REFERENCE.md "Compiled Prolog schema".
 % The composition consumption modes (check, aggregate-check, recursion-check,
 % answer, trace) run in the verified Rust kernel as `ckc v1 <mode>`.
@@ -2213,7 +2215,7 @@ v1_translate_groups([S-Group|Groups], DocId, Map0, Dims0,
     ; reject(unsupported, grade_shape(duplicate_dimension, S))
     ),
     cs1_scope_pass(Group, S, SGroups0, SGroups1),
-    sup1_pass(Group, S, DocId, SGroups1, SGroups),
+    sup1_pass(S, DocId, SGroups1, SGroups),
     v1_translate_groups(Groups, DocId, Map, Dims, Bundles).
 
 /* ---------- cs1 scope exclusions (contract cs1 D2-D5: a table with the
@@ -2221,9 +2223,11 @@ v1_translate_groups([S-Group|Groups], DocId, Map0, Dims0,
    After a sentence's translation and the duplicate-grade check (so every
    earlier reject reports first): an exclusion rule (`If C then it is false
    that a <scope noun> <exclusion verb>s ...`) gains one record clause
-   guideline_exclusion(Key) :- Body after its clauses; every
-   should|must|may edge clause ends with \+ guideline_exclusion(Key);
-   rejects scope_shape(Why, S). DRS read via arg/3 + == only. */
+   guideline_exclusion(Key) :- Body after its clauses and takes no guard;
+   every clause of any other variant holding a should|must|may box (an edge
+   head or an operator goal: contract dc D2) ends with
+   \+ guideline_exclusion(Key); rejects scope_shape(Why, S). DRS read via
+   arg/3 + == only. */
 cs1_scope(Noun, Verb, Key) :-
     nb_current(ace_to_pl_vocabulary, table(_, _, _, _, _, _, _,
         k(_, _, _, _, _, [scope(Noun, Key, _)], [exclusion(Verb, _)]), _, _)).
@@ -2240,17 +2244,12 @@ cs1_scope_pass(Group, S, SGroups0, SGroups) :-
     ; SGroups = SGroups0
     ).
 
-/* D4 order: rules deontic_condition, negated_deontic, subject, consequent;
-   roots root_deontic, root. */
+/* cs1 D4 order: rules subject, consequent; roots root (contract dc D1
+   retired deontic_condition, negated_deontic, root_deontic). */
 cs1_class([rule(Ante, Cons)], Noun, Verb, Class) :-
     !,
-    v1_curry(Ante, Cons, Segs, FinalCons),
-    ( member(seg(_, Conds), Segs),
-      cs1_has_deontic(Conds) ->
-        Class = reject(deontic_condition)
-    ; cs1_negated_deontic(FinalCons) ->
-        Class = reject(negated_deontic)
-    ; arg(2, FinalCons, CConds),
+    v1_curry(Ante, Cons, _, FinalCons),
+    ( arg(2, FinalCons, CConds),
       cs1_verb_box(CConds, Verb, BDom, BConds) ->
         cs1_verb_leaf(BConds, Verb, Pred),
         arg(3, Pred, X),
@@ -2267,40 +2266,12 @@ cs1_class([rule(Ante, Cons)], Noun, Verb, Class) :-
     ).
 cs1_class(Group, _, Verb, Class) :-
     ( member(Item, Group),
-      cs1_root_deontic(Item) ->
-        Class = reject(root_deontic)
-    ; member(Item, Group),
       nonvar(Item),
       Item = boxed(C),
       cs1_box_names_verb(C, Verb) ->
         Class = reject(root)
     ; Class = plain
     ).
-
-cs1_deontic_box(T) :-
-    compound(T),
-    functor(T, Op, 1),
-    memberchk(Op, [should, must, may]).
-
-cs1_has_deontic(T) :-
-    sub_term(Sub, T),
-    nonvar(Sub),
-    cs1_deontic_box(Sub),
-    !.
-
-cs1_negated_deontic(T) :-
-    sub_term(Sub, T),
-    nonvar(Sub),
-    compound(Sub),
-    functor(Sub, -, 1),
-    arg(1, Sub, Box),
-    cs1_has_deontic(Box),
-    !.
-
-cs1_root_deontic(anchored(Inner)) :-
-    cs1_has_deontic(Inner).
-cs1_root_deontic(boxed(C)) :-
-    cs1_has_deontic(C).
 
 cs1_leaf(C, Leaf) :-
     nonvar(C),
@@ -2418,41 +2389,45 @@ cs1_leaves([C|Cs], [Leaf|Leaves]) :-
 
 cs1_group(Key, Excl, group(Kind, K, Pairs, Clauses0),
         group(Kind, K, Pairs, Clauses)) :-
-    maplist(cs1_guard(Key), Clauses0, Clauses1),
-    ( Excl == true,
-      Clauses0 = [clause(_, Body)|_] ->
-        append(Clauses1, [clause(guideline_exclusion(Key), Body)], Clauses)
-    ; Clauses = Clauses1
+    ( Excl == true ->
+        ( Clauses0 = [clause(_, Body)|_] ->
+            append(Clauses0, [clause(guideline_exclusion(Key), Body)], Clauses)
+        ; Clauses = Clauses0
+        )
+    ; dc_deontic_group(Clauses0) ->
+        maplist(cs1_guard(Key), Clauses0, Clauses)
+    ; Clauses = Clauses0
     ).
 
 cs1_guard(Key, clause(Head, Goals), clause(Head, Goals2)) :-
-    ( functor(Head, guideline_operator, 3),
-      arg(3, Head, Op),
-      atom(Op),
-      memberchk(Op, [should, must, may]) ->
-        append(Goals, [naf([], [guideline_exclusion(Key)])], Goals2)
-    ; Goals2 = Goals
-    ).
+    append(Goals, [naf([], [guideline_exclusion(Key)])], Goals2).
+
+/* contract dc D2: a variant holding a should|must|may box anywhere = an edge
+   head or a positive operator goal (an operator inside NAF rejects at
+   translation: dc E2). */
+dc_deontic_group(Clauses) :-
+    member(clause(Head, Goals), Clauses),
+    ( cs1_deontic_edge(Head)
+    ; member(Goal, Goals),
+      cs1_deontic_edge(Goal)
+    ),
+    !.
 
 /* ---------- sup1 superseded statements (contract sup1 D2-D5: a table row
    naming this document) ----------
-   After the scope pass: every group holding a should|must|may edge gains
-   guideline_evaluation_date(V), guideline_satisfies(exactly, V, less, Date) on
-   each clause (before a trailing scope guard), its witness pairs V-(Date - 1);
-   the sentence's record guideline_supersession(DocId, S, source(Citation, Url),
-   Date) follows as a group of kind supersession, which v1_prove_groups skips
-   (no obligation); rejects supersession_shape(root_deontic, S). */
+   After the scope pass: every group holding a should|must|may box anywhere
+   (dc_deontic_group: roots + condition-only statements included, contract dc
+   D3) gains guideline_evaluation_date(V), guideline_satisfies(exactly, V,
+   less, Date) on each clause (before a trailing scope guard), its witness
+   pairs V-(Date - 1); the sentence's record guideline_supersession(DocId, S,
+   source(Citation, Url), Date) follows as a group of kind supersession, which
+   v1_prove_groups skips (no obligation). */
 sup1_superseding(DocId, Sup) :-
     nb_current(ace_to_pl_vocabulary, table(_, _, _, _, _, _, _, _, s(Docs, _), _)),
     memberchk(DocId-Sup, Docs).
 
-sup1_pass(Group, S, DocId, SGroups0, SGroups) :-
+sup1_pass(S, DocId, SGroups0, SGroups) :-
     ( sup1_superseding(DocId, sup(Date, Url, Citation)) ->
-        ( member(Item, Group),
-          cs1_root_deontic(Item) ->
-            reject(unsupported, supersession_shape(root_deontic, S))
-        ; true
-        ),
         maplist(sup1_group(Date), SGroups0, SGroups1),
         append(SGroups1, [group(supersession, 0, [],
             [clause(guideline_supersession(DocId, S, source(Citation, Url), Date), [])])],
@@ -2461,8 +2436,7 @@ sup1_pass(Group, S, DocId, SGroups0, SGroups) :-
     ).
 
 sup1_group(Date, group(Kind, K, Pairs, Clauses0), Group) :-
-    ( member(clause(Head, _), Clauses0),
-      cs1_deontic_edge(Head) ->
+    ( dc_deontic_group(Clauses0) ->
         W is Date - 1,
         maplist(sup1_guard(V, Date), Clauses0, Clauses),
         append(Pairs, [V-W], Pairs1),
@@ -4855,13 +4829,12 @@ v1_prove_groups([Group|Groups], DocId, S, [Obligation|Obligations]) :-
     ),
     v1_prove_groups(Groups, DocId, S, Obligations).
 
-v1_group_obligation(group(Kind, K, Pairs, Clauses), DocId, S, Obligation) :-
+v1_group_obligation(group(_, K, Pairs, Clauses), DocId, S, Obligation) :-
     copy_term(Clauses-Pairs, CopiedClauses-CopiedPairs),
     v1_bind_witness(CopiedPairs),
-    ( Kind == fact ->
-        Facts = []
-    ; CopiedClauses = [clause(_, Goals)|_],
-      v1_positive_goals(Goals, Facts)
+    ( CopiedClauses = [clause(_, Goals)|_] ->
+        v1_positive_goals(Goals, Facts)
+    ; Facts = []
     ),
     v1_heads(CopiedClauses, Heads),
     Obligation = '$guideline_proof'(DocId, S, variant(K), witness(Facts),

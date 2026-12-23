@@ -592,12 +592,11 @@ pub fn project_all(
             roots_prefix(before_scope, arena.nodes@, roots@);
         }
         let ghost before_supersession = arena.nodes@;
-        let superseded = crate::m6_supersession::supersession_pass(
+        let (groups, records) = crate::m6_supersession::supersession_pass(
             arena,
             tab,
             docid,
             s,
-            &roots,
             groups,
         );
         proof {
@@ -608,10 +607,6 @@ pub fn project_all(
             map_prefix(before_supersession, arena.nodes@, map2@);
             prefix_all(before_supersession, arena.nodes@, dims2@);
         }
-        let (groups, records) = match superseded {
-            Ok(pair) => pair,
-            Err(e) => return Err(err_at(arena, s, &e, Ghost(start))),
-        };
         let p = Projected { s, groups, records };
         let ghost future = spec::project_from(
             tag_models(tagged@),

@@ -35,153 +35,6 @@ pub fn deontic(name: &Vec<u8>) -> (out: bool)
     has_name(name, &Sym::Should) || has_name(name, &Sym::Must) || has_name(name, &Sym::May)
 }
 
-proof fn deontic_concat(a: Seq<Term>, b: Seq<Term>)
-    ensures
-        spec::has_deontic_all(a + b) == (spec::has_deontic_all(a) || spec::has_deontic_all(b)),
-        spec::negated_deontic_all(a + b) == (spec::negated_deontic_all(a)
-            || spec::negated_deontic_all(b)),
-    decreases a.len(),
-{
-    if a.len() > 0 {
-        assert((a + b).drop_first() == a.drop_first() + b);
-        deontic_concat(a.drop_first(), b);
-    }
-    reveal_with_fuel(spec::has_deontic_all, 2);
-    reveal_with_fuel(spec::negated_deontic_all, 2);
-}
-
-pub fn has_deontic(arena: &ETermArena, t: &T) -> (out: bool)
-    requires
-        arena_ok(arena),
-        valid(arena.nodes@, t),
-    ensures
-        out == spec::has_deontic(t@),
-{
-    let mut todo = Vec::new();
-    todo.push(t.cp());
-    proof {
-        reveal_with_fuel(spec::has_deontic_all, 2);
-    }
-    while todo.len() > 0
-        invariant
-            arena_ok(arena),
-            valid_all(arena.nodes@, todo@),
-            spec::has_deontic_all(models(todo@)) == spec::has_deontic(t@),
-        decreases crate::k2_engine::terms_size(models(todo@)),
-    {
-        let ghost before = todo@;
-        let current = todo.remove(0);
-        proof {
-            assert(current == before[0]);
-            assert(models(before)[0] == current@);
-            assert(models(before).drop_first() == models(todo@));
-            reveal_with_fuel(spec::has_deontic_all, 1);
-            reveal_with_fuel(spec::has_deontic, 1);
-            reveal_with_fuel(crate::k2_engine::terms_size, 1);
-            assert(spec::has_deontic_all(models(before)) == (spec::has_deontic(current@)
-                || spec::has_deontic_all(models(todo@))));
-            assert(crate::k2_engine::terms_size(models(before)) == crate::k2_engine::term_size(
-                current@,
-            ) + crate::k2_engine::terms_size(models(todo@)));
-        }
-        if let Some((name, children)) = parts(arena, &current) {
-            proof {
-                assert(current@ == Term::Comp(name@, models(children@)));
-            }
-            if deontic(&name) && children.len() == 1 {
-                proof {
-                    assert(spec::has_deontic(current@));
-                    assert(spec::has_deontic(t@));
-                }
-                return true;
-            }
-            proof {
-                deontic_concat(models(children@), models(todo@));
-                sizes_concat(models(children@), models(todo@));
-                reveal(crate::k2_engine::term_size);
-            }
-            todo = concat(&children, &todo);
-        } else {
-            proof {
-                reveal(crate::k2_engine::term_size);
-            }
-        }
-    }
-    proof {
-        reveal(spec::has_deontic_all);
-    }
-    false
-}
-
-pub fn negated_deontic(arena: &ETermArena, t: &T) -> (out: bool)
-    requires
-        arena_ok(arena),
-        valid(arena.nodes@, t),
-    ensures
-        out == spec::negated_deontic(t@),
-{
-    let mut todo = Vec::new();
-    todo.push(t.cp());
-    proof {
-        reveal_with_fuel(spec::negated_deontic_all, 2);
-    }
-    while todo.len() > 0
-        invariant
-            arena_ok(arena),
-            valid_all(arena.nodes@, todo@),
-            spec::negated_deontic_all(models(todo@)) == spec::negated_deontic(t@),
-        decreases crate::k2_engine::terms_size(models(todo@)),
-    {
-        let ghost before = todo@;
-        let current = todo.remove(0);
-        proof {
-            assert(current == before[0]);
-            assert(models(before)[0] == current@);
-            assert(models(before).drop_first() == models(todo@));
-            reveal_with_fuel(spec::negated_deontic_all, 1);
-            reveal_with_fuel(spec::negated_deontic, 1);
-            reveal_with_fuel(crate::k2_engine::terms_size, 1);
-            assert(spec::negated_deontic_all(models(before)) == (spec::negated_deontic(current@)
-                || spec::negated_deontic_all(models(todo@))));
-            assert(crate::k2_engine::terms_size(models(before)) == crate::k2_engine::term_size(
-                current@,
-            ) + crate::k2_engine::terms_size(models(todo@)));
-        }
-        if let Some((name, children)) = parts(arena, &current) {
-            proof {
-                assert(current@ == Term::Comp(name@, models(children@)));
-            }
-            if has_name(&name, &Sym::Minus) && children.len() == 1 {
-                if has_deontic(arena, &children[0]) {
-                    proof {
-                        assert(spec::negated_deontic(current@));
-                        assert(spec::negated_deontic(t@));
-                    }
-                    return true;
-                }
-                proof {
-                    reveal(crate::k2_engine::term_size);
-                }
-            } else {
-                proof {
-                    deontic_concat(models(children@), models(todo@));
-                    sizes_concat(models(children@), models(todo@));
-                    reveal(crate::k2_engine::term_size);
-                }
-                todo = concat(&children, &todo);
-            }
-        } else {
-            proof {
-                reveal(crate::k2_engine::term_size);
-            }
-        }
-    }
-    proof {
-        reveal(spec::negated_deontic_all);
-    }
-    false
-}
-
 pub fn leaves_of(arena: &ETermArena, conds: &Vec<T>) -> (out: Option<Vec<T>>)
     requires
         arena_ok(arena),
@@ -523,9 +376,6 @@ pub fn verb_box(arena: &ETermArena, tab: &EVocabulary, cs: &Vec<T>) -> (out: Opt
 }
 
 pub enum Why {
-    DeonticCondition,
-    NegatedDeontic,
-    RootDeontic,
     Root,
     Subject,
     Consequent,
@@ -536,9 +386,6 @@ impl View for Why {
 
     open spec fn view(&self) -> Self::V {
         match self {
-            Why::DeonticCondition => "deontic_condition"@,
-            Why::NegatedDeontic => "negated_deontic"@,
-            Why::RootDeontic => "root_deontic"@,
             Why::Root => "root"@,
             Why::Subject => "subject"@,
             Why::Consequent => "consequent"@,
@@ -552,9 +399,6 @@ impl Why {
             symbol(&out) == ckc_spec::v1text::ascii(self@),
     {
         match self {
-            Why::DeonticCondition => Sym::DeonticCondition,
-            Why::NegatedDeontic => Sym::NegatedDeontic,
-            Why::RootDeontic => Sym::RootDeontic,
             Why::Root => Sym::Root,
             Why::Subject => Sym::Subject,
             Why::Consequent => Sym::Consequent,
@@ -580,37 +424,6 @@ impl View for Scope {
     }
 }
 
-fn deontic_segments(arena: &ETermArena, segs: &Vec<Seg>) -> (out: bool)
-    requires
-        arena_ok(arena),
-        segs_valid(arena.nodes@, segs@),
-    ensures
-        out == (exists|i: int|
-            0 <= i < segs.len() && spec::has_deontic(#[trigger] seg_models(segs@)[i].conds)),
-{
-    let mut i = 0usize;
-    while i < segs.len()
-        invariant
-            arena_ok(arena),
-            segs_valid(arena.nodes@, segs@),
-            i <= segs.len(),
-            forall|j: int| 0 <= j < i ==> !spec::has_deontic(#[trigger] seg_models(segs@)[j].conds),
-        decreases segs.len() - i,
-    {
-        proof {
-            assert(seg_valid(arena.nodes@, &segs@[i as int]));
-        }
-        if has_deontic(arena, &segs[i].conds) {
-            proof {
-                assert(spec::has_deontic(seg_models(segs@)[i as int].conds));
-            }
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-
 pub fn rule_scope(arena: &mut ETermArena, tab: &EVocabulary, ante: &T, cons: &T) -> (out: Scope)
     requires
         arena_ok(old(arena)),
@@ -628,12 +441,6 @@ pub fn rule_scope(arena: &mut ETermArena, tab: &EVocabulary, ante: &T, cons: &T)
         Ok(c) => c,
         Err(_) => return Scope::Plain,
     };
-    if deontic_segments(arena, &c.segs) {
-        return Scope::Reject(Why::DeonticCondition);
-    }
-    if negated_deontic(arena, &c.cons) {
-        return Scope::Reject(Why::NegatedDeontic);
-    }
     let final_box = match box_parts(arena, &c.cons) {
         Some(b) => b,
         None => return Scope::Plain,
@@ -677,13 +484,6 @@ pub fn rule_scope(arena: &mut ETermArena, tab: &EVocabulary, ante: &T, cons: &T)
     }
 }
 
-spec fn root_has_deontic(r: spec::Root) -> bool {
-    match r {
-        spec::Root::Anchored(c) | spec::Root::Boxed(c) => spec::has_deontic(c),
-        spec::Root::Rule(_, _) => false,
-    }
-}
-
 spec fn root_has_verb(tab: ckc_spec::vocabulary::Vocabulary, r: spec::Root) -> bool {
     match r {
         spec::Root::Boxed(c) => spec::verb_box(tab, seq![c]) is Some,
@@ -700,31 +500,6 @@ pub fn root_scope(arena: &ETermArena, tab: &EVocabulary, roots: &Vec<ERoot>) -> 
         out@ == spec::root_scope(tab@, root_models(roots@)),
 {
     let ghost ms = root_models(roots@);
-    let mut i = 0usize;
-    while i < roots.len()
-        invariant
-            arena_ok(arena),
-            roots_valid(arena.nodes@, roots@),
-            ms == root_models(roots@),
-            i <= roots.len(),
-            forall|j: int| 0 <= j < i ==> !root_has_deontic(#[trigger] ms[j]),
-        decreases roots.len() - i,
-    {
-        proof {
-            assert(root_valid(arena.nodes@, &roots@[i as int]));
-        }
-        let found = match &roots[i] {
-            ERoot::Anchored(c) | ERoot::Boxed(c) => has_deontic(arena, c),
-            ERoot::Rule(_, _) => false,
-        };
-        if found {
-            proof {
-                assert(root_has_deontic(ms[i as int]));
-            }
-            return Scope::Reject(Why::RootDeontic);
-        }
-        i += 1;
-    }
     let mut j = 0usize;
     while j < roots.len()
         invariant
@@ -733,7 +508,6 @@ pub fn root_scope(arena: &ETermArena, tab: &EVocabulary, roots: &Vec<ERoot>) -> 
             tab.exclusions.len() > 0,
             ms == root_models(roots@),
             j <= roots.len(),
-            forall|k: int| 0 <= k < ms.len() ==> !root_has_deontic(#[trigger] ms[k]),
             forall|k: int| 0 <= k < j ==> !root_has_verb(tab@, #[trigger] ms[k]),
         decreases roots.len() - j,
     {
@@ -794,6 +568,108 @@ pub fn deontic_edge(arena: &ETermArena, h: &T) -> (out: bool)
     }
 }
 
+pub fn has_deontic_edge(arena: &ETermArena, g: &Group) -> (out: bool)
+    requires
+        arena_ok(arena),
+        group_valid(arena.nodes@, g),
+    ensures
+        out == spec::has_deontic_edge(g@),
+{
+    let mut i = 0usize;
+    while i < g.clauses.len()
+        invariant
+            arena_ok(arena),
+            group_valid(arena.nodes@, g),
+            i <= g.clauses.len(),
+            forall|j: int| 0 <= j < i ==> !spec::deontic_edge(#[trigger] g@.clauses[j].head),
+        decreases g.clauses.len() - i,
+    {
+        proof {
+            assert(clause_valid(arena.nodes@, &g.clauses@[i as int]));
+        }
+        if deontic_edge(arena, &g.clauses[i].head) {
+            proof {
+                assert(spec::deontic_edge(g@.clauses[i as int].head));
+            }
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn deontic_goal(arena: &ETermArena, it: &Body) -> (out: bool)
+    requires
+        arena_ok(arena),
+        body_valid(arena.nodes@, it),
+    ensures
+        out == spec::deontic_goal(it@),
+{
+    match it {
+        Body::Pos(t) => deontic_edge(arena, t),
+        Body::Naf(_) => false,
+    }
+}
+
+// dc D2: a variant holding a should|must|may box anywhere (an edge head or an operator goal).
+pub fn deontic_group(arena: &ETermArena, g: &Group) -> (out: bool)
+    requires
+        arena_ok(arena),
+        group_valid(arena.nodes@, g),
+    ensures
+        out == spec::deontic_group(g@),
+{
+    if has_deontic_edge(arena, g) {
+        return true;
+    }
+    let mut i = 0usize;
+    while i < g.clauses.len()
+        invariant
+            arena_ok(arena),
+            group_valid(arena.nodes@, g),
+            !spec::has_deontic_edge(g@),
+            i <= g.clauses.len(),
+            forall|a: int, b: int|
+                0 <= a < i && 0 <= b < g@.clauses[a].body.len() ==> !spec::deontic_goal(
+                    #[trigger] g@.clauses[a].body[b],
+                ),
+        decreases g.clauses.len() - i,
+    {
+        proof {
+            assert(clause_valid(arena.nodes@, &g.clauses@[i as int]));
+            assert(g@.clauses[i as int] == g.clauses@[i as int]@);
+        }
+        let mut j = 0usize;
+        while j < g.clauses[i].body.len()
+            invariant
+                arena_ok(arena),
+                group_valid(arena.nodes@, g),
+                i < g.clauses.len(),
+                clause_valid(arena.nodes@, &g.clauses@[i as int]),
+                g@.clauses[i as int] == g.clauses@[i as int]@,
+                j <= g.clauses@[i as int].body.len(),
+                forall|b: int|
+                    0 <= b < j ==> !spec::deontic_goal(#[trigger] g@.clauses[i as int].body[b]),
+            decreases g.clauses@[i as int].body.len() - j,
+        {
+            proof {
+                assert(body_valid(arena.nodes@, &g.clauses@[i as int].body@[j as int]));
+                assert(g@.clauses[i as int].body[j as int]
+                    == g.clauses@[i as int].body@[j as int]@);
+            }
+            if deontic_goal(arena, &g.clauses[i].body[j]) {
+                proof {
+                    assert(spec::deontic_goal(g@.clauses[i as int].body[j as int]));
+                }
+                return true;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    false
+}
+
 pub fn guard(arena: &ETermArena, c: &Clause, key: &Vec<u8>, record: &T) -> (out: Clause)
     requires
         arena_ok(arena),
@@ -805,24 +681,22 @@ pub fn guard(arena: &ETermArena, c: &Clause, key: &Vec<u8>, record: &T) -> (out:
         out@ == spec::guard(c@, key@),
 {
     let mut body = copy_body(arena, &c.body);
-    if deontic_edge(arena, &c.head) {
-        let mut gs = Vec::new();
-        gs.push(record.cp());
-        proof {
-            assert(models(gs@) == seq![record@]);
-        }
-        let item = Body::Naf(gs);
-        let ghost before = body@;
-        body.push(item);
-        proof {
-            assert_seqs_equal!(body_models(body@) == body_models(before).push(item@));
-            assert forall|i: int| 0 <= i < body.len() implies #[trigger] body_valid(
-                arena.nodes@,
-                &body@[i],
-            ) by {
-                if i < before.len() {
-                    assert(body@[i] == before[i]);
-                }
+    let mut gs = Vec::new();
+    gs.push(record.cp());
+    proof {
+        assert(models(gs@) == seq![record@]);
+    }
+    let item = Body::Naf(gs);
+    let ghost before = body@;
+    body.push(item);
+    proof {
+        assert_seqs_equal!(body_models(body@) == body_models(before).push(item@));
+        assert forall|i: int| 0 <= i < body.len() implies #[trigger] body_valid(
+            arena.nodes@,
+            &body@[i],
+        ) by {
+            if i < before.len() {
+                assert(body@[i] == before[i]);
             }
         }
     }
@@ -840,6 +714,42 @@ pub fn scoped_group(arena: &ETermArena, g: &Group, key: &Vec<u8>, record: &T, ex
         group_valid(arena.nodes@, &out),
         out@ == spec::scoped_group(g@, key@, excl),
 {
+    if excl {
+        let mut clauses = crate::m6_project::copy_clauses(arena, &g.clauses);
+        if g.clauses.len() > 0 {
+            proof {
+                assert(clause_valid(arena.nodes@, &g.clauses@[0]));
+            }
+            let next = Clause { head: record.cp(), body: copy_body(arena, &g.clauses[0].body) };
+            let ghost before = clauses@;
+            clauses.push(next);
+            proof {
+                assert_seqs_equal!(clause_models(clauses@) == clause_models(before).push(next@));
+                assert forall|j: int| 0 <= j < clauses.len() implies #[trigger] clause_valid(
+                    arena.nodes@,
+                    &clauses@[j],
+                ) by {
+                    if j < before.len() {
+                        assert(clauses@[j] == before[j]);
+                    }
+                }
+            }
+        }
+        return Group {
+            k: g.k,
+            pairs: copy_map(arena, &g.pairs),
+            clauses,
+            sel: crate::m6_model::copy_sel(&g.sel),
+        };
+    }
+    if !deontic_group(arena, g) {
+        return Group {
+            k: g.k,
+            pairs: copy_map(arena, &g.pairs),
+            clauses: crate::m6_project::copy_clauses(arena, &g.clauses),
+            sel: crate::m6_model::copy_sel(&g.sel),
+        };
+    }
     let mut clauses = Vec::new();
     let mut i = 0usize;
     while i < g.clauses.len()
@@ -848,6 +758,8 @@ pub fn scoped_group(arena: &ETermArena, g: &Group, key: &Vec<u8>, record: &T, ex
             group_valid(arena.nodes@, g),
             valid(arena.nodes@, record),
             record@ == spec::exclusion_record(key@),
+            !excl,
+            spec::deontic_group(g@),
             clauses_valid(arena.nodes@, clauses@),
             i <= g.clauses.len(),
             clauses.len() == i,
@@ -887,25 +799,6 @@ pub fn scoped_group(arena: &ETermArena, g: &Group, key: &Vec<u8>, record: &T, ex
     }
     proof {
         assert(clause_models(g.clauses@).take(i as int) == clause_models(g.clauses@));
-    }
-    if excl && g.clauses.len() > 0 {
-        proof {
-            assert(clause_valid(arena.nodes@, &g.clauses@[0]));
-        }
-        let next = Clause { head: record.cp(), body: copy_body(arena, &g.clauses[0].body) };
-        let ghost before = clauses@;
-        clauses.push(next);
-        proof {
-            assert_seqs_equal!(clause_models(clauses@) == clause_models(before).push(next@));
-            assert forall|j: int| 0 <= j < clauses.len() implies #[trigger] clause_valid(
-                arena.nodes@,
-                &clauses@[j],
-            ) by {
-                if j < before.len() {
-                    assert(clauses@[j] == before[j]);
-                }
-            }
-        }
     }
     Group {
         k: g.k,

@@ -588,14 +588,21 @@ impl Product {
         }
     }
     pub fn clauses(&self) -> String {
+        let deontic = |t: &Term| {
+            t.name() == "guideline_operator"
+                && t.args().len() == 3
+                && ["should", "must", "may"].contains(&t.args()[2].name())
+        };
         let mut out = String::new();
         for g in &self.groups {
+            // contract dc D2: in a scoped document every clause of a variant holding a
+            // should|must|may box (an edge head or a positive operator goal) ends with the guard.
+            let guarded = self.case.table
+                && (g.heads.iter().any(deontic)
+                    || g.body.iter().any(|b| matches!(b, Goal::Pos(t) if deontic(t))));
             for h in &g.heads {
                 let mut body = g.body.clone();
-                if self.case.table
-                    && h.name() == "guideline_operator"
-                    && ["should", "must", "may"].contains(&h.args()[2].name())
-                {
+                if guarded {
                     body.push(Goal::Naf(vec![c(
                         "guideline_exclusion",
                         vec![a("da2-scope")],

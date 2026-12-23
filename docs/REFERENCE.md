@@ -459,7 +459,7 @@ document-local. Negation-as-failure in a consequent or a root fact
 rejects; assertion-by-absence is meaningless.
 
 A universally quantified sentence becomes one Horn clause per
-consequent condition. All clauses of a rule variant share one logical body; each clause line renders it with its own canonical variable letters, so two lines of one variant are equal up to variable renaming. A variable that occurs once in a clause line is written `_`, the Prolog spelling of such a variable, so a standard engine loads the line without a singleton warning. Every other variable keeps the letter of its number among all variables of the line, and the letters after a `_` skip its number: `p(A,_,C) :- q(A,C)`. A reader of the knowledge base turns each `_` back into that letter (`read_v1` in `rust/ckc-spec/src/v1text.rs`), so a line means what its letter spelling means. In a document whose vocabulary table names a scope, each `should`, `must` or `may` operator edge clause ends with one more goal, the scope guard (section "Scope exclusions"). In a superseded document, every clause of a variant that holds a `should`, `must` or `may` edge ends with two more goals, the supersession guard, before the scope guard (section "Superseded statements"). A nested `if … then if … then …` consequent curries into
+consequent condition. All clauses of a rule variant share one logical body; each clause line renders it with its own canonical variable letters, so two lines of one variant are equal up to variable renaming. A variable that occurs once in a clause line is written `_`, the Prolog spelling of such a variable, so a standard engine loads the line without a singleton warning. Every other variable keeps the letter of its number among all variables of the line, and the letters after a `_` skip its number: `p(A,_,C) :- q(A,C)`. A reader of the knowledge base turns each `_` back into that letter (`read_v1` in `rust/ckc-spec/src/v1text.rs`), so a line means what its letter spelling means. In a document whose vocabulary table names a scope, every clause of a variant that holds a `should`, `must` or `may` box ends with one more goal, the scope guard; an exclusion takes none (section "Scope exclusions"). In a superseded document, every clause of a variant that holds a `should`, `must` or `may` box ends with two more goals, the supersession guard, before the scope guard (section "Superseded statements"). A nested `if … then if … then …` consequent curries into
 one rule whose antecedent concatenates the nested domains. An
 antecedent that contains one disjunction splits into two variants whose
 bodies are the shared conditions plus that arm. The bundle keeps one
@@ -1357,20 +1357,27 @@ prescription in the second example does.
 An exclusion compiles to its usual clauses and, after them, one record
 clause with the same body:
 `guideline_exclusion('cdc-2022-opioid') :- <the condition>.` In a
-scoped document, every clause whose head is a `should`, `must` or `may`
-operator edge ends with the scope guard
-`\+ guideline_exclusion(Key)`. No other clause changes: the payload
-clauses of a box, the `-` and `can` edges, facts and questions stay as
-they are. The guard and the record hold no variables, so a standard
-Prolog engine loads the documents without warnings.
+scoped document, a statement that holds a `should`, `must` or `may` box
+anywhere, in a condition, in a consequent or in a fact, is guarded: every
+clause of its variant ends with the scope guard
+`\+ guideline_exclusion(Key)`. The guarded clauses include the operator
+edges, the content of the boxes, the entities that the consequent
+introduces and its other conclusions. A fact of such a statement becomes
+a rule whose only goal is the guard. Each variant of a rule is decided
+alone: when only one side of a disjunction in the condition holds a box,
+only that variant is guarded. An exclusion takes no guard, also when its
+condition holds a box, because it states the exclusion. Statements
+without such a box and questions stay as they are. The guard and the
+record hold no variables, so a standard Prolog engine loads the
+documents without warnings.
 
-When an exclusion holds, no `should`, `must` or `may` edge of that
-guideline derives. A program that follows the operator edges from
-`actual`, as section "Compiled Prolog schema" describes, then finds no
-recommendation of that guideline. The payload clauses of a blocked box
-still derive, but no edge from `actual` reaches them. A `can` box whose
-only content is a blocked edge stays as an empty possibility. The
-guard has no patient argument: one composition must hold the facts of
+When an exclusion holds, no guarded statement of that guideline derives
+anything: not its recommendation, not the content of its boxes and not
+its other conclusions. The exclusions themselves take no guard, so they
+still derive their records, also when their conditions hold a box. A program
+that follows the operator edges from `actual`, as section "Compiled
+Prolog schema" describes, then finds no recommendation of that
+guideline. The guard has no patient argument: one composition must hold the facts of
 one patient, because an exclusion that holds for any loaded patient
 blocks the guideline for all of them. The absence of an exclusion is
 not proof that a patient belongs to the population of the guideline.
@@ -1378,7 +1385,12 @@ Statements about the population or the audience of a guideline stay
 data. When the bounds of the engine of this repository cut the inner
 search of a negation and that search then ends without a proof, the
 result is `indeterminate(limit)`, so a deep exclusion never passes
-silently (section "Query answers").
+silently (section "Query answers"). The guard is a negation at the end
+of its clause, so it takes part in the search order of the engine in
+this repository: it can end the wait of an operator goal earlier, also
+when no exclusion holds. The engine can then find a different first
+proof, and a bound can cut a different branch. When the search ends in
+both orders, it gives the same answers (section "Query answers").
 
 These shapes reject in a scoped document with class `unsupported` as
 `scope_shape(Why, S)`. The checks run after the other checks of the
@@ -1386,14 +1398,11 @@ sentence, in this order:
 
 | `Why` | Shape |
 | --- | --- |
-| `deontic_condition` | a `should`, `must` or `may` box in the condition of a rule |
-| `negated_deontic` | a `should`, `must` or `may` box inside a negation in the consequent of a rule |
-| `root_deontic` | a `should`, `must` or `may` box in a fact |
 | `root` | a fact that denies that a recommendation applies (an unconditional exclusion) |
 | `subject` | an exclusion whose subject comes from the condition, as in `Every recommendation does not apply …`, or is another noun than the scope noun |
 | `consequent` | any other consequent that denies the exclusion verb of the scope noun: more conditions, a count or a comparison on the subject (`2 recommendations`, `at most 2 recommendations`), an object of the verb, or a prepositional object inside the negation |
 
-The `subject` and `consequent` checks read the first negation of the consequent that denies the exclusion verb. A second such negation counts as one more condition.
+The `subject` and `consequent` checks read the first negation of the consequent that denies the exclusion verb. A second such negation counts as one more condition. A `should`, `must` or `may` box inside a condition that starts with `does not provably` rejects in every document, before these checks, as `deferred_operator(antecedent, Op, S)`.
 
 The guards add negations to the composition. The static gate of
 `ckc v1 recursion-check` refuses a composition in which an exclusion can
@@ -1430,8 +1439,10 @@ reviewer interface lists it under "Superseded passages".
 
 Every sentence block of a superseded document ends with its
 `guideline_supersession` record. Every clause of a variant that holds a
-`should`, `must` or `may` edge ends with the supersession guard; when the
-clause also carries the scope guard, the scope guard stays last:
+`should`, `must` or `may` box anywhere, in a condition, in a consequent or
+in a fact, ends with the supersession guard; a fact becomes a rule whose
+goals are the guard. When the clause also carries the scope guard, the
+scope guard stays last:
 
 ```
 ..., guideline_evaluation_date(V), guideline_satisfies(exactly, V, less, 20221229).
@@ -1451,9 +1462,11 @@ guideline_evaluation_date(20221201).
 
 The records derive in every composition, so a program can show why a
 statement no longer derives. A rule of another document that reads the
-content of a blocked statement stops deriving with it. A `can` statement,
-an asserted rule and a fact of a superseded document keep deriving; their
-records still mark them.
+content of a blocked statement stops deriving with it. A rule that
+concludes a plain fact from a `should`, `must` or `may` condition is
+blocked like a recommendation. A statement of a superseded document
+without such a box keeps deriving, for example a `can` statement, an
+asserted rule or a fact; its record still marks it.
 
 State one valid date per composition. The knowledge base does not check
 the date: the guard compares numbers, so any number below the effective
@@ -1472,11 +1485,6 @@ and a bound can cut a different branch. The rule of section "Query
 answers" holds for the guarded clauses too: when the search ends in both
 orders, it gives the same answers.
 
-A sentence of a superseded document that holds a `should`, `must` or
-`may` box in a fact rejects with
-`unsupported, supersession_shape(root_deontic, S)`: a fact has no body
-that a guard can extend. In a scoped document the scope check reports
-first.
 
 `ckc check` checks the rows against the coverage ledger: a `supersession`
 row names a document of the guideline, and a `superseded` row names a

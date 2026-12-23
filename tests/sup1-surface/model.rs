@@ -164,10 +164,13 @@ pub struct Projection {
     pub scene: Scene,
     pub sentences: Vec<Product>,
 }
+// contract dc D2/D3 (R1): a group holding a should|must|may box anywhere = an edge head or a
+// positive operator goal (a condition's box).
 fn deontic(g: &base::Group) -> bool {
-    g.heads.iter().any(|h| {
-        h.name() == "guideline_operator" && ["should", "must", "may"].contains(&h.args()[2].name())
-    })
+    let op = |t: &Term| {
+        t.name() == "guideline_operator" && ["should", "must", "may"].contains(&t.args()[2].name())
+    };
+    g.heads.iter().any(op) || g.body.iter().any(|b| matches!(b, Goal::Pos(t) if op(t)))
 }
 fn sentence_term(t: &Term, sentence: usize) -> Term {
     match t {
@@ -210,7 +213,6 @@ fn clause(line: &str, sentence: usize, date: Option<u32>) -> String {
         None => (sentence_term(&parse(text), sentence), vec![]),
     };
     if let Some(date) = date {
-        assert!(!goals.is_empty(), "root deontic rejected before projection");
         let at = goals.len()
             - usize::from(
                 matches!(goals.last(), Some(Goal::Naf(xs)) if xs.len() == 1 && xs[0].name() == "guideline_exclusion"),
