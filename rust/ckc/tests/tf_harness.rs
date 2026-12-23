@@ -1,7 +1,8 @@
 // Contract tf: the property harness's own controls, each with its planted input. P1 = runs repeat
 // byte for byte whatever PROPTEST_* says (one child process per environment; the child `probe`
 // writes its log to CKC_TF_PROBE_OUT); P2 = a planted defect reports its minimal counterexample;
-// P3 = the committed shrink bound binds; the law scan = no suite builds its own runner config.
+// P3 = the committed shrink bound binds; the law scans = no suite builds its own runner config,
+// each opens with its contract + has its area in `.claude/rules/harness.md`, no inline `allow`.
 #[path = "support/prop.rs"]
 mod harness;
 
@@ -263,24 +264,93 @@ fn headless(text: &str) -> bool {
     !text.starts_with("// ")
 }
 
+// The fast gate picks suites from that map, so a suite missing there runs in the full gate alone.
+fn no_area(map: &str, suite: &str) -> bool {
+    let areas = map
+        .split_once("- Suites by area")
+        .unwrap()
+        .1
+        .lines()
+        .skip(1);
+    !areas
+        .take_while(|l| l.starts_with("  - "))
+        .any(|l| l.contains(&format!("`{suite}`")))
+}
+
 #[test]
-fn every_suite_opens_with_its_contract() {
-    assert!(
-        headless("use std::fs;\n// Contract tf.\n"),
-        "the plant slipped through"
-    );
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+fn every_suite_opens_with_its_contract_and_has_its_area() {
+    assert!(headless("use std::fs;\n// Contract tf.\n"));
+    let plant = "- Suites by area:\n  - engine: `cli`\n- `recipes` elsewhere\n";
+    assert_eq!(["cli", "recipes"].map(|s| no_area(plant, s)), [false, true]);
+    let krate = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let map = fs::read_to_string(krate.join("../../.claude/rules/harness.md")).unwrap();
     let mut suites = 0;
-    let mut bare = Vec::new();
-    for entry in fs::read_dir(&dir).unwrap() {
+    let (mut bare, mut homeless) = (Vec::new(), Vec::new());
+    for entry in fs::read_dir(krate.join("tests")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "rs") {
             suites += 1;
             if headless(&fs::read_to_string(&path).unwrap()) {
-                bare.push(path);
+                bare.push(path.clone());
+            }
+            if no_area(&map, path.file_stem().unwrap().to_str().unwrap()) {
+                homeless.push(path);
             }
         }
     }
     assert!(suites > 50, "the scan reached {suites} suites");
     assert!(bare.is_empty(), "no contract comment: {bare:?}");
+    assert!(homeless.is_empty(), "no area in harness.md: {homeless:?}");
+}
+
+// `.claude/rules/rust.md` Lint: an `allow` stands in its crate's header, where the whole posture
+// is read at once; the one exception = the enum attribute that `verus!` reads in place.
+fn inline_allows(text: &str) -> usize {
+    let code: String = text
+        .lines()
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .flat_map(str::chars)
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let exempt = code.matches("#[allow(inconsistent_fields)]").count();
+    ["#[allow(", "#[expect(", "#![allow(", "#![expect("]
+        .map(|t| code.matches(t).count())
+        .iter()
+        .sum::<usize>()
+        - exempt
+}
+
+#[test]
+fn an_allow_stands_in_its_crate_header() {
+    assert_eq!(inline_allows("#[allow(dead_code)]\nfn f() {}\n"), 1);
+    assert_eq!(inline_allows("# [allow(\n    dead_code\n)]\n"), 1);
+    assert_eq!(inline_allows("// #[allow(dead_code)]\n"), 0);
+    assert_eq!(
+        inline_allows("#[allow(inconsistent_fields)]\nenum E {}\n"),
+        0
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for dir in [
+        "rust/ckc/src",
+        "rust/ckc/tests",
+        "rust/ckc-spec/src",
+        "rust/ckc-kernel/src",
+        "rust/ckc-kani-harness/src",
+        "tests",
+    ] {
+        rs_files(&root.join(dir), &mut files);
+    }
+    assert!(files.len() > 300, "the scan reached {} files", files.len());
+    let own = [
+        Path::new("ckc-spec/src/lib.rs"),
+        Path::new("ckc-kernel/src/lib.rs"),
+        Path::new("tf_harness.rs"),
+    ];
+    let hits: Vec<&PathBuf> = files
+        .iter()
+        .filter(|f| !own.iter().any(|o| f.ends_with(o)))
+        .filter(|f| fs::read_to_string(f).is_ok_and(|t| inline_allows(&t) > 0))
+        .collect();
+    assert!(hits.is_empty(), "{hits:?}");
 }

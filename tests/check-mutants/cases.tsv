@@ -17,6 +17,8 @@ agent-law-import	check_agent_law	1
 agent-law-deferred	check_agent_law	1
 agent-law-glob	check_agent_law	1
 agent-law-path	check_agent_law	1
+agent-law-sign	check_agent_law	1
+agent-law-filler	check_agent_law	1
 agent-law-queue	check_agent_law	1
 spec-tasks-missing	check_agent_spec	1
 spec-tick-sha	check_agent_spec	1

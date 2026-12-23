@@ -60,6 +60,18 @@ const SPLIT_TOKENS: [(&str, bool); 6] = [
     ("include_str!", false),
     ("include_bytes!", false),
 ];
+// A binding that the unverified shell calls holds on every input: the verifier sees no shell call,
+// so nothing would catch the shell breaking a precondition. Ruled exception = the composition
+// modes: `replay::cells_ok`, one pl + one payload text per manifest row, which the shell builds
+// row by row.
+const CELL_BINDINGS: [&str; 6] = [
+    "v1_aggregate_check",
+    "v1_recursion_check",
+    "v1_answer",
+    "v1_trace_lines",
+    "v1_trace",
+    "v1_trace_check",
+];
 // Trusted-surface coverage beyond ckc-spec/src: kernel binding files + the
 // allowlists + toolchain pins. The manifest must list exactly these + every
 // file under ckc-spec/src.
@@ -93,6 +105,7 @@ pub fn run(root: &str) -> ExitCode {
 
     let escape_sites = scan_escapes(&root, &mut v);
     check_structure(&root, &mut v);
+    check_bindings(&root, &mut v);
     check_deps(&root, &mut v);
     let spec_lines = check_manifest(&root, &mut v);
     let shell_files = count_rs(&root.join("ckc").join("src"));
@@ -309,6 +322,31 @@ fn check_structure(root: &Path, v: &mut Vec<String>) {
 
 // Cargo.lock package set (name, version) == deps-allowlist.tsv rows, both
 // directions. Workspace members list themselves in the allowlist.
+// An unreadable contract.rs = check_manifest's line.
+fn check_bindings(root: &Path, v: &mut Vec<String>) {
+    let file = TRUSTED_KERNEL_FILES[0];
+    let text = fs::read_to_string(root.join(file)).unwrap_or_default();
+    let mut signature = None;
+    let mut bound = Vec::new();
+    for line in text.lines() {
+        let code = line.split("//").next().unwrap_or("");
+        if let Some(rest) = code.strip_prefix("pub fn ") {
+            signature = rest.split(['(', '<']).next();
+        } else if code.starts_with(['{', '}']) {
+            signature = None;
+        }
+        if count_token(code, "requires", true) > 0 {
+            bound.extend(signature.take());
+        }
+    }
+    for name in bound.iter().filter(|n| !CELL_BINDINGS.contains(n)) {
+        v.push(format!("{file}: binding {name} states a precondition"));
+    }
+    for name in CELL_BINDINGS.iter().filter(|n| !bound.contains(n)) {
+        v.push(format!("{file}: binding {name} has no precondition left"));
+    }
+}
+
 fn check_deps(root: &Path, v: &mut Vec<String>) {
     let mut locked: BTreeMap<(String, String), usize> = BTreeMap::new();
     match fs::read_to_string(root.join("Cargo.lock")) {

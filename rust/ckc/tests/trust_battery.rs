@@ -2,7 +2,8 @@
 // Each plant mutates a private copy of the workspace (target/ + vendor/
 // excluded) and must end in rc 1 with a stderr line matching its pattern; the
 // clean copy must pass with the meter alone. p1–p15 + the control carry the
-// M5.1 battery's patterns byte for byte; p16–p22 = R-07 vectors.
+// M5.1 battery's patterns byte for byte; p16–p22 = R-07 vectors; p23 + p24 = a
+// binding's precondition.
 // CKC_TRUST_TEST_BIN selects the audited executable (red replay against stubs).
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,7 +63,7 @@ fn p9_duplicate_escape(rust: &Path) {
 
 type Plant = (&'static str, fn(&Path), &'static str);
 
-const PLANTS: [Plant; 22] = [
+const PLANTS: [Plant; 24] = [
     (
         "p1",
         |r| {
@@ -275,6 +276,30 @@ const PLANTS: [Plant; 22] = [
             )
         },
         r"^ckc: trust-audit: unallowlisted escape ckc-kernel/src/k3_machine\.rs: token `external_body` .* x1$",
+    ),
+    (
+        "p23",
+        |r| {
+            replace_once(
+                r,
+                "ckc-kernel/src/contract.rs",
+                "pub fn wf_bound(k: &ckc_spec::wfm::EResource) -> (o: ckc_spec::replay::EOut)\n",
+                "pub fn wf_bound(k: &ckc_spec::wfm::EResource) -> (o: ckc_spec::replay::EOut)\n    requires\n        true,\n",
+            )
+        },
+        r"^ckc: trust-audit: ckc-kernel/src/contract\.rs: binding wf_bound states a precondition$",
+    ),
+    (
+        "p24",
+        |r| {
+            replace_once(
+                r,
+                "ckc-kernel/src/contract.rs",
+                "pub fn v1_answer(",
+                "pub fn planted_answer(",
+            )
+        },
+        r"^ckc: trust-audit: ckc-kernel/src/contract\.rs: binding v1_answer has no precondition left$",
     ),
 ];
 const METER: &str = r"^ckc: trust spec=\d+ shell=\d+ assumes=\d+ deps=ok$";

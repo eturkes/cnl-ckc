@@ -223,6 +223,13 @@ fn mutate(t: &Path, name: &str) {
             b"# Project operations\n\n",
             b"# Project operations\n\n- Run /home/fixture/x.\n",
         ),
+        "agent-law-sign" => replace(
+            t,
+            ".claude/rules/ops.md",
+            b"# Project operations\n",
+            "# Project operations ⇒ x\n".as_bytes(),
+        ),
+        "agent-law-filler" => replace(t, "README.md", b"# cnl-ckc\n", b"# A Robust cnl-ckc\n"),
         "agent-law-queue" => append(
             t,
             ".agent/queue.md",
@@ -522,8 +529,8 @@ fn check_mutant_battery() {
     let cy = count("formula-cycle-");
     assert_eq!(
         rows.len() - files - c1 - dq - cy,
-        63,
-        "tests/check-mutants legacy row count"
+        65,
+        "tests/check-mutants repository row count"
     );
     assert_eq!(dq, 3, "tests/check-mutants derived-entity plant count");
     assert_eq!(cy, 4, "tests/check-mutants formula-cycle plant count");
