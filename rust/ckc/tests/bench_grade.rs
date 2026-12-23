@@ -17,7 +17,7 @@ const DONE: &str = "Finished with result: success\nrc=0\n";
 const SYSTEMD: &str = "Finished with result: x\nMain processes terminated with: code=";
 const OOM: &str = "Finished with result: oom-kill\nrc=1\n";
 const TIMEOUT: &str = "Finished with result: timeout\nrc=1\n";
-const NODE: &str = "bsc-fastnode inactive";
+const NODE: &str = "1 unit inactive";
 const OTHER: &str = "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f";
 const CHECKS: [(&str, &str); 4] = [
     ("clean", "ok"),
@@ -654,7 +654,7 @@ fn the_series_states_its_own_conditions() {
         } else {
             "changed"
         };
-        for said in [vague, "none inactive", "bsc-fastnode running", ""] {
+        for said in [vague, "0 unit inactive", "1 unit running", ""] {
             s.record(said, name);
             let (rc, text) = s.grade(None);
             assert_eq!(rc, VOID, "{name}: {text}");

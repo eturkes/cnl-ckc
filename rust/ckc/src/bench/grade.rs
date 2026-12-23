@@ -12,8 +12,9 @@ const BUDGET_B: u64 = 32_000_000_000;
 const RATIO: f64 = 2.0;
 const CAPSULE: &str = "memory 34359738368 swap 0 cpus 2-3,6-7 prolog 2-3,6-7";
 const SHIELD: &str = "0-1,4-5";
-// What the series must record about itself; the user's node stands still from start to end.
-const NODE: &str = "bsc-fastnode inactive";
+// What the series must record about itself; the host's one resident node stands still from start to
+// end (contract sb2 D5; its name stays on the host).
+const NODE: &str = "1 unit inactive";
 const CHECKS: [(&str, &str); 4] = [
     ("clean", "ok"),
     ("paused", NODE),

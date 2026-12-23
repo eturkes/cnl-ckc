@@ -3,7 +3,7 @@
 #   tools/sb-series run <root> <runs> [<id>...]   every row (or the named ones) of
 #     bench/sb/acceptance/series.tsv in order, from a clean tree; <root> = the checkout the frozen
 #     instances' paths are relative to; <runs> = a new directory. SB_PAUSE = user units stopped for
-#     the series' length.
+#     the series' length (the record holds their number: a name is the host's own).
 #   tools/sb-series shield|unshield <dir>         a run's own start + stop commands
 # Each run = one system unit as the caller's user in its own slice on CPUs 2 3 6 7, 32 GiB without
 # swap. Its start command puts every other top-level slice + scope on CPUs 0 1 4 5, its stop command
@@ -80,13 +80,14 @@ digests() {
   sums=$(sha256sum "$ckc" "$(readlink -f -- "$(command -v swipl)")" | cut -d' ' -f1 | paste -sd' ')
   printf 'ckc %s\tswipl %s' "${sums% *}" "${sums#* }"
 }
-# The units of SB_PAUSE as systemd reads them now; the grade names the one that must stand still.
+# The units of SB_PAUSE as systemd reads them now; the grade asks for one that stands still.
 state() {
-  local u word=inactive
+  local u n=0 word=inactive
   for u in ${SB_PAUSE:-}; do
+    n=$((n + 1))
     [[ $(systemctl --user is-active "$u") == inactive ]] || word=running
   done
-  printf '%s %s' "${SB_PAUSE:-none}" "$word"
+  printf '%s unit %s' "$n" "$word"
 }
 back() {
   sudo -n systemctl stop sb2-awake || true
@@ -98,6 +99,10 @@ series() {
   cd "$repo"
   [[ -x $ckc ]] || die "no release build"
   [[ -z $(git status --porcelain) ]] || die "the tree is not clean"
+  # systemd reads a unit that does not exist as inactive.
+  for u in ${SB_PAUSE:-}; do
+    [[ $(systemctl --user show -p LoadState --value "$u") == loaded ]] || die "SB_PAUSE: no such unit"
+  done
   mkdir "$runs"
   say commit "$(git rev-parse HEAD)"
   say clean ok
