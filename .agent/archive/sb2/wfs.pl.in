@@ -1,0 +1,69 @@
+% The well-founded model of one composition, read in SWI-Prolog with every \+ G rewritten to tnot over a
+% tabled goal (the rewrite of tests/consumer/wfs.pl.in, with outer variables alone): the oracle of the
+% excluded patient's list (p11.md beside this file states the command).
+% Prints: undefined <n> | facts <n> | load_s | model_s. The out file holds the unconditional answers.
+:- use_module(library(apply)).
+:- use_module(library(readutil)).
+:- dynamic(naf_key/1).
+naf_key(0).
+
+inds([guideline_schema_version/1, guideline_document/4, guideline_entity/4, guideline_cardinality/5, guideline_event/3, guideline_arg/4, guideline_pp/4, guideline_property/4, guideline_operator/3, guideline_interval/6, guideline_recurrence/4, guideline_frequency/5, guideline_order/4, guideline_recurrence_window/7, guideline_range/3, guideline_grade/5, guideline_preference/4, guideline_qualifier/4, guideline_unit/3, guideline_exclusion/1, guideline_supersession/4, guideline_evaluation_date/1]).
+
+main :-
+    current_prolog_flag(argv, Av), ( append(_, ['--'|As], Av) -> true ; As = Av ), As = [Schema, List, Out],
+    inds(Is),
+    forall(member(I, Is), ( (multifile user:I), (discontiguous user:I), (dynamic user:I) )),
+    forall(member(I, Is), (table user:I)),
+    dynamic(user:'$naf'/2), (table user:'$naf'/2),
+    keyed_setup,
+    load_files(user:Schema, [silent(true)]),
+    get_time(T0),
+    setup_call_cleanup(open(List, read, S, [encoding(utf8)]), load_list(S), close(S)),
+    get_time(T1),
+    findall(G-D, (member(N/A, Is), functor(G, N, A), call_delays(user:G, D)), L0),
+    findall(G, (member(G-D, L0), D == true), Raw), sort(Raw, Model),
+    findall(G, (member(G-D, L0), D \== true), U0), sort(U0, U),
+    get_time(T2),
+    length(U, NU), length(Model, NM),
+    LS is T1 - T0, MS is T2 - T1,
+    naf_key(K),
+    format("undefined ~w~nfacts ~w~nnaf_goals_named ~w~nload_s ~3f~nmodel_s ~3f~n", [NU, NM, K, LS, MS]),
+    setup_call_cleanup(open(Out, write, O, [encoding(utf8), newline(posix)]),
+        forall(member(T, Model), ( write_term(O, T, [quoted(true), ignore_ops(true), numbervars(true), character_escapes(true)]), write(O, '.'), nl(O) )), close(O)).
+
+load_list(S) :- read_line_to_string(S, L), ( L == end_of_file -> true ; ( L == "" -> true ; rd(L) ), load_list(S) ).
+rd(P) :-
+    setup_call_cleanup(open(P, read, S, [encoding(utf8)]),
+        ( repeat, read_term(S, T, [module(user)]), ( T == end_of_file -> ! ; add(T), fail ) ), close(S)).
+add((:- _)) :- !.
+add(T) :-
+    ( T = (H :- B0) -> naf(B0, H, B) ; H = T, B = true ),
+    ( keyed(H, K) -> true ; K = H ),
+    ( B == true -> assertz(user:K) ; assertz(user:(K :- B)) ).
+
+% Every \+ G of the body: a lone ground tabled goal → tnot of itself, else tnot of a named auxiliary over the
+% variables G shares with the rest of the clause.
+naf(B0, H, B) :- conj(B0, Gs), rest(Gs, Gs, H, Bs), join(Bs, B).
+conj((A, B), Gs) :- !, conj(A, X), conj(B, Y), append(X, Y, Gs).
+conj(G, [G]).
+join([G], G) :- !.
+join([G|Gs], (G, R)) :- join(Gs, R).
+rest([], _, _, []).
+rest([\+ G|Gs], All, H, [N|Bs]) :- !,
+    ( ground(G), G = guideline_exclusion(_) -> N = tnot(user:G)
+    ; selectchk_same(\+ G, All, Others), term_variables(H-Others, Vo), term_variables(G, Vg),
+      include(shared(Vo), Vg, Vs),
+      retract(naf_key(K0)), K is K0 + 1, assertz(naf_key(K)),
+      assertz(user:('$naf'(K, Vs) :- G)), N = tnot(user:'$naf'(K, Vs)) ),
+    rest(Gs, All, H, Bs).
+rest([G|Gs], All, H, [G|Bs]) :- rest(Gs, All, H, Bs).
+selectchk_same(X, [Y|Ys], Ys) :- X == Y, !.
+selectchk_same(X, [Y|Ys], [Y|Zs]) :- selectchk_same(X, Ys, Zs).
+shared(Vs, V) :- member(X, Vs), X == V, !.
+
+keyed(guideline_arg(C,I,N,V), kd_arg(K,C,I,N,V)) :- key(I, K).
+keyed(guideline_cardinality(C,I,U,R,N), kd_card(K,C,I,U,R,N)) :- key(I, K).
+key(I, K) :- ( nonvar(I), I = '$guideline_id'(A, B, S, L, _), ground(A-B-S-L) -> term_hash(k(A,B,S,L), K) ; atomic(I) -> K = I ; true ).
+keyed_setup :- dynamic(user:kd_arg/5), dynamic(user:kd_card/6),
+    assertz(user:(guideline_arg(C,I,N,V) :- key(I,K), kd_arg(K,C,I,N,V))),
+    assertz(user:(guideline_cardinality(C,I,U,R,N) :- key(I,K), kd_card(K,C,I,U,R,N))).

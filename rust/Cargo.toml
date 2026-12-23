@@ -20,3 +20,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_keep_ghost)", "cfg(v
 # optimized 10–19 s. Debug assertions + overflow checks keep their dev defaults.
 [profile.dev.package.ckc-kernel]
 opt-level = 3
+# `ckc bench run` hashes its own executable: a debug build (65 MB) takes 12 s unoptimized.
+[profile.dev.package.sha2]
+opt-level = 3

@@ -1,431 +1,393 @@
-// Contract `sb` D1/D6/P3: measurement shell; outcomes name benchmark results only.
-mod config;
-mod execute;
-mod procfs;
-mod report;
-mod serve;
-mod sink;
-
-use super::stats::Random;
-use config::Config;
-use execute::{Invocation, Ledger, Phase};
-use procfs::{Sampler, State};
+// `ckc bench run <root> <instance dir> <calls> <work dir>` (contract sb2 D1 + D2): the library path a
+// program embeds, one `contract::wf_load` beside one SWI-Prolog process in the producer's serve
+// mode, then one `contract::wf_call` a request. `ckc bench cold <root> <instance dir> <kind>
+// <work dir>`: the command `ckc v1 model` over the same documents. Both start in the repository
+// root (`<root>` = the checkout the instance's paths are relative to) + print one log line a step,
+// which `ckc bench grade` reads.
+use super::plan::{self, Call, Part};
+use super::{generate::identity_frame, procfs};
+use crate::check::process::locate_swipl;
+use crate::model_cli::{PRODUCER, producer};
+use crate::trust::sha256_hex;
+use ckc_kernel::{EAsk, ESrc, EWarm, EWfOutcome, contract};
+use std::fmt::Display;
 use std::fs::{self, File};
-use std::io::Write;
-use std::os::unix::fs::DirBuilderExt;
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf, absolute};
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-type Result<T> = std::result::Result<T, String>;
-fn ns(duration: Duration) -> u64 {
-    u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
-}
-fn field(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('\t', "\\t")
-        .replace('\r', "\\r")
-        .replace('\n', "\\n")
-}
-struct Plan {
-    run: usize,
-    block: u64,
-    order: usize,
-    arm: &'static str,
-    directory: PathBuf,
-    composition: PathBuf,
-    query: PathBuf,
-}
-struct RunRow {
-    run: usize,
-    // The plan's query file name: summaries + ratios group by it (warm mode calls several).
-    query: String,
-    block: u64,
-    order: usize,
-    arm: &'static str,
-    outcome: &'static str,
-    reason: String,
-    wall: u64,
-    load: u64,
-    scored: Option<u64>,
-    sink_end: Option<u64>,
-    teardown: u64,
-    sink_uncertainty: Option<u64>,
-    cpu: f64,
-    peak_rss: u64,
-    hwm_sum: u64,
-    // Warm calls: Σ terminal HWM of the resident roster + the call's other processes + the
-    // producer's exact peak (serve.rs); None = a process absent at the boundary or no report.
-    memory_bound: Option<u64>,
-    // Warm calls: the request write + the answer or failure, UNIX ns; None = never attempted
-    // (a lost server's later calls) or cold mode.
-    request_unix: Option<u128>,
-    end_unix: Option<u128>,
-    producer_rc: Option<i32>,
-    checker_rc: Option<i32>,
-    output_bytes: Option<u64>,
-    output_hash: Option<String>,
-}
-fn plan(config: &Config) -> Result<Vec<Plan>> {
-    let mut random = Random::new(config.seed);
-    let mut plan = Vec::new();
-    for block in 1..=config.blocks {
-        let mut arms = vec![("target", config.target.clone())];
-        if let Some(baseline) = &config.paired {
-            arms.push(("baseline", baseline.clone()));
-            if random.below(2) == 1 {
-                arms.swap(0, 1);
-            }
-        }
-        // Warm mode calls every query per arm in each block; the arm order stays randomized.
-        let mut order = 0;
-        for (arm, directory) in arms {
-            let composition = directory
-                .join("composition.tsv")
-                .canonicalize()
-                .map_err(|e| format!("{}: {e}", directory.display()))?;
-            for name in &config.queries {
-                let query = config.named_query(name, &directory)?;
-                if !composition.is_file() || !query.is_file() {
-                    return Err("composition + query must be regular files".to_owned());
-                }
-                order += 1;
-                plan.push(Plan {
-                    run: plan.len() + 1,
-                    block,
-                    order,
-                    arm,
-                    directory: directory.clone(),
-                    composition: composition.clone(),
-                    query,
-                });
-            }
-        }
-    }
-    // Sparse replay keeps each kept block's draw from the full plan (one draw per block from
-    // block 1): a replacement repeats its original's arm order + run numbers.
-    if let Some(only) = &config.only {
-        plan.retain(|entry| only.contains(&entry.block));
-    }
-    Ok(plan)
-}
-fn query_name(entry: &Plan) -> String {
-    entry
-        .query
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-struct Work(PathBuf);
-impl Drop for Work {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+const SAMPLE: Duration = Duration::from_millis(5);
+
+// The end of a run that is not complete: rc 2 = the harness's own trouble, 3 = the producer's, 4 =
+// the knowledge base's refusal.
+struct Stop(u8, String);
+impl<E: Display> From<E> for Stop {
+    fn from(e: E) -> Self {
+        Self(2, e.to_string())
     }
 }
-fn private_directory(path: &Path) -> Result<()> {
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(path)
-        .map_err(|e| format!("{}: {e}", path.display()))
+type Run<T> = Result<T, Stop>;
+
+pub(super) fn warm(args: &[String]) -> ExitCode {
+    logged(args, warm_run)
 }
-fn publish(work: &Path, destination: &Path, verified: bool) -> Result<Vec<PathBuf>> {
-    let mut entries = fs::read_dir(work)
-        .map_err(|e| e.to_string())?
-        .collect::<std::io::Result<Vec<_>>>()
-        .map_err(|e| e.to_string())?;
-    entries.retain(|entry| verified || entry.file_name().to_string_lossy().ends_with(".stderr"));
-    entries.sort_by_key(|entry| (entry.file_name() == "answers.txt", entry.file_name()));
-    for entry in &entries {
-        let path = destination.join(entry.file_name());
-        if path.exists() {
-            return Err(format!(
-                "subprocess product collides with {}",
-                path.display()
-            ));
-        }
-    }
-    let mut published: Vec<PathBuf> = Vec::new();
-    let result = (|| {
-        for entry in entries {
-            let path = destination.join(entry.file_name());
-            fs::rename(entry.path(), &path).map_err(|e| e.to_string())?;
-            published.push(path);
-        }
-        fs::remove_dir_all(work).map_err(|e| e.to_string())
-    })();
-    if let Err(error) = result {
-        for path in &published {
-            if path.is_dir() {
-                let _ = fs::remove_dir_all(path);
-            } else {
-                let _ = fs::remove_file(path);
-            }
-        }
-        return Err(error);
-    }
-    Ok(published)
+pub(super) fn cold(args: &[String]) -> ExitCode {
+    logged(args, cold_run)
 }
-fn run_one(config: &Config, entry: &Plan, ticks: f64) -> Result<(RunRow, Ledger, State)> {
-    let origin = Instant::now();
-    let mut ledger = Ledger::new(ticks);
-    let directory = config.out.join(format!("run-{:06}", entry.run));
-    private_directory(&directory)?;
-    let work = Work(directory.join(".work"));
-    private_directory(&work.0)?;
-    let sampler = Sampler::start(origin, config.period)?;
-    let mut phases: Vec<Phase> = Vec::new();
-    let mut row = RunRow {
-        run: entry.run,
-        query: query_name(entry),
-        block: entry.block,
-        order: entry.order,
-        arm: entry.arm,
-        outcome: "verified",
-        reason: String::new(),
-        wall: 0,
-        load: 0,
-        scored: None,
-        sink_end: None,
-        teardown: 0,
-        sink_uncertainty: None,
-        cpu: 0.0,
-        peak_rss: 0,
-        hwm_sum: 0,
-        memory_bound: None,
-        request_unix: None,
-        end_unix: None,
-        producer_rc: None,
-        checker_rc: None,
-        output_bytes: None,
-        output_hash: None,
+
+fn logged(args: &[String], run: fn(&Instance, &str, &Path) -> Run<usize>) -> ExitCode {
+    // Before any input is read: a log without this line never started.
+    println!("start\t{}", std::process::id());
+    let end = match args {
+        [root, dir, what, work] => Instance::read(Path::new(root), Path::new(dir))
+            .and_then(|i| run(&i, what, &absolute(work)?)),
+        _ => {
+            Err("usage: ckc bench <run|cold> <root> <instance dir> <calls|kind> <work dir>".into())
+        }
     };
-    let mut detail = String::new();
-    let mut closed_sink = None;
-    let stages = if let Some(command) = &config.orchestrator {
-        vec![("orchestrator", command)]
-    } else {
-        vec![("producer", &config.producer), ("checker", &config.checker)]
+    let (rc, why) = match end {
+        Ok(n) => (0, format!("complete {n}")),
+        Err(Stop(rc, why)) => (rc, line(&why)),
     };
-    for (role, command) in stages {
-        if origin.elapsed() >= config.deadline {
-            row.outcome = "indeterminate";
-            row.reason = "deadline".to_owned();
-            break;
-        }
-        let invocation = Invocation {
-            role,
-            command,
-            composition: &entry.composition,
-            query: &entry.query,
-            work: &work.0,
-        };
-        let stage = match execute::spawn(config, invocation, origin, &sampler, &mut ledger, ticks) {
-            Ok(stage) => stage,
-            Err(error) => {
-                row.outcome = "indeterminate";
-                row.reason = role.to_owned();
-                detail = error;
-                break;
-            }
-        };
-        if role == "producer" {
-            row.producer_rc = Some(stage.rc);
-        } else {
-            row.checker_rc = Some(stage.rc);
-        }
-        if let Some(reason) = stage.reason {
-            row.outcome = "indeterminate";
-            row.reason = reason.to_owned();
-            break;
-        }
-        if stage.rc != 0 {
-            row.outcome = if matches!(role, "checker" | "orchestrator") && stage.rc == 1 {
-                "refused"
-            } else {
-                "indeterminate"
-            };
-            row.reason = role.to_owned();
-            break;
-        }
-        if let Some(error) = &stage.sink_error {
-            row.outcome = "indeterminate";
-            row.reason = "sink-report".to_owned();
-            detail = error.clone();
-            break;
-        }
-        if let Some(sink) = &stage.sink {
-            row.sink_end = Some(sink.at);
-            row.sink_uncertainty = Some(sink.uncertainty);
-            closed_sink = Some((sink.bytes, sink.sha256.clone()));
-        }
-        match execute::phases(&work.0, &stage) {
-            Ok(reported) => {
-                row.load = row
-                    .load
-                    .checked_add(
-                        reported
-                            .iter()
-                            .filter(|p| p.kind == "load")
-                            .map(|p| p.wall)
-                            .sum::<u64>(),
-                    )
-                    .ok_or("load duration overflow")?;
-                phases.extend(reported);
-            }
-            Err(error) => {
-                row.outcome = "indeterminate";
-                row.reason = "phase-report".to_owned();
-                detail = error;
-                break;
-            }
-        }
-        if matches!(role, "producer" | "orchestrator")
-            && ["model.txt", "certificate.txt"]
-                .iter()
-                .any(|name| !work.0.join(name).is_file())
-        {
-            row.outcome = "indeterminate";
-            row.reason = "producer-output".to_owned();
-            break;
-        }
-    }
-    if row.outcome == "verified" {
-        execute::trace(
-            &work.0,
-            origin,
-            "controller",
-            "answer_sink_digest_begin",
-            None,
-        )?;
-        let stdout = work.0.join("checker.stdout");
-        let (size, hash) = if let Some(sink) = closed_sink {
-            sink
-        } else {
-            report::digest(&stdout)?
-        };
-        row.output_bytes = Some(size);
-        row.output_hash = Some(hash);
-        let certificate_size = fs::metadata(work.0.join("certificate.txt"))
-            .map_err(|e| e.to_string())?
-            .len();
-        let model_facts = report::model_lines(&work.0.join("model.txt"))?;
-        let processes = if config.orchestrator.is_some() { 1 } else { 2 };
-        let counter = format!(
-            "kind\tname\tvalue\nlogical\tmodel_lines\t{model_facts}\nlogical\tcertificate_bytes\t{certificate_size}\nlogical\toutput_bytes\t{size}\nruntime\tphase_processes\t{processes}\n"
-        );
-        report::write(&work.0.join("harness-counters.tsv"), counter)?;
-        if config.orchestrator.is_none() {
-            fs::rename(stdout, work.0.join("answers.txt")).map_err(|e| e.to_string())?;
-        }
-        execute::trace(&work.0, origin, "controller", "answer_sink_renamed", None)?;
-    }
-    if execute::capped(&work.0, config.size_bytes)? {
-        row.outcome = "indeterminate";
-        row.reason = "size".to_owned();
-    }
-    if origin.elapsed() >= config.deadline {
-        row.outcome = "indeterminate";
-        row.reason = "deadline".to_owned();
-    }
-    execute::trace(&work.0, origin, "controller", "sampler_finish_begin", None)?;
-    let state = sampler.finish();
-    execute::trace(&work.0, origin, "controller", "sampler_finish_end", None)?;
-    if let Some(error) = &state.error {
-        row.outcome = "indeterminate";
-        row.reason = "sampler".to_owned();
-        detail = error.clone();
-    } else if state.peak_rss > config.memory_bytes || state.peak_single_hwm > config.memory_bytes {
-        row.outcome = "indeterminate";
-        row.reason = "memory".to_owned();
-    }
-    execute::trace(&work.0, origin, "controller", "publish_begin", None)?;
-    let published = publish(&work.0, &directory, row.outcome == "verified")?;
-    execute::trace(&work.0, origin, "controller", "publish_end", None)?;
-    if origin.elapsed() >= config.deadline {
-        row.outcome = "indeterminate";
-        row.reason = "deadline".to_owned();
-        for path in published {
-            if !path
-                .file_name()
-                .is_some_and(|n| n.to_string_lossy().ends_with(".stderr"))
-            {
-                if path.is_dir() {
-                    fs::remove_dir_all(path)
-                } else {
-                    fs::remove_file(path)
-                }
-                .map_err(|e| e.to_string())?;
-            }
-        }
-    }
-    execute::trace(&work.0, origin, "controller", "scored_wall_end", None)?;
-    row.wall = ns(origin.elapsed());
-    ledger.gap(row.wall);
-    row.teardown = row.sink_end.map_or(0, |sink| row.wall.saturating_sub(sink));
-    row.cpu = ledger.intervals.iter().map(|r| r.cpu).sum();
-    row.peak_rss = state.peak_rss;
-    row.hwm_sum = state.processes.values().map(|r| r.hwm).sum();
-    if row.outcome == "verified" {
-        row.scored = Some(
-            row.sink_end
-                .unwrap_or(row.wall)
-                .checked_sub(row.load)
-                .ok_or("load exceeds complete sink endpoint")?,
-        );
-    } else {
-        row.output_bytes = None;
-        row.output_hash = None;
-    }
-    report::per_run(&directory, &ledger, &phases, &state)?;
-    if !detail.is_empty() {
-        report::write(
-            &directory.join("diagnostic.txt"),
-            format!("{}\n", field(&detail)),
-        )?;
-    }
-    Ok((row, ledger, state))
+    println!("end\t{why}");
+    ExitCode::from(rc)
 }
-fn campaign(config: Config) -> Result<bool> {
-    let plan = plan(&config)?;
-    if config.serve.is_some() {
-        let rows = serve::campaign(&config, &plan)?;
-        return finish(&config, &rows);
-    }
-    let ticks = report::ticks()?;
-    private_directory(&config.out)?;
-    report::metadata(&config, &plan, ticks)?;
-    let mut raw = File::create(config.out.join("runs.tsv")).map_err(|e| e.to_string())?;
-    raw.write_all(report::RUN_HEADER.as_bytes())
-        .map_err(|e| e.to_string())?;
-    let mut rows = Vec::new();
-    for entry in &plan {
-        let (row, ledger, state) = run_one(&config, entry, ticks)?;
-        raw.write_all(report::run_row(&row, &ledger, &state, ns(config.period)).as_bytes())
-            .map_err(|e| e.to_string())?;
-        raw.flush().map_err(|e| e.to_string())?;
-        rows.push(row);
-    }
-    finish(&config, &rows)
+fn line(text: &str) -> String {
+    text.trim().replace(['\t', '\n'], " ")
 }
-fn finish(config: &Config, rows: &[RunRow]) -> Result<bool> {
-    report::summary(config, rows)?;
-    let verified = rows.iter().filter(|r| r.outcome == "verified").count();
-    let refused = rows.iter().filter(|r| r.outcome == "refused").count();
-    eprintln!(
-        "ckc: bench: {verified} verified, {refused} refused, {} indeterminate; {}",
-        rows.len() - verified - refused,
-        config.out.display()
+
+struct Instance {
+    dir: PathBuf,
+    // Every document in load order; the instance's own patient = those that no copy holds.
+    all: Vec<PathBuf>,
+    own: Vec<PathBuf>,
+}
+impl Instance {
+    fn read(root: &Path, dir: &Path) -> Run<Self> {
+        let (root, dir) = (absolute(root)?, absolute(dir)?);
+        let list = plan::text(&dir.join("composition.tsv"))?;
+        let names = list
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'));
+        let mut files = Vec::new();
+        let (mut all, mut own) = (Vec::new(), Vec::new());
+        for name in names {
+            let path = root.join(name);
+            let bytes = fs::read(&path).map_err(|e| format!("{name}: {e}"))?;
+            files.push((name, bytes.len() as u64, sha256_hex(&bytes)));
+            if !name.contains("/copies/") {
+                own.push(path.clone());
+            }
+            all.push(path);
+        }
+        if own.is_empty() || own.len() == all.len() {
+            return Err("an instance = documents under /copies/ + a patient's".into());
+        }
+        let schema = contract::schema_file();
+        let composition = identity_frame(
+            (schema.len() as u64, &sha256_hex(&schema)),
+            files.iter().map(|(n, size, sha)| (*n, *size, sha.as_str())),
+        );
+        let name = dir.file_name().unwrap_or_default().to_string_lossy();
+        println!("instance\t{name}\t{composition}\t{}", files.len());
+        Ok(Self { dir, all, own })
+    }
+    fn question(&self, kind: &str) -> Option<PathBuf> {
+        let file = || self.dir.join(format!("queries/{kind}.pl"));
+        (kind != "model").then(file)
+    }
+}
+
+// A consumer world of the test suite as the compiler writes a document: its own first line in place
+// of the fixture's comment.
+fn world(name: &str) -> Run<Vec<u8>> {
+    let text = plan::text(Path::new(&format!("tests/consumer/{name}.pl.in")))?;
+    let body = text.lines().skip_while(|l| l.starts_with('%'));
+    let head = format!(
+        "% {name}.pl compiled from ACE by ace_to_pl; regenerate via ckc compile; do not edit.\n"
     );
-    Ok(verified == rows.len())
+    Ok(body.fold(head, |t, l| t + l + "\n").into_bytes())
 }
-pub fn run(args: &[String]) -> ExitCode {
-    match Config::parse(args).and_then(campaign) {
-        Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => ExitCode::from(1),
-        Err(error) => {
-            eprintln!("ckc: bench: {}", field(&error));
-            ExitCode::from(2)
+
+fn harness() -> Run<PathBuf> {
+    let swipl = locate_swipl().ok_or("no swipl")?.canonicalize()?;
+    let sha = |p: &Path| fs::read(p).map(|b| sha256_hex(&b));
+    let own = sha(Path::new("/proc/self/exe"))?;
+    println!("harness\tckc {own}\tswipl {}", sha(&swipl)?);
+    Ok(swipl)
+}
+
+struct Prolog {
+    child: Child,
+    to: Option<ChildStdin>,
+    from: BufReader<ChildStdout>,
+}
+impl Prolog {
+    fn start(swipl: &Path, work: &Path) -> Run<Self> {
+        let mut command = producer(swipl, work, "serve");
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let from = BufReader::new(child.stdout.take().ok_or("no stdout")?);
+        let to = child.stdin.take();
+        Ok(Self { child, to, from })
+    }
+    fn ask(&mut self, request: &str) -> Run<()> {
+        let to = self.to.as_mut().ok_or("no stdin")?;
+        let sent = to.write_all(request.as_bytes()).and_then(|()| to.flush());
+        sent.map_err(|e| Stop(3, format!("producer {e}")))?;
+        self.ready()
+    }
+    fn ready(&mut self) -> Run<()> {
+        let mut reply = String::new();
+        self.from.read_line(&mut reply)?;
+        match reply.as_str() {
+            "ok\n" => Ok(()),
+            "" => Err(Stop(3, "producer ended".into())),
+            _ => Err(Stop(3, format!("producer {}", line(&reply)))),
         }
     }
+    fn stop(&mut self) -> Run<()> {
+        drop(self.to.take());
+        match self.child.wait()? {
+            s if s.success() => Ok(()),
+            s => Err(Stop(3, format!("producer {s}"))),
+        }
+    }
+}
+impl Drop for Prolog {
+    fn drop(&mut self) {
+        self.child.kill().ok();
+        self.child.wait().ok();
+    }
+}
+
+// Live memory of the kernel's process + of SWI-Prolog's, read every 5 ms: the largest sum since the
+// last `take` + each one's own maximum over the run.
+struct Sampler {
+    stop: Arc<AtomicBool>,
+    sum: Arc<AtomicU64>,
+    own: Arc<[AtomicU64; 2]>,
+    thread: JoinHandle<()>,
+}
+impl Sampler {
+    fn start(read: impl Fn() -> [(u64, u64); 2] + Send + 'static) -> Self {
+        let stop = Arc::<AtomicBool>::default();
+        let sum = Arc::<AtomicU64>::default();
+        let own = Arc::<[AtomicU64; 2]>::default();
+        let at = (stop.clone(), sum.clone(), own.clone());
+        let thread = std::thread::spawn(move || {
+            while !at.0.load(SeqCst) {
+                let now = read();
+                at.1.fetch_max(now[0].0 + now[1].0, SeqCst);
+                at.2[0].fetch_max(now[0].1, SeqCst);
+                at.2[1].fetch_max(now[1].1, SeqCst);
+                std::thread::sleep(SAMPLE);
+            }
+        });
+        Self {
+            stop,
+            sum,
+            own,
+            thread,
+        }
+    }
+    fn take(&self) -> u64 {
+        self.sum.swap(0, SeqCst)
+    }
+    fn end(self) {
+        self.stop.store(true, SeqCst);
+        self.thread.join().ok();
+        let [kernel, prolog] = [0, 1].map(|i| self.own[i].load(SeqCst));
+        println!("memory\t{kernel}\t{prolog}");
+    }
+}
+
+fn outcome(o: &EWfOutcome) -> String {
+    let said = |x: &ckc_kernel::EOut| line(&String::from_utf8_lossy(&x.err));
+    match o {
+        EWfOutcome::Verified(n) => format!("verified {n}"),
+        EWfOutcome::Admitted => "admitted".into(),
+        EWfOutcome::Refused(x) => format!("refused {}", said(x)),
+        EWfOutcome::Indeterminate(x) => format!("indeterminate {}", said(x)),
+        EWfOutcome::Input(_) => "input".into(),
+    }
+}
+
+fn warm_run(instance: &Instance, spec: &str, work: &Path) -> Run<usize> {
+    let calls = plan::calls(spec)?;
+    let swipl = harness()?;
+    fs::create_dir_all(work.join("answers"))?;
+    fs::write(work.join("producer.pl"), PRODUCER)?;
+    fs::write(work.join("schema.pl"), contract::schema_file())?;
+    for name in ["cancer", "minor"] {
+        fs::write(work.join(format!("{name}.pl")), world(name)?)?;
+    }
+    println!("host\t{}", procfs::host());
+    let started = Instant::now();
+    let knowledge = instance.all.iter().filter(|p| !instance.own.contains(p));
+    let mut paths = String::from("schema.pl\n");
+    let mut docs = Vec::new();
+    for p in knowledge {
+        paths.push_str(p.to_str().ok_or("a path is not UTF-8")?);
+        paths.push('\n');
+        docs.push(fs::read(p)?);
+    }
+    fs::write(work.join("paths"), paths)?;
+    let mut prolog = Prolog::start(&swipl, work)?;
+    let (me, other) = (std::process::id(), prolog.child.id());
+    println!("capsule\t{}", procfs::capsule(other));
+    let sampler = Sampler::start(move || [procfs::memory(me), procfs::memory(other)]);
+    let mut kernel =
+        contract::wf_load(&docs).map_err(|o| Stop(4, format!("load {}", outcome(&o))))?;
+    drop(docs);
+    let kernel_s = started.elapsed().as_secs_f64();
+    prolog.ready()?;
+    let ready_s = started.elapsed().as_secs_f64();
+    println!("ready\t{ready_s:.3}\t{kernel_s:.3}\t{}", sampler.take());
+    println!("host\t{}", procfs::host());
+    for (i, call) in calls.iter().enumerate() {
+        kernel = one(instance, call, i, work, kernel, &mut prolog, &sampler)?;
+        // The host's state after each kind of call.
+        if calls.get(i + 1).is_none_or(|c| c.kind != call.kind) {
+            println!("host\t{}", procfs::host());
+        }
+    }
+    prolog.stop()?;
+    sampler.end();
+    // After the clocks: the bytes each closed file holds.
+    for i in 0..calls.len() {
+        digest(work, i)?;
+    }
+    Ok(calls.len())
+}
+
+// One request. Its clock runs from the first byte of the patient's facts read to the accepted
+// answer in its closed file; the producer's removal of a call's facts +
+// tables falls into that clock or into the next call's.
+fn one(
+    instance: &Instance,
+    call: &Call,
+    i: usize,
+    work: &Path,
+    kernel: EWarm,
+    prolog: &mut Prolog,
+    sampler: &Sampler,
+) -> Run<EWarm> {
+    let patient = match call.patient {
+        "own" => instance.own.clone(),
+        name => vec![work.join(format!("{name}.pl"))],
+    };
+    let question = instance.question(call.kind);
+    let (answer, list) = (work.join(format!("answers/{i}")), work.join("list"));
+    let tasks = ["thread-self".to_string(), prolog.child.id().to_string()];
+    let before = tasks.each_ref().map(|t| procfs::waited(t));
+    sampler.take();
+    let started = Instant::now();
+    let facts = patient
+        .iter()
+        .map(fs::read)
+        .collect::<Result<Vec<_>, _>>()?;
+    let asked = question.as_ref().map(fs::read).transpose()?;
+    let sha = asked.as_ref().map(|q| sha256_hex(q)).unwrap_or_default();
+    let mut request = format!("{}\t", list.display());
+    if let Some(q) = &question {
+        request += &q.to_string_lossy();
+    }
+    request = request + "\t" + &sha;
+    for p in &patient {
+        request = request + "\t" + &p.to_string_lossy();
+    }
+    prolog.ask(&(request + "\n"))?;
+    let prolog_s = started.elapsed().as_secs_f64();
+    let given = fs::read(&list).map_err(|e| Stop(3, format!("producer list: {e}")))?;
+    let ask = match asked {
+        None => EAsk::Model(given),
+        Some(q) => EAsk::Answers(ESrc::Bytes(q), sha.into_bytes(), given),
+    };
+    let (kernel, said) = contract::wf_call(kernel, &facts, &Vec::new(), &ask);
+    let check_s = started.elapsed().as_secs_f64() - prolog_s;
+    if let (EWfOutcome::Verified(_), EAsk::Model(b) | EAsk::Answers(_, _, b)) = (&said, &ask) {
+        File::create_new(&answer)?.write_all(b)?;
+    }
+    let call_s = started.elapsed().as_secs_f64();
+    let after = tasks.each_ref().map(|t| procfs::waited(t));
+    let part = match call.part {
+        Part::Reset => "reset",
+        Part::First => "first",
+        Part::Graded => "graded",
+    };
+    println!(
+        "call\t{i}\t{}\t{}\t{part}\t{prolog_s:.9}\t{check_s:.9}\t{call_s:.9}\t{:.9}\t{}\t{}",
+        call.kind,
+        call.patient,
+        after[0] - before[0] + after[1] - before[1],
+        sampler.take(),
+        outcome(&said)
+    );
+    Ok(kernel)
+}
+
+fn digest(work: &Path, i: usize) -> Run<()> {
+    let path = work.join(format!("answers/{i}"));
+    if path.exists() {
+        println!("digest\t{i}\t{}", sha256_hex(&fs::read(&path)?));
+        fs::remove_file(&path)?;
+    }
+    Ok(())
+}
+
+// One process a question, every document read + checked anew.
+fn cold_run(instance: &Instance, kind: &str, work: &Path) -> Run<usize> {
+    let swipl = harness()?;
+    fs::create_dir_all(work.join("answers"))?;
+    // `v1 model` reads a row's payload cell + asks nothing of its content.
+    let payload = work.join("payload");
+    fs::write(&payload, "\n")?;
+    let rows = instance
+        .all
+        .iter()
+        .map(|p| format!("{}\t{}\n", p.display(), payload.display()));
+    let manifest = work.join("manifest.tsv");
+    fs::write(&manifest, rows.collect::<String>())?;
+    println!("host\t{}", procfs::host());
+    let mut command = Command::new("/proc/self/exe");
+    command
+        .args(["v1", "model"])
+        .arg(&manifest)
+        .args(instance.question(kind));
+    command.env("SWIPL", &swipl).stdin(Stdio::null());
+    command.stdout(File::create_new(work.join("answers/0"))?);
+    let errors = work.join("errors");
+    command.stderr(File::create(&errors)?);
+    let started = Instant::now();
+    let mut child = command.spawn()?;
+    let pid = child.id();
+    println!("capsule\t{}", procfs::capsule(pid));
+    let sampler = Sampler::start(move || {
+        let below = procfs::children(pid).into_iter().map(procfs::memory);
+        let sum = |a: (u64, u64), b: (u64, u64)| (a.0 + b.0, a.1 + b.1);
+        [procfs::memory(pid), below.fold((0, 0), sum)]
+    });
+    let status = child.wait()?;
+    let call_s = started.elapsed().as_secs_f64();
+    let said = match status.code() {
+        Some(0) => "verified 0".to_string(),
+        _ => line(&format!("{status} {}", plan::text(&errors)?)),
+    };
+    println!(
+        "call\t0\t{kind}\town\tcold\t0\t0\t{call_s:.9}\t0\t{}\t{said}",
+        sampler.take()
+    );
+    println!("host\t{}", procfs::host());
+    sampler.end();
+    if status.success() {
+        digest(work, 0)?;
+    }
+    Ok(1)
 }

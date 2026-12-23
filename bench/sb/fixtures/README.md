@@ -1,6 +1,6 @@
 # SB1 source fixtures
 
-Contract = `.agent/contracts/sb.md`; source constraints/excerpts = `bench/sb/annex/`. These are benchmark inputs, not KB additions or treatment advice. `cases.tsv` = 19 document inputs; `values.tsv` = exact selections, intake mappings + unresolved limits. P-adult preserves the four sentences in the consumer fixture; the consumer wrapper stays unchanged.
+Contract = `.agent/archive/contracts/sb.md`; source constraints/excerpts = `bench/sb/annex/`. These are benchmark inputs, not KB additions or treatment advice. `cases.tsv` = 19 document inputs; `values.tsv` = exact selections, intake mappings + unresolved limits. P-adult preserves the four sentences in the consumer fixture; the consumer wrapper stays unchanged.
 
 ## Reproduction
 

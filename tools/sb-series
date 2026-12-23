@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# The x100 acceptance series on the reference machine (contract sb2 D5), graded by `ckc bench grade`.
+#   tools/sb-series run <root> <runs> [<id>...]   every row (or the named ones) of
+#     bench/sb/acceptance/series.tsv in order, from a clean tree; <root> = the checkout the frozen
+#     instances' paths are relative to; <runs> = a new directory. SB_PAUSE = user units stopped for
+#     the series' length.
+#   tools/sb-series shield|unshield <dir>         a run's own start + stop commands
+# Each run = one system unit as the caller's user in its own slice on CPUs 2 3 6 7, 32 GiB without
+# swap. Its start command puts every other top-level slice + scope on CPUs 0 1 4 5, its stop command
+# restores them (systemd runs that one after a failed start too), so a lost caller leaves no shield
+# up. A run's directory: run.log (the harness's lines), run.err, unit.txt (systemd's words, then
+# rc=<n>), shield.tsv (how many slices + scopes stood outside, their CPU sets: no names); the checks
+# the grade requires: <runs>/series.tsv.
+set -euo pipefail
+usage() {
+  sed -n '2,8p' "$0" >&2
+  exit 2
+}
+die() {
+  printf 'sb-series: %s\n' "$1" >&2
+  exit 2
+}
+slice=sb2.slice
+targets() {
+  local d
+  for d in /sys/fs/cgroup/*.slice /sys/fs/cgroup/*.scope; do
+    [[ ! -d $d || $d == */$slice ]] || printf '%s\n' "${d##*/}"
+  done
+}
+stamp() {
+  local t n=0 sets
+  sets=$(for t in $(targets); do cat "/sys/fs/cgroup/$t/cpuset.cpus.effective" || echo NA; done)
+  n=$(wc -l <<<"$sets")
+  printf '%s\t%s\t%s\n' "$2" "$n" "$(sort -u <<<"$sets" | paste -sd' ')" >>"$1/shield.tsv"
+}
+allowed() { systemctl show "$1" -p AllowedCPUs --value; }
+allow() { sudo -n systemctl set-property --runtime "$1" AllowedCPUs="$2"; }
+remember() {
+  local t
+  for t in $(targets); do printf '%s\t%s\n' "$t" "$(allowed "$t")"; done >"$1/cpus-before"
+}
+restore() {
+  local t was
+  while IFS=$'\t' read -r t was; do
+    # A target whose owner set its CPUs anew meanwhile keeps them.
+    [[ -d /sys/fs/cgroup/$t && $(allowed "$t") == "0-1 4-5" ]] || continue
+    # An empty property alone leaves the cpuset restricted: every CPU first.
+    [[ -n $was ]] || allow "$t" "$(cat /sys/devices/system/cpu/online)"
+    allow "$t" "$was"
+  done <"$1/cpus-before"
+}
+shield() {
+  local t
+  remember "$1"
+  for t in $(targets); do allow "$t" "0 1 4 5"; done
+  stamp "$1" shielded
+}
+unshield() {
+  stamp "$1" final
+  restore "$1"
+}
+unit() {
+  local dir=$runs/$1 mode=run what=$4 rc=0
+  [[ $2 != cold ]] || { mode=cold; what=${4%%:*}; }
+  mkdir "$dir"
+  {
+    sudo -n systemd-run --expand-environment=no --collect --wait --unit="sb2-$1" --slice="$slice" \
+      --uid="$(id -u)" --gid="$(id -g)" --working-directory="$repo" -E "PATH=$PATH" -E "HOME=$HOME" \
+      -p MemoryMax=32G -p MemorySwapMax=0 -p "CPUAffinity=2 3 6 7" -p RuntimeMaxSec=14400 \
+      -p "ExecStartPre=$self shield $dir" -p "ExecStopPost=$self unshield $dir" \
+      -p "StandardOutput=file:$dir/run.log" -p "StandardError=file:$dir/run.err" \
+      "$ckc" bench "$mode" "$root" "$root/rust/target/bench/sb1-frozen/$3" "$what" "$dir/work" || rc=$?
+    printf 'rc=%s\n' "$rc"
+  } >"$dir/unit.txt" 2>&1
+  rm -rf "$dir/work" "$dir/cpus-before"
+}
+say() { printf '%s\t%s\n' "$1" "$2" | tee -a "$runs/series.tsv"; }
+digests() {
+  local sums
+  sums=$(sha256sum "$ckc" "$(readlink -f -- "$(command -v swipl)")" | cut -d' ' -f1 | paste -sd' ')
+  printf 'ckc %s\tswipl %s' "${sums% *}" "${sums#* }"
+}
+# The units of SB_PAUSE as systemd reads them now; the grade names the one that must stand still.
+state() {
+  local u word=inactive
+  for u in ${SB_PAUSE:-}; do
+    [[ $(systemctl --user is-active "$u") == inactive ]] || word=running
+  done
+  printf '%s %s' "${SB_PAUSE:-none}" "$word"
+}
+back() {
+  sudo -n systemctl stop sb2-awake || true
+  restore "$runs" || true
+  [[ ${#paused[@]} == 0 ]] || systemctl --user start "${paused[@]}"
+}
+series() {
+  local id role instance calls a v u
+  cd "$repo"
+  [[ -x $ckc ]] || die "no release build"
+  [[ -z $(git status --porcelain) ]] || die "the tree is not clean"
+  mkdir "$runs"
+  say commit "$(git rev-parse HEAD)"
+  say clean ok
+  say harness "$(digests)"
+  remember "$runs"
+  paused=()
+  for u in ${SB_PAUSE:-}; do
+    ! systemctl --user -q is-active "$u" || paused+=("$u")
+  done
+  trap back EXIT
+  sudo -n systemd-run --collect --unit=sb2-awake systemd-inhibit --what=sleep:handle-lid-switch \
+    --who=sb-series --why="acceptance series" --mode=block sleep 43200
+  [[ ${#paused[@]} == 0 ]] || systemctl --user stop "${paused[@]}"
+  say paused "$(state)"
+  while IFS=$'\t' read -r id role instance calls <&3; do
+    [[ $id != \#* && ( $# == 0 || " $* " == *" $id "* ) ]] || continue
+    for a in "$id" "${id}r"; do
+      printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$a" "$instance"
+      unit "$a" "$role" "$instance" "$calls"
+      v=0
+      "$ckc" bench grade "$runs" "$a" || v=$?
+      [[ $v == 3 ]] || break
+    done
+  done 3<bench/sb/acceptance/series.tsv
+  say held "$(state)"
+  if grep -qxF "harness"$'\t'"$(digests)" "$runs/series.tsv"; then say same ok; else say same changed; fi
+  v=0
+  "$ckc" bench grade "$runs" >"$runs/report.md" || v=$?
+  tail -n 1 "$runs/report.md"
+  return "$v"
+}
+self=$(readlink -f -- "$0")
+repo=$(readlink -f -- "${self%/*}/..")
+ckc=$repo/rust/target/release/ckc
+case ${1:-} in
+  shield | unshield)
+    [[ $# == 2 ]] || usage
+    "$1" "$2"
+    ;;
+  run)
+    [[ $# -ge 3 ]] || usage
+    root=$(readlink -f -- "$2")
+    runs=$(readlink -f -- "$3")
+    series "${@:4}"
+    ;;
+  *) usage ;;
+esac

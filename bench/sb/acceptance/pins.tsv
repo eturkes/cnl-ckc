@@ -1,0 +1,17 @@
+# instance	what	sha256	count (documents | facts)
+# composition = the run manifest's identity (sha256 over the framed schema + documents in load order) of an instance in contract dc's shape; model:<patient> = a list that no `union` row of annex/run-manifest.tsv holds
+F1a-g001-s0-dc	composition	fd585e3bdcb449bd911d273577deaf8fd1adbcddf380ed62fde4204985dc29f8	493
+F1b-g100-s1-dc	composition	b390bbf231b2a5503f0a32e09ae1e8d46a1750aba20fe212076bdff3a020d4d3	49201
+F1a-g100-s1-dc	composition	0b98e2b83b95ef28ddc863b69026e4bf1ef8c11f792ab20079ca001db2cc55da	49201
+F2-g100-s1-dc	composition	1b02f682848081f2ce77a8ada7bcb0039a58400fb1d80a6d6c6b3ac72250fcd6	49211
+F3-g100-s1-dc	composition	17999d48adfa8fc078f11044913ae26d2fac84d58059428582866dc1e6517aa6	49214
+F4-g100-s1-dc	composition	3616f0ec3473a6b3e1e22335769e22cb98b28c095b1a48280fad2988efa443de	49203
+F4-g100-s1-f4-l2-dc	composition	6f1b051f04fb932d32731125f8e73da58eb9594e13fe44cac442ceabe5cae7c9	49202
+F5a-g100-s1-dc	composition	a5b180e68740f3baef0454648f4268ff05ab34534952816f7820ad0f6876cd29	49201
+F5b-g100-s1-dc	composition	0d116446761f30ed8e40d8c37f7e2131fdd4aff4ca7a7777d98ab3f8ca6c70ea	49201
+F5c-g100-s1-dc	composition	f49e2bf140b79e7c6b3cdcf9e67db035e407a05e24caded40ea1e5425f1a32eb	49201
+MX-g100-s1-dc	composition	40f5d3198aa950a170566a5d78103f6e2f4b280b61cb4f70b3f5ad3ad2f65c17	49214
+MX-g100-s1-mx-key-dc	composition	fbfba33d97d99c5c498faeb86d1a66d7ad4c455398024b3641fd9ba013b48108	49214
+MX-g100-s1-mx-shard-dc	composition	675ec9046113c040ca7dbd0a1f5529bb36a650ecfe01b55bdcbeda5549746e9c	49213
+MX-g100-s1-mx-bridge-b4-dc	composition	c9ad934f909feb8066857292aa8845605bd626f660d449e890399ace7fd2dbed	49213
+F1a-g100-s1-dc	model:cancer	05e52bbf83a2cb8e417f3e65202008659c558b297952c056bc53314e6df7b20c	624478

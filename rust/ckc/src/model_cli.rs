@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-const PRODUCER: &[u8] = include_bytes!("../prolog/model_producer.pl");
+pub(crate) const PRODUCER: &[u8] = include_bytes!("../prolog/model_producer.pl");
 // Contract wfc § Values.
 const DEADLINE_S: u64 = 1800;
 const LIMITS: [&str; 2] = ["--stack-limit=8g", "--table-space=12g"];
@@ -253,18 +253,12 @@ fn produce(rows: &[ERow], ask: Option<(&str, &str)>) -> Result<Vec<u8>, EOut> {
     if probe.status.is_none_or(|s| s.code() != Some(0)) || !version_guard(&probe.out) {
         return Err(contract::wf_producer(&EProducerKind::Version));
     }
-    let mut producer = Command::new(&swipl);
-    producer
-        .args(["-q", "-f", "none", "-F", "none"])
-        .args(LIMITS)
-        .args(["-s", "producer.pl", "-g", "ckc_model_main", "-t", "halt(9)"])
-        .args(["--", "once", "paths", "list"])
-        .env("LC_ALL", "C.UTF-8")
-        .current_dir(&scratch);
+    let mut once = producer(&swipl, &scratch, "once");
+    once.arg("list");
     if let Some((_, sha)) = ask {
-        producer.args(["question.pl", sha]);
+        once.args(["question.pl", sha]);
     }
-    let ran = supervise(&mut producer).map_err(|()| missing())?;
+    let ran = supervise(&mut once).map_err(|()| missing())?;
     if let Some(kind) = failure(&ran) {
         return Err(contract::wf_producer(&kind));
     }
@@ -277,6 +271,18 @@ fn produce(rows: &[ERow], ask: Option<(&str, &str)>) -> Result<Vec<u8>, EOut> {
         Some(Ok(given)) => given.ok_or_else(protocol),
         _ => Err(row("ckc: producer: cannot read output")),
     }
+}
+
+// The program over `<dir>`'s producer.pl + paths, in one of its modes (contract wfc D11).
+pub(crate) fn producer(swipl: &Path, dir: &Path, mode: &str) -> Command {
+    let mut c = Command::new(swipl);
+    c.args(["-q", "-f", "none", "-F", "none"])
+        .args(LIMITS)
+        .args(["-s", "producer.pl", "-g", "ckc_model_main", "-t", "halt(9)"])
+        .args(["--", mode, "paths"])
+        .env("LC_ALL", "C.UTF-8")
+        .current_dir(dir);
+    c
 }
 
 // The call's files under short names: no byte of a path reaches Prolog.
