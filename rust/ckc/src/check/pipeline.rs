@@ -134,6 +134,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         Some("release-manifest") if args.len() == 1 => super::pipeline_release::run(),
         Some("compile") if args.len() == 2 => super::pipeline_emit::compile(&args[1]),
         Some("queries") if args.len() == 2 => super::pipeline_emit::queries(&args[1]),
+        Some("obligations") if args.len() == 3 => super::documents::obligations(&args[1], &args[2]),
         Some("align") if args.len() == 3 => align(&args[1], &args[2]),
         Some("review-manifest") if args.len() == 2 => {
             guideline_path(&args[1], false).and_then(|p| review(&p, true))
@@ -152,6 +153,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             match args.first().map(String::as_str) {
                 Some("compile") => "expected: ckc compile <guideline-id>",
                 Some("queries") => "expected: ckc queries <guideline-id>",
+                Some("obligations") => "expected: ckc obligations <guideline-id> <dir>",
                 Some("align") => "expected: ckc align <guideline-id> <docid>",
                 Some("review-manifest") => "expected: ckc review-manifest <guideline-id>",
                 Some("derive-review-manifest") => {

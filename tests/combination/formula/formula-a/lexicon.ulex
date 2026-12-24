@@ -1,0 +1,3 @@
+noun_sg(dosage,dosage,neutr).
+noun_pl('oxycodone-milligrams','oxycodone-milligram',neutr).
+noun_pl('MME-units','MME-unit',neutr).

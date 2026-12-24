@@ -52,7 +52,8 @@ pub(super) fn check(g: &Guideline) -> Result {
             text: corpus_text(&g.pl(id), "formula-cycle")?,
         })
     });
-    let formulas = scan(&sources.collect::<Result<Vec<_>>>()?)?;
+    let formulas = scan(&sources.collect::<Result<Vec<_>>>()?)
+        .map_err(|why| violation("formula-cycle", why))?;
     println!(
         "ckc: formula-cycles ok {} {formulas} formula clauses",
         name(&g.path)
@@ -61,8 +62,8 @@ pub(super) fn check(g: &Guideline) -> Result {
 }
 
 // The number of formula clauses in a composition none of whose formula conditions reaches its own
-// sentence.
-pub(super) fn scan(sources: &[Source]) -> Result<usize> {
+// sentence | the first one that does.
+pub(super) fn scan(sources: &[Source]) -> std::result::Result<usize, String> {
     let mut clauses = Vec::new();
     for (doc, src) in sources.iter().enumerate() {
         for (n, line) in src.text.split('\n').enumerate() {
@@ -96,12 +97,9 @@ pub(super) fn scan(sources: &[Source]) -> Result<usize> {
             .iter()
             .any(|g| matches!(g, Goal::Plain(T::C(f, _)) if f == "guideline_unit"))
         {
-            return Err(violation(
-                "formula-cycle",
-                format!(
-                    "{path}:{}: a formula condition holds a time quantity",
-                    c.line
-                ),
+            return Err(format!(
+                "{path}:{}: a formula condition holds a time quantity",
+                c.line
             ));
         }
         let Some(own) = &c.own else { continue };
@@ -112,13 +110,10 @@ pub(super) fn scan(sources: &[Source]) -> Result<usize> {
                 .map(|k| format!("{}:{}", sources[clauses[*k].doc].doc, clauses[*k].line))
                 .collect();
             steps.dedup();
-            return Err(violation(
-                "formula-cycle",
-                format!(
-                    "{path}:{}: a formula condition reaches its own sentence (:{at}) through {}",
-                    c.line,
-                    steps.join(" → ")
-                ),
+            return Err(format!(
+                "{path}:{}: a formula condition reaches its own sentence (:{at}) through {}",
+                c.line,
+                steps.join(" → ")
             ));
         }
     }
@@ -612,11 +607,8 @@ mod tests {
             text: text.into(),
         }
     }
-    fn line(r: Result<usize>) -> String {
-        match r {
-            Ok(n) => format!("ok {n}"),
-            Err(f) => String::from_utf8(f.out).unwrap(),
-        }
+    fn line(r: std::result::Result<usize, String>) -> String {
+        r.map_or_else(|why| why, |n| format!("ok {n}"))
     }
 
     #[test]
@@ -626,7 +618,7 @@ mod tests {
             assert_eq!(
                 line(scan(&[chain(edges, true)])),
                 format!(
-                    "ckc: formula-cycle: d.pl:1: a formula condition reaches its own sentence (:1) through {}\n",
+                    "d.pl:1: a formula condition reaches its own sentence (:1) through {}",
                     steps.join(" → ")
                 ),
                 "{edges} edges"

@@ -188,6 +188,8 @@ installed copy came from that archive.
 ```sh
 ckc compile <guideline-id>          # ACE → Prolog (+ guidelines/schema.pl)
 ckc queries <guideline-id>          # query/answer/trace artifacts
+ckc obligations <guideline-id> <dir>  # proof obligations + their manifest
+ckc v1 combination-check <manifest> # documents of several guidelines together
 ckc check                           # corpus acceptance gate
 ckc check guideline <guideline-id>  # its part for one guideline
 ckc check combination <id>…         # its part that spans all guidelines
@@ -1807,6 +1809,71 @@ over 100 guidelines, one question took 7.0 minutes and one list took 7.6
 minutes, with up to 11 GB of memory. All these numbers come from one
 test series on one computer. `bench/sb/acceptance/report.md` lists every
 run.
+
+### Combining guidelines
+
+The checks of one guideline do not cover several guidelines together. A
+fact or a rule of one guideline can change what another guideline derives:
+
+- A rule with the condition `does not provably` stops when another
+  guideline states what the condition denies.
+- A rule can make an entity, for example a test. A condition of another
+  guideline then reads that entity as one of its own.
+- Two rules of two guidelines can make a loop that neither guideline has
+  alone.
+
+A program that combines guidelines must therefore check its own set of
+documents. The check has two steps.
+
+**Step 1, once for each set of documents, without a patient.** Write the
+proof obligations of each guideline, join the manifests, and check the
+set. Run the commands in the root directory of the repository, because a
+manifest names the documents from there.
+
+```sh
+ckc obligations <guideline-id> <dir>    # one time for each guideline
+cat <dir-1>/manifest <dir-2>/manifest > <manifest>
+ckc v1 combination-check <manifest>
+```
+
+`ckc obligations` compiles each document of a guideline again and refuses
+a document that differs from the committed one. It writes the proof
+payload of each document and the file `manifest` into `<dir>`, which must
+be new or empty. You can remove the row of a document that your program
+does not load.
+
+`combination-check` makes four checks and prints one line for each
+result. Every check runs, whatever the others report.
+
+| Check | A line other than `ok` means |
+|---|---|
+| `recursion` | `refused`: `ckc v1 recursion-check` refuses the set. `ckc v1 model` then refuses it for every patient. |
+| `aggregate` | `found`: a proof obligation of one document no longer holds in the set. The line names the first such obligation. |
+| `formula-cycles` | `found`: a condition of a formula can reach the result of the same formula. Plain search without tabling can then run without end. |
+| `derived-entities` | `found`: a document makes an entity whose noun the conditions of a guideline read. The line names the document, its sentence, the noun, the guideline and the number of documents that read the noun. |
+
+A row in the file `audit/derived-entities.tsv` of a guideline states that
+its own conditions read an entity by design. Such a row covers the
+conditions of that guideline alone.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | every line is `ok` |
+| 1 | at least one line is `refused` or `found` |
+| 2 | a manifest, a document or a payload is not usable; stdout is empty |
+| 3 | no verdict: a check reached a limit |
+
+A `refused` line stops the combination. A `found` line is a report, and a
+person must decide. Some of these changes are correct: negation as failure
+reads the whole set, so a new fact can end a statement that was true
+without it.
+
+**Step 2, for each patient.** Add the facts of the patient to the set and
+run `ckc v1 model` (section "Verified statements"). Leave the patient out
+of step 1. When a patient meets an exclusion, the recommendations of that
+guideline stop. Their obligations then fail, and this is correct.
+
+Do step 1 again when you add, remove or replace a document.
 
 ## Operating
 

@@ -182,6 +182,7 @@ pub fn run(args: &[String]) -> ExitCode {
         [mode, m] if mode == "aggregate-check" || mode == "recursion-check" => {
             run_mode(mode, m, None)
         }
+        [mode, m] if mode == "combination-check" => crate::check::combination::run(m),
         [mode, m, q] if mode == "answer" => run_mode(mode, m, Some(q)),
         [mode, m, q, a] if mode == "trace" => run_trace(m, q, a, None),
         [mode, m, q, a, t] if mode == "trace-check" => run_trace(m, q, a, Some(t)),
@@ -190,7 +191,7 @@ pub fn run(args: &[String]) -> ExitCode {
         [mode, m, list] if mode == "model-check" => crate::model_cli::check(m, list),
         _ => {
             eprintln!(
-                "usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl> | ckc v1 model <manifest> [<query.pl>] | ckc v1 model-check <manifest> <model>"
+                "usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check|combination-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl> | ckc v1 model <manifest> [<query.pl>] | ckc v1 model-check <manifest> <model>"
             );
             ExitCode::from(2)
         }

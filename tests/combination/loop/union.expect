@@ -1,0 +1,4 @@
+ckc: recursion refused negative_cycle([edge(clause('loop-a-1',2),naf(2,0),clause('loop-b-1',2),neg),edge(clause('loop-b-1',2),item(2),clause('loop-a-1',2),pos)])
+ckc: aggregate found obligation_failed('loop-a-1',1,variant(1))
+ckc: formula-cycles ok 0 formula clauses
+ckc: derived-entities ok

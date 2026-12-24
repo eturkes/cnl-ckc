@@ -1,0 +1,4 @@
+ckc: recursion ok 3 documents 9 rule clauses
+ckc: aggregate ok 3 documents 3 obligations
+ckc: formula-cycles ok 0 formula clauses
+ckc: derived-entities found entity-a-1 S1 test: documents of guidelines/entity-b that read it: 1

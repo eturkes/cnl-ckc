@@ -1,7 +1,7 @@
 use super::common::*;
 use super::front::{Arg, Front, Program};
 use super::memo::Sample;
-use super::{inventories::Guideline, par, process, queries, text};
+use super::{inventories, inventories::Guideline, par, pipeline, process, queries, text};
 use std::path::{Path, PathBuf};
 pub(super) fn compile(
     front: &Front,
@@ -151,6 +151,24 @@ fn document(
     process::write(&payload, &first)?;
     load(&committed)?;
     Ok((committed, payload))
+}
+// `ckc obligations <guideline-id> <dir>`: each document's checked proof payload + the aggregate
+// manifest that joins them to the committed documents, for a combination of guidelines (contract cmb).
+pub(super) fn obligations(gid: &str, dir: &str) -> Result {
+    let g = inventories::collect(&pipeline::guideline_path(gid, false)?)?;
+    let dir = Path::new(dir);
+    let refused = |e: std::io::Error| fail("obligations", format!("{}: {e}", show(dir)));
+    if !dir.is_dir() {
+        std::fs::create_dir_all(dir).map_err(refused)?;
+    } else if std::fs::read_dir(dir).map_err(refused)?.next().is_some() {
+        return Err(fail("obligations", format!("not empty: {}", show(dir))));
+    }
+    let scratch = process::Scratch::new()?;
+    let front = Front::open(&scratch, process::swipl()?)?;
+    let pairs = par::map(&g.docids, |id| document(&front, &g, dir, id))?;
+    write_manifest(&dir.join("manifest"), &pairs)?;
+    println!("ckc: obligations ok {gid} {} documents", pairs.len());
+    Ok(())
 }
 pub(super) fn check(scratch: &process::Scratch, front: &Front, g: &Guideline) -> Result {
     let payload_dir = scratch.0.join("payloads");

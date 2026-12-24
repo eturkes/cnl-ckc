@@ -1,0 +1,4 @@
+ckc: recursion ok 2 documents 4 rule clauses
+ckc: aggregate ok 2 documents 2 obligations
+ckc: formula-cycles ok 0 formula clauses
+ckc: derived-entities ok

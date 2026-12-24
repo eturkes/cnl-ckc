@@ -16,6 +16,7 @@ mod text;
 
 mod adjudication;
 mod adjudication_fixtures;
+pub(crate) mod combination;
 mod corpus;
 mod coverage;
 mod cycle;

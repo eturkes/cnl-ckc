@@ -18,7 +18,7 @@ use std::{
     process::Command,
 };
 
-pub const USAGE: &str = "usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl> | ckc v1 model <manifest> [<query.pl>] | ckc v1 model-check <manifest> <model>\n";
+pub const USAGE: &str = "usage: ckc v1 <check|render> <pl> | ckc v1 <aggregate-check|recursion-check|combination-check> <manifest> | ckc v1 answer <manifest> <query.pl> | ckc v1 trace <manifest> <query.pl> <answers.pl> | ckc v1 trace-check <manifest> <query.pl> <answers.pl> <traces.pl> | ckc v1 model <manifest> [<query.pl>] | ckc v1 model-check <manifest> <model>\n";
 const KNOB_ERR: &str = "ckc: CKC_MODEL_DEADLINE_S: not a positive decimal integer";
 const SHAPE: &str = "guideline_event(actual,f(X),see) :- guideline_event(actual,a,see)";
 const SAFETY: &str = "guideline_event(actual,X,see) :- guideline_event(actual,a,see)";

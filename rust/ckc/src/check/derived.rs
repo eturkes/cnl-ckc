@@ -1,6 +1,7 @@
 use super::common::*;
 use super::inventories::Guideline;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 // Derived-entity scan (corpus.md Derived referents; user rulings "Fund here, then cut" + "Fold
 // into SKO"): an actual-context entity that a document derives (rule head) or asserts (fact)
 // is a witness for every condition that reads its noun — a rule makes a fresh one per match —
@@ -11,33 +12,44 @@ const TABLE: &str = "audit/derived-entities.tsv";
 const HEADER: &str = "# format: docid\tsentence\tnoun\tclass\treason";
 const HEAD: &str = "guideline_entity(actual,'$guideline_id'(product,";
 const READ: &str = "guideline_entity(actual,";
-type Entity = (String, u32, String);
+pub(super) type Entity = (String, u32, String);
 
-pub(super) fn check(g: &Guideline) -> Result {
-    let mut made = BTreeSet::new();
-    let mut readers: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-    for id in &g.docids {
-        let src = corpus_text(&g.pl(id), "derived-entity")?;
-        for line in src.split('\n') {
+// The entities a set of documents makes + the documents whose conditions read each noun.
+#[derive(Default)]
+pub(super) struct Scan<'a> {
+    pub made: BTreeSet<Entity>,
+    readers: BTreeMap<String, BTreeSet<&'a str>>,
+}
+impl<'a> Scan<'a> {
+    pub fn add(&mut self, id: &'a str, text: &str) {
+        for line in text.split('\n') {
             if let Some(e) = line.strip_prefix(HEAD).and_then(head) {
-                made.insert(e);
+                self.made.insert(e);
             }
             if let Some((_, body)) = line.split_once(" :- ") {
                 for noun in reads(body) {
-                    readers.entry(noun).or_default().insert(id);
+                    self.readers.entry(noun).or_default().insert(id);
                 }
             }
         }
     }
-    let read_by = |(doc, _, noun): &Entity| {
-        readers
-            .get(noun)
-            .map_or(0, |r| r.iter().filter(|d| **d != doc).count())
-    };
-    let flagged: BTreeSet<Entity> = made.into_iter().filter(|e| read_by(e) > 0).collect();
-    let rows = table(g)?;
+    // The other documents that read an entity's noun.
+    pub fn readers(&self, (doc, _, noun): &Entity) -> impl Iterator<Item = &'a str> {
+        let read = self.readers.get(noun).into_iter().flatten().copied();
+        read.filter(move |d| *d != doc.as_str())
+    }
+}
+
+pub(super) fn check(g: &Guideline) -> Result {
+    let mut scan = Scan::default();
+    for id in &g.docids {
+        scan.add(id, &corpus_text(&g.pl(id), "derived-entity")?);
+    }
+    let read_by = |e: &Entity| scan.readers(e).count();
+    let flagged: BTreeSet<&Entity> = scan.made.iter().filter(|e| read_by(e) > 0).collect();
+    let rows = table(&g.path)?;
     let rel = format!("guidelines/{}/{TABLE}", name(&g.path));
-    if let Some(e) = flagged.iter().find(|e| !rows.contains_key(*e)) {
+    if let Some(e) = flagged.iter().find(|e| !rows.contains_key(**e)) {
         return Err(violation(
             "derived-entity",
             format!(
@@ -49,7 +61,7 @@ pub(super) fn check(g: &Guideline) -> Result {
             ),
         ));
     }
-    if let Some((e, n)) = rows.iter().find(|(e, _)| !flagged.contains(*e)) {
+    if let Some((e, n)) = rows.iter().find(|(e, _)| !flagged.contains(e)) {
         return Err(violation(
             "derived-entity",
             format!(
@@ -64,6 +76,13 @@ pub(super) fn check(g: &Guideline) -> Result {
         flagged.len()
     );
     Ok(())
+}
+
+// The id of a document's record line.
+pub(super) fn document(text: &str) -> Option<&str> {
+    let mut lines = text.split('\n');
+    let record = lines.find_map(|l| l.strip_prefix("guideline_document("))?;
+    Some(record.split_once(",ace_sha256(")?.0.trim_matches('\''))
 }
 
 // `'<doc>',<S>,ref(<n>),[<vars>]),<noun>,` after HEAD.
@@ -119,13 +138,13 @@ fn atom(s: &str) -> Option<(String, &str)> {
 }
 
 // Rows keyed by entity → their 1-based line number; absent table = no rows.
-fn table(g: &Guideline) -> Result<BTreeMap<Entity, usize>> {
-    let path = g.path.join(TABLE);
+pub(super) fn table(guideline: &Path) -> Result<BTreeMap<Entity, usize>> {
+    let path = guideline.join(TABLE);
     let mut rows = BTreeMap::new();
     if !path.exists() {
         return Ok(rows);
     }
-    let rel = format!("guidelines/{}/{TABLE}", name(&g.path));
+    let rel = show(&path);
     let text = corpus_text(&path, "derived-entity")?;
     let bad =
         |n: usize, why: &str| violation("derived-entity", format!("{rel}: {why} at line {n}"));
