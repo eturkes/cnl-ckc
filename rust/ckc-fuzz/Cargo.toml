@@ -1,0 +1,106 @@
+# Coverage-guided targets over `ckc::fuzz` (contract fz; `just fuzz`, weekly), its own workspace:
+# no gate step + no product builds it, so its crates stay out of `rust/vendor`. Debug assertions +
+# overflow checks on: a wrapped sum is a finding.
+[package]
+name = "ckc-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0 WITH LLVM-exception"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+ckc = { path = "../ckc" }
+libfuzzer-sys = "=0.4.13"
+
+[profile.release]
+debug-assertions = true
+overflow-checks = true
+
+[[bin]]
+name = "answers"
+path = "fuzz_targets/answers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bench_log"
+path = "fuzz_targets/bench_log.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bench_tables"
+path = "fuzz_targets/bench_tables.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "composition"
+path = "fuzz_targets/composition.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "coverage"
+path = "fuzz_targets/coverage.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "form"
+path = "fuzz_targets/form.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ledger"
+path = "fuzz_targets/ledger.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "manifest"
+path = "fuzz_targets/manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "prolog"
+path = "fuzz_targets/prolog.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "request"
+path = "fuzz_targets/request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vocabulary"
+path = "fuzz_targets/vocabulary.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "planted"
+path = "fuzz_targets/planted.rs"
+test = false
+doc = false
+bench = false

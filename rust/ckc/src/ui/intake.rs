@@ -70,7 +70,7 @@ fn empty_evidence() -> EEvidence {
         ordinal: Vec::new(),
     }
 }
-fn coverage(bytes: &[u8], gid: &str) -> Result<(ECoverage, Vec<String>)> {
+pub(super) fn coverage(bytes: &[u8], gid: &str) -> Result<(ECoverage, Vec<String>)> {
     let s = std::str::from_utf8(bytes)
         .map_err(|_| format!("ui: viewmodel: {gid} file not UTF-8: coverage.tsv"))?;
     let mut rows = Vec::new();
@@ -173,7 +173,11 @@ fn inventory(
     }
     Ok(())
 }
-fn manifest(bytes: &[u8], gid: &str, ids: &[String]) -> Result<BTreeMap<String, EBundle>> {
+pub(super) fn manifest(
+    bytes: &[u8],
+    gid: &str,
+    ids: &[String],
+) -> Result<BTreeMap<String, EBundle>> {
     let s = std::str::from_utf8(bytes)
         .map_err(|_| format!("ui: viewmodel: {gid} file not UTF-8: audit/review-manifest.tsv"))?;
     let mut bundles = BTreeMap::new();
@@ -344,10 +348,7 @@ fn ledger(root: &Path, gid: &str, manifest: &[u8]) -> Result<ESrc> {
     }
     let bytes = fs::read(path)
         .map_err(|_| format!("ui: viewmodel: {gid} missing audit/adjudication.tsv"))?;
-    let src = match std::str::from_utf8(&bytes) {
-        Ok(_) => ESrc::Bytes(bytes),
-        Err(e) => ESrc::Bad(e.valid_up_to()),
-    };
+    let src = crate::v1_cli::src_of(bytes);
     let (bundles, issue) = ckc_kernel::contract::check_parse_manifest(
         &ESrc::Bytes(manifest.to_vec()),
         b"manifest.tsv",

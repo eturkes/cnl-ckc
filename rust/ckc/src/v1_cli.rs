@@ -51,18 +51,18 @@ fn run_file(mode: &str, path: &str) -> ExitCode {
 
 // One shell read = one ESrc (R24a): a path that is not a regular file or
 // fails to read is Missing (R18); the first invalid UTF-8 byte is Bad.
+pub(crate) fn src_of(b: Vec<u8>) -> ESrc {
+    match std::str::from_utf8(&b) {
+        Err(e) => ESrc::Bad(e.valid_up_to()),
+        Ok(_) => ESrc::Bytes(b),
+    }
+}
 pub(crate) fn read_src(path: &[u8]) -> ESrc {
     let p = OsStr::from_bytes(path);
     if !std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false) {
         return ESrc::Missing;
     }
-    match std::fs::read(p) {
-        Err(_) => ESrc::Missing,
-        Ok(b) => match std::str::from_utf8(&b) {
-            Err(e) => ESrc::Bad(e.valid_up_to()),
-            Ok(_) => ESrc::Bytes(b),
-        },
-    }
+    std::fs::read(p).map_or(ESrc::Missing, src_of)
 }
 
 // R19: rc 0 promises the exact stdout bytes, so a lost product is rc 2.

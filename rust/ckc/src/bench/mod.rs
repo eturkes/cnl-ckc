@@ -1,6 +1,7 @@
 // Scale benchmark (contracts `sb` + `sb2`): `ckc bench gen` writes the synthetic knowledge bases;
 // `run` times the library path over one of them, `cold` the command; `grade` = the acceptance
 // series' verdict.
+pub(crate) mod fuzz;
 mod generate;
 mod grade;
 mod plan;

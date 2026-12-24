@@ -332,8 +332,8 @@ swipl:
 bump-crate crate version: (_relock crate version)
 
 # Cargo runs from cwd `/` (as in `outdated`), so the vendored-source and offline configs stay out
-# without edits, under the pinned rustc whose cargo produced rust/vendor/ (one tree for both
-# workspaces). Escape rows come from member sources, which a relock leaves alone. CKC_BIN = prebuilt binary.
+# without edits, under the pinned rustc whose cargo produced rust/vendor/ (one tree for the gate's
+# two workspaces; rust/ckc-fuzz reads crates.io). Escape rows come from member sources, which a relock leaves alone. CKC_BIN = prebuilt binary.
 # Relock <crate> at <version>, revendor, re-pin trust (deps-allowlist + spec-manifest).
 _relock crate version:
     #!/usr/bin/env bash
@@ -348,7 +348,7 @@ _relock crate version:
         sed -i -E 's/^({{ crate }} = (\{ *version = )?")=[^"]*"/\1={{ version }}"/' "$toml"
     done
     n=0
-    for ws in "$R" "$R/ckc-kani-harness"; do
+    for ws in "$R" "$R/ckc-kani-harness" "$R/ckc-fuzz"; do
         grep -qx 'name = "{{ crate }}"' "$ws/Cargo.lock" || continue
         (cd / && cargo update -q --manifest-path "$ws/Cargo.toml" -p "{{ crate }}" --precise "{{ version }}")
         n=$((n + 1))
@@ -821,7 +821,7 @@ outdated:
     set -uo pipefail
     O="{{ env('CKC_OUTDATED_ROOT', ROOT) }}"; R="$O/rust"
     pins=0 drift=0 held=0 errors=0
-    for f in rust/Cargo.toml rust/Cargo.lock rust/ckc-kani-harness/Cargo.toml rust/ckc-kani-harness/Cargo.lock \
+    for f in rust/{,ckc-kani-harness/,ckc-fuzz/}Cargo.{toml,lock} \
         rust/tools.lock rust/verus.lock rust/kani.lock justfile .github/workflows/ci.yml; do
         [ -s "$O/$f" ] || { echo "outdated: missing $O/$f" >&2; exit 2; }
     done
@@ -877,7 +877,7 @@ outdated:
     # empty CARGO_HOME, so neither the vendored-source config nor a user config applies.
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
     fixable=
-    for m in Cargo.toml ckc-kani-harness/Cargo.toml; do
+    for m in {,ckc-kani-harness/,ckc-fuzz/}Cargo.toml; do
         if out=$(cd / && CARGO_HOME="$tmp/cargo" CARGO_TERM_COLOR=never RUSTUP_TOOLCHAIN="$(lockval verus.lock rustc_toolchain)" \
             cargo update --dry-run --manifest-path "$R/$m" 2>&1); then
             # A row cargo would change: `name version to <v>` (Updating, Downgrading) or
@@ -894,7 +894,7 @@ outdated:
     # cargo metadata without resolution): own `=` pins follow upstream (user ruling), so a crate
     # held only by members pinning it with `=` reports drift.
     reqs=
-    for m in Cargo.toml ckc-kani-harness/Cargo.toml; do
+    for m in {,ckc-kani-harness/,ckc-fuzz/}Cargo.toml; do
         if out=$(cd / && CARGO_HOME="$tmp/cargo" RUSTUP_TOOLCHAIN="$(lockval verus.lock rustc_toolchain)" \
             cargo metadata --format-version 1 --no-deps --offline --manifest-path "$R/$m" 2> "$tmp/err") &&
             rows=$(jq -r '.packages[] | .name as $p | .version as $v | .dependencies[] | [$p, $v, .name, .req] | @tsv' <<< "$out"); then
@@ -905,7 +905,7 @@ outdated:
     done
     # Direct dependents per locked crate: `name version dependent`; an unqualified entry
     # names the one version of that crate in its own lock (pass 1 per lock).
-    edges=$(for lock in "$R/Cargo.lock" "$R/ckc-kani-harness/Cargo.lock"; do
+    edges=$(for lock in "$R/"{,ckc-kani-harness/,ckc-fuzz/}Cargo.lock; do
         awk '
             /^\[\[package\]\]/ { n = ""; f = 0; next }
             /^name = / { n = $3; gsub(/"/, "", n); next }
@@ -936,7 +936,7 @@ outdated:
         fi
         sleep 1 # crates.io crawler policy: at most one request per second
     done < <(awk -F' = ' '$1=="name"{n=$2} $1=="version"{v=$2} $1=="source" && $2 ~ /crates\.io-index/{print n, v}' \
-        "$R/Cargo.lock" "$R/ckc-kani-harness/Cargo.lock" | tr -d '"' | sort -u)
+        "$R/"{,ckc-kani-harness/,ckc-fuzz/}Cargo.lock | tr -d '"' | sort -u)
     echo "outdated: $pins pins, $drift drift, $held held, $errors errors"
     [ "$errors" -eq 0 ] || exit 2
     [ "$drift" -eq 0 ] || exit 1
@@ -947,7 +947,62 @@ outdated:
 canary verus=(TOOLCHAIN / "verus-x86-linux/verus"):
     bash "{{ ROOT }}/rust/verus-canary/run.sh" "{{ verus }}"
 
-# Secondary bounded gate (Kani 0.68.0 over the kernel's public exec surface;
+# Coverage-guided campaigns over the byte-level readers (contract fz; network: the crates of
+# rust/ckc-fuzz's lock, checked against its checksums): <seconds> a target, one process a CPU, from the
+# committed inputs. A reader's panic, a wrapped sum, an input of 10 s or of 2 GB = rc 1 + that input in
+# base64 → its fix commits the input under rust/ckc-fuzz/corpus/<target>/, which `just test` replays.
+# Control first: the `planted` target must be caught inside the same box, else rc 2. No sanitizer:
+# the readers are safe Rust, + without one the pinned stable rustc builds the instrumentation.
+[doc("Fuzz the byte-level readers for <seconds> a target (network).")]
+fuzz seconds="300" *targets:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # cwd = the root: cargo reads .cargo/config.toml from there up, + rust/'s own points crates.io at rust/vendor.
+    cd "{{ ROOT }}"
+    F=rust/ckc-fuzz T="{{ ROOT }}/rust/target/fuzz" H=x86_64-unknown-linux-gnu
+    tc=$(awk -F'\t' '$1 == "rustc_toolchain" {print $2}' rust/verus.lock)
+    export RUSTUP_TOOLCHAIN=$tc W="$T/runs" S="{{ seconds }}" C="$PWD/$F/corpus" B="$T/$H/release"
+    [[ "$S" =~ ^[1-9][0-9]*$ ]] || { echo "fuzz: seconds: $S" >&2; exit 2; }
+    read -ra targets <<< "{{ targets }}"
+    [ "${#targets[@]}" -gt 0 ] || mapfile -t targets < <(ls "$C")
+    cargo fmt --manifest-path "$F/Cargo.toml" --check
+    cargo fetch -q --locked --manifest-path "$F/Cargo.toml"
+    cargo fuzz build --fuzz-dir "$F" --sanitizer none --target "$H" --target-dir "$T"
+    rm -rf "$W"
+    campaign() { # target, its committed inputs, its directory $W/<name>/{log,crash-…}
+        mkdir -p "$W/$3/new"
+        exec "$B/$1" "$W/$3/new" "$C/$2" -max_total_time="$S" -timeout=10 -rss_limit_mb=2048 \
+            -max_len=65536 -artifact_prefix="$W/$3/" > "$W/$3/log" 2>&1
+    }
+    # The control on every CPU: one run finds the plant after ~500,000 inputs, some only after 3,000,000.
+    pids=() found=
+    for i in $(seq "$(nproc)"); do campaign planted request "planted-$i" & pids+=($!); done
+    while [ -z "$found" ] && [ -n "$(jobs -rp)" ]; do
+        wait -n || true
+        found=$(grep -l '^planted$' "$W"/planted-*/log | head -n 1) || true
+    done
+    kill "${pids[@]}" 2> /dev/null || true
+    wait || true
+    if [ -z "$found" ]; then
+        tail -n 20 "$W/planted-1/log" >&2; echo "fuzz: the planted panic was not found in $S s" >&2; exit 2
+    fi
+    for t in "${targets[@]}"; do
+        # A `wait -n` can also return the status of a stopped control.
+        while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n || true; done
+        { rc=0; (campaign "$t" "$t" "$t") || rc=$?; echo "$rc" > "$W/$t/rc"; } &
+    done
+    wait
+    red=0
+    for t in "${targets[@]}"; do
+        echo "fuzz: $t rc $(cat "$W/$t/rc") $(grep '^#[0-9]' "$W/$t/log" | tail -n 1 | cut -c1-60)"
+        [ "$(cat "$W/$t/rc")" != 0 ] || continue
+        red=1; grep -v '^#[0-9]' "$W/$t/log" | tail -n 30
+        for f in "$W/$t/"*-*; do [ ! -f "$f" ] || { echo "input $f:"; base64 -w 0 < "$f"; echo; }; done
+    done
+    [ "$red" = 0 ] || exit 1
+    echo "gate: fuzz ok"
+
+# Secondary bounded gate (Kani over the kernel's public exec surface;
 # harnesses stay outside the Verus workspace). Bootstrap = rust/kani.lock.
 [doc("Run the Kani harnesses over the kernel's public exec surface.")]
 kani:

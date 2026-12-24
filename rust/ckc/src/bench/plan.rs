@@ -29,6 +29,8 @@ pub(super) struct Call<'a> {
 }
 
 // `<kind>:<patient>:<n>` items, comma-separated: n scheduled calls, each after one of another patient.
+// A plan holds each call, so n has a cap (contract fz: a wild count took all memory).
+const MOST: usize = 1_000;
 pub(super) fn calls(spec: &str) -> Res<Vec<Call<'_>>> {
     let mut out = Vec::new();
     for item in spec.split(',') {
@@ -42,7 +44,7 @@ pub(super) fn calls(spec: &str) -> Res<Vec<Call<'_>>> {
             "cancer" => ["minor", "own"],
             _ => return Err(bad()),
         };
-        if n == 0 || !["model", "q-one", "q-patient"].contains(&kind) {
+        if n == 0 || n > MOST || !["model", "q-one", "q-patient"].contains(&kind) {
             return Err(bad());
         }
         for i in 0..n {

@@ -70,13 +70,13 @@ fn line(reader: &mut impl BufRead) -> std::io::Result<Vec<u8>> {
     }
     Ok(bytes)
 }
-enum Parsed {
+pub(super) enum Parsed {
     Closed,
     Request(ERequest),
     Answered(Outcome),
 }
-fn parse(timed: Timed<'_>, config: &Config) -> std::io::Result<Parsed> {
-    let mut reader = BufReader::new(timed);
+pub(super) fn parse(stream: impl Read, config: &Config) -> std::io::Result<Parsed> {
+    let mut reader = BufReader::new(stream);
     let request_line = line(&mut reader)?;
     if request_line.is_empty() {
         return Ok(Parsed::Closed);

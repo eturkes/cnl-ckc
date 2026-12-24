@@ -1,0 +1,3 @@
+# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256
+# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.
+d	fcdae5523d123d3077967d0c32b07311e2b4e0ef62130f0488f14a3d279bd5a7	2279f6b0b390c1afd2f4031eba639c0e1a6f5c39414d1b7b6255772b7fbe6f9b	dce73d165511d4ddcb3af657904a26eca648508d87dc33320cf625805f0194e7	09ca702c9f0aa80dcde69912e48a4b26703b94c6c701e8f44a058eb14e537892	448b941237758326fb85574cba3734e79e117c7485fccefaf002e320136d81be

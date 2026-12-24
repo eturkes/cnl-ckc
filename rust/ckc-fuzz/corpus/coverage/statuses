@@ -1,0 +1,8 @@
+# format: id<TAB>file<TAB>page<TAB>section<TAB>status
+# status: ace(<docid>) | restates(<id>) | uncovered(<class>: <one-clause reason>) | pending
+# uncovered classes: heading | process | external | aim | descriptive | notice | inexpressible
+# ids: box3-extraction regions=B3-01..B3-16 in file order; other regions retain S<page>-<seq>; page=physical PDF page
+r1	source/a.txt	1	Introduction > Scope	ace(d)
+r2	source/a.txt	2	-	restates(r1)
+r3	source/a.txt	2	-	uncovered(heading: a title)
+r4	source/a.txt	3	-	pending

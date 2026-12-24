@@ -161,17 +161,19 @@ struct Calibration {
     inputs: Vec<PathBuf>,
 }
 fn table(path: &Path, columns: usize) -> Result<Vec<Vec<String>>, String> {
-    let text = string(path)?;
+    cells(&string(path)?, columns, &path.display().to_string())
+}
+pub(super) fn cells(text: &str, columns: usize, name: &str) -> Result<Vec<Vec<String>>, String> {
     let mut rows = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let fields: Vec<String> = line.split('\t').map(str::to_owned).collect();
         if fields.len() != columns || fields.iter().any(String::is_empty) {
-            return Err(format!("annex {} row {} shape", path.display(), index + 1));
+            return Err(format!("annex {name} row {} shape", index + 1));
         }
         rows.push(fields);
     }
     if rows.len() < 2 {
-        return Err(format!("annex {} has no parameters", path.display()));
+        return Err(format!("annex {name} has no parameters"));
     }
     Ok(rows)
 }
@@ -785,8 +787,11 @@ pub(super) fn identity_frame<'a>(
     digest(&framed)
 }
 fn manifest(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    pairs_of(&string(path)?)
+}
+pub(super) fn pairs_of(text: &str) -> Result<BTreeMap<String, String>, String> {
     let mut rows = BTreeMap::new();
-    for line in string(path)?.lines() {
+    for line in text.lines() {
         let (key, value) = line.split_once('\t').ok_or("manifest row shape")?;
         if key.is_empty()
             || value.is_empty()

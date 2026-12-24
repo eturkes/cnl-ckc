@@ -1,0 +1,38 @@
+# id	role	instance	calls (`<kind>:<patient>:<n>`: n scheduled calls, each after one of another patient)
+# full = the question about one guideline beside 99 dormant copies; base = the same question over that guideline alone: each full run stands between two base runs of its own
+r1a	base	F1a-g001-s0-dc	q-one:own:22
+r1	full	F1b-g100-s1-dc	q-one:own:22
+r1b	base	F1a-g001-s0-dc	q-one:own:22
+r2a	base	F1a-g001-s0-dc	q-one:own:22
+r2	full	F1b-g100-s1-dc	q-one:own:22
+r2b	base	F1a-g001-s0-dc	q-one:own:22
+r3a	base	F1a-g001-s0-dc	q-one:own:22
+r3	full	F1b-g100-s1-dc	q-one:own:22
+r3b	base	F1a-g001-s0-dc	q-one:own:22
+r4a	base	F1a-g001-s0-dc	q-one:own:22
+r4	full	F1b-g100-s1-dc	q-one:own:22
+r4b	base	F1a-g001-s0-dc	q-one:own:22
+r5a	base	F1a-g001-s0-dc	q-one:own:22
+r5	full	F1b-g100-s1-dc	q-one:own:22
+r5b	base	F1a-g001-s0-dc	q-one:own:22
+r6a	base	F1a-g001-s0-dc	q-one:own:22
+r6	full	F1b-g100-s1-dc	q-one:own:22
+r6b	base	F1a-g001-s0-dc	q-one:own:22
+# budget = one patient's answers per workload family at x100
+f1a	budget	F1a-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4,model:cancer:4
+f1b	budget	F1b-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+f2	budget	F2-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+f3	budget	F3-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+f4	budget	F4-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+f4l2	budget	F4-g100-s1-f4-l2-dc	model:own:4,q-one:own:4,q-patient:own:4
+f5a	budget	F5a-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+f5b	budget	F5b-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+f5c	budget	F5c-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+mx	budget	MX-g100-s1-dc	model:own:4,q-one:own:4,q-patient:own:4
+mxkey	budget	MX-g100-s1-mx-key-dc	model:own:4,q-one:own:4,q-patient:own:4
+mxshard	budget	MX-g100-s1-mx-shard-dc	model:own:4,q-one:own:4,q-patient:own:4
+mxbridge	budget	MX-g100-s1-mx-bridge-b4-dc	model:own:4,q-one:own:4,q-patient:own:4
+# cold = the command `ckc v1 model`: reported, no limit
+c1	cold	F1a-g001-s0-dc	model:own:1
+c2	cold	F1b-g100-s1-dc	q-one:own:1
+c3	cold	F1a-g100-s1-dc	model:own:1

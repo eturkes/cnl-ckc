@@ -71,10 +71,7 @@ fn manifest(path: &Path) -> Result<Vec<EBundle>> {
         ));
     }
     let raw = read(path, "adjudication")?;
-    let src = match std::str::from_utf8(&raw) {
-        Ok(_) => ESrc::Bytes(raw),
-        Err(e) => ESrc::Bad(e.valid_up_to()),
-    };
+    let src = crate::v1_cli::src_of(raw);
     let (rows, problem) = ckc_kernel::contract::check_parse_manifest(&src, show(path).as_bytes());
     for (i, row) in rows.iter().enumerate() {
         if row.review != hex(&ckc_kernel::contract::check_bundle_block(row)) {
@@ -294,11 +291,7 @@ fn ledger(path: &Path, bundles: &Vec<EBundle>, label: &str, odb: bool) -> Result
     let src = if !path.exists() {
         ESrc::Missing
     } else {
-        let bytes = read(path, "adjudication")?;
-        match std::str::from_utf8(&bytes) {
-            Ok(_) => ESrc::Bytes(bytes),
-            Err(e) => ESrc::Bad(e.valid_up_to()),
-        }
+        crate::v1_cli::src_of(read(path, "adjudication")?)
     };
     let known = bundles.iter().map(|b| b.docid.clone()).collect();
     let (decisions, problem) = ckc_kernel::contract::check_ledger(&src, &known);

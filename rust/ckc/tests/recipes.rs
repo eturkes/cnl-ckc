@@ -1364,11 +1364,11 @@ fn bump_tool_writes_rows_from_release_data_and_refuses_bad_digests() {
 }
 
 // Mock cargo: logs its arguments; `metadata` + `update --dry-run` answer from fixture files per
-// workspace (main | harness), `metadata-fails` makes metadata exit 101.
+// workspace (main | harness | fuzz), `metadata-fails` makes metadata exit 101.
 const CARGO: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$MOCK_DATA/cargo.log"
 ws=main
-case "$*" in *ckc-kani-harness/Cargo.toml*) ws=harness ;; esac
+case "$*" in *ckc-kani-harness/Cargo.toml*) ws=harness ;; *ckc-fuzz/Cargo.toml*) ws=fuzz ;; esac
 case "$*" in
     *metadata*) [ ! -e "$MOCK_DATA/metadata-fails" ] || exit 101; cat "$MOCK_DATA/metadata-$ws.json" ;;
     *"update --dry-run"*) cat "$MOCK_DATA/update-$ws.txt" >&2 ;;
@@ -1468,6 +1468,19 @@ fn outdated_fixture(
         .concat(),
     );
     put(
+        &rust.join("ckc-fuzz/Cargo.toml"),
+        "[package]\nname = \"ckc-fuzz\"\n",
+    );
+    put(
+        &rust.join("ckc-fuzz/Cargo.lock"),
+        [
+            "version = 4\n".to_owned(),
+            package("ckc-fuzz", "0.0.0", false, &["sha2"]),
+            package("sha2", "0.11.0", true, &[]),
+        ]
+        .concat(),
+    );
+    put(
         &rust.join("tools.lock"),
         format!(
             "tool\tversion\tasset\tsha256\turl\njust\t1.58.0\tjust.tar.gz\t{}\thttps://github.com/casey/just/releases/download/1.58.0/just.tar.gz
@@ -1492,9 +1505,14 @@ chrome-headless-shell\t155.0.8059.84\tchs.zip\t{}\thttps://storage.googleapis.co
         &fx.data.join("metadata-harness.json"),
         r#"{"packages": [{"name": "ckc-kani-harness", "version": "0.0.0", "dependencies": []}]}"#,
     );
+    put(
+        &fx.data.join("metadata-fuzz.json"),
+        r#"{"packages": [{"name": "ckc-fuzz", "version": "0.0.0", "dependencies": [{"name": "sha2", "req": "=0.11.0"}]}]}"#,
+    );
     let dry_run = "     Locking 0 packages to latest compatible versions\nwarning: aborting update due to dry run\n";
     put(&fx.data.join("update-main.txt"), dry_run);
     put(&fx.data.join("update-harness.txt"), dry_run);
+    put(&fx.data.join("update-fuzz.txt"), dry_run);
     if metadata_fails {
         put(&fx.data.join("metadata-fails"), "");
     }
@@ -1575,7 +1593,7 @@ crate:zlib-x\t1.0.0\t2.0.0\theld\tby ckc 0.1.0
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         format!(
-            "{head}crate:sha2\t0.11.0\t0.11.1\tdrift\tpinned by ckc 0.1.0 (=0.11.0)\n{tail}outdated: 11 pins, 1 drift, 2 held, 0 errors\n"
+            "{head}crate:sha2\t0.11.0\t0.11.1\tdrift\tpinned by ckc 0.1.0 (=0.11.0), ckc-fuzz 0.0.0 (=0.11.0)\n{tail}outdated: 11 pins, 1 drift, 2 held, 0 errors\n"
         )
     );
     // An unreadable member requirement set is an error, never a silent `held`.
@@ -1603,7 +1621,7 @@ crate:zlib-x\t1.0.0\t2.0.0\theld\tby ckc 0.1.0
     );
     assert!(
         String::from_utf8_lossy(&out.stdout)
-            .contains("crate:sha2\t0.11.0\t0.11.1\theld\tby ckc 0.1.0\n")
+            .contains("crate:sha2\t0.11.0\t0.11.1\theld\tby ckc 0.1.0, ckc-fuzz 0.0.0\n")
     );
 }
 
@@ -1800,6 +1818,10 @@ fn bump_crate_moves_a_members_own_pin() {
         );
         put(&rust.join("ckc-kani-harness/Cargo.lock"), "version = 4\n");
         put(
+            &rust.join("ckc-fuzz/Cargo.lock"),
+            "version = 4\n\n[[package]]\nname = \"sha2\"\nversion = \"0.11.0\"\n",
+        );
+        put(
             &rust.join("verus.lock"),
             "rustc_toolchain\t1.97.1-x86_64-unknown-linux-gnu\n",
         );
@@ -1826,7 +1848,7 @@ fn bump_crate_moves_a_members_own_pin() {
     assert_eq!(
         fs::read_to_string(fx.data.join("cargo.log")).unwrap(),
         format!(
-            "update -q --manifest-path {r}/Cargo.toml -p sha2 --precise 0.11.1\nvendor -q --locked --manifest-path {r}/Cargo.toml --sync {r}/ckc-kani-harness/Cargo.toml {r}/vendor\n"
+            "update -q --manifest-path {r}/Cargo.toml -p sha2 --precise 0.11.1\nupdate -q --manifest-path {r}/ckc-fuzz/Cargo.toml -p sha2 --precise 0.11.1\nvendor -q --locked --manifest-path {r}/Cargo.toml --sync {r}/ckc-kani-harness/Cargo.toml {r}/vendor\n"
         )
     );
     // The pre-rule recipe leaves the pin, so cargo's --precise relock fails on a real tree.

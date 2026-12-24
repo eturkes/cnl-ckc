@@ -1,0 +1,8 @@
+POST /g/a/doc/d.html HTTP/1.1
+Host: 127.0.0.1:8765
+Origin: http://127.0.0.1:8765
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 195
+Cookie: a=b; ckc-session-8765=5e55100000000000000000000000000000000000000000000000000000000000
+
+verdict=approved&reviewer=A&comment=&review_sha256=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd&ledger_sha256=absent&csrf=token&commit=cccccccccccccccccccccccccccccccccccccccc

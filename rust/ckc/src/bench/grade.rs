@@ -99,7 +99,7 @@ impl Log {
     }
     // The largest reading: every sampled sum, each process's own maximum summed.
     fn peak(&self) -> u64 {
-        let own = self.own.map_or(0, |(k, p)| k + p);
+        let own = self.own.map_or(0, |(k, p)| k.saturating_add(p));
         let load = self.ready.map_or(0, |r| r.1);
         self.calls
             .iter()
@@ -246,6 +246,9 @@ fn verdict(
     (Pass, format!("{} calls", want.len()))
 }
 // The exit status: the series tool's own line, else (its caller died) systemd's word on the process.
+pub(super) fn read(text: &str) {
+    let _ = (Log::parse(text).peak(), ended(text));
+}
 fn ended(unit: &str) -> Option<String> {
     let own = unit.lines().rev().find_map(|l| l.strip_prefix("rc="));
     own.map(String::from).or_else(|| {

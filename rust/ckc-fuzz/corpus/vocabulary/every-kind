@@ -1,0 +1,19 @@
+# format: kind	lemma	value
+unit	hour	hour
+relation	for	duration
+spacing	at	interval
+window	during	window
+frequency	per	period
+approximation	approximate	about
+range	to	minimum
+strength	category-A-recommendation	strong
+evidence	evidence-type-1-recommendation	high
+preference	preferred	preferred
+alternative	instead-of	alternative
+qualifier	typically	usuality
+scope	recommendation	cdc-2022-opioid
+exclusion	apply	scope
+superseded	S39-14	20221229 https://www.govinfo.gov/content/pkg/PLAW-117publ328/html/PLAW-117publ328.htm Consolidated Appropriations Act, 2023 (Public Law 117-328), Division FF, section 1262(a)(1)
+supersession	cdc2022-opioid-rec12-imp08	20221229 https://www.govinfo.gov/content/pkg/PLAW-117publ328/html/PLAW-117publ328.htm Consolidated Appropriations Act, 2023 (Public Law 117-328), Division FF, section 1262(a)(1)
+superseded	S59-01	20240926 https://www.cdc.gov/overdose-prevention/hcp/clinical-care/opioid-use-and-pregnancy.html Centers for Disease Control and Prevention, Opioid Use and Pregnancy (web page revised on 2024-09-26)
+superseded	S59-02	20221229 https://www.govinfo.gov/content/pkg/PLAW-117publ328/html/PLAW-117publ328.htm Consolidated Appropriations Act, 2023 (Public Law 117-328), Division FF, section 1262(a)(1)

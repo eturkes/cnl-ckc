@@ -280,6 +280,36 @@ jobs:
       - name: Kani gate
         run: just kani
 
+  # Weekly: coverage-guided campaigns over the byte-level readers (contract fz); the log carries a
+  # crashing input in base64.
+  fuzz:
+    name: fuzz
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bootstrap just (rust/tools.lock)
+        uses: $/.github/actions/bootstrap-just
+
+      - name: Cache toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .toolchain
+            !.toolchain/dl
+          key: fuzz-${{ runner.os }}-${{ hashFiles('rust/verus.lock', 'rust/tools.lock', 'rust/rust-toolchain.toml', 'tools/eslint/package-lock.json') }}
+
+      - name: Install pinned tools
+        run: just tools
+
+      - name: Fuzz campaigns
+        run: just fuzz
+
   # Weekly: online workflow audits (zizmor with a token) + pin drift (`just outdated`:
   # every lock pin vs upstream latest; red = bump notice, procedure in .claude/rules/toolchain.md).
   updates:

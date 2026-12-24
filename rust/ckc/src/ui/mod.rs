@@ -6,6 +6,7 @@ mod common;
 mod copy;
 mod corpus;
 mod fresh;
+pub(crate) mod fuzz;
 mod intake;
 mod open;
 mod pages;
