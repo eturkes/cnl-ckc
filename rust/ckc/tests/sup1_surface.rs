@@ -4,6 +4,8 @@
 mod base;
 #[path = "../../../tests/bf/reorder.rs"]
 mod binding_first;
+#[path = "support/head.rs"]
+mod head;
 #[path = "../../../tests/sup1-surface/model.rs"]
 mod model;
 #[path = "../../../tests/sup1-surface/portability.rs"]

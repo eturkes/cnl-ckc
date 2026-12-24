@@ -141,11 +141,6 @@ pub fn command_env(
 pub fn command(bin: &Path, cwd: &Path, args: &[&str], input: &str) -> Run {
     command_env(bin, cwd, args, input, &[])
 }
-pub fn git(cwd: &Path, args: &[&str]) -> String {
-    let out = command(Path::new("git"), cwd, args, "");
-    assert_eq!(out.rc, Some(0), "git {args:?}: {}", out.describe());
-    out.stdout
-}
 pub fn native(cwd: &Path, args: &[&str]) -> Run {
     command(&program(), cwd, args, "")
 }

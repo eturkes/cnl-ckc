@@ -610,20 +610,7 @@ fn p1_ui_new_rows_have_no_reading_and_add_the_superseded_section() {
 #[test]
 fn p1_check_corpus_cross_ledger_and_meter() {
     let scratch = Scratch::new("corpus-check");
-    let head = git(&root(), &["rev-parse", "HEAD"]);
-    git(
-        &scratch.0,
-        &[
-            "clone",
-            "-q",
-            "--shared",
-            "--no-checkout",
-            root().to_str().unwrap(),
-            "tree",
-        ],
-    );
-    let tree = scratch.0.join("tree");
-    git(&tree, &["checkout", "-q", "--detach", head.trim()]);
+    let (tree, _) = crate::head::clone_head(&root(), &program(), &scratch.0, "tree");
     let stop = scratch.0.join("swipl-stop");
     write(
         &stop,

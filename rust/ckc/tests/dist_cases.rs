@@ -1,4 +1,7 @@
 // M5.6 P3: dist battery over tests/dist/cases.tsv; fixture bytes + envelopes stay pinned.
+#[path = "support/head.rs"]
+mod head;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::ffi::{OsStr, OsString};
@@ -252,6 +255,13 @@ impl Repo {
     }
 }
 
+fn program() -> OsString {
+    std::env::var_os("CKC_DIST_BIN").unwrap_or_else(|| OsString::from(env!("CARGO_BIN_EXE_ckc")))
+}
+fn head_repo(dir: &Path, name: &str) -> Repo {
+    let (path, _) = head::clone_head(&repo_root(), Path::new(&program()), dir, name);
+    Repo { path }
+}
 fn native(
     repo: &Repo,
     mapped: usize,
@@ -261,9 +271,7 @@ fn native(
 ) -> TestResult<Run> {
     let mut argv: Vec<_> = COMMAND_MAP[mapped].iter().map(OsString::from).collect();
     argv.extend_from_slice(args);
-    let binary = std::env::var_os("CKC_DIST_BIN")
-        .unwrap_or_else(|| OsString::from(env!("CARGO_BIN_EXE_ckc")));
-    command(&binary, &argv, &repo.path, env, timeout)
+    command(&program(), &argv, &repo.path, env, timeout)
 }
 fn writer(repo: &Repo) -> TestResult<Run> {
     native(repo, 1, &[], &[], 180)
@@ -1970,28 +1978,14 @@ fn destination_case(repo: &Repo, path: &Path, scenario: &str) -> TestResult<Run>
     Ok(run)
 }
 fn check_case(path: &Path, blocked: bool) -> TestResult<Run> {
-    let clone_path = path.join(if blocked {
-        "blocked-clone"
-    } else {
-        "live-clone"
-    });
-    require_ok(
-        command(
-            OsStr::new("git"),
-            &[
-                "clone".into(),
-                "-q".into(),
-                "--shared".into(),
-                repo_root().into_os_string(),
-                clone_path.clone().into_os_string(),
-            ],
-            path,
-            &[],
-            180,
-        )?,
-        "check clone",
-    )?;
-    let repo = Repo { path: clone_path };
+    let repo = head_repo(
+        path,
+        if blocked {
+            "blocked-clone"
+        } else {
+            "live-clone"
+        },
+    );
     let mut writer_ok = true;
     let mut writer_rc = 0;
     if blocked {
@@ -2094,24 +2088,7 @@ fn check_case(path: &Path, blocked: bool) -> TestResult<Run> {
     Ok(run)
 }
 fn amended_manifest_case(path: &Path) -> TestResult<Run> {
-    let clone_path = path.join("amended-clone");
-    require_ok(
-        command(
-            OsStr::new("git"),
-            &[
-                "clone".into(),
-                "-q".into(),
-                "--shared".into(),
-                repo_root().into_os_string(),
-                clone_path.clone().into_os_string(),
-            ],
-            path,
-            &[],
-            180,
-        )?,
-        "amended manifest clone",
-    )?;
-    let repo = Repo { path: clone_path };
+    let repo = head_repo(path, "amended-clone");
     let before = repo.head()?;
     let readme = names(&repo.path.join("guidelines"))?
         .into_iter()

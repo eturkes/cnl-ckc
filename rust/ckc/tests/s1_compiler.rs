@@ -1,4 +1,6 @@
 // S1 D1–D7/P2–P3 + S2 D1/P9: diff-blind compiler + vocabulary probes; CKC_S1_TEST_BIN selects red replay.
+#[path = "support/head.rs"]
+mod head;
 #[path = "../../../tests/id2-live/adapter.rs"]
 mod id2_live;
 #[path = "../../../tests/s1-compiler/model.rs"]
@@ -649,7 +651,6 @@ fn results() -> &'static Results {
         let cases = cases();
         let tables = table_cases();
         let aliases = aliases();
-        let head = git(&root(), &["rev-parse", "HEAD"]);
         let binary = program();
         assert!(binary.is_file(), "CKC_S1_TEST_BIN: {}", binary.display());
         let jobs: Vec<_> = (0..cases.len()).map(Job::Compile)
@@ -660,15 +661,13 @@ fn results() -> &'static Results {
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(4));
         std::thread::scope(|scope| {
             for worker in 0..workers {
-                let (scratch, compiler, cases, tables, aliases, jobs, next, found, head, binary, timing) = (&scratch, &compiler, &cases, &tables, &aliases, &jobs, &next, &found, &head, &binary, &timing);
+                let (scratch, compiler, cases, tables, aliases, jobs, next, found, binary, timing) = (&scratch, &compiler, &cases, &tables, &aliases, &jobs, &next, &found, &binary, &timing);
                 scope.spawn(move || {
                     let work = scratch.0.join(format!("worker-{worker}"));
                     fs::create_dir_all(&work).unwrap();
                     let ui = work.join("alias-tree");
                     copy_tree(&root().join("tests/ui/green/q12-temporal-words/tree"), &ui);
-                    let tree = work.join("check-tree");
-                    git(&work, &["clone", "-q", "--shared", "--no-checkout", root().to_str().unwrap(), "check-tree"]);
-                    git(&tree, &["checkout", "-q", "--detach", head.trim()]);
+                    let (tree, head) = head::clone_head(&root(), binary, &work, "check-tree");
                     while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
                         let job_started = Instant::now();
                         match *job {
@@ -681,7 +680,7 @@ fn results() -> &'static Results {
                                 let t = &tables[i];
                                 write(&tree.join(TABLE_PATH), &t.bytes);
                                 let checked = command(binary, &tree, &["check".into()], b"");
-                                git(&tree, &["reset", "-q", "--hard", head.trim()]);
+                                git(&tree, &["reset", "-q", "--hard", &head]);
                                 git(&tree, &["clean", "-q", "-f", "-d", "-x"]);
                                 assert!(git(&tree, &["status", "--porcelain", "--ignored"]).is_empty(), "{} reset left changes", t.id);
                                 let compiled = compiler.compile(&work.join("table-compiler"), "s1-table", "doc", "A man sleeps.\n", Some(&t.bytes));

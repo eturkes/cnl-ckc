@@ -337,20 +337,7 @@ fn a1_key_language_generated_property() {
 #[test]
 fn a2_check_scope_key_path_and_row_meter() {
     let scratch = Scratch::new("check-key");
-    let head = git(&root(), &["rev-parse", "HEAD"]);
-    git(
-        &scratch.0,
-        &[
-            "clone",
-            "-q",
-            "--shared",
-            "--no-checkout",
-            root().to_str().unwrap(),
-            "tree",
-        ],
-    );
-    let tree = scratch.0.join("tree");
-    git(&tree, &["checkout", "-q", "--detach", head.trim()]);
+    let (tree, _) = crate::head::clone_head(&root(), &program(), &scratch.0, "tree");
     let stop = scratch.0.join("swipl-stop");
     write(
         &stop,

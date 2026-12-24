@@ -143,11 +143,6 @@ pub fn command(bin: &Path, cwd: &Path, args: &[&str], input: &[u8]) -> Run {
 pub fn native(cwd: &Path, args: &[&str]) -> Run {
     command(&program(), cwd, args, b"")
 }
-pub fn git(cwd: &Path, args: &[&str]) -> String {
-    let out = command(Path::new("git"), cwd, args, b"");
-    assert_eq!(out.rc, 0, "git {args:?}: {}", out.describe());
-    out.stdout
-}
 #[derive(Default)]
 pub struct Checks {
     pub count: usize,

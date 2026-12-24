@@ -1,4 +1,6 @@
 // C1 D2–D6/D9–D10 + S1 D1/D10 + S2 D1/P9: contract-derived probes; CKC_C1_TEST_BIN selects red replay.
+#[path = "support/head.rs"]
+mod head;
 #[path = "../../../tests/id2-live/adapter.rs"]
 mod id2_live;
 #[path = "support/nt_projection.rs"]
@@ -263,20 +265,7 @@ impl CheckTree {
         Self::build(None, dir)
     }
     fn build(scratch: Option<Scratch>, dir: PathBuf) -> Self {
-        let tree = dir.join("tree");
-        let head = text(&git(&root(), &["rev-parse", "HEAD"]));
-        git(
-            &dir,
-            &[
-                "clone",
-                "-q",
-                "--shared",
-                "--no-checkout",
-                root().to_str().unwrap(),
-                "tree",
-            ],
-        );
-        git(&tree, &["checkout", "-q", "--detach", head.trim()]);
+        let (tree, _) = head::clone_head(&root(), &program(), &dir, "tree");
         let swipl = dir.join("swipl-stop");
         write(
             &swipl,

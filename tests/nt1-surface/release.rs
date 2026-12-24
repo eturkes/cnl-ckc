@@ -97,14 +97,13 @@ fn schema() -> String {
 fn check_results() -> &'static BTreeMap<&'static str, Run> {
     static R: OnceLock<BTreeMap<&'static str, Run>> = OnceLock::new();
     R.get_or_init(||{
-        let scratch=Scratch::new("schema-check");let head=git(&root(),&["rev-parse","HEAD"]);
-        git(&scratch.0,&["clone","-q","--shared","--no-checkout",root().to_str().unwrap(),"tree"]);
-        let tree=scratch.0.join("tree");git(&tree,&["checkout","-q","--detach",head.trim()]);
+        let scratch=Scratch::new("schema-check");
+        let (tree,head)=crate::head::clone_head(&root(),&program(),&scratch.0,"tree");
         let swipl=scratch.0.join("stop-before-ape");write(&swipl,"#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 10.0.2 for x86_64-linux'; exit 0; }\necho 'nt1 fixture: reached APE stage' >&2\nexit 39\n");
         fs::set_permissions(&swipl,fs::Permissions::from_mode(0o755)).unwrap();
         let mut results=BTreeMap::new();
         for mutation in ["regular","absent","stale","symlink","directory","extra"] {
-            git(&tree,&["reset","-q","--hard",head.trim()]);git(&tree,&["clean","-q","-f","-d","-x"]);
+            git(&tree,&["reset","-q","--hard",&head]);git(&tree,&["clean","-q","-f","-d","-x"]);
             let path=tree.join("guidelines/schema.pl");write(&path,schema());
             match mutation {
                 "regular"=>(),

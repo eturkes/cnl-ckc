@@ -6,6 +6,9 @@
 // fresh clone of HEAD and must end in its pinned rc with the pinned first
 // violation: whole stderr when nonempty, else the last stdout line.
 // CKC_CHECK_TEST_BIN selects a prebuilt executable.
+#[path = "support/head.rs"]
+mod head;
+
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -503,21 +506,8 @@ fn program() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ckc")))
 }
 
-fn clone_head(dir: &Path, name: &str, head: &str) -> PathBuf {
-    git(
-        dir,
-        &[
-            "clone",
-            "-q",
-            "--shared",
-            "--no-checkout",
-            root().to_str().unwrap(),
-            name,
-        ],
-    );
-    let tree = dir.join(name);
-    git(&tree, &["checkout", "-q", "--detach", head.trim()]);
-    tree
+fn clone_head(dir: &Path, name: &str) -> (PathBuf, String) {
+    head::clone_head(&root(), &program(), dir, name)
 }
 
 #[test]
@@ -527,7 +517,6 @@ fn check_mutant_battery() {
     let scratch = Scratch(root().join(format!("rust/target/check-mutants/{}", std::process::id())));
     let _ = fs::remove_dir_all(&scratch.0);
     fs::create_dir_all(&scratch.0).unwrap();
-    let head = String::from_utf8(git(&root(), &["rev-parse", "HEAD"])).unwrap();
     let table = fs::read_to_string(suite.join("cases.tsv")).unwrap();
     let rows: Vec<Vec<&str>> = table
         .lines()
@@ -561,10 +550,10 @@ fn check_mutant_battery() {
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(4));
     std::thread::scope(|scope| {
         for w in 0..workers {
-            let (scratch, head, rows, next, failures, suite, program) =
-                (&scratch, &head, &rows, &next, &failures, &suite, &program);
+            let (scratch, rows, next, failures, suite, program) =
+                (&scratch, &rows, &next, &failures, &suite, &program);
             scope.spawn(move || {
-                let tree = clone_head(&scratch.0, &format!("worker-{w}"), head);
+                let (tree, head) = clone_head(&scratch.0, &format!("worker-{w}"));
                 while let Some(row) = rows.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let (name, rc) = (row[0], row[2].parse::<i32>().unwrap());
                     mutate(&tree, name);
@@ -585,7 +574,7 @@ fn check_mutant_battery() {
                     if let Some(v) = verdict {
                         failures.lock().unwrap().push(format!("{name}: {v}"));
                     }
-                    git(&tree, &["reset", "-q", "--hard", head.trim()]);
+                    git(&tree, &["reset", "-q", "--hard", &head]);
                     git(&tree, &["clean", "-q", "-f", "-d", "-x"]);
                     assert!(
                         git(&tree, &["status", "--porcelain", "--ignored"]).is_empty(),
@@ -621,8 +610,6 @@ fn colleague_ledger_rows_join_the_line() {
     )));
     let _ = fs::remove_dir_all(&scratch.0);
     fs::create_dir_all(&scratch.0).unwrap();
-    let head = String::from_utf8(git(&root(), &["rev-parse", "HEAD"])).unwrap();
-    let head = head.trim();
     let swipl = scratch.0.join("swipl");
     fs::write(
         &swipl,
@@ -630,7 +617,7 @@ fn colleague_ledger_rows_join_the_line() {
     )
     .unwrap();
     fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();
-    let joined = clone_head(&scratch.0, "joined", head);
+    let (joined, head) = clone_head(&scratch.0, "joined");
     ledger(&joined, head.as_bytes(), LEDGER_DATE, None);
     let out = check(&program(), &joined, Some(&swipl)).unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -645,7 +632,7 @@ fn colleague_ledger_rows_join_the_line() {
         ),
         "joined: stdout {stdout}"
     );
-    let off = clone_head(&scratch.0, "off-line", head);
+    let (off, _) = clone_head(&scratch.0, "off-line");
     let side = Command::new("git")
         .args([
             "commit-tree",
@@ -694,8 +681,7 @@ fn recorded_commits_are_read_once() {
     let scratch = Scratch(root().join(format!("rust/target/check-history/{}", std::process::id())));
     let _ = fs::remove_dir_all(&scratch.0);
     fs::create_dir_all(&scratch.0).unwrap();
-    let head = String::from_utf8(git(&root(), &["rev-parse", "HEAD"])).unwrap();
-    let tree = clone_head(&scratch.0, "tree", &head);
+    let (tree, head) = clone_head(&scratch.0, "tree");
     let real = String::from_utf8(
         Command::new("sh")
             .args(["-c", "command -v git"])
@@ -738,7 +724,7 @@ fn recorded_commits_are_read_once() {
             .collect()
     };
     let before = digests();
-    let mut tip = head.trim().to_owned();
+    let mut tip = head;
     let mut line = vec![];
     for i in 0..50 {
         if i == 25 {
@@ -891,7 +877,6 @@ fn old_identifier_products_stop_check_at_the_release_stage() {
     )));
     let _ = fs::remove_dir_all(&scratch.0);
     fs::create_dir_all(&scratch.0).unwrap();
-    let head = String::from_utf8(git(&root(), &["rev-parse", "HEAD"])).unwrap();
     let swipl = scratch.0.join("swipl");
     fs::write(
         &swipl,
@@ -922,7 +907,7 @@ fn old_identifier_products_stop_check_at_the_release_stage() {
             "\n'$guideline_query'(v1,",
         ),
     ] {
-        let tree = clone_head(&scratch.0, name, &head);
+        let (tree, _) = clone_head(&scratch.0, name);
         replace(&tree, &rel, old.as_bytes(), new.as_bytes());
         let manifest = Command::new(program())
             .args(["review-manifest", "cdc-2022-opioid"])
@@ -964,13 +949,53 @@ fn old_identifier_products_stop_check_at_the_release_stage() {
     }
 }
 
+// The suites' clone of a two-guideline repository = HEAD's own tree again, the manifest included: its
+// files stay one guideline's at any corpus size, + every law that holds at HEAD holds there (contract sto D3).
+#[test]
+fn a_clone_keeps_one_guideline() {
+    let scratch = Scratch(root().join(format!("rust/target/check-clone/{}", std::process::id())));
+    let _ = fs::remove_dir_all(&scratch.0);
+    fs::create_dir_all(&scratch.0).unwrap();
+    let (two, head) = clone_head(&scratch.0, "two");
+    for (from, to) in [
+        (G, "guidelines/second"),
+        (PART, "release-manifest/guidelines/second.tsv"),
+    ] {
+        let copied = Command::new("cp")
+            .args(["-r", from, to])
+            .current_dir(&two)
+            .status()
+            .unwrap();
+        assert!(copied.success());
+    }
+    git(&two, &["add", "-A"]);
+    let identity = ["-c", "user.name=sto", "-c", "user.email=sto@localhost"];
+    git(
+        &two,
+        &[&identity[..], &["commit", "-qm", "a second guideline"]].concat(),
+    );
+    let (one, bounded) = head::clone_head(&two, &program(), &scratch.0, "one");
+    let id = |dir: &Path, rev: &str| {
+        String::from_utf8(git(dir, &["rev-parse", rev]))
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    assert_eq!(id(&one, "HEAD"), bounded);
+    assert_eq!(id(&one, "HEAD^"), id(&two, "HEAD"));
+    assert_eq!(
+        id(&one, "HEAD^{tree}"),
+        id(&two, &format!("{head}^{{tree}}"))
+    );
+    assert!(git(&one, &["status", "--porcelain", "--ignored"]).is_empty());
+}
+
 #[test]
 fn check_scratch_leftover() {
     let scratch = Scratch(root().join(format!("rust/target/check-scratch/{}", std::process::id())));
     let _ = fs::remove_dir_all(&scratch.0);
     fs::create_dir_all(&scratch.0).unwrap();
-    let head = String::from_utf8(git(&root(), &["rev-parse", "HEAD"])).unwrap();
-    let tree = clone_head(&scratch.0, "tree", &head);
+    let (tree, _) = clone_head(&scratch.0, "tree");
     let mut child = Command::new("true").spawn().unwrap();
     let gone = child.id();
     child.wait().unwrap();
