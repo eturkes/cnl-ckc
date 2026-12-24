@@ -30,7 +30,7 @@ pub(super) fn children(pid: u32) -> Vec<u32> {
     pids.flatten().collect()
 }
 // Seconds the task waited runnable without a CPU.
-pub(super) fn waited(task: &str) -> f64 {
+pub(crate) fn waited(task: &str) -> f64 {
     let stat = read_to_string(format!("/proc/{task}/schedstat")).unwrap_or_default();
     let ns = stat
         .split_whitespace()

@@ -1,4 +1,5 @@
 use super::common::*;
+use crate::bench::procfs;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -52,6 +53,13 @@ mod sys {
     }
 }
 pub(crate) use sys::kill_group;
+// The wall ends a hung run, never a slow one: it counts the time the run's leader ran or slept, not
+// the time it stood ready while other work held the CPUs (`ckc check` starts one worker per CPU, and
+// a host serves others too).
+fn spent(start: Instant, leader: u32) -> Duration {
+    let waited = Duration::from_secs_f64(procfs::waited(&leader.to_string()));
+    start.elapsed().saturating_sub(waited)
+}
 // How long a killed group may take to end and to release its pipes.
 const KILL_GRACE: Duration = Duration::from_secs(5);
 pub(super) fn walled(
@@ -117,7 +125,7 @@ fn walled_by(
         if stdout.is_some() && stderr.is_some() && status.is_some() && writer.is_finished() {
             break;
         }
-        if start.elapsed() >= limit {
+        if start.elapsed() >= limit && (timed_out || spent(start, pid) >= limit) {
             if timed_out {
                 return Err(fail(
                     "group-kill",
@@ -472,6 +480,42 @@ mod tests {
         let mut gone = Command::new("true").process_group(0).spawn().unwrap();
         gone.wait().unwrap();
         kill_group(gone.id() as i32).unwrap();
+    }
+
+    // Three spinners share the run's CPU: a run that needs 0.5 s of it ends inside a 1 s wall whatever
+    // the clock on the host's wall reads, and a run that never ends still meets that wall.
+    #[test]
+    fn the_wall_leaves_out_the_wait_for_a_cpu() {
+        let bash = |script: &str| {
+            let mut c = Command::new("taskset");
+            c.args(["-c", "0", "bash", "-c", script]);
+            c
+        };
+        let mut others: Vec<_> = (0..3)
+            .map(|_| bash("while :; do :; done").spawn().unwrap())
+            .collect();
+        // Fields 14 + 15 of its own stat line = its CPU time in 1/100 s.
+        let work =
+            "while read -r -a s < /proc/$BASHPID/stat; do (( s[13] + s[14] < 50 )) || exit 7; done";
+        let start = Instant::now();
+        let ended = walled(&mut bash(work), None, Duration::from_secs(1));
+        let took = start.elapsed();
+        let hung = walled(
+            &mut bash("while :; do :; done"),
+            None,
+            Duration::from_secs(1),
+        );
+        for o in &mut others {
+            o.kill().unwrap();
+            o.wait().unwrap();
+        }
+        let (timed, out) = ended.unwrap();
+        assert!(!timed && out.rc == 7, "timed {timed}, rc {}", out.rc);
+        assert!(
+            took > Duration::from_secs(1),
+            "the spinners took no time: {took:?}"
+        );
+        assert!(hung.unwrap().0);
     }
 
     // A leftover whose creator is gone is swept; a name a live pid holds (here the

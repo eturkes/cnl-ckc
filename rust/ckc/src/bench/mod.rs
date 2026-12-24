@@ -4,7 +4,7 @@
 mod generate;
 mod grade;
 mod plan;
-mod procfs;
+pub(crate) mod procfs;
 mod run;
 
 pub fn run(args: &[String]) -> std::process::ExitCode {
