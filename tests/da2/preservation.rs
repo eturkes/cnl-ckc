@@ -278,7 +278,7 @@ fn p8_existing_corpus_and_fixture_dumps_preserve_nonfloat_bytes() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 #[test]
-fn p9_corpus_and_six_query_products_answers_traces_unchanged() {
+fn p9_corpus_and_query_products_answers_traces_unchanged() {
     let root = root();
     let compiler = compiler();
     let inputs: Vec<_> = files(&root.join("guidelines"))
@@ -328,7 +328,7 @@ fn p9_corpus_and_six_query_products_answers_traces_unchanged() {
         .iter()
         .filter(|p| p.parent().unwrap().file_name().unwrap() == "queries")
         .collect();
-    assert_eq!(queries.len(), 6);
+    assert!(queries.len() >= 6, "committed questions census");
     let work = Scratch::new("query-preservation");
     write(work.0.join("empty.proof"), "");
     for ace in queries {

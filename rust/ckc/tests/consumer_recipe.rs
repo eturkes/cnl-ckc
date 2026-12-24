@@ -104,6 +104,41 @@ fn guidelines() -> Vec<PathBuf> {
     v
 }
 
+// Every committed document of every guideline.
+fn corpus() -> Vec<PathBuf> {
+    guidelines()
+        .iter()
+        .flat_map(|g| sorted(&g.join("pl")))
+        .collect()
+}
+
+const CDC: &str = "cdc-2022-opioid";
+
+// The driver goal that prints one guideline's own row: its scope key + its documents name it.
+fn share_goal(id: &str, docs: &[PathBuf]) -> String {
+    let table = fs::read_to_string(root().join("guidelines").join(id).join("vocabulary.tsv"));
+    let key = table
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| Some(l.strip_prefix("scope\t")?.split_once('\t')?.1.to_owned()))
+        .unwrap_or_else(|| "none".to_owned());
+    let docs: Vec<String> = docs
+        .iter()
+        .map(|d| format!("'{}'", d.file_stem().unwrap().to_str().unwrap()))
+        .collect();
+    format!("share('{id}', '{key}', [{}])", docs.join(","))
+}
+
+// `share <guideline> <exclusion> <should> <must> <may>`: one guideline's row.
+fn share(out: &str, id: &str) -> [usize; 4] {
+    let row = out
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("share {id} ")))
+        .unwrap_or_else(|| panic!("no share row of {id}\n{out}"));
+    let row: Vec<usize> = row.split(' ').map(|n| n.parse().unwrap()).collect();
+    row.try_into().unwrap()
+}
+
 fn quote(p: &Path) -> String {
     format!(
         "'{}'",
@@ -122,9 +157,8 @@ enum Mode {
 }
 
 // Load order: the recipe (absent in Plain; its first two blocks under the well-founded rewrite,
-// which reads the documents' own `\+`), the driver, guidelines/schema.pl, every committed document
-// of every guideline, then `extra`.
-fn load(s: &Scratch, mode: Mode, extra: &[PathBuf]) -> Vec<PathBuf> {
+// which reads the documents' own `\+`), the driver, guidelines/schema.pl, `documents`, then `extra`.
+fn load(s: &Scratch, mode: Mode, documents: &[PathBuf], extra: &[PathBuf]) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if mode == Mode::Recipe {
         v.push(s.file("recipe.pl", &recipe()));
@@ -135,9 +169,7 @@ fn load(s: &Scratch, mode: Mode, extra: &[PathBuf]) -> Vec<PathBuf> {
     }
     v.push(s.fixture("driver.pl"));
     v.push(root().join("guidelines/schema.pl"));
-    for g in guidelines() {
-        v.extend(sorted(&g.join("pl")));
-    }
+    v.extend(documents.iter().cloned());
     v.extend(extra.iter().cloned());
     v
 }
@@ -267,25 +299,66 @@ fn recipe_tables_every_schema_predicate() {
     );
 }
 
+// The driver goals of one guideline's committed questions.
+fn question_goals(guideline: &Path) -> Vec<String> {
+    sorted(&guideline.join("queries/pl"))
+        .iter()
+        .map(|q| {
+            let a = guideline
+                .join("queries/answers")
+                .join(q.file_name().unwrap());
+            format!("answer({}, {})", quote(q), quote(&a))
+        })
+        .collect()
+}
+
+// Each guideline's questions run over its own documents, the composition `ckc queries` answers.
 #[test]
 fn committed_questions_keep_their_answers_under_the_recipe() {
-    let s = Scratch::new("questions");
-    let mut calls = Vec::new();
+    let mut asked = 0;
     for g in guidelines() {
-        for q in sorted(&g.join("queries/pl")) {
-            let a = g.join("queries/answers").join(q.file_name().unwrap());
-            calls.push(format!("answer({}, {})", quote(&q), quote(&a)));
+        let calls = question_goals(&g);
+        if calls.is_empty() {
+            continue;
         }
+        let s = Scratch::new(&format!("questions-{asked}"));
+        let documents = sorted(&g.join("pl"));
+        let out = swipl(
+            &s,
+            &load(&s, Mode::Recipe, &documents, &[]),
+            &checked(&calls.join(", ")),
+        );
+        let rows: Vec<&str> = out.lines().filter(|l| l.starts_with("answer ")).collect();
+        assert_eq!(rows.len(), calls.len(), "{out}");
+        assert!(rows.iter().all(|r| r.ends_with(" same")), "{out}");
+        asked += calls.len();
     }
-    assert!(!calls.is_empty(), "no committed question");
-    let out = swipl(
-        &s,
-        &load(&s, Mode::Recipe, &[]),
-        &checked(&calls.join(", ")),
+    assert!(asked > 0, "no committed question");
+}
+
+// A second guideline that recommends something for the CDC-excluded minor + adds an answer to a
+// CDC question: each guideline's share stays its own, while the counts + answers over the whole
+// composition (the oracles that expect one guideline alone) move.
+#[test]
+fn a_second_guideline_leaves_the_first_ones_expectations_alone() {
+    let s = Scratch::new("second");
+    let second = s.fixture("second.pl");
+    let mut goals = question_goals(&root().join("guidelines").join(CDC));
+    goals.push(share_goal(
+        CDC,
+        &sorted(&root().join("guidelines").join(CDC).join("pl")),
+    ));
+    goals.push(share_goal("second", std::slice::from_ref(&second)));
+    goals.push("enum".to_owned());
+    let files = load(&s, Mode::Recipe, &corpus(), &[second, world(&s, "minor")]);
+    let out = swipl(&s, &files, &checked(&goals.join(", ")));
+    assert_eq!(share(&out, CDC), [1, 0, 0, 0], "{out}");
+    assert_eq!(share(&out, "second"), [0, 1, 0, 0], "{out}");
+    assert!(enums(&out)["should"].0 > 0, "{out}");
+    assert!(
+        out.contains("answer 'category-a-recommendations' differs\n"),
+        "{out}"
     );
-    let rows: Vec<&str> = out.lines().filter(|l| l.starts_with("answer ")).collect();
-    assert_eq!(rows.len(), calls.len(), "{out}");
-    assert!(rows.iter().all(|r| r.ends_with(" same")), "{out}");
 }
 
 // A goal that meets its own pattern inside a negation while no statement depends on its own
@@ -330,36 +403,37 @@ fn a_negation_waits_for_the_table_it_reads() {
 }
 
 // Each world: the recipe finishes every open goal; the well-founded run gives the same answer
-// sets with no undefined answer; a scope exclusion silences every should/must/may box.
+// sets with no undefined answer; a scope exclusion silences every should/must/may box of its own
+// guideline. The worlds are written for CDC, so another guideline brings its own rows.
 #[test]
 fn patient_worlds_finish_and_agree_with_the_well_founded_model() {
     let cases = [
-        ("dose", false),
-        ("adult", false),
-        ("minor", true),
-        ("cancer", true),
+        ("dose", CDC, false),
+        ("adult", CDC, false),
+        ("minor", CDC, true),
+        ("cancer", CDC, true),
     ];
     let runs: Vec<_> = cases
         .iter()
-        .flat_map(|&(w, excluded)| {
+        .flat_map(|&(w, id, _)| {
             [Mode::Recipe, Mode::WellFounded].map(|mode| {
                 std::thread::spawn(move || {
                     let s = Scratch::new(&format!("{w}-{}", mode as u8));
-                    let files = load(&s, mode, &[world(&s, w)]);
-                    (w, excluded, mode, swipl(&s, &files, &checked("enum")))
+                    let files = load(&s, mode, &corpus(), &[world(&s, w)]);
+                    let own = sorted(&root().join("guidelines").join(id).join("pl"));
+                    let goal = checked(&format!("enum, {}", share_goal(id, &own)));
+                    (w, swipl(&s, &files, &goal))
                 })
             })
         })
         .collect();
-    let mut by_world: BTreeMap<&str, Vec<(Mode, String)>> = BTreeMap::new();
-    let mut excluded_of = BTreeMap::new();
+    let mut by_world: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for r in runs {
-        let (w, excluded, mode, out) = r.join().unwrap();
-        excluded_of.insert(w, excluded);
-        by_world.entry(w).or_default().push((mode, out));
+        let (w, out) = r.join().unwrap();
+        by_world.entry(w).or_default().push(out);
     }
-    for (w, outs) in by_world {
-        let [(_, a), (_, b)] = <[_; 2]>::try_from(outs).ok().unwrap();
+    for (w, id, excluded) in cases {
+        let [a, b] = <[_; 2]>::try_from(by_world.remove(w).unwrap()).unwrap();
         let (ra, rb) = (enums(&a), enums(&b));
         assert_eq!(ra.len(), 7, "{w}: {a}");
         assert_eq!(ra, rb, "{w}: recipe vs well-founded\n{a}\n{b}");
@@ -367,17 +441,13 @@ fn patient_worlds_finish_and_agree_with_the_well_founded_model() {
             ra.values().all(|(_, u, _)| *u == 0),
             "{w}: undefined answers\n{b}"
         );
-        let n = |g: &str| ra[g].0;
-        if excluded_of[w] {
-            assert!(n("exclusion") > 0, "{w}: no exclusion\n{a}");
-            assert_eq!(
-                (n("should"), n("must"), n("may")),
-                (0, 0, 0),
-                "{w}: boxes\n{a}"
-            );
+        let own = share(&a, id);
+        assert_eq!(own, share(&b, id), "{w}: {id}\n{a}\n{b}");
+        if excluded {
+            assert_eq!(own, [1, 0, 0, 0], "{w}: {id} exclusion, boxes\n{a}");
         } else {
-            assert_eq!(n("exclusion"), 0, "{w}: exclusion\n{a}");
-            assert!(n("should") > 0, "{w}: no should box\n{a}");
+            assert_eq!(own[0], 0, "{w}: {id} exclusion\n{a}");
+            assert!(own[1] > 0, "{w}: {id} no should box\n{a}");
         }
     }
 }
@@ -409,7 +479,7 @@ fn superseded_document_blocks_by_default_and_an_earlier_date_restores_it() {
                 }
                 let out = swipl(
                     &s,
-                    &load(&s, Mode::Recipe, &extra),
+                    &load(&s, Mode::Recipe, &corpus(), &extra),
                     &checked(&format!("doc_boxes('{DOC}')")),
                 );
                 let f: Vec<&str> = out
@@ -448,14 +518,14 @@ fn dose_questions_answer_under_the_recipe_and_open_goals_diverge_without_it() {
     let world = fx.join("pl/world.pl");
     let out = swipl(
         &s,
-        &load(&s, Mode::Recipe, std::slice::from_ref(&world)),
+        &load(&s, Mode::Recipe, &corpus(), std::slice::from_ref(&world)),
         &checked(&calls.join(", ")),
     );
     assert_eq!(out.matches(" same\n").count(), 2, "{out}");
     // Firing: plain left-to-right search answers the targeted questions (binding-first bodies,
     // contract bf) but does not exhaust every should box of the same composition.
     let goal = "bounded_all(20, plain, guideline_operator(actual, _, should))";
-    let out = swipl(&s, &load(&s, Mode::Plain, &[world]), goal);
+    let out = swipl(&s, &load(&s, Mode::Plain, &corpus(), &[world]), goal);
     assert!(
         unfinished(&out, "plain"),
         "plain search exhausted every should box: the recipe text may be stale\n{out}"

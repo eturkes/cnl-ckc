@@ -55,3 +55,13 @@ doc_boxes(Doc) :-
     sort(L0, L), length(L, N),
     findall(S, guideline_supersession(Doc, S, _, _), R0), sort(R0, R), length(R, M),
     format("boxes ~w ~w records ~w~n", [Doc, N, M]).
+% share(G, Key, Docs): what guideline G of the composition derives itself: whether its scope
+% exclusion holds, then the should, must + may boxes of its documents.
+share(G, Key, Docs) :-
+    ( guideline_exclusion(Key) -> E = 1 ; E = 0 ),
+    format("share ~w ~w", [G, E]),
+    forall(member(O, [should, must, may]), (
+        findall(C, (guideline_operator(actual, C, O), C = '$guideline_id'(_, D, _, _, _),
+            memberchk(D, Docs)), L0),
+        sort(L0, L), length(L, N), format(" ~w", [N]))),
+    nl.
