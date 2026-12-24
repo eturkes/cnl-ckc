@@ -186,12 +186,13 @@ pub(super) fn check(scratch: &process::Scratch, front: &Front, g: &Guideline) ->
     let forward = scratch.0.join("manifest-forward");
     write_manifest(&forward, &pairs)?;
     let reverse = scratch.0.join("manifest-reverse");
-    // The compositions + the questions share the workers. An aggregate failure ends the part; the
-    // other two wait for the order comparison, which a sequential run makes before them.
+    // The compositions + the questions share the workers. The static gate comes first: a loop runs
+    // every replay that meets it into a bound, + the aggregate names them all, past its wall. The
+    // questions wait for the order comparison, which a sequential run makes before them.
     let parts = [
+        Part::Recursion,
         Part::Forward,
         Part::Reverse,
-        Part::Recursion,
         Part::Questions,
     ];
     let mut reports = par::map(&parts, |part| match part {
@@ -201,8 +202,7 @@ pub(super) fn check(scratch: &process::Scratch, front: &Front, g: &Guideline) ->
             write_manifest(&reverse, &reversed)?;
             Ok(Ok(aggregate("aggregate-check", &reverse, pairs.len())?))
         }
-        Part::Recursion => Ok(aggregate("recursion-check", &forward, pairs.len())
-            .map(|report| format!("ckc: {}", text::strip(&report)))),
+        Part::Recursion => Ok(Ok(aggregate("recursion-check", &forward, pairs.len())?)),
         Part::Questions => Ok(queries::validate(
             scratch,
             front,
@@ -216,12 +216,14 @@ pub(super) fn check(scratch: &process::Scratch, front: &Front, g: &Guideline) ->
         })),
     })?
     .into_iter();
+    let recursion = reports.next().transpose()?.unwrap_or_default();
     if reports.next().transpose()? != reports.next().transpose()? {
         return Err(violation(
             "aggregate-order",
             "forward and reverse manifests disagree",
         ));
     }
+    println!("ckc: {}", text::strip(&recursion));
     for report in reports {
         println!("{}", report?);
     }

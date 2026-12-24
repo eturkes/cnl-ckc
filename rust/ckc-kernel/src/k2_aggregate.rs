@@ -923,11 +923,34 @@ pub fn coverage_check_exec(
     None
 }
 
+// The obligations at the given places.
+pub open spec fn picked(obs: Seq<Ob>, places: Seq<usize>) -> Seq<Ob> {
+    places.map_values(|k: usize| obs[k as int])
+}
+
+proof fn unproved_push(db: Seq<ckc_spec::v1text::DocClause>, obs: Seq<Ob>, o: Ob)
+    ensures
+        ckc_spec::replay::unproved(db, obs.push(o)) == if ckc_spec::engine::heads_proved(
+            ckc_spec::engine::witness_db(o.facts, db),
+            o.heads,
+        ) {
+            ckc_spec::replay::unproved(db, obs)
+        } else {
+            ckc_spec::replay::unproved(db, obs).push(o)
+        },
+{
+    let pred = |o: Ob|
+        !ckc_spec::engine::heads_proved(ckc_spec::engine::witness_db(o.facts, db), o.heads);
+    assert(ckc_spec::replay::unproved(db, obs) == obs.filter(pred));
+    assert(ckc_spec::replay::unproved(db, obs.push(o)) == obs.push(o).filter(pred));
+    obs.lemma_filter_push(o, pred);
+}
+
 fn unproved_inner(
     input_arena: ETermArena,
     db: &Vec<crate::k2_engine::EClause>,
     obs: &Vec<EOb>,
-) -> (out: (Option<usize>, ETermArena))
+) -> (out: (Vec<usize>, ETermArena))
     requires
         arena_ok(&input_arena),
         crate::k2_engine::db_valid(input_arena.nodes@, db@),
@@ -935,22 +958,25 @@ fn unproved_inner(
     ensures
         arena_ok(&out.1),
         input_arena.nodes@.is_prefix_of(out.1.nodes@),
-        out.0 matches Some(i) ==> i < obs.len(),
-        crate::k2_payload::selected_ob(out.1.nodes@, obs@, out.0)
-            == ckc_spec::replay::first_unproved(
+        forall|j: int| 0 <= j < out.0.len() ==> #[trigger] out.0@[j] < obs.len(),
+        picked(obs_view(input_arena.nodes@, obs@), out.0@) == ckc_spec::replay::unproved(
             crate::k2_engine::db_view(input_arena.nodes@, db@),
             obs_view(input_arena.nodes@, obs@),
         ),
 {
-    hide(ckc_spec::replay::first_unproved);
+    hide(ckc_spec::replay::unproved);
     let ghost origin = input_arena.nodes@;
     let ghost database = crate::k2_engine::db_view(origin, db@);
     let ghost models = obs_view(origin, obs@);
     let mut arena = input_arena;
     let ix = crate::k2_index::build_index(&arena, db);
+    let mut failed: Vec<usize> = Vec::new();
     let mut i = 0usize;
     proof {
-        assert_seqs_equal!(models.skip(0) == models);
+        reveal(ckc_spec::replay::unproved);
+        assert_seqs_equal!(models.take(0) == Seq::empty());
+        assert_seqs_equal!(picked(models, failed@) == Seq::empty());
+        assert_seqs_equal!(ckc_spec::replay::unproved(database, models.take(0)) == Seq::empty());
     }
     while i < obs.len()
         invariant
@@ -965,18 +991,17 @@ fn unproved_inner(
             models == obs_view(origin, obs@),
             models == obs_view(arena.nodes@, obs@),
             i <= obs.len(),
-            ckc_spec::replay::first_unproved(database, models) == ckc_spec::replay::first_unproved(
-                database,
-                models.skip(i as int),
-            ),
+            forall|j: int| 0 <= j < failed.len() ==> #[trigger] failed@[j] < i,
+            picked(models, failed@) == ckc_spec::replay::unproved(database, models.take(i as int)),
         decreases obs.len() - i,
     {
         let ghost before = arena.nodes@;
+        let ghost found = failed@;
         proof {
             assert(ob_valid(arena.nodes@, &obs@[i as int]));
             assert(models[i as int] == ob_view(arena.nodes@, &obs@[i as int]));
-            reveal_with_fuel(ckc_spec::replay::first_unproved, 1);
-            assert_seqs_equal!(models.skip(i as int).drop_first() == models.skip(i as int + 1));
+            assert_seqs_equal!(models.take(i as int + 1) == models.take(i as int).push(models[i as int]));
+            unproved_push(database, models.take(i as int), models[i as int]);
         }
         let facts = crate::k2_bridge::witness_facts(&arena, &obs[i].facts);
         let witnessed = crate::k2_db::EDb::new(&facts, db);
@@ -990,22 +1015,25 @@ fn unproved_inner(
             crate::k2_load::prefix_chain(origin, before, arena.nodes@);
         }
         if !proved {
-            return (Some(i), arena);
+            failed.push(i);
+            proof {
+                assert_seqs_equal!(picked(models, failed@) == picked(models, found).push(models[i as int]));
+            }
         }
         i += 1;
     }
     proof {
-        assert_seqs_equal!(models.skip(i as int) == Seq::empty());
-        reveal_with_fuel(ckc_spec::replay::first_unproved, 1);
+        assert_seqs_equal!(models.take(i as int) == models);
     }
-    (None, arena)
+    (failed, arena)
 }
 
-pub fn first_unproved_exec(
+// The places of the obligations that the composition does not prove, ascending.
+pub fn unproved_exec(
     arena: &mut ETermArena,
     db: &Vec<crate::k2_engine::EClause>,
     obs: &Vec<EOb>,
-) -> (out: Option<usize>)
+) -> (out: Vec<usize>)
     requires
         arena_ok(old(arena)),
         crate::k2_engine::db_valid(old(arena).nodes@, db@),
@@ -1013,9 +1041,8 @@ pub fn first_unproved_exec(
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
-        out matches Some(i) ==> i < obs.len(),
-        crate::k2_payload::selected_ob(final(arena).nodes@, obs@, out)
-            == ckc_spec::replay::first_unproved(
+        forall|j: int| 0 <= j < out.len() ==> #[trigger] out@[j] < obs.len(),
+        picked(obs_view(old(arena).nodes@, obs@), out@) == ckc_spec::replay::unproved(
             crate::k2_engine::db_view(old(arena).nodes@, db@),
             obs_view(old(arena).nodes@, obs@),
         ),
@@ -1024,6 +1051,64 @@ pub fn first_unproved_exec(
     core::mem::swap(arena, &mut owned);
     let (out, mut owned) = unproved_inner(owned, db, obs);
     core::mem::swap(arena, &mut owned);
+    out
+}
+
+pub fn failed_lines(arena: &mut ETermArena, obs: &Vec<EOb>, failed: &Vec<usize>) -> (out: Vec<u8>)
+    requires
+        arena_ok(old(arena)),
+        obs_valid(old(arena).nodes@, obs@),
+        forall|j: int| 0 <= j < failed.len() ==> #[trigger] failed@[j] < obs.len(),
+    ensures
+        out@ == picked(obs_view(old(arena).nodes@, obs@), failed@).map_values(
+            |o: Ob| ckc_spec::replay::failed_line(o),
+        ).flatten(),
+{
+    let ghost models = obs_view(arena.nodes@, obs@);
+    let ghost line = |o: Ob| ckc_spec::replay::failed_line(o);
+    let ghost lines = picked(models, failed@).map_values(line);
+    let name: &[u8] = b"obligation_failed";
+    let mut out: Vec<u8> = Vec::new();
+    let mut j = 0usize;
+    proof {
+        reveal_byteslit(b"obligation_failed");
+        reveal_strlit("obligation_failed");
+        reveal(ckc_spec::v1text::ascii);
+        assert(name@ == ckc_spec::v1text::ascii("obligation_failed"@));
+        assert_seqs_equal!(lines.take(0) == Seq::empty());
+    }
+    while j < failed.len()
+        invariant
+            arena_ok(arena),
+            obs_valid(arena.nodes@, obs@),
+            models == obs_view(arena.nodes@, obs@),
+            name@ == ckc_spec::v1text::ascii("obligation_failed"@),
+            line == |o: Ob| ckc_spec::replay::failed_line(o),
+            lines == picked(models, failed@).map_values(line),
+            forall|k: int| 0 <= k < failed.len() ==> #[trigger] failed@[k] < obs.len(),
+            j <= failed.len(),
+            out@ == lines.take(j as int).flatten(),
+        decreases failed.len() - j,
+    {
+        let ghost before = arena.nodes@;
+        let at = failed[j];
+        proof {
+            assert(ob_valid(arena.nodes@, &obs@[at as int]));
+        }
+        let mut report = crate::k2_payload::obligation_error(arena, &obs[at], name);
+        proof {
+            obs_prefix(before, arena.nodes@, obs@);
+            assert(models[at as int] == ob_view(before, &obs@[at as int]));
+            assert(report.err@ == lines[j as int]);
+            assert_seqs_equal!(lines.take(j as int + 1) == lines.take(j as int).push(lines[j as int]));
+            lines.take(j as int).lemma_flatten_push(lines[j as int]);
+        }
+        out.append(&mut report.err);
+        j += 1;
+    }
+    proof {
+        assert_seqs_equal!(lines.take(j as int) == lines);
+    }
     out
 }
 

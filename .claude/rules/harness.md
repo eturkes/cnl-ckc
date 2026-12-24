@@ -12,7 +12,7 @@ paths:
 
 - Suite = `rust/ckc/tests/<suite>.rs` (`just test` runs all, one = `cargo test --test <suite>` with `rust.md`'s exports). Its first comment = the contract, what it grades, its variables → read that comment first; `tf_harness` refuses a suite without one or without its area below (each plant runs every time). Variables: `CKC_<…>_BIN` = a prebuilt `ckc`, `CKC_<…>_{COMPILER,PRODUCER,MIGRATION,JUSTFILE}` = a mutant of that file (red replay).
 - Suites by area (the fast gate's choice, `ops.md`):
-  - engine, codec, traces (kernel `k1`–`k3`, `compare`, `arith`): `v1_suite`, `cli`, `q18_fixed_name_census`, `cix_cli`, `eso_acceptance`, `cs0_acceptance`, `da1_acceptance`, `nt1_acceptance`, `k3_naf_probe`, `kca_acceptance`; kernel tests `cix_tests`, `cix3_tests`, `kca_tests`
+  - engine, codec, traces (kernel `k1`–`k3`, `compare`, `arith`): `v1_suite`, `cli`, `q18_fixed_name_census`, `cix_cli`, `eso_acceptance`, `cs0_acceptance`, `da1_acceptance`, `nt1_acceptance`, `k3_naf_probe`, `kca_acceptance`, `agg_acceptance` (every failed obligation; contract `agg`); kernel tests `cix_tests`, `cix3_tests`, `kca_tests`, `agg_tests`
   - emission (fork + kernel `m6`): `s1_compiler`, `s2_compiler`, `nt1_surface`, `da2_acceptance`, `root_exact`, `bf_emission`, `dc_contract`, `imp_acceptance_dc`, `ws_unit`, `ws_controls`, `imp_acceptance_ws`, `pos_property`, `compiler_guards`, `sgw_acceptance`; kernel test `m6_order_tests`
   - certification (kernel `m6`, `m7`): `certify_one`, `c1_codec`, `s1_codec`, `s2_codec`, `cs1_acceptance`, `sup1_acceptance`, `dc_contract`, `rev_k` (variant ordinals)
   - hidden characters in a text any command reads (`display.rs`; contract `dsp`): `display`

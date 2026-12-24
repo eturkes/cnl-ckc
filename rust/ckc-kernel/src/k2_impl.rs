@@ -26,7 +26,7 @@ pub fn v1_aggregate_check_impl(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Ve
     hide(payload_stage);
     hide(key_check);
     hide(coverage_check);
-    hide(first_unproved);
+    hide(unproved);
     let rows = match crate::k2_load::manifest_stage_exec(mpath, m, pls, pys) {
         Err(out) => return out,
         Ok(rows) => rows,
@@ -74,21 +74,15 @@ pub fn v1_aggregate_check_impl(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Ve
         crate::k2_payload::obs_prefix(before_coverage, arena.nodes@, obs@);
     }
     let ghost before_replay = arena.nodes@;
-    if let Some(index) = crate::k2_aggregate::first_unproved_exec(&mut arena, &loaded.db, &obs) {
-        proof {
-            crate::k2_payload::obs_prefix(before_replay, arena.nodes@, obs@);
-            assert(crate::k2_payload::ob_valid(arena.nodes@, &obs@[index as int]));
-        }
-        let name: &[u8] = b"obligation_failed";
-        proof {
-            reveal_byteslit(b"obligation_failed");
-            reveal_strlit("obligation_failed");
-            reveal(ckc_spec::v1text::ascii);
-            assert(name@ == ckc_spec::v1text::ascii("obligation_failed"@));
-        }
-        return crate::k2_payload::obligation_error(&mut arena, &obs[index], name);
+    let failed = crate::k2_aggregate::unproved_exec(&mut arena, &loaded.db, &obs);
+    if failed.len() == 0 {
+        return crate::k2_output::meter_out(rows.len(), obs.len(), false);
     }
-    crate::k2_output::meter_out(rows.len(), obs.len(), false)
+    proof {
+        crate::k2_payload::obs_prefix(before_replay, arena.nodes@, obs@);
+    }
+    let err = crate::k2_aggregate::failed_lines(&mut arena, &obs, &failed);
+    EOut { rc: 1, out: Vec::new(), err }
 }
 
 // The rows, the documents' cells + how many rule clauses they hold.

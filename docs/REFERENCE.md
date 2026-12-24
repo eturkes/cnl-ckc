@@ -552,8 +552,14 @@ distinct document records equal the manifest row count. It then
 re-derives every obligation against the whole batch. In this engine a
 negation succeeds only when its inner search fails and no bound cut
 that search: the replay never proves an obligation through a negation
-that stays undecided in the loaded composition. Co-loading therefore cannot break a document's derivations, and the engine evaluates negation-as-failure against the composition it will actually run in. The replay does not isolate documents: a rule in one document can derive another document's obligation head, so the per-document replay above is the check that each document's own clauses suffice. The check reports
-`ace_to_pl aggregate ok <N> documents <G> obligations`.
+that stays undecided in the loaded composition. The engine evaluates negation as failure against the composition that it will actually run in, so a fact of one document can end a derivation of another document; the replay finds each such case. The replay does not isolate documents: a rule in one document can derive another document's obligation head, so the per-document replay above is the check that each document's own clauses suffice. The check reports
+`ace_to_pl aggregate ok <N> documents <G> obligations`. If obligations
+fail, the check exits with code 1 and prints one line
+`ace_to_pl_error(proof,obligation_failed(<docid>,<sentence>,variant(<k>))).`
+for each of them, in the order of the manifest and then of the payload.
+Such a line states that the engine did not derive the heads inside its
+bounds. Because the engine tries the clauses in the order of the
+manifest, a bound can end a search in one order and not in another.
 
 `ckc v1 recursion-check <manifest>` loads that same composition. Each
 payload file must be readable, but its content has no effect. The command
@@ -1860,7 +1866,7 @@ result. Every check runs, whatever the others report.
 | Check | A line other than `ok` means |
 |---|---|
 | `recursion` | `refused`: `ckc v1 recursion-check` refuses the set. `ckc v1 model` then refuses it for every patient. |
-| `aggregate` | `found`: a proof obligation of one document no longer holds in the set. The line names the first such obligation. |
+| `aggregate` | `found`: a proof obligation of one document no longer holds in the set. Each such obligation has its own line. |
 | `formula-cycles` | `found`: a condition of a formula can reach the result of the same formula. Plain search without tabling can then run without end. |
 | `derived-entities` | `found`: a document makes an entity whose noun the conditions of a guideline read. The line names the document, its sentence, the noun, the guideline and the number of documents that read the noun. |
 

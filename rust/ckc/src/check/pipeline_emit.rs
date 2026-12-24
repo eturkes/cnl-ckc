@@ -137,8 +137,9 @@ pub(super) fn compile(gid: &str) -> Result {
     })?;
     let manifest = scratch.0.join("compile-manifest");
     documents::write_manifest(&manifest, &pairs)?;
-    documents::aggregate("aggregate-check", &manifest, pairs.len())?;
+    // In the order of `documents::check`: a loop is the static gate's finding.
     documents::aggregate("recursion-check", &manifest, pairs.len())?;
+    documents::aggregate("aggregate-check", &manifest, pairs.len())?;
     replace(&new, &pl, &scratch.0.join("pl-old"))?;
     for id in &g.docids {
         println!("ckc: wrote {}", show(&g.pl(id)));

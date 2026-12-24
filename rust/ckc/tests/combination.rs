@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-const CASES: [&str; 6] = ["apart", "defeat", "entity", "formula", "loop", "scope"];
+const CASES: [&str; 7] = [
+    "apart", "defeat", "defeats", "entity", "formula", "loop", "scope",
+];
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -168,6 +170,64 @@ fn p2_the_order_of_the_manifest_moves_no_verdict() {
             "{case}"
         );
     }
+}
+
+// Contract agg P2: every failed obligation, in the order of the manifest's rows, then of a payload's
+// lines, from both commands.
+#[test]
+fn every_failed_obligation_is_named_in_the_manifests_order() {
+    let root = Root::get();
+    let (a, b) = (root.manifest("defeats-a"), root.manifest("defeats-b"));
+    let rows: Vec<&str> = a.lines().collect();
+    let proof = root.read("o/defeats-a/defeats-a-1.proof");
+    let turned: Vec<&str> = proof.lines().rev().collect();
+    fs::write(root.0.join("o/turned.proof"), turned.join("\n") + "\n").unwrap();
+    let turned = rows[0].split_once('\t').unwrap().0.to_owned() + "\to/turned.proof";
+    let (one, two, three) = (("a-1", 1), ("a-1", 2), ("a-3", 1));
+    for (rows, failed) in [
+        ([rows[0], rows[1], rows[2]], [one, two, three]),
+        ([rows[2], rows[1], rows[0]], [three, one, two]),
+        ([rows[1], &turned, rows[2]], [two, one, three]),
+    ] {
+        let manifest = format!("{}\n{b}", rows.join("\n"));
+        let (rc, out, err) = root.check("defeats", &manifest);
+        assert_eq!((rc, err.as_str()), (1, ""));
+        let failed =
+            failed.map(|(d, s)| format!("obligation_failed('defeats-{d}',{s},variant(1))"));
+        let found = failed
+            .each_ref()
+            .map(|f| format!("ckc: aggregate found {f}\n"));
+        let union = fs::read_to_string(repo().join("tests/combination/defeats/union.expect"));
+        let lines = union.unwrap();
+        let mut lines: Vec<&str> = lines.split_inclusive('\n').collect();
+        lines.splice(1..4, found.each_ref().map(String::as_str));
+        assert_eq!(out, lines.concat());
+        let errors = failed.map(|f| format!("ace_to_pl_error(proof,{f}).\n"));
+        let kernel = root.ckc(&["v1", "aggregate-check", "o/defeats"]);
+        assert_eq!(kernel, (1, String::new(), errors.concat()));
+    }
+}
+
+// Contract agg D4: in one guideline a loop is the static gate's finding, ahead of the obligations
+// that it stops.
+#[test]
+fn a_loop_inside_one_guideline_is_named_as_a_loop() {
+    let root = Root::get();
+    let ace = root.0.join("guidelines/looping/ace");
+    fs::create_dir_all(&ace).unwrap();
+    for id in ["loop-a", "loop-b"] {
+        copy(
+            &root.0.join(format!("guidelines/{id}/ace/{id}-1.ace")),
+            &ace,
+        );
+    }
+    let (rc, out, err) = root.ckc(&["compile", "looping"]);
+    assert_eq!((rc, out.as_str()), (1, ""));
+    assert!(
+        err.starts_with("ace_to_pl_error(proof,negative_cycle(["),
+        "{err}"
+    );
+    assert_eq!(err.lines().count(), 1);
 }
 
 #[test]

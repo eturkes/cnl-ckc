@@ -541,17 +541,13 @@ pub open spec fn coverage_check(db: Seq<DocClause>, obs: Seq<Ob>) -> Option<Out>
     }
 }
 
-// --- proof: each obligation's heads under its asserted witness facts ---
-pub open spec fn first_unproved(db: Seq<DocClause>, obs: Seq<Ob>) -> Option<Ob>
-    decreases obs.len(),
-{
-    if obs.len() == 0 {
-        Option::None
-    } else if !heads_proved(witness_db(obs[0].facts, db), obs[0].heads) {
-        Option::Some(obs[0])
-    } else {
-        first_unproved(db, obs.drop_first())
-    }
+// --- proof: the obligations whose heads do not follow under their asserted witness facts, a line each ---
+pub open spec fn unproved(db: Seq<DocClause>, obs: Seq<Ob>) -> Seq<Ob> {
+    obs.filter(|o: Ob| !heads_proved(witness_db(o.facts, db), o.heads))
+}
+
+pub open spec fn failed_line(o: Ob) -> Seq<u8> {
+    error_line("proof"@, Term::Comp(ascii("obligation_failed"@), seq![o.docid, o.s, variant(o)]))
 }
 
 pub open spec fn agg_meter(rows: nat, obs: nat) -> Seq<u8> {
@@ -645,14 +641,14 @@ pub open spec fn agg_body(rows: Seq<MRow>, docs: Seq<DocFile>, pys: Seq<Src>) ->
                 Option::Some(o) => o,
                 Option::None => match coverage_check(db, obs) {
                     Option::Some(o) => o,
-                    Option::None => match first_unproved(db, obs) {
-                        Option::Some(ob) => proof_fail(
-                            Term::Comp(
-                                ascii("obligation_failed"@),
-                                seq![ob.docid, ob.s, variant(ob)],
-                            ),
-                        ),
-                        Option::None => ok(agg_meter(rows.len(), obs.len())),
+                    Option::None => {
+                        let failed = unproved(db, obs);
+                        if failed.len() == 0 {
+                            ok(agg_meter(rows.len(), obs.len()))
+                        } else {
+                            let err = failed.map_values(|o: Ob| failed_line(o)).flatten();
+                            Out { rc: 1, out: Seq::empty(), err }
+                        }
                     },
                 },
             }

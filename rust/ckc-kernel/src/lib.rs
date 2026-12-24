@@ -39,6 +39,8 @@
 // Verified kernel: `contract` = trusted manifest-pinned binding surface;
 // every other module = uninspected impl+proofs whose sole review is
 // `cargo verus verify`.
+#[cfg(test)]
+mod agg_tests;
 mod align_impl;
 mod arith_impl;
 mod arith_mag;

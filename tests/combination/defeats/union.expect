@@ -1,0 +1,6 @@
+ckc: recursion ok 4 documents 14 rule clauses
+ckc: aggregate found obligation_failed('defeats-a-1',1,variant(1))
+ckc: aggregate found obligation_failed('defeats-a-1',2,variant(1))
+ckc: aggregate found obligation_failed('defeats-a-3',1,variant(1))
+ckc: formula-cycles ok 0 formula clauses
+ckc: derived-entities ok

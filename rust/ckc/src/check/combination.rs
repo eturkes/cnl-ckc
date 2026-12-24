@@ -80,8 +80,8 @@ fn check(manifest: &str, report: &mut Report) -> Result {
     entities(&sources, report)
 }
 
-// A kernel verdict's line: `ok` | `<word> <why>` where `reported` holds; any other refusal = an
-// input that no check can read.
+// A kernel verdict: `ok` | `<word> <why>`, a line each, where `reported` holds for every one; any
+// other refusal = an input that no check can read.
 fn judged(
     o: EOut,
     check: &str,
@@ -95,12 +95,15 @@ fn judged(
         return Ok(());
     }
     let err = String::from_utf8_lossy(&o.err);
-    let why = err
-        .strip_prefix("ace_to_pl_error(proof,")
-        .and_then(|e| e.strip_suffix(").\n"));
-    match why {
-        Some(why) if reported(why) => {
-            report.red(format!("{check} {word} {why}"));
+    let lines = err.split_inclusive('\n').map(|line| {
+        let why = line.strip_prefix("ace_to_pl_error(proof,")?;
+        why.strip_suffix(").\n").filter(|why| reported(why))
+    });
+    match lines.collect::<Option<Vec<_>>>() {
+        Some(whys) if !whys.is_empty() => {
+            for why in whys {
+                report.red(format!("{check} {word} {why}"));
+            }
             Ok(())
         }
         _ => Err(unusable(o)),
