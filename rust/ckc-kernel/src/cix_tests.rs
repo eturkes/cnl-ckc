@@ -1,11 +1,11 @@
+// Contract cix P3(b) + cix3 P2: raw solve rows, order, duplicates and cuts. No variables.
 use crate::k2_engine::{EBodyItem, EClause, EROut, solve};
-use crate::k2_index::{EClass, EClauseIndex, build_index, next_candidate};
 use crate::k2_term::{ENodeKind, ETermArena, push_atom, push_comp, push_int, push_nil, push_var};
 use std::path::PathBuf;
 use vstd::prelude::*;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-enum Term {
+pub(super) enum Term {
     Var(usize),
     Int(i64),
     Nil,
@@ -13,53 +13,17 @@ enum Term {
     Comp(Vec<u8>, Vec<Term>),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-enum Class {
-    Atom(Vec<u8>),
-    Comp(Vec<u8>, usize),
+pub(super) fn atom(name: impl AsRef<[u8]>) -> Term {
+    Term::Atom(name.as_ref().to_vec())
 }
 
-fn atom(name: &str) -> Term {
-    Term::Atom(name.as_bytes().to_vec())
-}
-
-fn comp(name: &str, args: Vec<Term>) -> Term {
+pub(super) fn comp(name: impl AsRef<[u8]>, args: Vec<Term>) -> Term {
     assert!(!args.is_empty());
-    Term::Comp(name.as_bytes().to_vec(), args)
+    Term::Comp(name.as_ref().to_vec(), args)
 }
 
-fn p(first: Term) -> Term {
+pub(super) fn p(first: Term) -> Term {
     comp("p", vec![first])
-}
-
-fn class(term: &Term) -> Option<Class> {
-    match term {
-        Term::Atom(name) => Some(Class::Atom(name.clone())),
-        Term::Comp(name, args) => Some(Class::Comp(name.clone(), args.len())),
-        _ => None,
-    }
-}
-
-// D2, evaluated from the independent term model at each original position.
-fn candidate(head: &Term, name: &[u8], args: &[Term]) -> bool {
-    let Term::Comp(hname, hargs) = head else {
-        return false;
-    };
-    if hname != name || hargs.len() != args.len() {
-        return false;
-    }
-    match (args.first().and_then(class), hargs.first().and_then(class)) {
-        (Some(goal), Some(head)) => goal == head,
-        _ => true,
-    }
-}
-
-fn linear(heads: &[Term], name: &[u8], args: &[Term], from: usize) -> Option<usize> {
-    heads
-        .iter()
-        .enumerate()
-        .skip(from)
-        .find_map(|(j, head)| candidate(head, name, args).then_some(j))
 }
 
 verus! {
@@ -75,7 +39,7 @@ fn integer_root(
 }
 
 } // verus!
-fn put(arena: &mut ETermArena, term: &Term) -> usize {
+pub(super) fn put(arena: &mut ETermArena, term: &Term) -> usize {
     match term {
         Term::Var(key) => {
             let mut spelling = vec![b'A' + (key % 26) as u8];
@@ -115,338 +79,6 @@ fn get(arena: &ETermArena, root: usize) -> Term {
             child_roots.iter().map(|&r| get(arena, r)).collect(),
         ),
     }
-}
-
-#[derive(Default)]
-struct Checks {
-    count: usize,
-    failed: usize,
-    examples: Vec<String>,
-}
-
-impl Checks {
-    fn equal<T: std::fmt::Debug + PartialEq>(&mut self, got: T, want: T, label: &str) {
-        self.count += 1;
-        if got != want {
-            self.failed += 1;
-            if self.examples.len() < 6 {
-                self.examples
-                    .push(format!("{label}: got {got:?}, expected {want:?}"));
-            }
-        }
-    }
-
-    fn finish(self) {
-        assert_eq!(
-            self.failed,
-            0,
-            "{} / {} checks failed\n{}",
-            self.failed,
-            self.count,
-            self.examples.join("\n")
-        );
-    }
-}
-
-fn class_value(class: &EClass) -> Class {
-    match class {
-        EClass::Atom(name) => Class::Atom(name.clone()),
-        EClass::Comp(name, arity) => Class::Comp(name.clone(), *arity),
-    }
-}
-
-fn index_exact(checks: &mut Checks, heads: &[Term], ix: &EClauseIndex) {
-    for pred in &ix.preds {
-        let all: Vec<usize> = heads
-            .iter()
-            .enumerate()
-            .filter_map(|(j, head)| match head {
-                Term::Comp(name, args) if *name == pred.name && args.len() == pred.arity => Some(j),
-                _ => None,
-            })
-            .collect();
-        let first = |j: usize| match &heads[j] {
-            Term::Comp(_, args) => args.first().and_then(class),
-            _ => None,
-        };
-        let wild: Vec<usize> = all
-            .iter()
-            .copied()
-            .filter(|&j| first(j).is_none())
-            .collect();
-        checks.equal(&pred.all, &all, "D3 all exact/increasing");
-        checks.equal(&pred.wild, &wild, "D3 wild exact/increasing");
-        for list in &pred.classes {
-            let want: Vec<usize> = all
-                .iter()
-                .copied()
-                .filter(|&j| first(j) == Some(class_value(&list.class)))
-                .collect();
-            checks.equal(&list.list, &want, "D3 class exact/increasing");
-        }
-        for j in all {
-            if let Some(class) = first(j) {
-                checks.equal(
-                    pred.classes.iter().any(|p| class_value(&p.class) == class),
-                    true,
-                    "D3 class coverage",
-                );
-            }
-        }
-    }
-    for head in heads {
-        if let Term::Comp(name, args) = head {
-            checks.equal(
-                ix.preds
-                    .iter()
-                    .any(|p| p.name == *name && p.arity == args.len()),
-                true,
-                "D3 predicate coverage",
-            );
-        }
-    }
-}
-
-fn check_db(checks: &mut Checks, heads: &[Term], goals: &[(Vec<u8>, Vec<Term>)], fronts: &[usize]) {
-    let mut arena = ETermArena { nodes: vec![] };
-    let db: Vec<EClause> = heads
-        .iter()
-        .map(|head| EClause {
-            head: put(&mut arena, head),
-            body: vec![],
-        })
-        .collect();
-    for &front in fronts {
-        let suffix: Vec<EClause> = db[front..]
-            .iter()
-            .map(|c| EClause {
-                head: c.head,
-                body: vec![],
-            })
-            .collect();
-        let ix = build_index(&arena, &suffix);
-        // Goal allocation grows the arena after index construction (D5).
-        for (name, args) in goals {
-            let roots: Vec<usize> = args.iter().map(|t| put(&mut arena, t)).collect();
-            for from in (0..=heads.len() + 1).chain(std::iter::once(usize::MAX)) {
-                checks.equal(
-                    next_candidate(&arena, &db, &ix, front, name, &roots, from),
-                    linear(heads, name, args, from),
-                    &format!("front={front} from={from} goal={name:?}/{args:?}"),
-                );
-            }
-        }
-        index_exact(checks, &heads[front..], &ix);
-    }
-}
-
-fn goals(name: &str, firsts: &[Term]) -> Vec<(Vec<u8>, Vec<Term>)> {
-    firsts
-        .iter()
-        .map(|t| (name.as_bytes().to_vec(), vec![t.clone()]))
-        .collect()
-}
-
-fn domain() -> Vec<Term> {
-    vec![
-        Term::Var(0),
-        Term::Var(52),
-        Term::Int(i64::MIN),
-        Term::Int(-1),
-        Term::Int(0),
-        Term::Int(i64::MAX),
-        Term::Nil,
-        atom("alpha"),
-        atom("beta"),
-        atom(""),
-        atom("a\0b"),
-        atom("λ"),
-        comp("f", vec![atom("alpha")]),
-        comp("f", vec![atom("beta")]),
-        comp("f", vec![Term::Var(1)]),
-        comp("f", vec![atom("alpha"), atom("beta")]),
-        comp("g", vec![atom("alpha")]),
-        comp("", vec![Term::Nil]),
-        comp("[|]", vec![atom("alpha"), Term::Nil]),
-        comp("{}", vec![atom("alpha")]),
-    ]
-}
-
-#[test]
-fn b01_every_resume_position() {
-    let firsts = domain();
-    let heads: Vec<Term> = firsts.iter().cloned().map(p).collect();
-    let mut checks = Checks::default();
-    check_db(&mut checks, &heads, &goals("p", &firsts), &[0]);
-    checks.finish();
-}
-
-#[test]
-fn b02_every_prefix_boundary_generated() {
-    let alphabet = [
-        p(atom("alpha")),
-        p(atom("beta")),
-        p(Term::Var(0)),
-        p(Term::Int(7)),
-        p(Term::Nil),
-        p(comp("f", vec![atom("alpha")])),
-        p(comp("f", vec![atom("alpha"), atom("beta")])),
-        comp("q", vec![atom("alpha")]),
-        atom("p"),
-    ];
-    let mut queries = goals("p", &domain());
-    queries.push((b"p".to_vec(), vec![]));
-    queries.push((b"q".to_vec(), vec![atom("alpha")]));
-    queries.push((b"missing".to_vec(), vec![Term::Var(0)]));
-    let mut checks = Checks::default();
-    for len in 0..=3 {
-        for mut code in 0..alphabet.len().pow(len as u32) {
-            let heads: Vec<Term> = (0..len)
-                .map(|_| {
-                    let t = alphabet[code % alphabet.len()].clone();
-                    code /= alphabet.len();
-                    t
-                })
-                .collect();
-            check_db(
-                &mut checks,
-                &heads,
-                &queries,
-                &(0..=len).collect::<Vec<_>>(),
-            );
-        }
-    }
-    checks.finish();
-}
-
-#[test]
-fn b03_empty_database_prefix_suffix() {
-    let queries = goals("p", &[atom("alpha"), Term::Var(0), Term::Nil]);
-    let mut checks = Checks::default();
-    check_db(&mut checks, &[], &queries, &[0]);
-    check_db(&mut checks, &[p(atom("alpha"))], &queries, &[0, 1]);
-    check_db(
-        &mut checks,
-        &[p(atom("alpha")), p(Term::Var(0))],
-        &queries,
-        &[0, 1, 2],
-    );
-    checks.finish();
-}
-
-#[test]
-fn b04_missing_predicate_and_class() {
-    let mut queries = goals("p", &[atom("absent"), comp("missing", vec![Term::Nil])]);
-    queries.extend(goals("missing", &domain()));
-    let mut checks = Checks::default();
-    for wild in [vec![], vec![p(Term::Var(0))], vec![p(Term::Nil)]] {
-        let mut heads = vec![p(atom("alpha")), comp("q", vec![atom("absent")])];
-        heads.extend(wild);
-        check_db(
-            &mut checks,
-            &heads,
-            &queries,
-            &(0..=heads.len()).collect::<Vec<_>>(),
-        );
-    }
-    checks.finish();
-}
-
-#[test]
-fn b05_name_and_arity_are_both_keys() {
-    let mut checks = Checks::default();
-    for name in ["p", "", "a\0b", "λ"] {
-        let heads = vec![
-            comp(name, vec![atom("alpha")]),
-            comp(name, vec![atom("alpha"), Term::Nil]),
-            comp("other", vec![atom("alpha")]),
-            comp(name, vec![Term::Var(0)]),
-            comp(name, vec![Term::Nil, Term::Var(0)]),
-        ];
-        let queries: Vec<_> = (0..=3)
-            .map(|n| (name.as_bytes().to_vec(), vec![atom("alpha"); n]))
-            .collect();
-        check_db(&mut checks, &heads, &queries, &[0, 1, 2, 3, 4, 5]);
-    }
-    checks.finish();
-}
-
-#[test]
-fn b06_noncompound_heads_never_match() {
-    let heads = vec![
-        atom("p"),
-        Term::Var(0),
-        Term::Int(7),
-        Term::Nil,
-        p(atom("alpha")),
-        atom("alpha"),
-        p(Term::Var(1)),
-    ];
-    let mut queries = goals("p", &domain());
-    queries.push((b"p".to_vec(), vec![]));
-    let mut checks = Checks::default();
-    check_db(&mut checks, &heads, &queries, &(0..=7).collect::<Vec<_>>());
-    checks.finish();
-}
-
-#[test]
-fn b07_variables_integers_and_nil_are_wild() {
-    let heads = vec![
-        p(Term::Var(0)),
-        p(Term::Int(i64::MIN)),
-        p(Term::Nil),
-        p(Term::Var(52)),
-        p(Term::Int(i64::MAX)),
-    ];
-    let mut checks = Checks::default();
-    check_db(
-        &mut checks,
-        &heads,
-        &goals("p", &domain()),
-        &(0..=5).collect::<Vec<_>>(),
-    );
-    checks.finish();
-}
-
-#[test]
-fn b08_class_and_wild_lists_merge_in_original_order() {
-    let heads = vec![
-        p(atom("alpha")),
-        p(Term::Var(0)),
-        p(atom("beta")),
-        p(comp("f", vec![atom("x")])),
-        p(Term::Nil),
-        comp("q", vec![atom("alpha")]),
-        p(atom("alpha")),
-        p(Term::Int(7)),
-        p(comp("f", vec![atom("y")])),
-        p(comp("f", vec![atom("x"), atom("y")])),
-        p(Term::Var(1)),
-    ];
-    let mut checks = Checks::default();
-    check_db(
-        &mut checks,
-        &heads,
-        &goals("p", &domain()),
-        &(0..=heads.len()).collect::<Vec<_>>(),
-    );
-    checks.finish();
-}
-
-#[test]
-fn b09_duplicate_heads_keep_distinct_positions() {
-    let mut checks = Checks::default();
-    for first in domain() {
-        let head = p(first.clone());
-        let heads = vec![head.clone(), head.clone(), p(Term::Var(0)), head];
-        check_db(
-            &mut checks,
-            &heads,
-            &goals("p", &[first, Term::Var(1)]),
-            &[0, 1, 2, 3, 4],
-        );
-    }
-    checks.finish();
 }
 
 #[derive(Clone)]

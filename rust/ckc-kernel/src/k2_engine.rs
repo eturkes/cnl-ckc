@@ -2236,7 +2236,7 @@ proof fn args_clash_model(xs: Seq<Term>, ys: Seq<Term>)
     }
 }
 
-proof fn clash_intro(name: Seq<u8>, xs: Seq<Term>, ys: Seq<Term>, i: int)
+pub proof fn clash_intro(name: Seq<u8>, xs: Seq<Term>, ys: Seq<Term>, i: int)
     requires
         xs.len() == ys.len(),
         0 <= i < xs.len(),
@@ -5177,8 +5177,8 @@ proof fn candidate_matches(db: Seq<ckc_spec::v1text::DocClause>, name: Seq<u8>, 
     reveal(ckc_spec::engine::next_match);
 }
 
-// A clause of the goal's predicate that is no candidate (contract cix D2)
-// clashes on the first argument pair after renaming apart.
+// A clause of the goal's predicate that is no candidate (contract cix3 D3)
+// clashes on an argument pair with different keys after renaming apart.
 proof fn noncandidate_clash(
     cl: ckc_spec::v1text::DocClause,
     name: Seq<u8>,
@@ -5187,7 +5187,7 @@ proof fn noncandidate_clash(
 )
     requires
         ckc_spec::engine::lit_fa(cl.head) == Some((name, args.len())),
-        !crate::k2_index::candidate(cl, name, args.len(), crate::k2_index::first_class(args)),
+        !crate::k2_index::candidate(cl, name, args),
     ensures
         pair_clash(
             ckc_spec::engine::zip(
@@ -5200,10 +5200,11 @@ proof fn noncandidate_clash(
     reveal(ckc_spec::engine::args_of);
     match cl.head {
         Term::Comp(n, hs) => {
-            let a = args[0];
-            let h = hs[0];
-            reveal_with_fuel(rigid_clash, 1);
-            assert(rigid_clash((a, h)));
+            let at = choose|i: int|
+                0 <= i < args.len() && !#[trigger] crate::k2_index::compatible(args[i], hs[i]);
+            let a = args[at];
+            let h = hs[at];
+            crate::k2_index::key_clash(a, h);
             clash_under_shift(a, h, off);
             reveal_with_fuel(ckc_spec::engine::shift, 1);
             shift_all_map(hs, off);
@@ -5213,8 +5214,8 @@ proof fn noncandidate_clash(
             );
             assert(ckc_spec::engine::args_of(ckc_spec::engine::shift(cl.head, off))
                 == ckc_spec::engine::shift_all(hs, off));
-            assert(pairs[0] == (a, ckc_spec::engine::shift(h, off)));
-            assert(rigid_clash(pairs[0]));
+            assert(pairs[at] == (a, ckc_spec::engine::shift(h, off)));
+            assert(rigid_clash(pairs[at]));
         },
         _ => {},
     }
@@ -5234,13 +5235,7 @@ proof fn call_skip(
 )
     requires
         from <= to <= db.len(),
-        forall|j: int|
-            from <= j < to ==> !crate::k2_index::candidate(
-                #[trigger] db[j],
-                name,
-                args.len(),
-                crate::k2_index::first_class(args),
-            ),
+        forall|j: int| from <= j < to ==> !crate::k2_index::candidate(#[trigger] db[j], name, args),
     ensures
         ckc_spec::engine::call(db, c, name, args, depth, pre, rest, from) == ckc_spec::engine::call(
             db,

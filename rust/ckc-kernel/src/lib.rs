@@ -44,7 +44,7 @@ mod arith_impl;
 mod arith_mag;
 mod arith_sound;
 #[cfg(test)]
-mod cix2_tests;
+mod cix3_tests;
 #[cfg(test)]
 mod cix_tests;
 mod compare_decimal;

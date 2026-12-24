@@ -174,3 +174,9 @@ impl<K: Ord> OrdSet<K> {
 }
 
 } // verus!
+#[cfg(test)]
+impl<K: Ord, V> OrdMap<K, V> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.m.iter()
+    }
+}
