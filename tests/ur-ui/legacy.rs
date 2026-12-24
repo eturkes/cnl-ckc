@@ -1,7 +1,7 @@
 use super::base64;
 use super::oracle::{CSS, NARROW, PRINT_CSS};
 use super::pdl_forms::{POSTED, posted};
-use super::{dq10, pdl, rev_k};
+use super::{dq10, frm, pdl, rev_k};
 use super::support::*;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -27,6 +27,8 @@ const REV_K: &str = ".agent/archive/migrations/rev-k-repin.py";
 const DQ10: &str = ".agent/archive/migrations/dq10-repin.py";
 // PDL makes a form's ledger digest its document's own; the replay runs its script after DQ10.
 const PDL: &str = ".agent/archive/migrations/pdl-repin.py";
+// FRM re-pins the referrer policy header; its script runs after PDL.
+const FRM: &str = ".agent/archive/migrations/frm-repin.py";
 const PRINT_END: &str =
     ".chip { border: 1px solid #111827; background: none; color: inherit; }\n}\n</style>";
 // Cases added after the pre-unit archive (DQ10: the spaceless supersession citation; dsp: a C1 control).
@@ -403,7 +405,7 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
                 let want = std::str::from_utf8(&want).unwrap();
                 c.equal(
                     std::str::from_utf8(&out.stdout).unwrap(),
-                    &pdl::map(want, true, &fx.tree, route),
+                    &frm::map(&pdl::map(want, true, &fx.tree, route), true),
                     &format!("P7 HTTP {}", rel.display()),
                 );
                 requested += 1;
@@ -449,11 +451,12 @@ fn retired_assertion(path: &Path, line: &str, before: &Files) -> bool {
     true
 }
 
-// A pre-pdl fixture page, response or request row for the document of `route` → the committed one:
+// A pre-pdl fixture page, response or request row for the document of `route` → the committed one (FRM's
+// header line included):
 // a digest of one of the case's `ledgers` names the document's rows in it.
 fn repin(text: &str, ledgers: &[&[u8]], route: &str) -> String {
     let id = route.rsplit('/').next().unwrap().split('.').next().unwrap();
-    let mut out = text.replace(pdl::OLD, pdl::NEW);
+    let mut out = frm::map(&text.replace(pdl::OLD, pdl::NEW), true);
     for mark in [POSTED, pdl::FIELD] {
         if let Some((head, tail)) = out.split_once(mark)
             && let Some(ledger) = ledgers.iter().find(|l| tail.starts_with(&pdl::hex(l)))
@@ -669,6 +672,19 @@ fn p7_golden_migration_is_complete_bounded_and_idempotent() {
             c.require(
                 out.status.success(),
                 format!("P7 PDL migration pass {pass}: rc={:?}", out.status.code()),
+            );
+            let out = command(
+                Path::new("python3"),
+                &base.0,
+                &[
+                    "-I",
+                    root().join(FRM).to_str().unwrap(),
+                    base.0.to_str().unwrap(),
+                ],
+            );
+            c.require(
+                out.status.success(),
+                format!("P7 FRM migration pass {pass}: rc={:?}", out.status.code()),
             );
             let after = files(&ui);
             compare_migration(

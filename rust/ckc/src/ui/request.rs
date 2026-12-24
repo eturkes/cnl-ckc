@@ -69,7 +69,9 @@ impl Response {
             ("Content-Type", self.media.to_owned()),
             ("Content-Security-Policy", chrome::canonical()?.csp.clone()),
             ("X-Content-Type-Options", "nosniff".to_owned()),
-            ("Referrer-Policy", "no-referrer".to_owned()),
+            // `no-referrer` makes a browser post the decision form with `Origin: null` (Fetch, "append a
+            // request `Origin` header"), which the kernel's guard refuses; no other site gets a referrer.
+            ("Referrer-Policy", "same-origin".to_owned()),
             ("Cache-Control", "no-store".to_owned()),
         ];
         if !self.allow.is_empty() {

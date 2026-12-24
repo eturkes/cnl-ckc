@@ -224,7 +224,8 @@ and the rest of the page keeps the width of the screen. Printed pages
 do not change. `just mobile` loads every rendered page at the width of
 a phone in a pinned headless browser. The check fails when a page is
 wider than the screen or when a wide table cannot show its last
-column.
+column. The same command submits one decision from that browser and
+checks that the ledger receives it.
 
 The document page links the two texts through an authored alignment.
 The author of the ACE text records which part of the passage each

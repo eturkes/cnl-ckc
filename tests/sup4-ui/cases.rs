@@ -448,7 +448,7 @@ fn characterization_request_bodies_equal_render() {
                 format!("GET {case}/{path}: 200"),
             );
             c.require(
-                head.contains("Referrer-Policy: no-referrer"),
+                head.contains("Referrer-Policy: same-origin"),
                 format!("GET {case}/{path}: referrer policy"),
             );
             c.equal(

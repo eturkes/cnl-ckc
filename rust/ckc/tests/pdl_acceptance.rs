@@ -4,6 +4,8 @@
 
 #[path = "pdl-acceptance/driver.rs"]
 mod driver;
+#[path = "../../../tests/frozen-pages/frm.rs"]
+mod frm;
 #[path = "support/prop.rs"]
 mod prop;
 
@@ -420,7 +422,7 @@ fn p7_origin_and_subject_precede_ledger() {
         .args(["--header", "Origin:http://127.0.0.1:1"]));
     expect(&origin, 403);
     assert_eq!(
-        sha(&origin),
+        sha(&frm::map(&origin, false)),
         "5788a056fef393581d86268fcde98cec663e90834cd4c4b9346524939af1a9f1"
     );
     ledger_eq(&case, &stale);
@@ -429,7 +431,7 @@ fn p7_origin_and_subject_precede_ledger() {
     let changed = cli(&mut case.post(B, &body));
     expect(&changed, 409);
     assert_eq!(
-        sha(&changed),
+        sha(&frm::map(&changed, false)),
         "6b459205407c8636395ea59bd76c871a814920491c2bf3f69cfd76f1d59fe077"
     );
     ledger_eq(&case, &stale);
@@ -451,7 +453,7 @@ fn p7_ledger_conflict_changes_only_the_copy() {
         "Another decision was recorded for this guideline before this one.",
     );
     assert_eq!(
-        sha(&baseline),
+        sha(&frm::map(&baseline, false)),
         "6acd08a3defbb1280ea7ba0aed890c03c027cc0f55dabb1c79e3a9f3a1fb0b52"
     );
 }

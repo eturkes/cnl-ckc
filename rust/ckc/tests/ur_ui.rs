@@ -2,6 +2,8 @@
 // CKC_UR_TEST_BIN selects the binary for seed/base replay; default = release ckc.
 #[path = "../../../tests/frozen-pages/dq10.rs"]
 mod dq10;
+#[path = "../../../tests/frozen-pages/frm.rs"]
+mod frm;
 #[path = "../../../tests/id2-live/adapter.rs"]
 mod id2_live;
 #[path = "../../../tests/ur-ui/legacy.rs"]

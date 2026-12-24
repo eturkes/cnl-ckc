@@ -1106,8 +1106,10 @@ mutants target +files:
 # (tools/ui-mobile-probe.mjs under the pinned node). The recipe's own red inputs run every time:
 # the render with its viewport meta stripped must fail on every page, with its narrow-screen
 # table rule stripped on at least one, and the spaceless-citation pages without the notice wrap
-# rule on at least one. CKC_BIN names a prebuilt binary.
-[doc("Check the phone layout and the reading words of the rendered pages.")]
+# rule on at least one. Then the reading words (tools/ui-reading-probe.mjs) + one decision that the
+# browser submits to `ckc ui serve` (tools/ui-decision-probe.mjs, its red input inside). CKC_BIN names a
+# prebuilt binary.
+[doc("Check the phone layout, the reading words and the decision form in the pinned browser.")]
 mobile:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -1161,6 +1163,10 @@ mobile:
         echo "mobile: no-reading-handler: rc $rc, $bad failed transitions (rc 1 + reading failures expected)" >&2; exit 1
     fi
     echo "mobile: red input no-reading-handler: $bad failed transitions"
+    cp -a tests/ui/red/verdict-ok-create/tree "$w/decision-tree"
+    fixture() { GIT_CONFIG_GLOBAL=/dev/null git -C "$w/decision-tree" -c user.name=fixture -c user.email=fixture@localhost "$@"; }
+    fixture init -q; fixture add -A; fixture commit -q -m fixture
+    "{{ TOOLCHAIN }}/bin/node" tools/ui-decision-probe.mjs "{{ TOOLCHAIN }}/bin/chrome-headless-shell" "$bin" "$w/decision-tree"
     echo "gate: mobile ok"
 
 # Corpus chain: `.agent/spec-lint` (spec.md shape, the template's byte copy),

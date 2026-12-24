@@ -70,7 +70,10 @@ fn required_historical(path: &str) -> bool {
 
 // A page generation after this unit reaches the raw UI cases through its committed script alone, so
 // the seed's cases + those scripts = the committed cases.
-const LATER: [&str; 1] = [".agent/archive/migrations/pdl-repin.py"];
+const LATER: [&str; 2] = [
+    ".agent/archive/migrations/pdl-repin.py",
+    ".agent/archive/migrations/frm-repin.py",
+];
 fn current_ui_cases(paths: &[String]) -> Scratch {
     let tree = Scratch::new("ui-cases");
     for path in paths.iter().filter(|p| p.starts_with("tests/ui/")) {
@@ -152,8 +155,8 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
     let protected: Vec<_> = paths
         .iter()
         .filter(|p| required_historical(p) || frozen.iter().any(|pat| glob(pat, p)))
-        // the code that replays each page generation: one more script a generation
-        .filter(|p| *p != "tests/ur-ui/legacy.rs")
+        // code that names the live page generation: one more script or value a generation
+        .filter(|p| !["tests/ur-ui/legacy.rs", "tests/sup4-ui/cases.rs"].contains(&p.as_str()))
         .collect();
     c.check(
         "historical positive control",

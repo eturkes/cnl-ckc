@@ -2,6 +2,9 @@
 // CKC_RSM_TEST_BIN selects a prebuilt ckc. CKC_JOBS is set per child.
 #![cfg(target_os = "linux")]
 
+#[path = "../../../tests/frozen-pages/frm.rs"]
+mod frm;
+
 use sha2::{Digest, Sha256};
 use std::env;
 use std::fs::{self, Permissions};
@@ -219,7 +222,7 @@ fn p2_own_and_global_refusals_keep_their_bytes() {
             "/g/a-2/source/evidence.txt",
         ] {
             assert_eq!(
-                hash(&site.get(path, 500)),
+                hash(&frm::map(&site.get(path, 500), false)),
                 fault.refusal(),
                 "{fault:?} {path}"
             );

@@ -91,8 +91,10 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 }
 
 // default-src covers fetches only: framing (clickjacking of the decision form),
-// form targets + <base> need their own directives (SEC F1).
+// form targets + <base> need their own directives (SEC F1). The referrer policy names this site to itself
+// alone; a stricter one hides the origin of the decision form (contract frm).
 fn hardened(response: &Response, what: &str) {
+    assert_eq!(response.header("Referrer-Policy"), "same-origin", "{what}");
     let csp = response.header("Content-Security-Policy");
     for directive in [
         "frame-ancestors 'none'",
