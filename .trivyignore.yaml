@@ -228,3 +228,34 @@ vulnerabilities:
       - pkg:deb/debian/zlib1g
     statement: zlib heap buffer overflow in gz_vacate(); fixed in zlib1g 1:1.2.13.dfsg-1+deb12u1; CI-only container, nothing ships from it
     expired_at: 2027-01-02
+  - id: CVE-2026-113351
+    purls:
+      - pkg:deb/debian/libexpat1
+    statement: expat denial of service via improper memory tracking in XML_ParserReset; fixed in libexpat1 2.5.0-1+deb12u6; CI-only container, nothing ships from it
+    expired_at: 2027-01-23
+  - id: CVE-2026-115506
+    purls:
+      - pkg:deb/debian/libexpat1
+    statement: expat denial of service via delayed entity amplification detection; fixed in libexpat1 2.5.0-1+deb12u6; CI-only container, nothing ships from it
+    expired_at: 2027-01-23
+  - id: CVE-2026-117610
+    purls:
+      - pkg:deb/debian/libexpat1
+    statement: expat denial of service via NULL pointer dereference in external entity handling; fixed in libexpat1 2.5.0-1+deb12u6; CI-only container, nothing ships from it
+    expired_at: 2027-01-23
+  - id: CVE-2026-118370
+    purls:
+      - pkg:deb/debian/libexpat1
+    statement: expat denial of service via integer overflow during XML attribute parsing; fixed in libexpat1 2.5.0-1+deb12u6; CI-only container, nothing ships from it
+    expired_at: 2027-01-23
+  - id: CVE-2026-137992
+    purls:
+      - pkg:deb/debian/libexpat1
+    statement: expat denial of service via duplicate XML attribute declarations; fixed in libexpat1 2.5.0-1+deb12u6; CI-only container, nothing ships from it
+    expired_at: 2027-01-23
+  - id: CVE-2026-150246
+    purls:
+      - pkg:deb/debian/login
+      - pkg:deb/debian/passwd
+    statement: shadow-utils local privilege escalation via AccountsService and a prefix symlink race; fixed in login + passwd 1:4.13.1+dfsg1-0+deb12u1; CI-only container, nothing ships from it
+    expired_at: 2027-01-23

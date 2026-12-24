@@ -7,14 +7,16 @@ on:
     branches: [main]
   schedule:
     - cron: "17 6 * * 1" # weekly: advisories, Kani, pin drift, online workflow audit
+  workflow_dispatch: # the weekly jobs on demand: `gh workflow run ci.yml --ref <branch>`
 
 permissions:
   contents: read
 
 # One run per ref at a time: a re-pushed ci/<unit> supersedes its earlier run, while main
-# and pull-request runs queue, so every pushed main commit keeps its own gate record.
+# and pull-request runs queue, so every pushed main commit keeps its own gate record. The event
+# is part of the group: a weekly run never displaces a queued push run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/ci/') }}
 
 jobs:
@@ -27,7 +29,7 @@ jobs:
   # its static musl binary (`just build-static`).
   rust:
     name: rust
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-26.04
     steps:
       - name: Check out repository
@@ -105,7 +107,7 @@ jobs:
   # read git log.
   check:
     name: check
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     needs: rust
     runs-on: ubuntu-26.04
     container:
@@ -166,7 +168,7 @@ jobs:
   # carries no linker, so the artifact is the seam.
   certify:
     name: certify
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     needs: rust
     runs-on: ubuntu-26.04
     container:
@@ -203,7 +205,7 @@ jobs:
   # the container image digest, RustSec advisories over the Kani installer's Cargo.lock.
   advisories:
     name: advisories
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
     steps:
       - name: Check out repository
@@ -239,7 +241,7 @@ jobs:
   # Weekly: Kani bounded model checking over the kernel's public exec surface.
   kani:
     name: kani
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -269,7 +271,7 @@ jobs:
   # every lock pin vs upstream latest; red = bump notice, procedure in .claude/rules/toolchain.md).
   updates:
     name: updates
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
     steps:
       - name: Check out repository
