@@ -53,7 +53,8 @@ def run(args, cwd, env, ok=(0,)):
     except OSError as e:
         raise Setup(f"{' '.join(map(str, args))} (cwd {cwd}): {e}") from e
     if r.returncode not in ok:
-        raise Setup(f"{' '.join(map(str, args))} (cwd {cwd}) rc {r.returncode}: {r.stderr.strip()[-400:]}")
+        raise Setup(f"{' '.join(map(str, args))} (cwd {cwd}) rc {r.returncode}: "
+                    f"{(r.stdout + r.stderr).strip()[-400:]}")  # `ckc` prints a violation on stdout
     return r
 
 
@@ -213,11 +214,11 @@ def plant(repo, env, name, refs):
 
 def rehearse(root):
     env = environment(root)
+    main_ckc, line_ckc = main_binary(root, env), line_binary(root, env)  # a refusal leaves nothing behind
+    m0 = git(root, env, "rev-parse", "HEAD")
     scratch = root / ".scratch/mrg" / f"run-{os.getpid()}"
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
-    line_ckc, main_ckc = line_binary(root, env), main_binary(root, env)
-    m0 = git(root, env, "rev-parse", "HEAD")
     repo = scratch / "repo"
     run(["git", "clone", "-q", "--no-hardlinks", root, repo], scratch, env)
     git(repo, env, "config", "user.name", "rehearsal")
