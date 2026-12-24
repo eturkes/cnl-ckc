@@ -12,11 +12,14 @@ pub struct Model {
     pub decisions: Vec<EDecision>,
     pub records: Vec<ERecord>,
     pub bundles: Vec<EBundle>,
+    pub reviewed: Vec<Vec<u8>>,
 }
 
 pub open spec fn bound(m: &Model, g: u::Guideline) -> bool {
     ck::decisions(m.decisions@) == u::decisions(g) && r::records(m.records@) == u::records(g)
-        && ck::bundles(m.bundles@) == u::bundles(g)
+        && ck::bundles(m.bundles@) == u::bundles(g) && b::views(m.reviewed@) == ck::reviewed(
+        u::decisions(g),
+    )
 }
 
 pub fn ledger_data(s: &ESrc) -> (out: Vec<u8>)
@@ -256,7 +259,8 @@ pub fn prepare(g: &EGuideline) -> (out: Model)
     let (ds, _) = k4_ledger::validate(&g.ledger, &known);
     let rs = records(g, &ds);
     let bs = bundles(g);
-    Model { decisions: ds, records: rs, bundles: bs }
+    let reviewed = classify::reviewed_list(&ds);
+    Model { decisions: ds, records: rs, bundles: bs, reviewed }
 }
 
 pub fn state(g: &EGuideline, m: &Model, id: &[u8]) -> (out: u8)
@@ -275,13 +279,10 @@ pub fn state(g: &EGuideline, m: &Model, id: &[u8]) -> (out: u8)
         }
     } else if no {
         1
+    } else if bytes::contains(&m.reviewed, id) {
+        3
     } else {
-        let reviewed = classify::reviewed_list(&m.decisions);
-        if bytes::contains(&reviewed, id) {
-            3
-        } else {
-            4
-        }
+        4
     }
 }
 
@@ -296,10 +297,9 @@ pub fn counts(g: &EGuideline, m: &Model) -> (out: Vec<usize>)
     out.push(classify::count(&m.decisions, &m.bundles, 1));
     out.push(classify::count(&m.decisions, &m.bundles, 2));
     out.push(classify::count(&m.decisions, &m.bundles, 3));
-    let seen = classify::reviewed_list(&m.decisions);
     out.push(
-        if seen.len() <= m.bundles.len() {
-            m.bundles.len() - seen.len()
+        if m.reviewed.len() <= m.bundles.len() {
+            m.bundles.len() - m.reviewed.len()
         } else {
             0
         },
@@ -329,7 +329,6 @@ pub fn summary(g: &EGuideline, m: &Model) -> (out: Vec<u8>)
             &noun,
         )
     } else {
-        let seen = classify::reviewed_list(&m.decisions);
         let mut out = b::literal("Reviewers recorded ");
         b::append(&mut out, &b::nat_bytes(n as u64));
         if n == 1 {
@@ -337,7 +336,7 @@ pub fn summary(g: &EGuideline, m: &Model) -> (out: Vec<u8>)
         } else {
             b::append(&mut out, &b::literal(" decisions on "));
         }
-        b::append(&mut out, &b::nat_bytes(seen.len() as u64));
+        b::append(&mut out, &b::nat_bytes(m.reviewed.len() as u64));
         b::append(&mut out, &b::literal(" of "));
         b::append(&mut out, &b::nat_bytes(k as u64));
         if k == 1 {

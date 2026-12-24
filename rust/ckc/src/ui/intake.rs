@@ -1,37 +1,47 @@
 use super::common::*;
-use super::corpus::Corpus;
+use super::corpus::{Corpus, Stage};
 use ckc_kernel::{
-    EBundle, ECheck, ECorpus, ECoverage, ECoverageRow, EDocument, EEvidence, EGuideline, ESrc,
-    EStatus, EVerdict,
+    EBundle, ECheck, ECoverage, ECoverageRow, EDocument, EEvidence, EGuideline, ESrc, EStatus,
+    EVerdict, Prepared,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-pub(super) struct View {
-    pub corpus: ECorpus,
-    pub errors: Vec<Vec<Option<String>>>,
+// One guideline ready for its pages, its files still on disk; `errors` = the fault of each
+// document that cannot be shown (the guideline's own pages stand).
+pub(super) struct Loaded {
+    pub stage: Stage,
+    pub prepared: Prepared,
+    pub errors: Vec<Option<String>>,
 }
-pub(super) fn load(corpus: &Corpus, token: &[u8]) -> Result<View> {
-    let root = corpus.root.join("guidelines");
-    if root.is_symlink() || !root.is_dir() {
-        return Err("ui: viewmodel: missing guidelines directory".into());
+impl Loaded {
+    pub fn guideline(&self) -> &EGuideline {
+        ckc_kernel::contract::ui_guideline(&self.prepared)
     }
-    let mut guidelines = Vec::new();
-    let mut errors = Vec::new();
-    for path in entries(&root)? {
-        if path.is_symlink() || !path.is_dir() {
-            continue;
-        }
-        let (model, issues) = guideline(&path, &name(&path))?;
-        guidelines.push(model);
-        errors.push(issues);
+    // The page of document `at`, its neighbors in docid order linked.
+    pub fn document_page(&self, at: usize, token: &[u8], commit: &[u8]) -> Vec<u8> {
+        let documents = &self.guideline().documents;
+        let docid = |i: Option<usize>| {
+            i.and_then(|i| documents.get(i))
+                .map_or(&b""[..], |d| &d.bundle.docid)
+        };
+        ckc_kernel::contract::ui_render_document(
+            &self.prepared,
+            &documents[at],
+            docid(at.checked_sub(1)),
+            docid(Some(at + 1)),
+            token,
+            commit,
+        )
     }
-    Ok(View {
-        corpus: ECorpus {
-            guidelines,
-            token: token.to_vec(),
-        },
+}
+pub(super) fn load(corpus: &Corpus, gid: &str) -> Result<Loaded> {
+    let stage = corpus.stage(gid)?;
+    let (model, errors) = guideline(&stage.dir, gid)?;
+    Ok(Loaded {
+        stage,
+        prepared: ckc_kernel::contract::ui_prepare(model),
         errors,
     })
 }

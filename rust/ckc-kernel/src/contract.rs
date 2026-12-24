@@ -259,29 +259,57 @@ pub fn k3_naf_counterexample() -> (rejected: bool)
 // = copied corpus spans | registry literals | canonical decimals); POST = the
 // ordered first-refusal law; the ledger candidate = byte-exact row insertion;
 // the copy registry passes the copy law. Pure spec fns ⇒ determinism.
-pub fn ui_render_index(c: &ckc_spec::ui::ECorpus) -> (out: Vec<u8>)
+// Pages read a guideline prepared once (contract rsm): the handle's view = the guideline.
+pub fn ui_prepare(g: ckc_spec::ui::EGuideline) -> (p: crate::Prepared)
     ensures
-        out@ == ckc_spec::ui::render_index(c@),
+        p@ == g@,
 {
-    crate::k5_impl::ui_render_index_impl(c)
+    crate::Prepared::new(g)
 }
 
-pub fn ui_render_guideline(g: &ckc_spec::ui::EGuideline) -> (out: Vec<u8>)
+pub fn ui_guideline(p: &crate::Prepared) -> (g: &ckc_spec::ui::EGuideline)
     ensures
-        out@ == ckc_spec::ui::render_guideline(g@),
+        g@ == p@,
 {
-    crate::k5_impl::ui_render_guideline_impl(g)
+    p.guideline()
 }
 
-pub fn ui_render_records(g: &ckc_spec::ui::EGuideline) -> (out: Vec<u8>)
+pub fn ui_index_row(p: &crate::Prepared) -> (r: crate::IndexRow)
     ensures
-        out@ == ckc_spec::ui::render_records(g@),
+        r@ == p@,
 {
-    crate::k5_impl::ui_render_records_impl(g)
+    crate::IndexRow::new(p)
+}
+
+// The index page reads no token.
+pub fn ui_render_index(rows: &Vec<&crate::IndexRow>) -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::ui::render_index(
+            ckc_spec::ui::Corpus {
+                guidelines: rows@.map_values(|r: &crate::IndexRow| r@),
+                token: Seq::empty(),
+            },
+        ),
+{
+    crate::k5_impl::ui_render_index_impl(rows)
+}
+
+pub fn ui_render_guideline(p: &crate::Prepared) -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::ui::render_guideline(p@),
+{
+    crate::k5_impl::ui_render_guideline_impl(p)
+}
+
+pub fn ui_render_records(p: &crate::Prepared) -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::ui::render_records(p@),
+{
+    crate::k5_impl::ui_render_records_impl(p)
 }
 
 pub fn ui_render_document(
-    g: &ckc_spec::ui::EGuideline,
+    p: &crate::Prepared,
     d: &ckc_spec::ui::EDocument,
     prev: &[u8],
     next: &[u8],
@@ -289,9 +317,9 @@ pub fn ui_render_document(
     commit: &[u8],
 ) -> (out: Vec<u8>)
     ensures
-        out@ == ckc_spec::ui::render_document(g@, d@, prev@, next@, token@, commit@),
+        out@ == ckc_spec::ui::render_document(p@, d@, prev@, next@, token@, commit@),
 {
-    crate::k5_impl::ui_render_document_impl(g, d, prev, next, token, commit)
+    crate::k5_impl::ui_render_document_impl(p, d, prev, next, token, commit)
 }
 
 pub fn ui_post_outcome(req: &ckc_spec::ui::ERequest, s: &ckc_spec::ui::EPostState) -> (o:

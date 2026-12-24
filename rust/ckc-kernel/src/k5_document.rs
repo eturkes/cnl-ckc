@@ -1,8 +1,8 @@
 use crate::{
     k5_bytes as b, k5_chrome as chrome, k5_document_data as data, k5_frame as frame,
     k5_highlight as bytes, k5_html as h, k5_meanings as meanings, k5_model as model,
-    k5_payload as payload, k5_records as records, k5_superseded as superseded, k5_titles as titles,
-    k5_url as url,
+    k5_payload as payload, k5_prepared::Prepared, k5_records as records,
+    k5_superseded as superseded, k5_titles as titles, k5_url as url,
 };
 use ckc_spec::check as ck;
 use ckc_spec::ui::{self as u, EDocument, EGuideline, EPage};
@@ -682,10 +682,17 @@ pub proof fn body_groups(
     ) + form_spec(g, d, token, commit) + compiled_spec(d, prev, next));
 }
 
-pub fn leading(g: &EGuideline, d: &EDocument, m: &model::Model, shown: bool, words: bool) -> (out:
-    Vec<EPage>)
+pub fn leading(
+    g: &EGuideline,
+    d: &EDocument,
+    m: &model::Model,
+    title: &[u8],
+    shown: bool,
+    words: bool,
+) -> (out: Vec<EPage>)
     requires
         model::bound(m, g@),
+        title@ == u::document_title(g@, d@.bundle.docid),
         words == (u::reading_words(g@, d@).len() > 0),
     ensures
         h::pages(out@) == leading_spec(g@, d@, shown),
@@ -702,7 +709,6 @@ pub fn leading(g: &EGuideline, d: &EDocument, m: &model::Model, shown: bool, wor
     let id = &d.bundle.docid;
     let k = model::state(g, m, id);
     let prov = provenance(g, id);
-    let title = titles::document_title(g, id);
     let mut records_href = b::literal("../records.html");
     let history = records::history(&m.records, id);
     proof {
@@ -723,10 +729,7 @@ pub fn leading(g: &EGuideline, d: &EDocument, m: &model::Model, shown: bool, wor
     body.push(h::cat(h::cat(h::fixed("<h1>"), heading(g)), h::fixed("</h1>")));
     body.push(
         h::cat(
-            h::cat(
-                h::cat(h::cat(h::fixed("<h2>"), h::text(&title)), h::fixed(" ")),
-                frame::chip(k),
-            ),
+            h::cat(h::cat(h::cat(h::fixed("<h2>"), h::text(title)), h::fixed(" ")), frame::chip(k)),
             h::fixed("</h2>"),
         ),
     );
@@ -871,7 +874,7 @@ pub fn compiled(d: &EDocument, prev: &[u8], next: &[u8]) -> (out: Vec<EPage>)
 }
 
 pub fn page(
-    g: &EGuideline,
+    p: &Prepared,
     d: &EDocument,
     prev: &[u8],
     next: &[u8],
@@ -879,7 +882,7 @@ pub fn page(
     commit: &[u8],
 ) -> (out: EPage)
     ensures
-        out@ == u::document_html(g@, d@, prev@, next@, token@, commit@),
+        out@ == u::document_html(p@, d@, prev@, next@, token@, commit@),
 {
     hide(u::frame);
     hide(u::lit);
@@ -890,7 +893,8 @@ pub fn page(
     hide(passages_spec);
     hide(form_spec);
     hide(compiled_spec);
-    let m = model::prepare(g);
+    let (g, m) = (p.guideline(), p.model());
+    let title = p.title(&d.bundle.docid);
     let source = payload::payload(g, &d.bundle.docid);
     let alignment = data::alignment(g, d, &source);
     let shown = match &alignment {
@@ -902,7 +906,7 @@ pub fn page(
     proof {
         assert(any == (u::reading_words(g@, d@).len() > 0));
     }
-    let mut body = leading(g, d, &m, shown, any);
+    let mut body = leading(g, d, m, &title, shown, any);
     let mut part = passages(g, d, &source, &alignment, &words);
     let ghost first = h::pages(body@);
     let ghost second = h::pages(part@);
@@ -910,7 +914,7 @@ pub fn page(
     proof {
         assert(h::pages(body@) =~= first + second);
     }
-    let mut form = form(g, d, &m, token, commit);
+    let mut form = form(g, d, m, token, commit);
     let ghost first = h::pages(body@);
     let ghost second = h::pages(form@);
     body.append(&mut form);
@@ -926,8 +930,7 @@ pub fn page(
         body_groups(g@, d@, prev@, next@, token@, commit@, shown);
         decomposition(g@, d@, prev@, next@, token@, commit@);
     }
-    let title = titles::document_title(g, &d.bundle.docid);
-    let region = payload::coverage_field(g, &d.bundle.docid, 0);
+    let region = p.region(&d.bundle.docid);
     let crumbs = h::cat(
         h::cat(
             h::cat(

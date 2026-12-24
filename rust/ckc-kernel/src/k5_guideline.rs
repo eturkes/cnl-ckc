@@ -1,10 +1,11 @@
 use crate::{
     k5_bytes as b, k5_frame as frame, k5_html as h, k5_model as model, k5_payload as payload,
-    k5_records as records, k5_superseded as superseded, k5_titles as titles, k5_url as url,
+    k5_prepared::Prepared, k5_records as records, k5_superseded as superseded, k5_titles as titles,
+    k5_url as url,
 };
 use ckc_spec::check as ck;
 use ckc_spec::check::{ECoverageRow, EStatus};
-use ckc_spec::ui::{self as u, EDocument, EGuideline, EPage};
+use ckc_spec::ui::{self as u, EGuideline, EPage};
 use vstd::prelude::*;
 verus! {
 
@@ -221,11 +222,11 @@ pub open spec fn doc_row_spec(g: u::Guideline, d: u::Document) -> u::Html {
     )
 }
 
-pub fn doc_row(g: &EGuideline, m: &model::Model, d: &EDocument) -> (out: EPage)
+pub fn doc_row(p: &Prepared, i: usize) -> (out: EPage)
     requires
-        model::bound(m, g@),
+        i < p@.documents.len(),
     ensures
-        out@ == doc_row_spec(g@, d@),
+        out@ == doc_row_spec(p@, p@.documents[i as int]),
 {
     hide(u::lit);
     hide(u::document_title);
@@ -233,13 +234,14 @@ pub fn doc_row(g: &EGuideline, m: &model::Model, d: &EDocument) -> (out: EPage)
     hide(u::tally);
     hide(u::tally_cell);
     hide(u::coverage_field);
-    let id = &d.bundle.docid;
+    let (g, m) = (p.guideline(), p.model());
+    let id = &g.documents[i].bundle.docid;
     let href = b::cat(b::cat(b::literal("doc/"), &url::segment(id)), &b::literal(".html"));
     let mut cells = Vec::new();
-    cells.push(h::cell(h::link(&href, h::text(&titles::document_title(g, id)))));
+    cells.push(h::cell(h::link(&href, h::text(p.title_at(i)))));
     cells.push(h::cell(frame::chip(model::state(g, m, id))));
     cells.push(h::cell(h::text(&records::tally_cell(records::tally(g, &m.records, id)))));
-    cells.push(h::cell(h::text(&payload::coverage_field(g, id, 0))));
+    cells.push(h::cell(h::text(p.region_at(i))));
     proof {
         assert(h::pages(cells@) =~= seq![
             u::cell(
@@ -256,24 +258,23 @@ pub fn doc_row(g: &EGuideline, m: &model::Model, d: &EDocument) -> (out: EPage)
     h::row(&cells)
 }
 
-pub fn doc_rows(g: &EGuideline, m: &model::Model) -> (out: Vec<EPage>)
-    requires
-        model::bound(m, g@),
+pub fn doc_rows(p: &Prepared) -> (out: Vec<EPage>)
     ensures
-        h::pages(out@) == g@.documents.map_values(|d: u::Document| doc_row_spec(g@, d)),
+        h::pages(out@) == p@.documents.map_values(|d: u::Document| doc_row_spec(p@, d)),
 {
+    let g = p.guideline();
     let mut out = Vec::new();
     let mut i = 0;
     while i < g.documents.len()
         invariant
-            model::bound(m, g@),
+            g@ == p@,
             i <= g.documents.len(),
             h::pages(out@) == g@.documents.take(i as int).map_values(
                 |d: u::Document| doc_row_spec(g@, d),
             ),
         decreases g.documents.len() - i,
     {
-        out.push(doc_row(g, m, &g.documents[i]));
+        out.push(doc_row(p, i));
         proof {
             assert(g@.documents.take(i as int + 1).map_values(|d: u::Document| doc_row_spec(g@, d))
                 =~= g@.documents.take(i as int).map_values(
@@ -362,9 +363,9 @@ pub fn others(g: &EGuideline) -> (out: Vec<EPage>)
     out
 }
 
-pub fn page(g: &EGuideline) -> (out: EPage)
+pub fn page(p: &Prepared) -> (out: EPage)
     ensures
-        out@ == u::guideline_html(g@),
+        out@ == u::guideline_html(p@),
 {
     hide(u::lit);
     hide(u::title);
@@ -376,10 +377,10 @@ pub fn page(g: &EGuideline) -> (out: EPage)
     hide(u::class_counts);
     hide(u::meanings_section);
     hide(u::superseded_section);
-    let m = model::prepare(g);
+    let (g, m) = (p.guideline(), p.model());
     let title = titles::title(g);
-    let stats = status_rows(g, &m);
-    let docs = doc_rows(g, &m);
+    let stats = status_rows(g, m);
+    let docs = doc_rows(p);
     let other = others(g);
     proof {
         let labels = labels_spec();
@@ -438,7 +439,7 @@ pub fn page(g: &EGuideline) -> (out: EPage)
     body.push(h::cat(h::cat(h::fixed("<h1>"), h::text(&title)), h::fixed("</h1>")));
     body.push(
         h::cat(
-            h::cat(h::fixed("<p>"), h::text(&model::summary(g, &m))),
+            h::cat(h::fixed("<p>"), h::text(&model::summary(g, m))),
             h::fixed(" <a href=\"records.html\">All decision records</a></p>"),
         ),
     );
@@ -457,7 +458,7 @@ pub fn page(g: &EGuideline) -> (out: EPage)
         assert(h::pages(body@) =~= first + second);
     }
     let ghost first = h::pages(body@);
-    let mut superseded = superseded::section(g);
+    let mut superseded = superseded::section(p);
     let ghost second = h::pages(superseded@);
     body.append(&mut superseded);
     proof {

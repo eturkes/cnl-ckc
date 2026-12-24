@@ -81,9 +81,10 @@ fn derive() -> Result<Chrome> {
         source_names: Vec::new(),
         vocabulary: None,
     };
+    let p = ckc_kernel::contract::ui_prepare(g);
     let page = text(&ckc_kernel::contract::ui_render_document(
-        &g,
-        &g.documents[0],
+        &p,
+        &ckc_kernel::contract::ui_guideline(&p).documents[0],
         b"",
         b"",
         b"",

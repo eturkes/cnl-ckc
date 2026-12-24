@@ -58,6 +58,14 @@ pub(super) fn load_text(root: &Path, gid: &str, rel: &str) -> Result<Vec<u8>> {
         fs::read(root.join(rel)).map_err(|_| format!("ui: viewmodel: {gid} missing {rel}"))?;
     checked_text(bytes, gid, rel)
 }
+// `f` over the items on the program's shared workers, the results in item order.
+pub(super) fn each<T: Sync, R: Send>(
+    items: &[T],
+    f: impl Fn(usize, &T) -> R + Sync,
+) -> Result<Vec<R>> {
+    let items: Vec<(usize, &T)> = items.iter().enumerate().collect();
+    crate::check::par::map(&items, |(i, item)| Ok(f(*i, item))).map_err(|e| text(&e.out))
+}
 pub(super) fn random_hex(n: usize) -> std::io::Result<String> {
     let mut bytes = vec![0; n];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;

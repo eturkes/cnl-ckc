@@ -4,28 +4,19 @@
 // every table wider than its box brings its last column fully into view at scrollLeft = max.
 // The browser runs over its DevTools pipe (fds 3 + 4, NUL-delimited JSON; tools/cdp-pipe.mjs),
 // so the probe needs node alone:  node tools/ui-mobile-probe.mjs <headless browser> <dir>...
-//   → rc 0 | 1 (bad pages listed) | 2 (usage, no pages, browser failure)
+//   → rc 0 | 1 (bad pages listed) | 2 (usage, no pages, browser failure, a page not measured once)
+// The pages go over child probes, one browser each (tools/shards.mjs); `--shard <browser>` = a child.
 import { readdirSync, statSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { open } from "./cdp-pipe.mjs";
+import { share, sharded } from "./shards.mjs";
 
 const fail = (why) => {
   console.error(`ui-mobile: ${why}`);
   process.exit(2);
 };
-const [browser, ...dirs] = process.argv.slice(2);
-if (!browser || dirs.length === 0) fail("usage: ui-mobile-probe.mjs <headless browser> <dir>...");
-const walk = (d) =>
-  readdirSync(d).flatMap((n) => {
-    const p = join(d, n);
-    return statSync(p).isDirectory() ? walk(p) : p.endsWith(".html") ? [p] : [];
-  });
-const files = dirs.flatMap(walk).sort();
-if (files.length === 0) fail("no .html pages under the given directories");
-
-const { send, event, timed, quit, close } = open(browser, "ui-mobile-", fail);
-
 const measure = () => {
   const de = document.documentElement;
   let wide = 0, reached = 0;
@@ -41,46 +32,73 @@ const measure = () => {
   return { cw: de.clientWidth, over: de.scrollWidth > de.clientWidth, wide, reached };
 };
 
-let bad = 0, wide = 0;
-try {
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId: s } = await send("Target.attachToTarget", { targetId, flatten: true });
-  await send("Page.enable", {}, s);
-  await send(
-    "Emulation.setDeviceMetricsOverride",
-    {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 3,
-      mobile: true,
-      screenWidth: 390,
-      screenHeight: 844,
-      screenOrientation: { angle: 0, type: "portraitPrimary" },
-    },
-    s,
-  );
-  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }, s);
-  for (const f of files) {
-    const loaded = event("Page.loadEventFired", s);
-    const nav = await send("Page.navigate", { url: pathToFileURL(f).href }, s);
-    if (nav.errorText) throw new Error(`${f}: ${nav.errorText}`);
-    await timed(loaded, `${f}: load`);
-    const { result, exceptionDetails } = await send(
-      "Runtime.evaluate",
-      { expression: `(${measure})()`, returnByValue: true },
+const probe = async (browser) => {
+  const pages = await share();
+  const { send, event, timed, quit, close } = open(browser, "ui-mobile-", fail);
+  const measured = [];
+  try {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    const { sessionId: s } = await send("Target.attachToTarget", { targetId, flatten: true });
+    await send("Page.enable", {}, s);
+    await send(
+      "Emulation.setDeviceMetricsOverride",
+      {
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 3,
+        mobile: true,
+        screenWidth: 390,
+        screenHeight: 844,
+        screenOrientation: { angle: 0, type: "portraitPrimary" },
+      },
       s,
     );
-    if (exceptionDetails) throw new Error(`${f}: ${exceptionDetails.text}`);
-    const m = result.value;
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }, s);
+    for (const [index, f] of pages) {
+      const loaded = event("Page.loadEventFired", s);
+      const nav = await send("Page.navigate", { url: pathToFileURL(f).href }, s);
+      if (nav.errorText) throw new Error(`${f}: ${nav.errorText}`);
+      await timed(loaded, `${f}: load`);
+      const { result, exceptionDetails } = await send(
+        "Runtime.evaluate",
+        { expression: `(${measure})()`, returnByValue: true },
+        s,
+      );
+      if (exceptionDetails) throw new Error(`${f}: ${exceptionDetails.text}`);
+      measured.push([index, result.value]);
+    }
+  } catch (e) {
+    quit(e.message);
+  }
+  await close();
+  console.log(JSON.stringify(measured));
+};
+
+const [first, ...rest] = process.argv.slice(2);
+if (first === "--shard" && rest.length === 1) {
+  await probe(rest[0]);
+} else {
+  if (!first || rest.length === 0) fail("usage: ui-mobile-probe.mjs <headless browser> <dir>...");
+  const walk = (d) =>
+    readdirSync(d).flatMap((n) => {
+      const p = join(d, n);
+      return statSync(p).isDirectory() ? walk(p) : p.endsWith(".html") ? [p] : [];
+    });
+  const files = rest.flatMap(walk).sort();
+  if (files.length === 0) fail("no .html pages under the given directories");
+  const results = await sharded(files, Math.min(8, availableParallelism()), process.execPath, [
+    fileURLToPath(import.meta.url),
+    "--shard",
+    first,
+  ]).catch((e) => fail(e.message.replace(/^ui-mobile: /, "")));
+  let bad = 0, wide = 0;
+  results.forEach((m, i) => {
     wide += m.wide;
     if (m.cw !== 390 || m.over || m.reached !== m.wide) {
       bad += 1;
-      console.log(`bad: ${f} clientWidth=${m.cw} sideways=${m.over} wide=${m.wide} reached=${m.reached}`);
+      console.log(`bad: ${files[i]} clientWidth=${m.cw} sideways=${m.over} wide=${m.wide} reached=${m.reached}`);
     }
-  }
-} catch (e) {
-  quit(e.message);
+  });
+  console.log(`ui-mobile: ${files.length} pages, ${bad} bad, ${wide} wide tables`);
+  process.exitCode = bad === 0 ? 0 : 1;
 }
-await close();
-console.log(`ui-mobile: ${files.length} pages, ${bad} bad, ${wide} wide tables`);
-process.exit(bad === 0 ? 0 : 1);

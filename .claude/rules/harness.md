@@ -21,7 +21,7 @@ paths:
   - several guidelines together (`check/combination.rs`, `ckc obligations`; contract `cmb`): `combination` (its cases = `tests/combination/<case>/`, a new union failure = one more case + its `union.expect`)
   - schema identifier: `id2_unit`, `imp_acceptance_id2`, `kani_constants`
   - alignment: `align_suite`, `align_probes`, `aln_acceptance`
-  - reviewer UI (`ui.md`): `ui_fixtures`, `ui_socket`, `ui_lock`, `ui_commit`, `pdl_acceptance`, `ui_contrast`, `ur_ui`, `sup4_ui`, `rd_disclosure`, `rev_k`, `n22_viewport`, `n23_separators`, `copy_registry`
+  - reviewer UI (`ui.md`): `ui_fixtures`, `ui_socket`, `ui_lock`, `ui_commit`, `pdl_acceptance`, `ui_contrast`, `ur_ui`, `sup4_ui`, `rd_disclosure`, `rev_k`, `n22_viewport`, `n23_separators`, `copy_registry`, `site_acceptance` (several guidelines: isolation, order of faults, failed render; contract `rsm`); kernel test `rsm_tests` (prepared pages against a reference from `ui.rs`)
   - release: `dist_cases` (the bag), `release_parts` (the tracked manifest's files, the archive's memory; contract `rsp`), kernel test `rsp_tests`; scale benchmark (`bench.md`): `bench_fixtures`, `bench_gen`, `bench_run`, `bench_grade`
   - repository + gate: `trust_battery`, `check_mutants`, `recipes` (`toolchain.md`), `memo` (the run memo + the parts of `ckc check`), `tf_harness`
 - A suite that `grep -rl target/release/ckc rust/ckc/tests tests --include=*.rs` lists (or whose support module it lists) runs the release binary, not the build under test → `just build` first, else it grades the old program. One that `grep -rl '"clone"'` lists clones HEAD → commit first.

@@ -3,29 +3,34 @@ use vstd::prelude::*;
 verus! {
 
 // M5.5 K5 seed: red stubs, one verification error each (contract.rs binds them).
-pub fn ui_render_index_impl(c: &ckc_spec::ui::ECorpus) -> (out: Vec<u8>)
+pub fn ui_render_index_impl(rows: &Vec<&crate::IndexRow>) -> (out: Vec<u8>)
     ensures
-        out@ == ckc_spec::ui::render_index(c@),
+        out@ == ckc_spec::ui::render_index(
+            ckc_spec::ui::Corpus {
+                guidelines: rows@.map_values(|r: &crate::IndexRow| r@),
+                token: Seq::empty(),
+            },
+        ),
 {
-    crate::k5_render::page(&crate::k5_index::page(c))
+    crate::k5_render::page(&crate::k5_index::page(rows))
 }
 
-pub fn ui_render_guideline_impl(g: &ckc_spec::ui::EGuideline) -> (out: Vec<u8>)
+pub fn ui_render_guideline_impl(p: &crate::Prepared) -> (out: Vec<u8>)
     ensures
-        out@ == ckc_spec::ui::render_guideline(g@),
+        out@ == ckc_spec::ui::render_guideline(p@),
 {
-    crate::k5_render::page(&crate::k5_guideline::page(g))
+    crate::k5_render::page(&crate::k5_guideline::page(p))
 }
 
-pub fn ui_render_records_impl(g: &ckc_spec::ui::EGuideline) -> (out: Vec<u8>)
+pub fn ui_render_records_impl(p: &crate::Prepared) -> (out: Vec<u8>)
     ensures
-        out@ == ckc_spec::ui::render_records(g@),
+        out@ == ckc_spec::ui::render_records(p@),
 {
-    crate::k5_render::page(&crate::k5_records_page::page(g))
+    crate::k5_render::page(&crate::k5_records_page::page(p))
 }
 
 pub fn ui_render_document_impl(
-    g: &ckc_spec::ui::EGuideline,
+    p: &crate::Prepared,
     d: &ckc_spec::ui::EDocument,
     prev: &[u8],
     next: &[u8],
@@ -33,9 +38,9 @@ pub fn ui_render_document_impl(
     commit: &[u8],
 ) -> (out: Vec<u8>)
     ensures
-        out@ == ckc_spec::ui::render_document(g@, d@, prev@, next@, token@, commit@),
+        out@ == ckc_spec::ui::render_document(p@, d@, prev@, next@, token@, commit@),
 {
-    crate::k5_render::page(&crate::k5_document::page(g, d, prev, next, token, commit))
+    crate::k5_render::page(&crate::k5_document::page(p, d, prev, next, token, commit))
 }
 
 pub fn ui_posted_commit_impl(body: &[u8]) -> (out: Option<Vec<u8>>)

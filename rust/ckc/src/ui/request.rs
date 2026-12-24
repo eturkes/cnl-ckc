@@ -173,6 +173,16 @@ fn route(path: &[u8]) -> Option<(&str, &str)> {
     let id = parts[2].strip_suffix(".html").filter(|s| !s.is_empty())?;
     Some((parts[0], id))
 }
+// The guideline whose pages the path belongs to (contract rsm D3): None = the site's own pages,
+// an unknown page or id included.
+fn guideline_of<'a>(corpus: &'a Corpus, path: &[u8]) -> Option<&'a str> {
+    let gid = std::str::from_utf8(path)
+        .ok()?
+        .strip_prefix("/g/")?
+        .split_once('/')?
+        .0;
+    corpus.ids.iter().find(|id| *id == gid).map(String::as_str)
+}
 // The commit the pages render: `--commit` (fixture seam) ∨ the git snapshot ∨ empty.
 fn snapshot(corpus: &Corpus, config: &Config) -> Vec<u8> {
     config
@@ -187,158 +197,118 @@ fn review(bundles: &[EBundle], docid: &[u8]) -> Option<Vec<u8>> {
         .find(|b| b.docid == docid)
         .map(|b| b.review.clone())
 }
-fn post_models(
+// What the guards of a decision on this guideline read.
+fn post_model(
     corpus: &Corpus,
-    view: &intake::View,
+    gid: &str,
+    loaded: &intake::Loaded,
     req: &ERequest,
     config: &Config,
-) -> Vec<EPostGuideline> {
-    let target = route(&req.path);
+) -> EPostGuideline {
+    let g = loaded.guideline();
+    let target = route(&req.path).map(|(_, id)| id.as_bytes());
     let snapshot = snapshot(corpus, config);
     let posted = req
         .body
         .as_deref()
-        .filter(|_| req.method == b"POST")
         .and_then(ckc_kernel::contract::ui_posted_commit)
         .filter(|c| !c.is_empty());
-    view.corpus
-        .guidelines
+    let fresh = fresh::derive(&loaded.stage.dir).map_err(String::into_bytes);
+    let documents = g
+        .documents
         .iter()
-        .enumerate()
-        .map(|(gi, g)| {
-            let gid = text(&g.gid);
-            let active = req.method == b"POST" && target.is_some_and(|(id, _)| id == gid);
-            let fresh = if active {
-                fresh::derive(&corpus.root.join("guidelines").join(&gid))
-                    .map_err(String::into_bytes)
-            } else {
-                Ok(Vec::new())
-            };
-            let documents = g
-                .documents
-                .iter()
-                .enumerate()
-                .map(|(di, d)| {
-                    let at_commit = posted
-                        .as_ref()
-                        .filter(|_| {
-                            active && target.is_some_and(|(_, id)| id.as_bytes() == d.bundle.docid)
-                        })
-                        .and_then(|c| {
-                            let digest = if *c == snapshot {
-                                fresh
-                                    .as_ref()
-                                    .ok()
-                                    .and_then(|bs| review(bs, &d.bundle.docid))
-                            } else {
-                                corpus
-                                    .derive_at(&text(c), &gid)
-                                    .and_then(|bs| review(&bs, &d.bundle.docid))
-                            };
-                            digest.map(|r| (c.clone(), r))
-                        });
-                    EPostDocument {
-                        docid: d.bundle.docid.clone(),
-                        render_error: view.errors[gi][di].as_ref().map(|s| s.as_bytes().to_vec()),
-                        at_commit,
-                        decided: d.decided.clone(),
-                    }
-                })
-                .collect();
-            EPostGuideline {
-                gid: g.gid.clone(),
-                documents,
-                fresh,
-                ledger: clone_source(&g.ledger),
-                ledger_digest: match &g.ledger {
-                    ESrc::Bytes(bytes) => digest(bytes),
-                    _ => b"absent".to_vec(),
-                },
+        .zip(&loaded.errors)
+        .map(|(d, error)| {
+            let at_commit = posted
+                .as_ref()
+                .filter(|_| target == Some(&d.bundle.docid))
+                .and_then(|c| {
+                    let digest = if *c == snapshot {
+                        fresh
+                            .as_ref()
+                            .ok()
+                            .and_then(|bs| review(bs, &d.bundle.docid))
+                    } else {
+                        corpus
+                            .derive_at(&text(c), gid)
+                            .and_then(|bs| review(&bs, &d.bundle.docid))
+                    };
+                    digest.map(|r| (c.clone(), r))
+                });
+            EPostDocument {
+                docid: d.bundle.docid.clone(),
+                render_error: error.as_ref().map(|s| s.as_bytes().to_vec()),
+                at_commit,
+                decided: d.decided.clone(),
             }
         })
-        .collect()
+        .collect();
+    EPostGuideline {
+        gid: g.gid.clone(),
+        documents,
+        fresh,
+        ledger: clone_source(&g.ledger),
+        ledger_digest: match &g.ledger {
+            ESrc::Bytes(bytes) => digest(bytes),
+            _ => b"absent".to_vec(),
+        },
+    }
 }
-fn read(corpus: &Corpus, view: &intake::View, req: &ERequest, commit: &[u8]) -> Result<Response> {
-    let path = text(&req.path);
-    if path == "/" || path == "/index.html" {
-        return Ok(Response::page(ckc_kernel::contract::ui_render_index(
-            &view.corpus,
-        )));
+// The index reads every guideline, one a worker at a time.
+fn index(corpus: &Corpus) -> Result<Vec<u8>> {
+    let rows = each(&corpus.ids, |_, gid| {
+        intake::load(corpus, gid).map(|l| ckc_kernel::contract::ui_index_row(&l.prepared))
+    })?
+    .into_iter()
+    .collect::<Result<Vec<_>>>()?;
+    Ok(ckc_kernel::contract::ui_render_index(
+        &rows.iter().collect(),
+    ))
+}
+// A page of the site's own: the index, else nothing. A faulty guideline answers before a 404.
+fn read_site(corpus: &Corpus, path: &[u8]) -> Result<Response> {
+    let page = index(corpus)?;
+    if path == b"/" || path == b"/index.html" {
+        Ok(Response::page(page))
+    } else {
+        not_found()
     }
-    let Some(tail) = path.strip_prefix("/g/") else {
-        return not_found();
-    };
-    let parts = tail.split('/').collect::<Vec<_>>();
-    let Some((gi, g)) = view
-        .corpus
-        .guidelines
-        .iter()
-        .enumerate()
-        .find(|(_, g)| g.gid == parts[0].as_bytes())
-    else {
-        return not_found();
-    };
-    if parts.len() == 2 {
-        return match parts[1] {
-            "" | "index.html" => Ok(Response::page(ckc_kernel::contract::ui_render_guideline(g))),
-            "records.html" => Ok(Response::page(ckc_kernel::contract::ui_render_records(g))),
+}
+// A page of a guideline: `path` past `/g/<gid>/`.
+fn read(loaded: &intake::Loaded, path: &str, token: &[u8], commit: &[u8]) -> Result<Response> {
+    let (p, g) = (&loaded.prepared, loaded.guideline());
+    match path.split_once('/') {
+        None => match path {
+            "" | "index.html" => Ok(Response::page(ckc_kernel::contract::ui_render_guideline(p))),
+            "records.html" => Ok(Response::page(ckc_kernel::contract::ui_render_records(p))),
             _ => not_found(),
-        };
-    }
-    if parts.len() != 3 {
-        return not_found();
-    }
-    if parts[1] == "source" {
-        if !g.source_names.iter().any(|n| n == parts[2].as_bytes()) {
-            return not_found();
+        },
+        Some(("source", name)) => {
+            if !g.source_names.iter().any(|n| n == name.as_bytes()) {
+                return not_found();
+            }
+            let Ok(bytes) = fs::read(loaded.stage.dir.join("source").join(name)) else {
+                return not_found();
+            };
+            let mut response = Response::page(bytes);
+            response.media = intake::media_type(name).ok_or("ui: source media type missing")?;
+            Ok(response)
         }
-        let source = corpus
-            .root
-            .join("guidelines")
-            .join(parts[0])
-            .join("source")
-            .join(parts[2]);
-        let Ok(bytes) = fs::read(source) else {
-            return not_found();
-        };
-        let mut response = Response::page(bytes);
-        response.media = intake::media_type(parts[2]).ok_or("ui: source media type missing")?;
-        return Ok(response);
+        Some(("doc", file)) => {
+            let Some(at) = file.strip_suffix(".html").and_then(|id| {
+                g.documents
+                    .iter()
+                    .position(|d| d.bundle.docid == id.as_bytes())
+            }) else {
+                return not_found();
+            };
+            match &loaded.errors[at] {
+                Some(error) => server_error(error.clone()),
+                None => Ok(Response::page(loaded.document_page(at, token, commit))),
+            }
+        }
+        Some(_) => not_found(),
     }
-    if parts[1] != "doc" {
-        return not_found();
-    }
-    let Some(id) = parts[2].strip_suffix(".html") else {
-        return not_found();
-    };
-    let Some((di, d)) = g
-        .documents
-        .iter()
-        .enumerate()
-        .find(|(_, d)| d.bundle.docid == id.as_bytes())
-    else {
-        return not_found();
-    };
-    if let Some(error) = &view.errors[gi][di] {
-        return server_error(error.clone());
-    }
-    let prev = di
-        .checked_sub(1)
-        .map(|i| g.documents[i].bundle.docid.as_slice())
-        .unwrap_or(b"");
-    let next = g
-        .documents
-        .get(di + 1)
-        .map(|d| d.bundle.docid.as_slice())
-        .unwrap_or(b"");
-    Ok(Response::page(ckc_kernel::contract::ui_render_document(
-        g,
-        d,
-        prev,
-        next,
-        &view.corpus.token,
-        commit,
-    )))
 }
 pub(super) fn respond(root: &Path, req: &ERequest, config: &Config) -> Result<Outcome> {
     // Host, sign-in, method and session read the request + launch values alone:
@@ -353,39 +323,50 @@ pub(super) fn respond(root: &Path, req: &ERequest, config: &Config) -> Result<Ou
         .flatten()
         .filter(|(gid, _)| valid_id(gid))
         .map(|(gid, _)| LedgerLock::acquire(&root.join("guidelines").join(gid).join("audit")));
+    let refused = |e: String| server_error(e).map(Outcome::Response);
     let corpus = match Corpus::committed(root) {
         Ok(corpus) => corpus,
-        Err(e) => return server_error(e).map(Outcome::Response),
+        Err(e) => return refused(e),
     };
-    let view = intake::load(&corpus, &config.token);
-    let models = match &view {
-        Ok(view) => Ok(post_models(&corpus, view, req, config)),
-        Err(e) => Err(e.as_bytes().to_vec()),
+    let Some(gid) = guideline_of(&corpus, &req.path) else {
+        // Past the gate a POST names a document: of no guideline here, the kernel's 404.
+        return read_site(&corpus, &req.path)
+            .or_else(server_error)
+            .map(Outcome::Response);
     };
-    let now = if !config.now.is_empty() {
-        config.now.clone()
-    } else if req.method == b"POST" {
-        utc_now()?.into_bytes()
-    } else {
-        Vec::new()
+    let loaded = match intake::load(&corpus, gid) {
+        Ok(loaded) => loaded,
+        Err(e) => return refused(e),
     };
+    let commit = snapshot(&corpus, config);
+    if req.method != b"POST" {
+        let path = text(&req.path);
+        let page = path
+            .strip_prefix(&format!("/g/{gid}/"))
+            .ok_or("ui: request: route lost its guideline")?;
+        return read(&loaded, page, &config.token, &commit).map(Outcome::Response);
+    }
     let mut state = EPostState {
         port: config.port,
         token: config.token.clone(),
         session: config.session.clone(),
-        models,
-        now,
-        commit: snapshot(&corpus, config),
+        models: Ok(vec![post_model(&corpus, gid, &loaded, req, config)]),
+        now: if config.now.is_empty() {
+            utc_now()?.into_bytes()
+        } else {
+            config.now.clone()
+        },
+        commit,
     };
     match ckc_kernel::contract::ui_post_outcome(req, &state) {
         EPostOutcome::Refused(response) => Ok(Outcome::Response(response.into())),
-        EPostOutcome::Read => read(&corpus, &view?, req, &state.commit).map(Outcome::Response),
+        EPostOutcome::Read => Err("ui: a decision asked for a page".into()),
         EPostOutcome::Prepared {
             candidate,
             expected_ledger,
             response,
         } => match lock {
-            Some(Err(e)) => server_error(e).map(Outcome::Response),
+            Some(Err(e)) => refused(e),
             _ => install(
                 &corpus,
                 req,
@@ -491,7 +472,7 @@ fn install(
     response: EResponse,
 ) -> Result<Outcome> {
     let (gid, _) = route(&req.path).ok_or("ui: prepared response has no document route")?;
-    let audit = corpus.real_root.join("guidelines").join(gid).join("audit");
+    let audit = corpus.root.join("guidelines").join(gid).join("audit");
     let ledger = audit.join("adjudication.tsv");
     if ledger.is_symlink() || (ledger.exists() && !ledger.is_file()) {
         return server_error("ui: verdict: ledger not a regular file".into())

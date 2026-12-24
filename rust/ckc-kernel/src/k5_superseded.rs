@@ -1,6 +1,6 @@
 use crate::{
     k5_bytes as b, k5_highlight as hl, k5_html as h, k5_model as model, k5_payload as payload,
-    k5_titles as titles, k5_url as url, m7_temporal as vocabulary,
+    k5_prepared::Prepared, k5_url as url, m7_temporal as vocabulary,
 };
 use ckc_spec::{
     check as ck,
@@ -256,12 +256,12 @@ pub fn notice(g: &EGuideline, id: &[u8]) -> (out: Vec<EPage>)
     out
 }
 
-pub fn cells(g: &EGuideline, r: &ESuperseded, ids: &Vec<Vec<u8>>) -> (out: EPage)
+pub fn cells(p: &Prepared, r: &ESuperseded, ids: &Vec<Vec<u8>>) -> (out: EPage)
     requires
         r.date.len() >= 8,
-        b::views(ids@) == u::docids(g@),
+        b::views(ids@) == u::docids(p@),
     ensures
-        out@ == u::superseded_cells(g@, r@),
+        out@ == u::superseded_cells(p@, r@),
 {
     hide(u::coverage_field);
     hide(u::document_title);
@@ -269,13 +269,13 @@ pub fn cells(g: &EGuideline, r: &ESuperseded, ids: &Vec<Vec<u8>>) -> (out: EPage
     hide(u::source_link);
     hide(u::lit);
     let passage = if r.document {
-        payload::coverage_field(g, &r.key, 0)
+        p.region(&r.key)
     } else {
         slice_to_vec(&r.key)
     };
     let document = if r.document && hl::contains(ids, &r.key) {
         let href = b::cat(b::cat(b::literal("doc/"), &url::segment(&r.key)), &b::literal(".html"));
-        h::link(&href, h::text(&titles::document_title(g, &r.key)))
+        h::link(&href, h::text(&p.title(&r.key)))
     } else {
         h::empty()
     };
@@ -285,21 +285,21 @@ pub fn cells(g: &EGuideline, r: &ESuperseded, ids: &Vec<Vec<u8>>) -> (out: EPage
     cells.push(h::cell(source_link(r)));
     cells.push(h::cell(iso_date(&r.date)));
     proof {
-        let p = if r.document {
-            u::coverage_field(g@, r@.key, 0)
+        let first = if r.document {
+            u::coverage_field(p@, r@.key, 0)
         } else {
             r@.key
         };
-        let d = if r.document && u::docids(g@).contains(r@.key) {
+        let d = if r.document && u::docids(p@).contains(r@.key) {
             u::link(
                 u::document_dir() + u::url_seg(r@.key) + u::html_ext(),
-                u::text(u::document_title(g@, r@.key)),
+                u::text(u::document_title(p@, r@.key)),
             )
         } else {
             Seq::empty()
         };
         assert(h::pages(cells@) =~= seq![
-            u::cell(u::text(p)),
+            u::cell(u::text(first)),
             u::cell(d),
             u::cell(u::source_link(r@)),
             u::cell(u::iso_date(r@.date)),
@@ -308,13 +308,14 @@ pub fn cells(g: &EGuideline, r: &ESuperseded, ids: &Vec<Vec<u8>>) -> (out: EPage
     h::row(&cells)
 }
 
-pub fn section(g: &EGuideline) -> (out: Vec<EPage>)
+pub fn section(p: &Prepared) -> (out: Vec<EPage>)
     ensures
-        h::pages(out@) == u::superseded_section(g@),
+        h::pages(out@) == u::superseded_section(p@),
 {
     hide(u::superseded_rows);
     hide(u::superseded_cells);
     hide(u::lit);
+    let g = p.guideline();
     let rs = rows(g);
     if rs.len() == 0 {
         return Vec::new();
@@ -329,13 +330,14 @@ pub fn section(g: &EGuideline) -> (out: Vec<EPage>)
             i <= rs.len(),
             rv == rows_view(rs@),
             f == (|r: u::Superseded| u::superseded_cells(g@, r)),
+            g@ == p@,
             b::views(ids@) == u::docids(g@),
             forall|j: int| 0 <= j < rs.len() ==> (#[trigger] rs@[j]).date.len() == 8,
             h::pages(table@) == rv.take(i as int).map_values(f),
         decreases rs.len() - i,
     {
         let ghost before = h::pages(table@);
-        table.push(cells(g, &rs[i], &ids));
+        table.push(cells(p, &rs[i], &ids));
         proof {
             assert(h::pages(table@) =~= before.push(f(rv[i as int])));
             assert(rv.take(i as int + 1).map_values(f) =~= before.push(f(rv[i as int])));

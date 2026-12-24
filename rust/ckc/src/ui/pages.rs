@@ -1,44 +1,12 @@
 use super::chrome::{self, COMMIT_BASE, SCOPE};
 use super::common::*;
 use super::corpus::Corpus;
-use super::intake::{self, View};
-use std::collections::{BTreeMap, BTreeSet};
+use super::intake::{self, Loaded};
+use ckc_kernel::IndexRow;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-struct Tree {
-    pages: BTreeMap<String, Vec<u8>>,
-    assets: BTreeMap<String, PathBuf>,
-    meters: Vec<String>,
-    guidelines: usize,
-}
-impl Tree {
-    fn write(&self, dest: &Path) -> Result<()> {
-        for (rel, bytes) in &self.pages {
-            let path = dest.join(rel);
-            fs::create_dir_all(path.parent().ok_or("ui: render: missing parent")?)
-                .and_then(|()| fs::write(&path, bytes))
-                .map_err(|e| format!("ui: render: {}: {e}", path.display()))?;
-        }
-        for (rel, source) in &self.assets {
-            let path = dest.join(rel);
-            fs::create_dir_all(path.parent().ok_or("ui: render: missing parent")?)
-                .and_then(|()| fs::copy(source, &path).map(|_| ()))
-                .map_err(|e| format!("ui: render: {}: {e}", path.display()))?;
-        }
-        Ok(())
-    }
-    fn meter(&self) {
-        for line in &self.meters {
-            println!("{line}");
-        }
-        println!(
-            "ui: ok {} guidelines {} pages",
-            self.guidelines,
-            self.pages.len()
-        );
-    }
-}
 fn hrefs(page: &str) -> Vec<&str> {
     page.split("<a ")
         .skip(1)
@@ -69,83 +37,217 @@ fn resolve_href(page: &str, href: &str) -> Option<String> {
     }
     Some(parts.join("/"))
 }
-fn tree(corpus: &Corpus, view: &View) -> Result<Tree> {
-    let mut pages = BTreeMap::new();
-    let mut order = vec!["index.html".to_owned()];
-    pages.insert(
-        "index.html".to_owned(),
-        ckc_kernel::contract::ui_render_index(&view.corpus),
+// The static site, one guideline a worker + one page at a time (contract rsm D4).
+
+// A fault keeps the place it had when the whole site was loaded, then rendered, then linked, then
+// compared, however the workers meet it: the lowest place answers, of two at one place the first.
+// LOAD (guideline), DOCUMENT (guideline, document), LINK (0 = the root index, else guideline + 1;
+// page), AGAIN (a second load that fails, guideline), PAGE (the path's bytes), WRITE.
+const LOAD: u8 = 1;
+const DOCUMENT: u8 = 2;
+const LINK: u8 = 3;
+const AGAIN: u8 = 4;
+const PAGE: u8 = 5;
+const WRITE: u8 = 6;
+type Place = (u8, usize, usize, String);
+#[derive(Default)]
+struct Faults(Option<(Place, String)>);
+impl Faults {
+    fn note(&mut self, phase: u8, at: usize, sub: usize, path: &str, text: String) {
+        let place = (phase, at, sub, path.to_owned());
+        if self.0.as_ref().is_none_or(|(p, _)| place < *p) {
+            self.0 = Some((place, text));
+        }
+    }
+}
+// What a guideline leaves behind once its pages are through: its index row for each round.
+struct Part {
+    rows: Vec<IndexRow>,
+    meter: String,
+    pages: usize,
+    faults: Faults,
+}
+// The pages of a guideline: its index, its documents, its records.
+fn page_count(l: &Loaded) -> usize {
+    l.guideline().documents.len() + 2
+}
+fn page_name(l: &Loaded, k: usize) -> String {
+    let g = l.guideline();
+    let gid = text(&g.gid);
+    match k.checked_sub(1).map(|i| g.documents.get(i)) {
+        None => format!("g/{gid}/index.html"),
+        Some(Some(d)) => format!("g/{gid}/doc/{}.html", text(&d.bundle.docid)),
+        Some(None) => format!("g/{gid}/records.html"),
+    }
+}
+fn page(l: &Loaded, k: usize, commit: &[u8]) -> Vec<u8> {
+    if k == 0 {
+        ckc_kernel::contract::ui_render_guideline(&l.prepared)
+    } else if k <= l.guideline().documents.len() {
+        l.document_page(k - 1, b"", commit)
+    } else {
+        ckc_kernel::contract::ui_render_records(&l.prepared)
+    }
+}
+fn assets(l: &Loaded) -> Vec<String> {
+    let g = l.guideline();
+    let dir = format!("g/{}/source/", text(&g.gid));
+    let name = |n: &Vec<u8>| format!("{dir}{}", text(n));
+    g.source_names.iter().map(name).collect()
+}
+fn names(l: &Loaded) -> BTreeSet<String> {
+    let pages = (0..page_count(l)).map(|k| page_name(l, k));
+    pages.chain(assets(l)).collect()
+}
+// The first link of a page to a page or file that the site does not have.
+fn dangling(rel: &str, body: &str, known: impl Fn(&str) -> bool) -> Option<String> {
+    hrefs(body)
+        .into_iter()
+        .find(|href| resolve_href(rel, href).is_some_and(|to| !known(&to)))
+        .map(|href| format!("ui: viewmodel: dangling href {rel} {href}"))
+}
+type Loader<'a> = &'a (dyn Fn(usize, &str) -> Result<Loaded> + Sync);
+// Where a render goes: each page as it stands, then the files beside a guideline's pages.
+struct Sink<'a> {
+    page: &'a (dyn Fn(&str, &[u8]) -> Result<()> + Sync),
+    files: &'a (dyn Fn(&Loaded) -> Result<()> + Sync),
+}
+// One guideline: `rounds` independent loads, each page rendered from each of them.
+fn part(at: usize, gid: &str, load: Loader, rounds: usize, commit: &[u8], sink: &Sink) -> Part {
+    let mut out = Part {
+        rows: Vec::new(),
+        meter: String::new(),
+        pages: 0,
+        faults: Faults::default(),
+    };
+    let mut loads = Vec::new();
+    for round in 0..rounds {
+        let phase = |first| if round == 0 { first } else { AGAIN };
+        let loaded = match load(round, gid) {
+            Ok(loaded) => loaded,
+            Err(e) => {
+                out.faults.note(phase(LOAD), at, 0, "", e);
+                return out;
+            }
+        };
+        if let Some((i, e)) = loaded
+            .errors
+            .iter()
+            .enumerate()
+            .find_map(|(i, e)| e.as_ref().map(|e| (i + 1, e)))
+        {
+            out.faults.note(phase(DOCUMENT), at, i, "", e.clone());
+            return out;
+        }
+        out.rows
+            .push(ckc_kernel::contract::ui_index_row(&loaded.prepared));
+        loads.push(loaded);
+    }
+    let Some((first, others)) = loads.split_first() else {
+        return out;
+    };
+    let known = names(first);
+    if others.iter().any(|l| names(l) != known) {
+        let text = "ui: render not byte-stable: tree".to_owned();
+        out.faults.note(PAGE, 0, 0, "", text);
+        return out;
+    }
+    let g = first.guideline();
+    let sources = source_hrefs(g.vocabulary.as_deref());
+    for k in 0..page_count(first) {
+        let rel = page_name(first, k);
+        let bytes = page(first, k, commit);
+        let body = text(&bytes);
+        let linked = |to: &str| to == "index.html" || known.contains(to);
+        if let Some(e) = dangling(&rel, &body, linked) {
+            out.faults.note(LINK, at + 1, k, "", e);
+            return out;
+        }
+        if others.iter().any(|l| page(l, k, commit) != bytes) {
+            let text = format!("ui: render not byte-stable: {rel}");
+            out.faults.note(PAGE, 0, 0, &rel, text);
+        }
+        if rounds > 1
+            && let Some(e) = violation(&rel, &body, &sources)
+        {
+            out.faults.note(PAGE, 0, 0, &rel, e);
+        }
+        if let Err(e) = (sink.page)(&rel, &bytes) {
+            out.faults.note(WRITE, at, k, "", e);
+            return out;
+        }
+    }
+    if let Err(e) = (sink.files)(first) {
+        out.faults.note(WRITE, at, usize::MAX, "", e);
+    }
+    out.pages = page_count(first);
+    out.meter = format!(
+        "ui: {} docs={} regions={} pages={}",
+        text(&g.gid),
+        g.documents.len(),
+        g.coverage.rows.len(),
+        out.pages
     );
-    let mut assets = BTreeMap::new();
+    out
+}
+fn violation(rel: &str, body: &str, sources: &BTreeSet<String>) -> Option<String> {
+    match invariant(body, sources) {
+        Ok(None) => None,
+        Ok(Some(problem)) => Some(format!("ui: page invariant failed: {rel} {problem}")),
+        Err(e) => Some(e),
+    }
+}
+// The whole site through `rounds` renders; its meter lines, or the fault that answers for it.
+fn site(
+    ids: &[String],
+    rounds: usize,
+    commit: &[u8],
+    load: Loader,
+    sink: &Sink,
+) -> Result<Vec<String>> {
+    let parts = each(ids, |at, gid| part(at, gid, load, rounds, commit, sink))?;
+    let mut faults = Faults::default();
+    let rel = "index.html";
+    let index = |round: usize| {
+        let rows: Option<Vec<_>> = parts.iter().map(|p| p.rows.get(round)).collect();
+        rows.map(|rows| ckc_kernel::contract::ui_render_index(&rows))
+    };
+    if let Some(bytes) = index(0) {
+        let body = text(&bytes);
+        let linked =
+            |to: &str| to == rel || ids.iter().any(|gid| *to == format!("g/{gid}/index.html"));
+        if let Some(e) = dangling(rel, &body, linked) {
+            faults.note(LINK, 0, 0, "", e);
+        }
+        if (1..rounds).any(|round| index(round).is_some_and(|other| other != bytes)) {
+            let text = format!("ui: render not byte-stable: {rel}");
+            faults.note(PAGE, 0, 0, rel, text);
+        }
+        if rounds > 1
+            && let Some(e) = violation(rel, &body, &BTreeSet::new())
+        {
+            faults.note(PAGE, 0, 0, rel, e);
+        }
+        if let Err(e) = (sink.page)(rel, &bytes) {
+            faults.note(WRITE, usize::MAX, 0, "", e);
+        }
+    }
     let mut meters = Vec::new();
-    for (gi, g) in view.corpus.guidelines.iter().enumerate() {
-        let gid = text(&g.gid);
-        for asset in &g.source_names {
-            let name = text(asset);
-            assets.insert(
-                format!("g/{gid}/source/{name}"),
-                corpus
-                    .root
-                    .join("guidelines")
-                    .join(&gid)
-                    .join("source")
-                    .join(&name),
-            );
+    let mut pages = 1;
+    for part in parts {
+        if let Some((place, text)) = part.faults.0
+            && faults.0.as_ref().is_none_or(|(p, _)| place < *p)
+        {
+            faults.0 = Some((place, text));
         }
-        let index = format!("g/{gid}/index.html");
-        order.push(index.clone());
-        pages.insert(index, ckc_kernel::contract::ui_render_guideline(g));
-        for (di, d) in g.documents.iter().enumerate() {
-            if let Some(error) = &view.errors[gi][di] {
-                return Err(error.clone());
-            }
-            let path = format!("g/{gid}/doc/{}.html", text(&d.bundle.docid));
-            let prev = di
-                .checked_sub(1)
-                .map(|i| g.documents[i].bundle.docid.as_slice())
-                .unwrap_or(b"");
-            let next = g
-                .documents
-                .get(di + 1)
-                .map(|d| d.bundle.docid.as_slice())
-                .unwrap_or(b"");
-            let body = ckc_kernel::contract::ui_render_document(
-                g,
-                d,
-                prev,
-                next,
-                &view.corpus.token,
-                corpus.commit.as_bytes(),
-            );
-            order.push(path.clone());
-            pages.insert(path, body);
-        }
-        let path = format!("g/{gid}/records.html");
-        order.push(path.clone());
-        pages.insert(path, ckc_kernel::contract::ui_render_records(g));
-        meters.push(format!(
-            "ui: {gid} docs={} regions={} pages={}",
-            g.documents.len(),
-            g.coverage.rows.len(),
-            g.documents.len() + 2
-        ));
+        pages += part.pages;
+        meters.push(part.meter);
     }
-    for path in order {
-        for href in hrefs(&text(&pages[&path])) {
-            if let Some(resolved) = resolve_href(&path, href)
-                && !pages.contains_key(&resolved)
-                && !assets.contains_key(&resolved)
-            {
-                return Err(format!("ui: viewmodel: dangling href {path} {href}"));
-            }
-        }
+    if let Some((_, text)) = faults.0 {
+        return Err(text);
     }
-    Ok(Tree {
-        pages,
-        assets,
-        meters,
-        guidelines: view.corpus.guidelines.len(),
-    })
+    meters.push(format!("ui: ok {} guidelines {pages} pages", ids.len()));
+    Ok(meters)
 }
 pub(super) fn destination_blocked(path: &Path) -> bool {
     if path.is_symlink() {
@@ -156,29 +258,71 @@ pub(super) fn destination_blocked(path: &Path) -> bool {
     }
     path.exists()
 }
-pub(super) fn render(root: &Path, dest: &Path) -> Result<()> {
-    let corpus = Corpus::committed(root)?;
-    let view = intake::load(&corpus, b"")?;
-    let pages = tree(&corpus, &view)?;
-    pages.write(dest)?;
-    pages.meter();
-    Ok(())
+// Everything a render writes until its site stands: `.partial` in the destination, which a killed
+// run leaves behind; a failed one takes it + each directory it made with it.
+struct Draft {
+    dir: PathBuf,
+    made: Option<PathBuf>,
+    done: bool,
 }
-fn files(base: &Path, here: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
-    for path in entries(here)? {
-        if path.is_dir() {
-            files(base, &path, out)?;
-        } else {
-            let rel = path
-                .strip_prefix(base)
-                .map_err(|e| format!("ui: render: {e}"))?
-                .to_string_lossy()
-                .into_owned();
-            let bytes =
-                fs::read(&path).map_err(|e| format!("ui: render: {}: {e}", path.display()))?;
-            out.insert(rel, bytes);
+impl Draft {
+    fn new(dest: &Path) -> Self {
+        let absent = |p: &&Path| !p.as_os_str().is_empty() && !p.exists();
+        Self {
+            dir: dest.join(".partial"),
+            made: dest
+                .ancestors()
+                .take_while(absent)
+                .last()
+                .map(Path::to_owned),
+            done: false,
         }
     }
+    fn publish(mut self, dest: &Path) -> Result<()> {
+        for path in entries(&self.dir)? {
+            let to = dest.join(name(&path));
+            fs::rename(&path, &to).map_err(|e| format!("ui: render: {}: {e}", to.display()))?;
+        }
+        fs::remove_dir(&self.dir)
+            .map_err(|e| format!("ui: render: {}: {e}", self.dir.display()))?;
+        self.done = true;
+        Ok(())
+    }
+}
+impl Drop for Draft {
+    fn drop(&mut self) {
+        if !self.done {
+            let _ = fs::remove_dir_all(self.made.as_ref().unwrap_or(&self.dir));
+        }
+    }
+}
+pub(super) fn render(root: &Path, dest: &Path) -> Result<()> {
+    let corpus = Corpus::committed(root)?;
+    let draft = Draft::new(dest);
+    let write = |rel: &str, put: &dyn Fn(&Path) -> std::io::Result<()>| {
+        let path = draft.dir.join(rel);
+        fs::create_dir_all(path.parent().ok_or("ui: render: missing parent")?)
+            .and_then(|()| put(&path))
+            .map_err(|e| format!("ui: render: {}: {e}", dest.join(rel).display()))
+    };
+    let meters = site(
+        &corpus.ids,
+        1,
+        corpus.commit.as_bytes(),
+        &|_, gid| intake::load(&corpus, gid),
+        &Sink {
+            page: &|rel, bytes| write(rel, &|to| fs::write(to, bytes)),
+            files: &|loaded| {
+                for (rel, name) in assets(loaded).iter().zip(&loaded.guideline().source_names) {
+                    let from = loaded.stage.dir.join("source").join(text(name));
+                    write(rel, &|to| fs::copy(&from, to).map(|_| ()))?;
+                }
+                Ok(())
+            },
+        },
+    )?;
+    draft.publish(dest)?;
+    meters.iter().for_each(|line| println!("{line}"));
     Ok(())
 }
 fn strip_between(s: &str, open: &str, close: &str) -> String {
@@ -393,43 +537,19 @@ fn invariant(page: &str, sources: &BTreeSet<String>) -> Result<Option<&'static s
     }
     Ok(visible_violation(&visible(page)))
 }
-// The source hrefs of the guideline a page `g/<gid>/…` belongs to; none elsewhere.
-fn sources(view: &View, rel: &str) -> BTreeSet<String> {
-    let gid = rel.strip_prefix("g/").and_then(|r| r.split('/').next());
-    view.corpus
-        .guidelines
-        .iter()
-        .find(|g| Some(text(&g.gid).as_str()) == gid)
-        .map(|g| source_hrefs(g.vocabulary.as_deref()))
-        .unwrap_or_default()
-}
 pub(super) fn check(root: &Path) -> Result<()> {
-    let corpus = Corpus::worktree(root);
-    let first = Scratch::new()?;
-    let second = Scratch::new()?;
-    let view = intake::load(&corpus, b"")?;
-    let one = tree(&corpus, &view)?;
-    one.write(&first.0)?;
-    let two = tree(&corpus, &intake::load(&corpus, b"")?)?;
-    two.write(&second.0)?;
-    let mut a = BTreeMap::new();
-    let mut b = BTreeMap::new();
-    files(&first.0, &first.0, &mut a)?;
-    files(&second.0, &second.0, &mut b)?;
-    if !a.keys().eq(b.keys()) {
-        return Err("ui: render not byte-stable: tree".into());
-    }
-    for (rel, bytes) in &a {
-        if b.get(rel) != Some(bytes) {
-            return Err(format!("ui: render not byte-stable: {rel}"));
-        }
-        if !one.assets.contains_key(rel)
-            && let Some(problem) = invariant(&text(bytes), &sources(&view, rel))?
-        {
-            return Err(format!("ui: page invariant failed: {rel} {problem}"));
-        }
-    }
-    one.meter();
+    let corpus = Corpus::worktree(root)?;
+    let meters = site(
+        &corpus.ids,
+        2,
+        b"",
+        &|_, gid| intake::load(&corpus, gid),
+        &Sink {
+            page: &|_, _| Ok(()),
+            files: &|_| Ok(()),
+        },
+    )?;
+    meters.iter().for_each(|line| println!("{line}"));
     println!("ui: check ok");
     Ok(())
 }
@@ -467,11 +587,9 @@ mod tests {
         matches!(verdict, Ok(Some(label)) if label.ends_with("-href"))
     }
 
-    // The whole page invariant over a kernel-rendered page whose citation spells an href.
-    #[test]
-    fn rendered_source_link_passes_the_page_invariant() {
-        let table = b"# format: kind\tlemma\tvalue\nsupersession\tx\t20221229 https://a.test/act Act quoting href=\"https://b.test/\" as text\n";
-        let g = EGuideline {
+    const QUOTING: &[u8] = b"# format: kind\tlemma\tvalue\nsupersession\tx\t20221229 https://a.test/act Act quoting href=\"https://b.test/\" as text\n";
+    fn sample() -> EGuideline {
+        EGuideline {
             gid: b"x".to_vec(),
             readme: None,
             coverage: ECoverage {
@@ -505,10 +623,17 @@ mod tests {
             }],
             ledger: ESrc::Missing,
             source_names: Vec::new(),
-            vocabulary: Some(table.to_vec()),
-        };
+            vocabulary: Some(QUOTING.to_vec()),
+        }
+    }
+
+    // The whole page invariant over a kernel-rendered page whose citation spells an href.
+    #[test]
+    fn rendered_source_link_passes_the_page_invariant() {
+        let p = ckc_kernel::contract::ui_prepare(sample());
+        let g = ckc_kernel::contract::ui_guideline(&p);
         let page = text(&ckc_kernel::contract::ui_render_document(
-            &g,
+            &p,
             &g.documents[0],
             b"",
             b"",
@@ -523,5 +648,74 @@ mod tests {
         let planted = page.replacen("</main>", "<a href=\"https://b.test/\">x</a></main>", 1);
         assert!(href_fired(invariant(&planted, &sources)));
         assert!(href_fired(invariant(&page, &BTreeSet::new())));
+    }
+
+    // Two rounds over a loader whose second one differs by `change` (contract rsm P4).
+    fn rounds(change: impl Fn(&mut EGuideline) + Sync) -> Result<Vec<String>> {
+        let corpus = Corpus {
+            root: PathBuf::new(),
+            commit: String::new(),
+            ids: vec!["x".to_owned()],
+        };
+        let load = |round: usize, gid: &str| {
+            let mut g = sample();
+            g.source_names = vec![b"a.pdf".to_vec(), b"x.txt".to_vec()];
+            if round == 1 {
+                change(&mut g);
+            }
+            Ok(Loaded {
+                stage: corpus.stage(gid)?,
+                errors: g.documents.iter().map(|_| None).collect(),
+                prepared: ckc_kernel::contract::ui_prepare(g),
+            })
+        };
+        let sink = Sink {
+            page: &|_, _| Ok(()),
+            files: &|_| Ok(()),
+        };
+        site(&corpus.ids, 2, b"", &load, &sink)
+    }
+
+    #[test]
+    fn a_second_round_that_differs_fails() {
+        let differs = |rel: &str| Err(format!("ui: render not byte-stable: {rel}"));
+        assert_eq!(
+            rounds(|_| ()),
+            Ok(vec![
+                "ui: x docs=1 regions=1 pages=3".to_owned(),
+                "ui: ok 1 guidelines 4 pages".to_owned()
+            ])
+        );
+        assert_eq!(
+            rounds(|g| g.documents[0].ace.push(b'y')),
+            differs("g/x/doc/x.html")
+        );
+        assert_eq!(
+            rounds(|g| g.coverage.rows[0].line = b"x\tsource/x.txt\tp1\tz\tace(x)\n".to_vec()),
+            differs("g/x/doc/x.html")
+        );
+        assert_eq!(rounds(|g| drop(g.source_names.pop())), differs("tree"));
+        assert_eq!(rounds(|g| drop(g.documents.pop())), differs("tree"));
+        assert_eq!(rounds(|g| g.gid = b"y".to_vec()), differs("tree"));
+    }
+
+    // The lowest place answers, whatever comes first.
+    #[test]
+    fn faults_keep_the_order_of_a_whole_site() {
+        let mut faults = Faults::default();
+        for (phase, at, sub, path, text) in [
+            (PAGE, 0, 0, "g/b/doc/x.html", "page b"),
+            (PAGE, 0, 0, "g/a/index.html", "page a"),
+            (LINK, 2, 0, "", "link b"),
+            (LINK, 1, 7, "", "link a"),
+            (LINK, 0, 0, "", "root link"),
+            (DOCUMENT, 0, 3, "", "document"),
+            (LOAD, 9, 0, "", "load"),
+        ] {
+            faults.note(phase, at, sub, path, text.to_owned());
+            assert_eq!(faults.0.as_ref().map(|(_, t)| t.as_str()), Some(text));
+        }
+        faults.note(LOAD, 10, 0, "", "later".to_owned());
+        assert_eq!(faults.0.map(|(_, t)| t).as_deref(), Some("load"));
     }
 }

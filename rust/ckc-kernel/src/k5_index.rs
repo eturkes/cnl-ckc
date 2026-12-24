@@ -1,8 +1,8 @@
 use crate::{
-    k5_bytes as b, k5_frame as frame, k5_html as h, k5_model as model, k5_titles as titles,
-    k5_url as url,
+    k5_bytes as b, k5_frame as frame, k5_html as h, k5_model as model, k5_prepared::IndexRow,
+    k5_titles as titles, k5_url as url,
 };
-use ckc_spec::ui::{self as u, ECorpus, EGuideline, EPage};
+use ckc_spec::ui::{self as u, EGuideline, EPage};
 use vstd::prelude::*;
 verus! {
 
@@ -21,15 +21,16 @@ pub open spec fn row_spec(g: u::Guideline) -> u::Html {
     )
 }
 
-pub fn row(g: &EGuideline) -> (out: EPage)
+pub fn row(g: &EGuideline, m: &model::Model) -> (out: EPage)
+    requires
+        model::bound(m, g@),
     ensures
         out@ == row_spec(g@),
 {
     hide(u::title);
     hide(u::class_counts);
     hide(u::lit);
-    let m = model::prepare(g);
-    let counts = model::counts(g, &m);
+    let counts = model::counts(g, m);
     let href = b::cat(b::cat(b::literal("g/"), &url::segment(&g.gid)), &b::literal("/index.html"));
     let mut cells = Vec::new();
     cells.push(h::cell(h::link(&href, h::text(&titles::title(g)))));
@@ -75,34 +76,38 @@ pub fn row(g: &EGuideline) -> (out: EPage)
     h::row(&cells)
 }
 
-pub fn page(c: &ECorpus) -> (out: EPage)
+// The guidelines the rows stand for, in their order.
+pub open spec fn listed(rows: Seq<&IndexRow>) -> Seq<u::Guideline> {
+    rows.map_values(|r: &IndexRow| r@)
+}
+
+pub fn page(xs: &Vec<&IndexRow>) -> (out: EPage)
     ensures
-        out@ == u::index_html(c@),
+        out@ == u::index_html(u::Corpus { guidelines: listed(xs@), token: u::empty() }),
 {
     hide(u::lit);
     hide(u::title);
     hide(u::class_counts);
+    let ghost gs = listed(xs@);
     let mut rows = Vec::new();
     let mut i = 0;
-    while i < c.guidelines.len()
+    while i < xs.len()
         invariant
-            i <= c.guidelines.len(),
-            h::pages(rows@) == c@.guidelines.take(i as int).map_values(
-                |g: u::Guideline| row_spec(g),
-            ),
-        decreases c.guidelines.len() - i,
+            i <= xs.len(),
+            gs == listed(xs@),
+            h::pages(rows@) == gs.take(i as int).map_values(|g: u::Guideline| row_spec(g)),
+        decreases xs.len() - i,
     {
-        rows.push(row(&c.guidelines[i]));
+        rows.push(xs[i].html());
         proof {
-            assert(c@.guidelines.take(i as int + 1).map_values(|g: u::Guideline| row_spec(g))
-                =~= c@.guidelines.take(i as int).map_values(|g: u::Guideline| row_spec(g)).push(
-                row_spec(c@.guidelines[i as int]),
-            ));
+            assert(gs.take(i as int + 1).map_values(|g: u::Guideline| row_spec(g)) =~= gs.take(
+                i as int,
+            ).map_values(|g: u::Guideline| row_spec(g)).push(row_spec(gs[i as int])));
         }
         i += 1;
     }
     proof {
-        assert(c@.guidelines.take(i as int) =~= c@.guidelines);
+        assert(gs.take(i as int) =~= gs);
     }
     let mut body = Vec::new();
     body.push(h::fixed("<h1>Guidelines</h1>"));
@@ -128,7 +133,7 @@ pub fn page(c: &ECorpus) -> (out: EPage)
             u::fixed_bytes(u::table_close()),
             u::fixed_bytes(u::section_close()),
         ]);
-        assert(c@.guidelines.map_values(|g: u::Guideline| row_spec(g)) =~= c@.guidelines.map_values(
+        assert(gs.map_values(|g: u::Guideline| row_spec(g)) =~= gs.map_values(
             |g: u::Guideline|
                 u::row(
                     seq![

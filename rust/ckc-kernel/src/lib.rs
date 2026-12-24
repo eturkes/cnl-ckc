@@ -124,11 +124,13 @@ mod k5_highlight;
 mod k5_html;
 mod k5_impl;
 mod k5_index;
+mod k5_keys;
 mod k5_ledger;
 mod k5_meanings;
 mod k5_model;
 mod k5_payload;
 mod k5_post;
+mod k5_prepared;
 mod k5_records;
 mod k5_records_page;
 mod k5_render;
@@ -169,6 +171,8 @@ mod k5_utf8;
 mod kca_tests;
 #[cfg(test)]
 mod kcm_tests;
+#[cfg(test)]
+mod rsm_tests;
 #[cfg(test)]
 mod rsp_tests;
 
@@ -301,6 +305,7 @@ pub use ckc_spec::ui::{
 };
 pub use ckc_spec::v1text::EV1Verdict;
 pub use ckc_spec::wfm::{EAsk, EProducerKind, EResource, EWfOutcome};
+pub use k5_prepared::{IndexRow, Prepared};
 pub use wf_warm::EWarm;
 
 #[cfg(test)]

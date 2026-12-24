@@ -268,7 +268,8 @@ have their reading only in the sentences that the compiler read as
 scope exclusions. Time words have no reading, because they mean what
 they say. Every typed fact reads in the ACE text itself, so no page
 repeats the compiled tables. A table that fails the `ckc check` grammar
-stops the interface with `ui: viewmodel: <id> vocabulary.tsv: <why>`.
+stops the pages of its guideline and the list of guidelines with
+`ui: viewmodel: <id> vocabulary.tsv: <why>`.
 
 The table `vocabulary.tsv` can record that later law, regulation or
 guidance superseded statements of the guideline (section "Superseded
@@ -291,7 +292,10 @@ The interface reads committed files. When the working tree holds
 uncommitted guideline changes, the pages render the last commit
 instead. Three consequences follow. An uncommitted edit is not
 reviewable, and it does not outdate an existing decision. A document
-that was never committed is not listed. Every recorded decision names
+that was never committed is not listed. A page reads the files of its own
+guideline only. A fault in the files of one guideline therefore stops the
+pages of that guideline and the list of guidelines, and the pages of the
+other guidelines stay available. Every recorded decision names
 a commit that holds the reviewed bundle. The page carries the commit
 that it was rendered from, and the form sends that commit back with the
 decision. The interface derives the bundle at the posted commit again

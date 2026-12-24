@@ -1,20 +1,22 @@
 use crate::{
-    k5_bytes as b, k5_frame as frame, k5_html as h, k5_model as model, k5_records as r,
-    k5_titles as titles, k5_url as url,
+    k5_bytes as b, k5_frame as frame, k5_html as h, k5_model as model, k5_prepared::Prepared,
+    k5_records as r, k5_titles as titles, k5_url as url,
 };
 use ckc_spec::ui::{self as u, EGuideline, EPage, ERecord};
 use vstd::prelude::*;
 verus! {
 
-pub fn section(g: &EGuideline, m: &model::Model, id: &[u8]) -> (out: Vec<EPage>)
+pub fn section(p: &Prepared, at: usize) -> (out: Vec<EPage>)
     requires
-        model::bound(m, g@),
+        at < p@.documents.len(),
     ensures
-        h::pages(out@) == u::record_section(g@, id@),
+        h::pages(out@) == u::record_section(p@, p@.documents[at as int].bundle.docid),
 {
     hide(u::document_title);
     hide(u::record_row);
     hide(u::lit);
+    let (g, m) = (p.guideline(), p.model());
+    let id = &g.documents[at].bundle.docid;
     let hs = r::history(&m.records, id);
     if hs.len() == 0 {
         return Vec::new();
@@ -48,7 +50,7 @@ pub fn section(g: &EGuideline, m: &model::Model, id: &[u8]) -> (out: Vec<EPage>)
     out.push(h::cat(h::cat(h::fixed("<section id=\""), h::attr(id)), h::fixed("\">")));
     out.push(
         h::cat(
-            h::cat(h::fixed("<h2>"), h::link(&href, h::text(&titles::document_title(g, id)))),
+            h::cat(h::fixed("<h2>"), h::link(&href, h::text(p.title_at(at)))),
             h::fixed("</h2>"),
         ),
     );
@@ -112,28 +114,28 @@ pub fn commit_count(rs: &Vec<ERecord>) -> (n: usize)
     n
 }
 
-pub fn page(g: &EGuideline) -> (out: EPage)
+pub fn page(p: &Prepared) -> (out: EPage)
     ensures
-        out@ == u::records_html(g@),
+        out@ == u::records_html(p@),
 {
     hide(u::lit);
     hide(u::title);
     hide(u::record_section);
     hide(u::review_summary);
-    let m = model::prepare(g);
+    let (g, m) = (p.guideline(), p.model());
     let mut sections = Vec::new();
     let mut i = 0;
     while i < g.documents.len()
         invariant
-            model::bound(&m, g@),
+            g@ == p@,
             i <= g.documents.len(),
             h::pages(sections@) == g@.documents.take(i as int).map_values(
                 |d: u::Document| u::record_section(g@, d.bundle.docid),
             ).flatten(),
         decreases g.documents.len() - i,
     {
-        let id = &g.documents[i].bundle.docid;
-        let mut part = section(g, &m, id);
+        let ghost id = g.documents[i as int].bundle.docid;
+        let mut part = section(p, i);
         let ghost before = h::pages(sections@);
         let ghost pv = h::pages(part@);
         sections.append(&mut part);
@@ -154,7 +156,7 @@ pub fn page(g: &EGuideline) -> (out: EPage)
     }
     let empty = sections.len() == 0;
     let ghost sv = h::pages(sections@);
-    let mut summary = model::summary(g, &m);
+    let mut summary = model::summary(g, m);
     if m.decisions.len() > 0 {
         b::append(&mut summary, &b::literal(" The newest decision for each document is first."));
     }

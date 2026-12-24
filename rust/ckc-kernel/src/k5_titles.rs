@@ -220,22 +220,75 @@ pub fn section_count(g: &EGuideline, section: &[u8]) -> (n: usize)
     n
 }
 
+pub open spec fn shared(g: u::Guideline, section: u::Bytes) -> bool {
+    g.documents.filter(|d: u::Document| u::coverage_field(g, d.bundle.docid, 3) == section).len()
+        > 1
+}
+
+// document_title over its parts: the fields of the docid's row, whether another document shares the
+// section.
+pub open spec fn titled(
+    id: u::Bytes,
+    section: u::Bytes,
+    region: u::Bytes,
+    raw_page: u::Bytes,
+    shared: bool,
+) -> u::Bytes {
+    let base = u::human_section(section);
+    let page = u::unprefix(ck::strip_ws(raw_page), u::page_prefix());
+    let segs = ck::split_on(region, 45);
+    let last = u::at(segs, segs.len() - 1);
+    if base.len() == 0 {
+        id
+    } else if !shared {
+        base
+    } else if u::digits(page) && u::digits(last) {
+        base + u::page_sp() + page + u::passage_sp() + ck::nat_bytes(ck::dec_of(last))
+    } else {
+        base + u::paren_open_sep() + region + u::paren_close()
+    }
+}
+
+pub proof fn title_parts(g: u::Guideline, id: u::Bytes)
+    ensures
+        u::document_title(g, id) == titled(
+            id,
+            u::coverage_field(g, id, 3),
+            u::coverage_field(g, id, 0),
+            u::coverage_field(g, id, 2),
+            shared(g, u::coverage_field(g, id, 3)),
+        ),
+{
+}
+
 pub fn document_title(g: &EGuideline, id: &[u8]) -> (out: Vec<u8>)
     ensures
         out@ == u::document_title(g@, id@),
 {
     let section = p::coverage_field(g, id, 3);
-    let base = human_section(&section);
+    let region = p::coverage_field(g, id, 0);
+    let raw_page = p::coverage_field(g, id, 2);
+    let several = section_count(g, &section) > 1;
+    proof {
+        title_parts(g@, id@);
+    }
+    compose(id, &section, &region, &raw_page, several)
+}
+
+pub fn compose(id: &[u8], section: &[u8], region: &[u8], raw_page: &[u8], several: bool) -> (out:
+    Vec<u8>)
+    ensures
+        out@ == titled(id@, section@, region@, raw_page@, several),
+{
+    let base = human_section(section);
     if base.len() == 0 {
         return slice_to_vec(id);
     }
-    if section_count(g, &section) <= 1 {
+    if !several {
         return base;
     }
-    let region = p::coverage_field(g, id, 0);
-    let raw_page = p::coverage_field(g, id, 2);
-    let page = p::unprefix(&words::trim(&raw_page), &b::literal("p"));
-    let segs = b::split(&region, 45);
+    let page = p::unprefix(&words::trim(raw_page), &b::literal("p"));
+    let segs = b::split(region, 45);
     let last = if segs.len() > 0 {
         b::at(&segs, segs.len() - 1)
     } else {
@@ -250,7 +303,7 @@ pub fn document_title(g: &EGuideline, id: &[u8]) -> (out: Vec<u8>)
         b::append(&mut out, &passage);
         out
     } else {
-        b::cat(b::cat(b::cat(base, &b::literal(" (")), &region), &b::literal(")"))
+        b::cat(b::cat(b::cat(base, &b::literal(" (")), region), &b::literal(")"))
     }
 }
 
