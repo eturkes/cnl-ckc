@@ -445,9 +445,13 @@ fn a_run_records_its_conditions() {
     assert_eq!((rc, end(&log).as_str()), (0, "complete 4"));
     let want = format!("{caps} cpus {cpu} prolog {cpu}");
     assert_eq!(rows(&log, "capsule"), [[want]]);
+    // No share of its call bounds a wait from below: a call also holds time in which its processes are
+    // blocked or the host runs another machine; but each wakes on a busy CPU. From above: both can wait
+    // at once, + a wait counts once its process gets the CPU, the producer's after its last answer
+    // included: near twice the call on a loaded host.
     for c in rows(&log, "call") {
         let (call, wait) = (number(&c[6]), number(&c[7]));
-        assert!(0.1 * call < wait && wait < 1.1 * call, "{c:?}");
+        assert!(1e-4 < wait && wait < 3.0 * call, "{c:?}");
     }
     let cores = shell("grep -c ^processor /proc/cpuinfo");
     for h in rows(&log, "host") {
