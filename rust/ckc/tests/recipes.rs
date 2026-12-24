@@ -546,7 +546,7 @@ fn bump_verus_refuses_upstream_strings_outside_their_shapes() {
     // bump-verus' get() is the justfile's only `--max-time 60` bump client.
     assert!(
         text.contains(
-            "    get() { curl -sSfL --retry 3 --max-time 60 --proto '=https' -A 'cnl-ckc-bump"
+            "    get() { curl -sSfL --retry 3 --max-time 60 --proto '=https' -A lock-bump"
         ),
         "bump-verus get() without --proto '=https'"
     );
@@ -817,13 +817,14 @@ fn tools_installs_rust_from_the_pinned_manifest_alone() {
 const KANI_LOCK: &str = "# fixture\nkani_version\told\n";
 
 // One bump-kani run against a fixture release: its installer crate, bundle (CBMC + Kissat
-// probes), nightly channel manifest and rustc.
+// probes), the manifest of its channel (`train`-<date>) and rustc.
 fn kani_case(
     s: &Scratch,
     name: &str,
     justfile: &str,
     failing: &str,
     bad_digest: bool,
+    train: &str,
 ) -> (Output, Fixture) {
     let fx = Fixture::new(s, name, justfile);
     let (v, host, tc) = (
@@ -834,7 +835,7 @@ fn kani_case(
     let src = fx.root.join("src");
     put(
         &src.join(format!("kani-verifier-{v}/rust-toolchain.toml")),
-        "[toolchain]\nchannel = \"nightly-2026-08-25\"\n",
+        format!("[toolchain]\nchannel = \"{train}-2026-08-25\"\n"),
     );
     put(
         &src.join(format!("kani-verifier-{v}/Cargo.lock")),
@@ -861,11 +862,10 @@ fn kani_case(
             &format!("kani-{v}/bin/kissat"),
         ],
     );
-    let mut manifest =
-        String::from("[pkg.rustc]\nversion = \"1.96.0-nightly (fixture 2026-08-25)\"\n");
+    let mut manifest = format!("[pkg.rustc]\nversion = \"1.96.0-{train} (fixture 2026-08-25)\"\n");
     for c in ["rustc", "rust-std", "cargo"] {
         manifest.push_str(&format!(
-            "\n[pkg.{c}.target.{host}]\nxz_url = \"https://static.rust-lang.org/dist/2026-08-25/{c}-nightly-{host}.tar.xz\"\nxz_hash = \"{}\"\n",
+            "\n[pkg.{c}.target.{host}]\nxz_url = \"https://static.rust-lang.org/dist/2026-08-25/{c}-{train}-{host}.tar.xz\"\nxz_hash = \"{}\"\n",
             "d".repeat(64)
         ));
     }
@@ -873,7 +873,8 @@ fn kani_case(
     let bundle_name = format!("kani-{v}-{host}.tar.gz");
     let bundle_url =
         format!("https://github.com/model-checking/kani/releases/download/kani-{v}/{bundle_name}");
-    let manifest_url = "https://static.rust-lang.org/dist/2026-08-25/channel-rust-nightly.toml";
+    let manifest_name = format!("channel-rust-{train}.toml");
+    let manifest_url = &format!("https://static.rust-lang.org/dist/2026-08-25/{manifest_name}");
     let checksum = if bad_digest {
         "0".repeat(64)
     } else {
@@ -903,7 +904,7 @@ fn kani_case(
     );
     fx.route(
         &format!("{manifest_url}.sha256"),
-        format!("{}  channel-rust-nightly.toml\n", hex(manifest.as_bytes())),
+        format!("{}  {manifest_name}\n", hex(manifest.as_bytes())),
     );
     fx.route(manifest_url, &manifest);
     fx.route(&bundle_url, &bundle);
@@ -926,8 +927,31 @@ fn kani_case(
 fn bump_kani_version_probes_fail_the_recipe() {
     let s = scratch("bump-kani");
     let text = justfile();
-    let (out, fx) = kani_case(&s, "control", &text, "", false);
-    assert_eq!(out.status.code(), Some(0), "control: {}", show(&out));
+    let host = "x86_64-unknown-linux-gnu";
+    for (name, train) in [("control", "nightly"), ("beta", "beta")] {
+        let (out, fx) = kani_case(&s, name, &text, "", false, train);
+        assert_eq!(out.status.code(), Some(0), "{name}: {}", show(&out));
+        let lock = fx.read("rust/kani.lock");
+        for row in [
+            format!("rust_channel\t{train}-2026-08-25\n"),
+            format!("rust_manifest_asset\tchannel-rust-{train}.toml\n"),
+            format!("rustc_component_asset\trustc-{train}-{host}.tar.xz\n"),
+        ] {
+            assert!(lock.contains(&row), "{name} lock lacks {row:?}:\n{lock}");
+        }
+    }
+    for train in ["stable", "nightly-2026-08-25/x"] {
+        let (out, fx) = kani_case(&s, "channel-shape", &text, "", false, train);
+        assert_ne!(
+            out.status.code(),
+            Some(0),
+            "channel {train}: {}",
+            show(&out)
+        );
+        assert_eq!(fx.read("rust/kani.lock"), KANI_LOCK);
+    }
+    let (out, fx) = kani_case(&s, "rows", &text, "", false, "nightly");
+    assert_eq!(out.status.code(), Some(0), "rows: {}", show(&out));
     let lock = fx.read("rust/kani.lock");
     for row in [
         "# fixture\n".to_owned(),
@@ -939,7 +963,7 @@ fn bump_kani_version_probes_fail_the_recipe() {
     ] {
         assert!(lock.contains(&row), "control lock lacks {row:?}:\n{lock}");
     }
-    let (out, fx) = kani_case(&s, "bad-digest", &text, "", true);
+    let (out, fx) = kani_case(&s, "bad-digest", &text, "", true, "nightly");
     assert_ne!(out.status.code(), Some(0), "bad digest: {}", show(&out));
     assert_eq!(fx.read("rust/kani.lock"), KANI_LOCK);
     let cbmc = r#""$w/kani-$v/bin/cbmc" --version | awk '{print $1}'"#;
@@ -989,7 +1013,14 @@ fn bump_kani_version_probes_fail_the_recipe() {
         ),
     ];
     for (failing, edits) in &plants {
-        let (out, fx) = kani_case(&s, &format!("{failing}-fails"), &text, failing, false);
+        let (out, fx) = kani_case(
+            &s,
+            &format!("{failing}-fails"),
+            &text,
+            failing,
+            false,
+            "nightly",
+        );
         assert_ne!(
             out.status.code(),
             Some(0),
@@ -1011,6 +1042,7 @@ fn bump_kani_version_probes_fail_the_recipe() {
             &plant(&text, &edits),
             failing,
             false,
+            "nightly",
         );
         assert_eq!(
             out.status.code(),

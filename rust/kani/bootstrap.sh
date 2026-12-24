@@ -126,12 +126,13 @@ if [[ "$installed_hash" != "$lock_hash" || ! -x "$TOOLCHAIN/bin/rustc" ]] \
     : > "$LOGS/toolchain-install.log"
     for component in rustc rust_std cargo; do
         case "$component" in
-            rustc) asset=${value[rustc_component_asset]}; root="rustc-nightly-${value[host]}" ;;
-            rust_std) asset=${value[rust_std_component_asset]}; root="rust-std-nightly-${value[host]}" ;;
-            cargo) asset=${value[cargo_component_asset]}; root="cargo-nightly-${value[host]}" ;;
+            rustc) asset=${value[rustc_component_asset]} ;;
+            rust_std) asset=${value[rust_std_component_asset]} ;;
+            cargo) asset=${value[cargo_component_asset]} ;;
         esac
         tar -xJf "$ASSETS/$asset" -C "$extract"
-        sh "$extract/$root/install.sh" --prefix="$candidate" --disable-ldconfig >> "$LOGS/toolchain-install.log" 2>&1
+        # Rust dist: an archive's root directory = its basename, whatever the release train.
+        sh "$extract/${asset%.tar.xz}/install.sh" --prefix="$candidate" --disable-ldconfig >> "$LOGS/toolchain-install.log" 2>&1
     done
     first_line_is "${value[rustc_version]}" "$candidate/bin/rustc" --version || fail 'reconstructed rustc version mismatch'
     rm -rf -- "$TOOLCHAIN"

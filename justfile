@@ -356,7 +356,7 @@ bump-verus tag:
     tag="{{ tag }}"; enc=${tag//\//%2F}; api=https://api.github.com/repos/verus-lang/verus
     [[ "$tag" =~ ^release/0\.[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9a-f]{7}$ ]] || fail "not a stable release tag: $tag"
     tok="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-    get() { curl -sSfL --retry 3 --max-time 60 --proto '=https' -A 'cnl-ckc-bump (https://github.com/eturkes/cnl-ckc)' \
+    get() { curl -sSfL --retry 3 --max-time 60 --proto '=https' -A lock-bump \
         ${tok:+-H "Authorization: Bearer $tok"} "$@"; }
     rel=$(get "$api/releases/tags/$enc")
     [ "$(jq -r .prerelease <<< "$rel")" = false ] || fail "$tag is a prerelease"
@@ -419,7 +419,7 @@ bump-verus tag:
 
 # kani.lock rows: tag commit (GitHub ref API), bundle = release asset `digest`, installer crate checksum
 # (crates.io) + its Cargo.lock sha256 + one vendor_crate row per registry package (lock order), the
-# nightly its rust-toolchain.toml names (channel manifest sha256 = the published .sha256; component
+# nightly or beta its rust-toolchain.toml names (channel manifest sha256 = the published .sha256; component
 # xz_hash; rustc version), CBMC + Kissat = the bundle binaries' --version, bootstrap rows = the
 # verus.lock rustc as installed. Downloads land in the toolchain's kani/dl, which bootstrap.sh reuses.
 # Kani bump: rewrite rust/kani.lock for Kani <version> (e.g. 0.68.0); then `just kani` + the Q1 trigger rerun.
@@ -430,7 +430,7 @@ bump-kani version:
     v="{{ version }}"; tag="kani-$v"; L="{{ ROOT }}/rust/kani.lock"; DL="{{ TOOLCHAIN }}/kani/dl"; host=x86_64-unknown-linux-gnu
     mkdir -p "$DL"; w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
     tok="${GITHUB_TOKEN:-${GH_TOKEN:-}}"; api=https://api.github.com/repos/model-checking/kani
-    get() { curl -sSfL --retry 3 --max-time 600 --proto '=https' -A 'cnl-ckc-bump (https://github.com/eturkes/cnl-ckc)' "$@"; }
+    get() { curl -sSfL --retry 3 --max-time 600 --proto '=https' -A lock-bump "$@"; }
     hub() { get ${tok:+-H "Authorization: Bearer $tok"} "$api/$1"; }
     fetch() { # asset url sha256 → $DL/asset, digest-verified
         [ -f "$DL/$1" ] && [ "$(sha256sum < "$DL/$1" | cut -d' ' -f1)" = "$3" ] && return
@@ -448,12 +448,13 @@ bump-kani version:
     fetch "$inst" "$inst_url" "$inst_sha"
     tar -xzf "$DL/$inst" -C "$w"; src="$w/kani-verifier-$v"
     channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$src/rust-toolchain.toml")
-    man_url="https://static.rust-lang.org/dist/${channel#nightly-}/channel-rust-nightly.toml"
+    [[ "$channel" =~ ^(nightly|beta)-([0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] || fail "channel '$channel' of $tag"
+    manifest="channel-rust-${BASH_REMATCH[1]}.toml"; man_url="https://static.rust-lang.org/dist/${BASH_REMATCH[2]}/$manifest"
     man_sha=$(get "$man_url.sha256" | cut -d' ' -f1)
-    fetch channel-rust-nightly.toml "$man_url" "$man_sha"
+    fetch "$manifest" "$man_url" "$man_sha"
     section() { # TOML table header → its `key = "value"` lines as key<TAB>value
         awk -v s="[$1]" '$0 == s {f = 1; next} /^\[/ {f = 0} f && / = "/ {k = $1; sub(/^[^"]*"/, ""); sub(/"$/, ""); print k "\t" $0}' \
-            "$DL/channel-rust-nightly.toml"
+            "$DL/$manifest"
     }
     fetch "$bundle" "$bundle_url" "$bundle_sha"
     tar -xzf "$DL/$bundle" -C "$w" "kani-$v/bin/cbmc" "kani-$v/bin/kissat"
@@ -472,7 +473,7 @@ bump-kani version:
             installer_asset "$inst" installer_url "$inst_url" installer_sha256 "$inst_sha" installer_cargo_lock_sha256 "$lock_sha" \
             bundle_asset "$bundle" bundle_url "$bundle_url" bundle_sha256 "$bundle_sha" \
             rust_channel "$channel" rustc_version "rustc $rustc_v" \
-            rust_manifest_asset channel-rust-nightly.toml rust_manifest_url "$man_url" rust_manifest_sha256 "$man_sha"
+            rust_manifest_asset "$manifest" rust_manifest_url "$man_url" rust_manifest_sha256 "$man_sha"
         for c in rustc rust-std cargo; do
             u=$(section "pkg.$c.target.$host" | awk -F'\t' '$1 == "xz_url" {print $2}')
             h=$(section "pkg.$c.target.$host" | awk -F'\t' '$1 == "xz_hash" {print $2}')
@@ -503,7 +504,7 @@ bump-tool tool version:
     [ -n "$row" ] || fail "no $t row in $L"
     IFS=$'\t' read -r _ old asset _ url <<< "$row"
     tok="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-    get() { curl -sSfL --retry 3 --max-time 300 --proto '=https' -A 'cnl-ckc-bump (https://github.com/eturkes/cnl-ckc)' "$@"; }
+    get() { curl -sSfL --retry 3 --max-time 300 --proto '=https' -A lock-bump "$@"; }
     case "$url" in
         https://github.com/*/releases/download/*)
             repo=$(cut -d/ -f4-5 <<< "$url") tag=$(cut -d/ -f8 <<< "$url")
@@ -804,7 +805,7 @@ outdated:
         [ -s "$O/$f" ] || { echo "outdated: missing $O/$f" >&2; exit 2; }
     done
     tok="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-    get() { curl -sSfL --retry 3 --max-time 60 -A 'cnl-ckc-outdated (https://github.com/eturkes/cnl-ckc)' "$@"; }
+    get() { curl -sSfL --retry 3 --max-time 60 -A lock-outdated "$@"; }
     latest_tag() { # owner/repo → tag of the latest GitHub release; nothing on a failed request
         local tag
         tag=$(if [ -n "$tok" ]; then get -H "Authorization: Bearer $tok" "https://api.github.com/repos/$1/releases/latest"
