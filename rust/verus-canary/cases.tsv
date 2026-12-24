@@ -28,6 +28,48 @@ mode_attr_exec_proof_fn	reject	conflicting mode attributes: `exec` and `proof`	3
 format_width_precision_bounds	reject	precondition not satisfied	3202
 verify_only_module_partial	partial	-	3162
 no_cheating_pervasive_assume	reject	cannot find function `assume` in module `vstd::pervasive`	3265
-array_length_spec_const	reject	expression has mode spec, expected mode exec	3305
+array_length_spec_const	reject	cannot read const with mode spec	3305
 global_layout_user_panic	reject	evaluation panicked: does not have the expected size	3279
 cfg_ghost_fn_stub	run	-	3271
+issue_2949	reject	this may drop a `PanickingDrop`, whose `Drop` impl is not verified, in	-
+issue_3029	reject	postcondition not satisfied	-
+issue_3139	reject	trait method implementation cannot declare `requires` clauses; these c	-
+issue_3143	reject	assertion failed	-
+issue_3144	reject	cannot use function `	-
+issue_3146	reject	Macro statements are not supported in proof_decl!; invoke declaration	-
+issue_3154	reject	this item is produced by a macro call inside `verus!`, but Verus would	-
+issue_3171	reject	cannot read const with mode spec	-
+issue_3172_0	reject	mismatched types	-
+issue_3172_4	reject	return type given in `ensures` clause should match the actual closure	-
+issue_3172_8	reject	postcondition not satisfied	-
+issue_3173	reject	'pre' is a reserved identifier in state machine definitions	-
+issue_3175	reject	postcondition not satisfied	-
+issue_3177	reject	precondition not satisfied	-
+issue_3178_0	reject	constructed value may fail to meet its declared type invariant	-
+issue_3178_2	reject	expression has mode proof, expected mode exec	-
+issue_3178_3	reject	postcondition not satisfied	-
+issue_3178_5	reject	`Structural` impl requires every field type to be `Structural`, but fi	-
+issue_3182	reject	assertion failed	-
+issue_3183	reject	lifetime may not live long enough	-
+issue_3184	reject	Verus does not currently support `unsafe impl` for `Drop`	-
+issue_3186	reject	prophetic value not allowed for `Tracked` wrapper	-
+issue_3189	reject	Verus does not support `default` items (specialization)	-
+issue_3198	reject	`assert_by_compute_only` failed to simplify down to true; instead got:	-
+issue_3208	reject	the matching impl for `core::cmp::PartialEq` is not verified, so the s	-
+issue_3211	reject	cannot read const with mode spec	-
+issue_3216	reject	unrecognized verifier attribute	-
+issue_3354	reject	invariant not satisfied at end of loop body	-
+issue_3371	reject	in the compiled program, `f` here resolves to `call::f`, not to `f` (d	-
+issue_3410	reject	prophetic value not allowed for body of non-prophetic spec function	-
+issue_3419	reject	macro not allowed in transition expression	-
+issue_3498	reject	could not prove termination	-
+issue_3499	reject	assertion failed	-
+issue_3500	reject	invariant block might exit early	-
+issue_3502	reject	found a cyclic self-reference in a definition, which may result in non	-
+issue_3503	reject	`global` must be a module-level item	-
+issue_3546	reject	expression simplifies to `7 == 0`, which evaluates to false	-
+issue_3562	reject	assertion failed	-
+issue_3564	reject	disallowed: constructor for an opaque datatype	-
+issue_3565	reject	mutable bindings are not allowed in transition definitions	-
+issue_3566	reject	this kind of item is not allowed in a transition expression	-
+issue_3567	reject	cannot borrow `(Verus spec g)` as immutable because it is also borrowe	-

@@ -58,7 +58,7 @@ impl<A: DeepView + ?Sized> DeepView for alloc::boxed::Box<A> {
 }
 
 #[cfg(feature = "alloc")]
-impl<A: View> View for alloc::rc::Rc<A> {
+impl<A: View + ?Sized> View for alloc::rc::Rc<A> {
     type V = A::V;
 
     #[verifier::inline]
@@ -68,7 +68,7 @@ impl<A: View> View for alloc::rc::Rc<A> {
 }
 
 #[cfg(feature = "alloc")]
-impl<A: DeepView> DeepView for alloc::rc::Rc<A> {
+impl<A: DeepView + ?Sized> DeepView for alloc::rc::Rc<A> {
     type V = A::V;
 
     #[verifier::inline]
@@ -78,7 +78,7 @@ impl<A: DeepView> DeepView for alloc::rc::Rc<A> {
 }
 
 #[cfg(feature = "alloc")]
-impl<A: View> View for alloc::sync::Arc<A> {
+impl<A: View + ?Sized> View for alloc::sync::Arc<A> {
     type V = A::V;
 
     #[verifier::inline]
@@ -88,7 +88,7 @@ impl<A: View> View for alloc::sync::Arc<A> {
 }
 
 #[cfg(feature = "alloc")]
-impl<A: DeepView> DeepView for alloc::sync::Arc<A> {
+impl<A: DeepView + ?Sized> DeepView for alloc::sync::Arc<A> {
     type V = A::V;
 
     #[verifier::inline]
@@ -252,7 +252,7 @@ impl<T: DeepView, E: DeepView> DeepView for Result<T, E> {
 
 macro_rules! declare_identity_view {
     ($t:ty) => {
-        #[cfg_attr(verus_keep_ghost, verifier::verify)]
+        #[cfg_attr(verus_keep_ghost, verus::internal(verify))]
         impl View for $t {
             type V = $t;
 
@@ -265,7 +265,7 @@ macro_rules! declare_identity_view {
             }
         }
 
-        #[cfg_attr(verus_keep_ghost, verifier::verify)]
+        #[cfg_attr(verus_keep_ghost, verus::internal(verify))]
         impl DeepView for $t {
             type V = $t;
 
@@ -312,7 +312,7 @@ declare_identity_view!(char);
 
 macro_rules! declare_tuple_view {
     ([$($n:tt)*], [$($a:ident)*]) => {
-        #[cfg_attr(verus_keep_ghost, verifier::verify)]
+        #[cfg_attr(verus_keep_ghost, verus::internal(verify))]
         impl<$($a: View, )*> View for ($($a, )*) {
             type V = ($($a::V, )*);
             #[cfg(verus_keep_ghost)]
@@ -323,7 +323,7 @@ macro_rules! declare_tuple_view {
             }
         }
 
-        #[cfg_attr(verus_keep_ghost, verifier::verify)]
+        #[cfg_attr(verus_keep_ghost, verus::internal(verify))]
         impl<$($a: DeepView, )*> DeepView for ($($a, )*) {
             type V = ($($a::V, )*);
             #[cfg(verus_keep_ghost)]

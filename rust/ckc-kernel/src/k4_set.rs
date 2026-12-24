@@ -1,16 +1,14 @@
 #[cfg(verus_keep_ghost)]
 use crate::k4_bytes::byte_rows_push;
 use crate::k4_bytes::{contains, copy};
+use crate::ord_map::OrdMap;
 #[cfg(verus_keep_ghost)]
 use ckc_spec::check::byte_rows;
-use std::collections::HashMap;
 use vstd::assert_seqs_equal;
 use vstd::assert_sets_equal;
 use vstd::prelude::*;
 
 verus! {
-
-broadcast use vstd::std_specs::hash::group_hash_axioms;
 
 pub open spec fn code_step(h: u64, b: u8) -> u64 {
     h.wrapping_mul(1099511628211).wrapping_add(b as u64)
@@ -66,9 +64,9 @@ pub fn bucket_code(s: &[u8]) -> (h: u64)
     h
 }
 
-// vstd models integer keys; each shared bucket compares complete byte strings.
+// Each shared bucket compares complete byte strings.
 pub struct ByteSet {
-    pub buckets: HashMap<u64, Vec<Vec<u8>>>,
+    pub buckets: OrdMap<u64, Vec<Vec<u8>>>,
     pub size: usize,
 }
 
@@ -113,7 +111,7 @@ pub fn empty() -> (s: ByteSet)
         s@ == Set::<Seq<u8>>::empty(),
         s.size == 0,
 {
-    let s = ByteSet { buckets: HashMap::new(), size: 0 };
+    let s = ByteSet { buckets: OrdMap::new(), size: 0 };
     proof {
         assert forall|x: Seq<u8>| !#[trigger] members(s.buckets@).contains(x) by {
             members_contains(s.buckets@, x);

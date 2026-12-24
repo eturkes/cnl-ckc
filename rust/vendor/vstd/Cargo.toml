@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 name = "vstd"
-version = "0.0.0-2026-10-25-0158"
+version = "0.0.0-2026-12-20-0236"
 build = "build.rs"
 autolib = false
 autobins = false
@@ -41,7 +41,6 @@ alloc = []
 allocator = []
 allow_panic = []
 default = ["std"]
-nonzero_internals = []
 std = ["alloc"]
 strict_provenance_atomic_ptr = []
 
@@ -50,13 +49,13 @@ name = "vstd"
 path = "vstd.rs"
 
 [dependencies.verus_builtin]
-version = "=0.0.0-2026-10-11-0230"
+version = "=0.0.0-2026-12-13-1030"
 
 [dependencies.verus_builtin_macros]
-version = "=0.0.0-2026-10-25-0158"
+version = "=0.0.0-2026-12-20-0236"
 
 [dependencies.verus_state_machines_macros]
-version = "=0.0.0-2026-10-25-0158"
+version = "=0.0.0-2026-12-06-0432"
 
 [lints.rust.unexpected_cfgs]
 level = "warn"

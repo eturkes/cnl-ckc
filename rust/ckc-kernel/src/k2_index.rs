@@ -9,12 +9,12 @@ use crate::k2_engine::{
 use crate::k2_term::{ENodeKind, ETermArena};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, child_terms, node_ok, root_ok};
+use crate::ord_map::OrdMap;
 #[cfg(verus_keep_ghost)]
 use ckc_spec::engine::{args_of, lit_fa};
 #[cfg(verus_keep_ghost)]
 use ckc_spec::term::Term;
 use ckc_spec::v1text::DocClause;
-use std::collections::BTreeMap;
 use vstd::prelude::*;
 
 verus! {
@@ -122,13 +122,13 @@ pub struct EPredIndex {
     pub wild: Vec<usize>,
     pub classes: Vec<EClassList>,
     // class hash -> indices into `classes` (contract cix2 D2)
-    pub routes: BTreeMap<u64, Vec<usize>>,
+    pub routes: OrdMap<u64, Vec<usize>>,
 }
 
 pub struct EClauseIndex {
     pub preds: Vec<EPredIndex>,
     // predicate hash -> indices into `preds` (contract cix2 D2)
-    pub routes: BTreeMap<u64, Vec<usize>>,
+    pub routes: OrdMap<u64, Vec<usize>>,
 }
 
 // Every index sits exactly once in its own hash's bucket; every bucket entry is
@@ -690,7 +690,7 @@ proof fn routes_append(
 }
 
 // Push x onto h's bucket (the bucket's earlier entries kept).
-fn route_push(routes: &mut BTreeMap<u64, Vec<usize>>, h: u64, x: usize)
+fn route_push(routes: &mut OrdMap<u64, Vec<usize>>, h: u64, x: usize)
     ensures
         final(routes)@.contains_key(h),
         final(routes)@[h]@ == (if old(routes)@.contains_key(h) {
@@ -794,7 +794,7 @@ fn pred_slot(
             all: Vec::new(),
             wild: Vec::new(),
             classes: Vec::new(),
-            routes: BTreeMap::new(),
+            routes: OrdMap::new(),
         },
     );
     let ghost grown = *ix;
@@ -997,7 +997,7 @@ pub fn build_index(arena: &ETermArena, db: &Vec<EClause>) -> (ix: EClauseIndex)
         index_over(ix, db_view(arena.nodes@, db@)),
 {
     let ghost b = db_view(arena.nodes@, db@);
-    let mut ix = EClauseIndex { preds: Vec::new(), routes: BTreeMap::new() };
+    let mut ix = EClauseIndex { preds: Vec::new(), routes: OrdMap::new() };
     proof {
         assert(pred_hashes(ix) =~= Seq::<u64>::empty());
     }
@@ -1037,7 +1037,7 @@ pub fn build_index(arena: &ETermArena, db: &Vec<EClause>) -> (ix: EClauseIndex)
                     all: Vec::new(),
                     wild: Vec::new(),
                     classes: Vec::new(),
-                    routes: BTreeMap::new(),
+                    routes: OrdMap::new(),
                 };
                 ix.preds.set_and_swap(p, &mut e);
                 let ghost taken = e;

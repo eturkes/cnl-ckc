@@ -229,6 +229,7 @@ mod mc_proof;
 mod mc_safe;
 mod mc_subst;
 mod mc_term;
+mod ord_map;
 mod release_impl;
 mod release_rows;
 mod resolve_data;

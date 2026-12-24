@@ -13,7 +13,7 @@
 edition = "2021"
 rust-version = "1.71"
 name = "verus_prettyplease"
-version = "0.0.0-2026-09-06-0133"
+version = "0.0.0-2026-12-06-0432"
 authors = [
     "David Tolnay <dtolnay@gmail.com>",
     "The Verus Contributors",
@@ -67,7 +67,7 @@ version = "1.0.80"
 default-features = false
 
 [dependencies.verus_syn]
-version = "=0.0.0-2026-09-06-0133"
+version = "=0.0.0-2026-12-06-0432"
 features = [
     "full",
     "visit",
@@ -91,7 +91,7 @@ version = "1.0.35"
 default-features = false
 
 [dev-dependencies.verus_syn]
-version = "=0.0.0-2026-09-06-0133"
+version = "=0.0.0-2026-12-06-0432"
 features = [
     "clone-impls",
     "extra-traits",

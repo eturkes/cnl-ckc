@@ -1,10 +1,10 @@
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use proc_macro::TokenStream;
 use proc_macro2::{Group, Span, TokenStream as TokenStream2, TokenTree};
-use quote::{quote, quote_spanned};
+use quote::{format_ident, quote, quote_spanned};
 use verus_syn::parse::{Parse, ParseStream};
 use verus_syn::spanned::Spanned;
 use verus_syn::token::Comma;
@@ -113,6 +113,7 @@ enum TypeKind {
 
 /// Converts a spec type to exec type via `<T as ExecSpecType>::Exec`.
 fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
+    let vstd = crate::syntax::Vstd(Span::call_site());
     let span = typ.span();
     match typ {
         // Treat Seq<T> and other vstd types as a special case since
@@ -124,7 +125,7 @@ fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
                     let type_arg = get_seg_type_arg(&type_path.path.segments[0], 0)?;
                     let param = compile_type(type_arg, TypeKind::Owned)?;
                     return match ctx {
-                        TypeKind::Owned => Ok(quote_spanned! { span => Vec<#param> }),
+                        TypeKind::Owned => Ok(quote_spanned! { span => ::std::vec::Vec<#param> }),
                         TypeKind::Ref => Ok(quote_spanned! { span => &[#param] }),
                     };
                 } else if type_path.path.segments[0].ident.to_string() == "Multiset" {
@@ -133,8 +134,23 @@ fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
                     let type_arg = get_seg_type_arg(&type_path.path.segments[0], 0)?;
                     let param = compile_type(type_arg, TypeKind::Owned)?;
                     return match ctx {
-                        TypeKind::Owned => Ok(quote_spanned! { span => ExecMultiset<#param> }),
-                        TypeKind::Ref => Ok(quote_spanned! { span => &ExecMultiset<#param> }),
+                        TypeKind::Owned => Ok(
+                            quote_spanned! { span => #vstd::contrib::exec_spec::ExecMultiset<#param> },
+                        ),
+                        TypeKind::Ref => Ok(
+                            quote_spanned! { span => &#vstd::contrib::exec_spec::ExecMultiset<#param> },
+                        ),
+                    };
+                } else if type_path.path.segments[0].ident.to_string() == "MemContents" {
+                    let type_arg = get_seg_type_arg(&type_path.path.segments[0], 0)?;
+                    let param = compile_type(type_arg, TypeKind::Owned)?;
+                    return match ctx {
+                        TypeKind::Owned => Ok(
+                            quote_spanned! { span => #vstd::contrib::exec_spec::ExecMemContents<#param> },
+                        ),
+                        TypeKind::Ref => Ok(
+                            quote_spanned! { span => &#vstd::contrib::exec_spec::ExecMemContents<#param> },
+                        ),
                     };
                 } else if type_path.path.segments[0].ident.to_string() == "Map" {
                     // todo:
@@ -144,12 +160,12 @@ fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
                     let val_type_arg = get_seg_type_arg(&type_path.path.segments[0], 1)?;
                     let val_param = compile_type(val_type_arg, TypeKind::Owned)?;
                     return match ctx {
-                        TypeKind::Owned => {
-                            Ok(quote_spanned! { span => HashMap<#key_param, #val_param> })
-                        }
-                        TypeKind::Ref => {
-                            Ok(quote_spanned! { span => &HashMap<#key_param, #val_param> })
-                        }
+                        TypeKind::Owned => Ok(
+                            quote_spanned! { span => ::std::collections::HashMap<#key_param, #val_param> },
+                        ),
+                        TypeKind::Ref => Ok(
+                            quote_spanned! { span => &::std::collections::HashMap<#key_param, #val_param> },
+                        ),
                     };
                 } else if type_path.path.segments[0].ident.to_string() == "Set" {
                     // todo:
@@ -157,8 +173,12 @@ fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
                     let key_type_arg = get_seg_type_arg(&type_path.path.segments[0], 0)?;
                     let key_param = compile_type(key_type_arg, TypeKind::Owned)?;
                     return match ctx {
-                        TypeKind::Owned => Ok(quote_spanned! { span => HashSet<#key_param> }),
-                        TypeKind::Ref => Ok(quote_spanned! { span => &HashSet<#key_param> }),
+                        TypeKind::Owned => {
+                            Ok(quote_spanned! { span => ::std::collections::HashSet<#key_param> })
+                        }
+                        TypeKind::Ref => {
+                            Ok(quote_spanned! { span => &::std::collections::HashSet<#key_param> })
+                        }
                     };
                 } else if type_path.path.segments[0].ident.to_string() == "Option" {
                     // TODO: implement ExecSpecType for Option<T> so that
@@ -166,8 +186,27 @@ fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
                     let type_arg = get_seg_type_arg(&type_path.path.segments[0], 0)?;
                     let param = compile_type(type_arg, TypeKind::Owned)?;
                     return match ctx {
-                        TypeKind::Owned => Ok(quote_spanned! { span => Option<#param> }),
-                        TypeKind::Ref => Ok(quote_spanned! { span => &Option<#param> }),
+                        TypeKind::Owned => {
+                            Ok(quote_spanned! { span => ::core::option::Option<#param> })
+                        }
+                        TypeKind::Ref => {
+                            Ok(quote_spanned! { span => &::core::option::Option<#param> })
+                        }
+                    };
+                } else if type_path.path.segments[0].ident.to_string() == "Result" {
+                    // TODO: implement ExecSpecType for Result<T, E> so that
+                    // we don't need this special case
+                    let t_arg = get_seg_type_arg(&type_path.path.segments[0], 0)?;
+                    let e_arg = get_seg_type_arg(&type_path.path.segments[0], 1)?;
+                    let t_param = compile_type(t_arg, TypeKind::Owned)?;
+                    let e_param = compile_type(e_arg, TypeKind::Owned)?;
+                    return match ctx {
+                        TypeKind::Owned => Ok(
+                            quote_spanned! { span => ::core::result::Result<#t_param, #e_param> },
+                        ),
+                        TypeKind::Ref => Ok(
+                            quote_spanned! { span => &::core::result::Result<#t_param, #e_param> },
+                        ),
                     };
                 // Special cases for common types to throw more informative errors
                 } else if type_path.path.segments[0].ident.to_string() == "Vec"
@@ -178,6 +217,7 @@ fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
                     || type_path.path.segments[0].ident.to_string() == "str"
                     || type_path.path.segments[0].ident.to_string() == "nat"
                     || type_path.path.segments[0].ident.to_string() == "int"
+                    || type_path.path.segments[0].ident.to_string() == "real"
                 {
                     return Err(Error::new_spanned(
                         &typ,
@@ -208,17 +248,200 @@ fn compile_type(typ: &Type, ctx: TypeKind) -> Result<TokenStream2, Error> {
     // ExecSpecType implemented
     Ok(match ctx {
         TypeKind::Owned => {
-            quote_spanned! { span => <#typ as vstd::contrib::exec_spec::ExecSpecType>::ExecOwnedType }
+            quote_spanned! { span => <#typ as #vstd::contrib::exec_spec::ExecSpecType>::ExecOwnedType }
         }
         TypeKind::Ref => {
-            quote_spanned! { span => <#typ as vstd::contrib::exec_spec::ExecSpecType>::ExecRefType<'_> }
+            quote_spanned! { span => <#typ as #vstd::contrib::exec_spec::ExecSpecType>::ExecRefType<'_> }
         }
     })
 }
 
+// Rejects `tracked` items
+fn reject_tracked_data_mode(mode: &verus_syn::DataMode) -> Result<(), Error> {
+    if let verus_syn::DataMode::Tracked(mode_tracked) = mode {
+        return Err(Error::new_spanned(
+            &mode_tracked.tracked_token,
+            "`tracked` datatypes are not supported in exec_spec: a permission type has \
+             no executable mirror, as its fields are ghost state.",
+        ));
+    }
+    Ok(())
+}
+
+/// Rejects explicit `tracked`/`ghost` markers on individual fields, which
+/// `compile_struct`/`compile_enum` would otherwise silently mirror into
+/// the `Exec*` type.
+fn reject_field_mode_markers<'a>(
+    fields: impl IntoIterator<Item = &'a verus_syn::Field>,
+) -> Result<(), Error> {
+    for field in fields {
+        match &field.mode {
+            verus_syn::DataMode::Tracked(mode_tracked) => {
+                return Err(Error::new_spanned(
+                    &mode_tracked.tracked_token,
+                    "`tracked` fields are not supported in exec_spec: permission-typed \
+                     state has no executable mirror.",
+                ));
+            }
+            verus_syn::DataMode::Ghost(mode_ghost) => {
+                return Err(Error::new_spanned(
+                    &mode_ghost.ghost_token,
+                    "explicit `ghost` field markers are not supported in exec_spec.",
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Generates a verified `PartialEq`, `PartialEqSpecImpl`, and `ObeysDeepEq` impls for an exec type.
+fn compile_partial_eq(exec_name: &Ident, eq_body: TokenStream2) -> TokenStream2 {
+    let vstd = crate::syntax::Vstd(Span::call_site());
+    let span = exec_name.span();
+    quote_spanned! { span =>
+        impl ::core::cmp::PartialEq for #exec_name {
+            #[allow(unreachable_patterns)] // false branch may be unreachable if enum has only one variant
+            fn eq(&self, other: &Self) -> bool {
+                let this = self;
+                #eq_body
+            }
+        }
+
+        #[cfg(verus_keep_ghost)]
+        impl #vstd::std_specs::cmp::PartialEqSpecImpl for #exec_name {
+            open spec fn obeys_eq_spec() -> bool {
+                true
+            }
+
+            open spec fn eq_spec(&self, other: &Self) -> bool {
+                #vstd::view::DeepView::deep_view(self) == #vstd::view::DeepView::deep_view(other)
+            }
+        }
+
+        impl #vstd::contrib::exec_spec::ObeysDeepEq for #exec_name {
+            proof fn lemma_obeys_deep_eq() {
+                reveal(#vstd::laws_eq::obeys_deep_eq);
+            }
+        }
+    }
+}
+
+/// The compiled types of the given fields, one per field, in order.
+///
+/// Deliberately not deduplicated: two types can print the same and still be different
+/// (e.g., `$crate::S` passed in from different crates, or def-site hygiene), and dropping
+/// one would leave a field's type out of the bounds and the premises of the key-model
+/// axiom in `compile_exec_spec_key`. Repeated bounds, premises and lemma calls are harmless.
+fn compile_field_types<'a>(
+    fields: impl Iterator<Item = &'a verus_syn::Field>,
+) -> Result<Vec<TokenStream2>, Error> {
+    fields.map(|field| compile_type(&field.ty, TypeKind::Owned)).collect()
+}
+
+/// Generates the `ExecSpecKey` impl for an exec type, so that it can be used as a
+/// key of the hash tables implementing `Set`, `Map` and `Multiset`.
+///
+/// The exec type derives `Hash` (over every field) and has a generated `==` that
+/// compares every field by deep view. So equal values hash identically whenever
+/// every field type obeys the key model (equal fields hash identically) *and* obeys
+/// deep equality (fields with equal deep views are equal). Both premises are needed:
+/// with only the first, a field type with a lossy deep view gives values that are
+/// `==` but hash differently. Verus can't see this because it doesn't reason about
+/// derived `Hash`, so it is assumed (with `admit`). This is why `--no-cheating`
+/// rejects the output of `exec_spec_verified!`.
+///
+/// The assumption is about unverified generated code (derived `Hash` and `Eq`, and the
+/// `external` `Clone` impl from `compile_clone`), which is expanded in the user's scope.
+/// So that code must not depend on names the user can redirect: it uses absolute paths
+/// (`::core::...`, `Vstd` for vstd) and calls trait methods by path, never method syntax,
+/// which would prefer an inherent method of the same name.
+///
+/// The impl only applies when every field type is `ExecSpecKey`.
+/// The bounds are under a dummy binder (`for<'a>`) so that rustc
+/// doesn't reject the impl when one of them is unsatisfiable.
+fn compile_exec_spec_key(exec_name: &Ident, field_types: &[TokenStream2]) -> TokenStream2 {
+    let vstd = crate::syntax::Vstd(Span::call_site());
+    let span = exec_name.span();
+    let axiom_name = format_ident!("axiom_{}_obeys_key_model", exec_name);
+    quote_spanned! { span =>
+        // Not marked `#[verus::trusted]`, so `--no-cheating` rejects it.
+        // A `proof fn` with `admit()` rather than an `axiom fn`: a body-less proof fn that
+        // mentions `obeys_deep_eq::<#exec_name>` makes the generated `PartialEq::eq` of
+        // `#exec_name` fail to verify (a Verus issue).
+        #[allow(non_snake_case)]
+        #[doc(hidden)]
+        proof fn #axiom_name()
+            requires
+                #(#vstd::std_specs::hash::obeys_key_model::<#field_types>(),)*
+                #(#vstd::laws_eq::obeys_deep_eq::<#field_types>(),)*
+            ensures
+                #vstd::std_specs::hash::obeys_key_model::<#exec_name>(),
+        {
+            admit();
+        }
+
+        impl #vstd::contrib::exec_spec::ExecSpecKey for #exec_name
+        where
+            #(for<'a> #field_types: #vstd::contrib::exec_spec::ExecSpecKey,)*
+        {
+            proof fn lemma_obeys_key_model() {
+                #(<#field_types as #vstd::contrib::exec_spec::ExecSpecKey>::lemma_obeys_key_model();)*
+                #(<#field_types as #vstd::contrib::exec_spec::ObeysDeepEq>::lemma_obeys_deep_eq();)*
+                #axiom_name();
+            }
+        }
+    }
+}
+
+/// Generates the `Clone` impl for an exec type, cloning field by field.
+///
+/// `obeys_key_model` (assumed by `compile_exec_spec_key`) requires that cloning a key
+/// yields an identical, equal copy; e.g., `HashMap::clone` clones keys without rehashing.
+/// Generating the impl keeps users from writing a `Clone` impl that breaks this.
+/// As in `compile_exec_spec_key`, the bounds are under a dummy binder (`for<'a>`) so that
+/// rustc doesn't reject the impl when a field type isn't `Clone`.
+/// The impl is `external`, since Verus doesn't support rustc's built-in `Clone` impls
+/// (e.g., for tuples); it is plain field-wise cloning, as `#[derive(Clone)]` would generate.
+fn compile_clone(
+    exec_name: &Ident,
+    field_types: &[TokenStream2],
+    body: TokenStream2,
+) -> TokenStream2 {
+    let span = exec_name.span();
+    quote_spanned! { span =>
+        #[verifier::external]
+        impl ::core::clone::Clone for #exec_name
+        where
+            #(for<'a> #field_types: ::core::clone::Clone,)*
+        {
+            fn clone(&self) -> Self {
+                #body
+            }
+        }
+    }
+}
+
+/// Fully qualified path of `Clone::clone`, used for field-wise cloning, so that an
+/// inherent `clone` method on a field type can't shadow it (that would break the
+/// `obeys_key_model` assumption in `compile_exec_spec_key`).
+fn clone_fn_path(span: Span) -> TokenStream2 {
+    quote_spanned! { span => ::core::clone::Clone::clone }
+}
+
+/// Fully qualified path of `DeepViewClone::deep_clone`, so that an inherent `deep_clone`
+/// method on a field type isn't called instead.
+fn deep_clone_fn_path(span: Span) -> TokenStream2 {
+    let vstd = crate::syntax::Vstd(Span::call_site());
+    quote_spanned! { span => #vstd::contrib::exec_spec::DeepViewClone::deep_clone }
+}
+
 /// Compiles a struct item.
 fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
-    // note: types of struct fields are effectively constrained to those whose compiled types impl DeepView, DeepViewClone, and ExecSpecEq.
+    let vstd = crate::syntax::Vstd(Span::call_site());
+    // note: types of struct fields are effectively constrained to those whose compiled types impl DeepView, DeepViewClone, and ObeysDeepEq.
+    reject_tracked_data_mode(&item_struct.mode)?;
+    reject_field_mode_markers(item_struct.fields.iter())?;
     if !item_struct.generics.params.is_empty() {
         return Err(Error::new_spanned(&item_struct.generics, "generics not supported"));
     }
@@ -272,7 +495,7 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
             let field_views = fields_named.named.iter().map(|field| {
                 let field_name = &field.ident;
                 let span = field.span();
-                quote_spanned! { span => #field_name: self.#field_name.deep_view() }
+                quote_spanned! { span => #field_name: #vstd::view::DeepView::deep_view(&self.#field_name) }
             });
 
             quote_spanned! { span => #spec_name { #(#field_views,)* } }
@@ -282,7 +505,7 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
             let field_views = fields_unnamed.unnamed.iter().enumerate().map(|(i, field)| {
                 let i = Index::from(i);
                 let span = field.span();
-                quote_spanned! { span => self.#i.deep_view() }
+                quote_spanned! { span => #vstd::view::DeepView::deep_view(&self.#i) }
             });
 
             quote_spanned! { span => #spec_name(#(#field_views,)*) }
@@ -293,14 +516,14 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
         }
     };
 
-    // Generate body of the DeepViewClone impl
-    let clone_body = match &item_struct.fields {
+    // Generate the body of the DeepViewClone (`deep_clone`) and Clone (`clone`) impls
+    let clone_body = |clone_fn: TokenStream2| match &item_struct.fields {
         Fields::Named(fields_named) => {
             let span = fields_named.span();
             let field_views = fields_named.named.iter().map(|field| {
                 let field_name = &field.ident;
                 let span = field.span();
-                quote_spanned! { span => #field_name: self.#field_name.deep_clone() }
+                quote_spanned! { span => #field_name: #clone_fn(&self.#field_name) }
             });
 
             quote_spanned! { span => #exec_name { #(#field_views,)* } }
@@ -310,7 +533,7 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
             let field_views = fields_unnamed.unnamed.iter().enumerate().map(|(i, field)| {
                 let i = Index::from(i);
                 let span = field.span();
-                quote_spanned! { span => self.#i.deep_clone() }
+                quote_spanned! { span => #clone_fn(&self.#i) }
             });
 
             quote_spanned! { span => #exec_name(#(#field_views,)*) }
@@ -321,7 +544,7 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
         }
     };
 
-    // Generate body of the ExecSpecEq impl
+    // Generate body of the PartialEq impl
     let eq_body = match &item_struct.fields {
         Fields::Named(fields_named) => {
             let span = fields_named.span();
@@ -329,7 +552,7 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
                 let field_name = &field.ident;
                 let field_type = compile_type(&field.ty, TypeKind::Ref)?;
                 let span = field.span();
-                Ok(quote_spanned! { span => <#field_type>::exec_eq(this.#field_name.get_ref(), other.#field_name.get_ref()) })
+                Ok(quote_spanned! { span => #vstd::contrib::exec_spec::deep_eq::<#field_type>(#vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(&this.#field_name), #vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(&other.#field_name)) })
             }).collect::<Result<Vec<_>, Error>>()?;
 
             quote_spanned! { span => #(#field_eq)&&* }
@@ -340,7 +563,7 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
                 let i = Index::from(i);
                 let field_type = compile_type(&field.ty, TypeKind::Ref)?;
                 let span = field.span();
-                Ok(quote_spanned! { span => <#field_type>::exec_eq(this.#i.get_ref(), other.#i.get_ref()) })
+                Ok(quote_spanned! { span => #vstd::contrib::exec_spec::deep_eq::<#field_type>(#vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(&this.#i), #vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(&other.#i)) })
             }).collect::<Result<Vec<_>, Error>>()?;
 
             quote_spanned! { span => #(#field_eq)&&* }
@@ -369,32 +592,40 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
         quote_spanned! { span => closed }
     };
 
+    let partial_eq = compile_partial_eq(&exec_name, eq_body);
+
+    let field_types = compile_field_types(item_struct.fields.iter())?;
+    let clone =
+        compile_clone(&exec_name, &field_types, clone_body(clone_fn_path(item_struct.span())));
+    let deep_clone_body = clone_body(deep_clone_fn_path(item_struct.span()));
+    let exec_spec_key = compile_exec_spec_key(&exec_name, &field_types);
+
     let span = item_struct.span();
     Ok(quote_spanned! { span =>
         #[verifier::ext_equal]
         #item_struct
 
-        #[derive(Eq, Hash, PartialEq)]
+        #[derive(::core::cmp::Eq, ::core::hash::Hash)]
         #vis struct #exec_name #exec_fields
 
-        impl vstd::contrib::exec_spec::ExecSpecType for #spec_name {
+        impl #vstd::contrib::exec_spec::ExecSpecType for #spec_name {
             type ExecOwnedType = #exec_name;
             type ExecRefType<'a> = &'a #exec_name;
         }
 
-        impl<'a> vstd::contrib::exec_spec::ToRef<&'a #exec_name> for &'a #exec_name {
+        impl<'a> #vstd::contrib::exec_spec::ToRef<&'a #exec_name> for &'a #exec_name {
             fn get_ref(self) -> &'a #exec_name {
                 self
             }
         }
 
-        impl<'a> vstd::contrib::exec_spec::ToOwned<#exec_name> for &'a #exec_name {
+        impl<'a> #vstd::contrib::exec_spec::ToOwned<#exec_name> for &'a #exec_name {
             fn get_owned(self) -> #exec_name {
-                self.deep_clone()
+                #vstd::contrib::exec_spec::DeepViewClone::deep_clone(self)
             }
         }
 
-        impl DeepView for #exec_name {
+        impl #vstd::view::DeepView for #exec_name {
             type V = #spec_name;
 
             #open_or_close
@@ -403,24 +634,25 @@ fn compile_struct(item_struct: &ItemStruct) -> Result<TokenStream2, Error> {
             }
         }
 
-        impl vstd::contrib::exec_spec::DeepViewClone for #exec_name {
+        impl #vstd::contrib::exec_spec::DeepViewClone for #exec_name {
             fn deep_clone(&self) -> Self {
-                #clone_body
+                #deep_clone_body
             }
         }
 
-        impl<'a> vstd::contrib::exec_spec::ExecSpecEq<'a> for &'a #exec_name {
-            type Other = &'a #exec_name;
+        #clone
 
-            fn exec_eq(this: Self, other: Self::Other) -> bool {
-                #eq_body
-            }
-        }
+        #partial_eq
+
+        #exec_spec_key
     })
 }
 
 /// Compiles an enum item.
 fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
+    let vstd = crate::syntax::Vstd(Span::call_site());
+    reject_tracked_data_mode(&item_enum.mode)?;
+    reject_field_mode_markers(item_enum.variants.iter().flat_map(|v| v.fields.iter()))?;
     if !item_enum.generics.params.is_empty() {
         return Err(Error::new_spanned(&item_enum.generics, "generics not supported"));
     }
@@ -434,6 +666,10 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
         .iter()
         .map(|variant| {
             let name = &variant.ident;
+
+            // Keep explicit discriminants so that `e as T` agrees
+            // between the spec enum and the exec enum
+            let discriminant = variant.discriminant.as_ref().map(|(eq, expr)| quote! { #eq #expr });
 
             Ok(match &variant.fields {
                 Fields::Named(fields_named) => {
@@ -452,7 +688,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                     quote_spanned! { span =>
                         #name {
                             #(#fields,)*
-                        }
+                        } #discriminant
                     }
                 }
                 Fields::Unnamed(fields_unnamed) => {
@@ -463,16 +699,19 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                         .collect::<Result<Vec<_>, Error>>()?;
                     let span = fields_unnamed.span();
                     quote_spanned! { span =>
-                        #name(#(#fields,)*)
+                        #name(#(#fields,)*) #discriminant
                     }
                 }
                 Fields::Unit => {
                     let span = variant.span();
-                    quote_spanned! { span => #name }
+                    quote_spanned! { span => #name #discriminant }
                 }
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;
+
+    // The representation determines the discriminant type, so it must match too
+    let repr_attrs = item_enum.attrs.iter().filter(|attr| attr.path().is_ident("repr"));
 
     // Match arms in the DeepView implementation
     let deep_view_variant_arms = item_enum.variants.iter()
@@ -487,7 +726,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                     let field_views = fields_named.named.iter().map(|field| {
                         let field_name = &field.ident;
                         let span = field.span();
-                        quote_spanned! { span => #field_name: #field_name.deep_view() }
+                        quote_spanned! { span => #field_name: #vstd::view::DeepView::deep_view(#field_name) }
                     });
 
                     quote_spanned! { span => #exec_name::#variant_name { #(#field_names,)* } => #spec_name::#variant_name { #(#field_views,)* } }
@@ -502,7 +741,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                     let field_views = fields_unnamed.unnamed.iter().enumerate().map(|(i, field)| {
                         let field_name = &field_names[i];
                         let span = field.span();
-                        quote_spanned! { span => #field_name.deep_view() }
+                        quote_spanned! { span => #vstd::view::DeepView::deep_view(#field_name) }
                     });
 
                     quote_spanned! { span => #exec_name::#variant_name(#(#field_names,)*) => #spec_name::#variant_name(#(#field_views,)*) }
@@ -516,8 +755,9 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
             }
         });
 
-    // Match arms in the DeepViewClone implementation
-    let clone_variant_arms = item_enum.variants.iter()
+    // Match arms in the DeepViewClone (`deep_clone`) and Clone (`clone`) implementations
+    let clone_variant_arms = |clone_fn: TokenStream2| {
+        item_enum.variants.iter()
         .map(|variant| {
             let variant_name = &variant.ident;
 
@@ -529,7 +769,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                     let field_views = fields_named.named.iter().map(|field| {
                         let field_name = &field.ident;
                         let span = field.span();
-                        quote_spanned! { span => #field_name: #field_name.deep_clone() }
+                        quote_spanned! { span => #field_name: #clone_fn(#field_name) }
                     });
 
                     quote_spanned! { span => #exec_name::#variant_name { #(#field_names,)* } => #exec_name::#variant_name { #(#field_views,)* } }
@@ -544,7 +784,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                     let field_views = fields_unnamed.unnamed.iter().enumerate().map(|(i, field)| {
                         let field_name = &field_names[i];
                         let span = field.span();
-                        quote_spanned! { span => #field_name.deep_clone() }
+                        quote_spanned! { span => #clone_fn(#field_name) }
                     });
 
                     quote_spanned! { span => #exec_name::#variant_name(#(#field_names,)*) => #exec_name::#variant_name(#(#field_views,)*) }
@@ -556,9 +796,10 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                     }
                 }
             }
-        });
+        }).collect::<Vec<_>>()
+    };
 
-    // Match arms in the ExecSpecEq implementation
+    // Match arms in the PartialEq implementation
     let eq_variant_arms = item_enum.variants.iter()
         .map(|variant| {
             let variant_name = &variant.ident;
@@ -580,7 +821,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                         let field_name_other = &field_names_other[i];
                         let field_type = compile_type(&field.ty, TypeKind::Ref)?;
                         let span = field.span();
-                        Ok(quote_spanned! { span => <#field_type>::exec_eq(#field_name_this.get_ref(), #field_name_other.get_ref()) })
+                        Ok(quote_spanned! { span => #vstd::contrib::exec_spec::deep_eq::<#field_type>(#vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(#field_name_this), #vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(#field_name_other)) })
                     }).collect::<Result<Vec<_>, Error>>()?;
 
                     let field_matches_this = fields_named.named.iter().enumerate().map(|(i, field)| {
@@ -613,7 +854,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                         let field_name_other = &field_names_other[i];
                         let field_type = compile_type(&field.ty, TypeKind::Ref)?;
                         let span = field.span();
-                        Ok(quote_spanned! { span => <#field_type>::exec_eq(#field_name_this.get_ref(), #field_name_other.get_ref()) })
+                        Ok(quote_spanned! { span => #vstd::contrib::exec_spec::deep_eq::<#field_type>(#vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(#field_name_this), #vstd::contrib::exec_spec::ToRef::<#field_type>::get_ref(#field_name_other)) })
                     }).collect::<Result<Vec<_>, Error>>()?;
 
                     Ok(quote_spanned! { span => (#exec_name::#variant_name ( #(#field_names_this,)* ), #exec_name::#variant_name ( #(#field_names_other,)* )) => #(#field_eqs)&&* })
@@ -651,7 +892,7 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
                 #[allow(unreachable_patterns)]
                 #[allow(non_snake_case)]
                 #vis fn #method_name(&self) -> (res: bool)
-                    ensures res == matches!(self.deep_view(), #spec_name::#variant_name { .. })
+                    ensures res == matches!(#vstd::view::DeepView::deep_view(self), #spec_name::#variant_name { .. })
                 {
                     match self {
                         # pat => true,
@@ -662,6 +903,78 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
         })
         .collect::<Vec<_>>();
 
+    // collect all arrow fields
+    let mut arrow_fields: Vec<(&Ident, String, TokenStream2, &verus_syn::Field)> = Vec::new();
+    for variant in &item_enum.variants {
+        let variant_name = &variant.ident;
+        match &variant.fields {
+            // struct-style variant fields (e.g., `Variant { x, .. }`)
+            Fields::Named(fields_named) => {
+                for field in &fields_named.named {
+                    let field_name = field.ident.as_ref().unwrap();
+                    let pat = quote! { #exec_name::#variant_name { #field_name: __v, .. } };
+                    arrow_fields.push((variant_name, field_name.to_string(), pat, field));
+                }
+            }
+            // Tuple-style variant fields (e.g., `Variant(_, x, ..)`)
+            Fields::Unnamed(fields_unnamed) => {
+                for (i, field) in fields_unnamed.unnamed.iter().enumerate() {
+                    let wild = (0..i).map(|_| quote! { _ });
+                    let pat = quote! { #exec_name::#variant_name(#(#wild,)* __v, ..) };
+                    arrow_fields.push((variant_name, i.to_string(), pat, field));
+                }
+            }
+            Fields::Unit => {}
+        }
+    }
+
+    let arrow_method = |member: String,
+                        field: &verus_syn::Field,
+                        cases: Vec<(&Ident, &TokenStream2)>|
+     -> Result<TokenStream2, Error> {
+        let method_name = Ident::new(&format!("exec_arrow_{}", member), field.span());
+        let spec_method = Ident::new(&format!("arrow_{}", member), field.span());
+        let typ = compile_type(&field.ty, TypeKind::Owned)?;
+        let variant_names = cases.iter().map(|(v, _)| *v);
+        let pats = cases.iter().map(|(_, p)| *p);
+        let span = field.span();
+        Ok(quote_spanned! { span =>
+            #[allow(unreachable_patterns)]
+            #[allow(non_snake_case)]
+            #vis fn #method_name(&self) -> (res: &#typ)
+                requires #(matches!(#vstd::view::DeepView::deep_view(self), #spec_name::#variant_names { .. }))||*
+                ensures #vstd::view::DeepView::deep_view(res) == #vstd::view::DeepView::deep_view(self).#spec_method()
+            {
+                match self {
+                    #(#pats)|* => __v,
+                    _ => #vstd::pervasive::unreached(),
+                }
+            }
+        })
+    };
+
+    // collect all arrow methods
+    let mut arrow_methods = Vec::new();
+    for (variant_name, member, pat, field) in &arrow_fields {
+        arrow_methods.push(arrow_method(
+            format!("{}_{}", variant_name, member),
+            field,
+            vec![(*variant_name, pat)],
+        )?);
+    }
+    let mut direct_members: Vec<&String> = Vec::new();
+    for (_, member, _, _) in &arrow_fields {
+        if !direct_members.contains(&member) {
+            direct_members.push(member);
+        }
+    }
+    for member in direct_members {
+        let cases: Vec<_> = arrow_fields.iter().filter(|(_, m, _, _)| m == member).collect();
+        if let [(variant_name, _, pat, field)] = cases[..] {
+            arrow_methods.push(arrow_method(member.clone(), field, vec![(*variant_name, pat)])?);
+        }
+    }
+
     let span = item_enum.vis.span();
     let open_or_close = if let Visibility::Public(..) = item_enum.vis {
         quote_spanned! { span => open }
@@ -669,34 +982,60 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
         quote_spanned! { span => closed }
     };
 
+    let partial_eq = compile_partial_eq(
+        &exec_name,
+        quote! {
+            match (this, other) {
+                #(#eq_variant_arms,)*
+                (_, _) => false
+            }
+        },
+    );
+
+    let field_types =
+        compile_field_types(item_enum.variants.iter().flat_map(|variant| variant.fields.iter()))?;
+    let clone_arms = clone_variant_arms(clone_fn_path(item_enum.span()));
+    let clone = compile_clone(
+        &exec_name,
+        &field_types,
+        quote! {
+            match self {
+                #(#clone_arms,)*
+            }
+        },
+    );
+    let deep_clone_variant_arms = clone_variant_arms(deep_clone_fn_path(item_enum.span()));
+    let exec_spec_key = compile_exec_spec_key(&exec_name, &field_types);
+
     let span = item_enum.span();
     Ok(quote_spanned! { span =>
         #[verifier::ext_equal]
         #item_enum
 
-        #[derive(Eq, Hash, PartialEq)]
+        #[derive(::core::cmp::Eq, ::core::hash::Hash)]
+        #(#repr_attrs)*
         #vis enum #exec_name {
             #(#exec_variants,)*
         }
 
-        impl vstd::contrib::exec_spec::ExecSpecType for #spec_name {
+        impl #vstd::contrib::exec_spec::ExecSpecType for #spec_name {
             type ExecOwnedType = #exec_name;
             type ExecRefType<'a> = &'a #exec_name;
         }
 
-        impl<'a> vstd::contrib::exec_spec::ToRef<&'a #exec_name> for &'a #exec_name {
+        impl<'a> #vstd::contrib::exec_spec::ToRef<&'a #exec_name> for &'a #exec_name {
             fn get_ref(self) -> &'a #exec_name {
                 self
             }
         }
 
-        impl<'a> vstd::contrib::exec_spec::ToOwned<#exec_name> for &'a #exec_name {
+        impl<'a> #vstd::contrib::exec_spec::ToOwned<#exec_name> for &'a #exec_name {
             fn get_owned(self) -> #exec_name {
-                self.deep_clone()
+                #vstd::contrib::exec_spec::DeepViewClone::deep_clone(self)
             }
         }
 
-        impl DeepView for #exec_name {
+        impl #vstd::view::DeepView for #exec_name {
             type V = #spec_name;
 
             #open_or_close
@@ -707,29 +1046,24 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
             }
         }
 
-        impl vstd::contrib::exec_spec::DeepViewClone for #exec_name {
+        impl #vstd::contrib::exec_spec::DeepViewClone for #exec_name {
             fn deep_clone(&self) -> Self {
                 match self {
-                    #(#clone_variant_arms,)*
+                    #(#deep_clone_variant_arms,)*
                 }
             }
         }
 
-        #[allow(unreachable_patterns)] // false branch may be unreachable if enum has only one variant
-        impl<'a> vstd::contrib::exec_spec::ExecSpecEq<'a> for &'a #exec_name {
-            type Other = &'a #exec_name;
-
-            fn exec_eq(this: Self, other: Self::Other) -> bool {
-                match (this, other) {
-                    #(#eq_variant_arms,)*
-                    (_, _) => false
-                }
-            }
-        }
+        #clone
 
         impl #exec_name {
             #(#is_variant_methods)*
+            #(#arrow_methods)*
         }
+
+        #partial_eq
+
+        #exec_spec_key
     })
 }
 
@@ -746,14 +1080,21 @@ fn compile_enum(item_enum: &ItemEnum) -> Result<TokenStream2, Error> {
 /// then runs every clause expression through this function with
 /// `replacement = __exec_spec_self_view`.
 fn replace_self_tokens(ts: TokenStream2, replacement: &Ident) -> TokenStream2 {
+    replace_ident_tokens(ts, "self", replacement)
+}
+
+/// Replaces every identifier token `target` (recursively) with `replacement`.
+fn replace_ident_tokens(ts: TokenStream2, target: &str, replacement: &Ident) -> TokenStream2 {
     ts.into_iter()
         .map(|tt| match tt {
-            TokenTree::Ident(ident) if ident == "self" => {
+            TokenTree::Ident(ident) if ident == target => {
                 TokenTree::Ident(Ident::new(&replacement.to_string(), ident.span()))
             }
             TokenTree::Group(g) => {
-                let mut new_g =
-                    Group::new(g.delimiter(), replace_self_tokens(g.stream(), replacement));
+                let mut new_g = Group::new(
+                    g.delimiter(),
+                    replace_ident_tokens(g.stream(), target, replacement),
+                );
                 new_g.set_span(g.span());
                 TokenTree::Group(new_g)
             }
@@ -802,6 +1143,17 @@ fn compile_sig(
         None
     };
 
+    for param in &sig.inputs {
+        if let Some(tracked_token) = &param.tracked {
+            return Err(Error::new_spanned(
+                tracked_token,
+                "`tracked` parameters are not supported in exec_spec: permissions have \
+                 no executable mirror. Spec fns should take the permission's *view* \
+                 (e.g. `MemContents<T>`) instead",
+            ));
+        }
+    }
+
     let spec_params = sig
         .inputs
         .iter()
@@ -845,7 +1197,7 @@ fn compile_sig(
     // Generate a specification stating that
     //   requires <recommends clause of spec_f>
     //   ensures result.deep_view() =~~= spec_f(x1.deep_view(), ..., xn.deep_view())
-    //      (or self.deep_view().spec_f(...) for methods)
+    //      (or T::spec_f(&self.deep_view(), ...) / T::spec_f(...) for impl items)
     //   decreases <decreases clause of spec_f>
 
     // For impl methods: bind `__exec_spec_self_view` to the spec view of self,
@@ -873,7 +1225,13 @@ fn compile_sig(
     let rewrite_clause = |expr: &Expr| -> TokenStream2 {
         let raw = quote! { #expr };
         // replace `&self` with `__exec_spec_self_view` throughout the entire expression
-        if has_receiver { replace_self_tokens(raw, &self_view_ident) } else { raw }
+        let raw = if has_receiver { replace_self_tokens(raw, &self_view_ident) } else { raw };
+        // The clauses are emitted inside `impl ExecT { ... }`, where `Self` means `ExecT`;
+        // in the original spec method, `Self` means `T`, so replace it explicitly.
+        match self_ty {
+            Some(self_ty_ident) => replace_ident_tokens(raw, "Self", self_ty_ident),
+            None => raw,
+        }
     };
 
     let span = sig.spec.span();
@@ -930,10 +1288,18 @@ fn compile_sig(
 
     let ext_eq = BinOp::ExtDeepEq(Default::default());
 
-    let post_call = if has_receiver {
-        quote! { self.deep_view().#spec_name(#(#args_deep_view),*) }
-    } else {
-        quote! { #spec_name(#(#args_deep_view),*) }
+    // The postcondition must name exactly the spec function being compiled.
+    // For impl items, use a qualified path `T::f(...)`: a bare `f(...)` would resolve
+    // to a module-level function `f` (if any) instead of the associated function `T::f`,
+    // and method-call syntax could pick up a different method (e.g. a by-value trait
+    // method `f(self)` takes precedence over the inherent `f(&self)`).
+    let post_call = match self_ty {
+        Some(self_ty_ident) => {
+            let self_arg = if has_receiver { Some(quote! { &self.deep_view() }) } else { None };
+            let all_args = self_arg.into_iter().chain(args_deep_view);
+            quote! { #self_ty_ident::#spec_name(#(#all_args),*) }
+        }
+        None => quote! { #spec_name(#(#args_deep_view),*) },
     };
 
     // build the full parameter list (receiver first if present)
@@ -984,7 +1350,7 @@ struct LocalCtx {
     vars: HashMap<Ident, VarMode>,
     /// A global counter for generating fresh trigger
     /// function names (unique per function).
-    trigger_fns: Rc<RefCell<HashMap<Ident, Type>>>,
+    trigger_fns: Rc<RefCell<Vec<(Ident, Type)>>>,
 }
 
 impl LocalCtx {
@@ -992,7 +1358,7 @@ impl LocalCtx {
         LocalCtx {
             cur_fn: cur_fn.clone(),
             vars: HashMap::new(),
-            trigger_fns: Rc::new(RefCell::new(HashMap::new())),
+            trigger_fns: Rc::new(RefCell::new(Vec::new())),
         }
     }
 
@@ -1004,7 +1370,7 @@ impl LocalCtx {
     fn gen_fresh_trigger_fn(&self, typ: &Type) -> Ident {
         let idx = self.trigger_fns.borrow().len();
         let name = Ident::new(&format!("trigger_{}_{}", self.cur_fn, idx), Span::call_site());
-        self.trigger_fns.borrow_mut().insert(name.clone(), typ.clone());
+        self.trigger_fns.borrow_mut().push((name.clone(), typ.clone()));
         name
     }
 }
@@ -1134,6 +1500,8 @@ fn compile_expr_path(
     //   - `Self::method` (associated fn call): rewrite last segment to
     //     `exec_method`, but keep the leading `Self`.
     if path.segments.len() == 1 && path.segments[0].ident == "Self" {
+        return Ok((path.clone(), ExprPathKind::StructOrEnum));
+    } else if path.segments.len() == 2 && path.segments[0].ident == "Self" {
         let last_ident = &path.segments[1].ident;
         let last_str = last_ident.to_string();
         let starts_upper = last_str.chars().next().is_some_and(|c| c.is_uppercase());
@@ -1227,7 +1595,7 @@ fn compile_expr_path(
 fn compile_pattern(
     ctx: &mut LocalCtx,
     pat: &Pat,
-    new_locals: &mut HashSet<Ident>,
+    new_locals: &mut Vec<Ident>,
 ) -> Result<TokenStream2, Error> {
     match pat {
         Pat::Ident(pat_ident) => {
@@ -1241,7 +1609,9 @@ fn compile_pattern(
             // we will explicitly convert them to borrowed types
             // as opposed to owned types
             ctx.add(pat_ident.ident.clone(), VarMode::Ref);
-            new_locals.insert(pat_ident.ident.clone());
+            if !new_locals.contains(&pat_ident.ident) {
+                new_locals.push(pat_ident.ident.clone());
+            }
             Ok(quote! { #pat })
         }
 
@@ -1324,21 +1694,32 @@ fn compile_pattern(
 /// Compiles a match arm.
 fn compile_match_arm(ctx: &LocalCtx, arm: &Arm, unverified: bool) -> Result<TokenStream2, Error> {
     let mut ctx = ctx.clone();
-    let mut new_locals = HashSet::new();
+    let mut new_locals = Vec::new();
 
     let pat = compile_pattern(&mut ctx, &arm.pat, &mut new_locals)?;
 
     // New locals needs to be converted into the canonical borrowed types (e.g. from &String => &str)
-    let local_converts = new_locals.iter().map(|ident| {
-        quote! {
-            let #ident = #ident.get_ref();
+    let local_converts = new_locals
+        .iter()
+        .map(|ident| {
+            quote! {
+                let #ident = #ident.get_ref();
+            }
+        })
+        .collect::<Vec<_>>();
+
+    let guard = match &arm.guard {
+        Some((_, guard)) => {
+            let guard = compile_expr(&ctx, guard, VarMode::Owned, unverified)?;
+            quote! { if { #(#local_converts)* #guard } }
         }
-    });
+        None => quote! {},
+    };
 
     let body = compile_expr(&ctx, &arm.body, VarMode::Owned, unverified)?;
 
     Ok(quote! {
-        #pat => {
+        #pat #guard => {
             #(#local_converts)*
             #body
         }
@@ -1400,7 +1781,7 @@ Where <guard> is one of:
 
 const UNTRUSTED_UNSUPPORTED_QUANTIFIED_TYPE_ERROR_MSG: &str = "Unsupported quantified type.
 
-Within the exec_spec_verified! macro, quantified variables must have one of the following Rust types: u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize. Note: int and nat are not allowed.";
+Within the exec_spec_verified! macro, quantified variables must have one of the following Rust types: u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize. Note: int, nat, and real are not allowed.";
 
 /// Extracts a single guard expression
 fn get_single_guard(
@@ -1671,9 +2052,10 @@ fn compile_guarded_quant_verified(
 
     // Since #body and #expr will be used as spec code in exec mode
     // we have to convert all variables in the context to their spec versions via deep_view
-    let local_view: Vec<TokenStream2> = ctx
-        .vars
-        .keys()
+    let mut var_names: Vec<&Ident> = ctx.vars.keys().collect();
+    var_names.sort_by_key(|name| name.to_string());
+    let local_view: Vec<TokenStream2> = var_names
+        .into_iter()
         .map(|name| {
             quote! { let #name = #name.deep_view(); }
         })
@@ -2089,6 +2471,7 @@ fn compile_expr(
     mode: VarMode,
     unverified: bool,
 ) -> Result<TokenStream2, Error> {
+    let vstd = crate::syntax::Vstd(Span::call_site());
     let expr_ts = match expr {
         Expr::Lit(lit) => match &lit.lit {
             Lit::Str(..) => match mode {
@@ -2218,13 +2601,13 @@ fn compile_expr(
             BinOp::Eq(..) => {
                 let left = compile_expr(ctx, &expr_binary.left, VarMode::Ref, unverified)?;
                 let right = compile_expr(ctx, &expr_binary.right, VarMode::Ref, unverified)?;
-                quote! { vstd::contrib::exec_spec::ExecSpecEq::exec_eq(#left, #right) }
+                quote! { #vstd::contrib::exec_spec::deep_eq(#left, #right) }
             }
 
             BinOp::Ne(..) => {
                 let left = compile_expr(ctx, &expr_binary.left, VarMode::Ref, unverified)?;
                 let right = compile_expr(ctx, &expr_binary.right, VarMode::Ref, unverified)?;
-                quote! { !vstd::contrib::exec_spec::ExecSpecEq::exec_eq(#left, #right) }
+                quote! { !#vstd::contrib::exec_spec::deep_eq(#left, #right) }
             }
 
             // TODO
@@ -2279,7 +2662,27 @@ fn compile_expr(
             BinOp::Equiv(..) => {
                 let left = compile_expr(ctx, &expr_binary.left, VarMode::Ref, unverified)?;
                 let right = compile_expr(ctx, &expr_binary.right, VarMode::Ref, unverified)?;
-                quote! { vstd::contrib::exec_spec::ExecSpecEq::exec_eq(#left, #right) }
+                quote! { #vstd::contrib::exec_spec::deep_eq(#left, #right) }
+            }
+
+            // Spec-level equality forms, lowered to `deep_eq`
+            //
+            //   `===`   BigEq      -- non-extensional spec eq
+            //   `=~=`   ExtEq      -- extensional eq (e.g. slice deep view)
+            //   `=~~=`  ExtDeepEq  -- deep extensional eq
+            //   `!==`   BigNe
+            //   `!~=`   ExtNe
+            //   `!~~=`  ExtDeepNe
+            BinOp::BigEq(..) | BinOp::ExtEq(..) | BinOp::ExtDeepEq(..) => {
+                let left = compile_expr(ctx, &expr_binary.left, VarMode::Ref, unverified)?;
+                let right = compile_expr(ctx, &expr_binary.right, VarMode::Ref, unverified)?;
+                quote! { #vstd::contrib::exec_spec::deep_eq(#left, #right) }
+            }
+
+            BinOp::BigNe(..) | BinOp::ExtNe(..) | BinOp::ExtDeepNe(..) => {
+                let left = compile_expr(ctx, &expr_binary.left, VarMode::Ref, unverified)?;
+                let right = compile_expr(ctx, &expr_binary.right, VarMode::Ref, unverified)?;
+                quote! { !#vstd::contrib::exec_spec::deep_eq(#left, #right) }
             }
 
             // No plan to support
@@ -2443,6 +2846,47 @@ fn compile_expr(
             let Expr::Path(fn_path) = expr_call.func.as_ref() else {
                 return Err(Error::new_spanned(expr_call, "unsupported callee"));
             };
+
+            // Handling verus's `is_variant(<x>, "Variant")` builtin.
+            // It has no exec companion, so the default rename to
+            // `exec_is_variant` produces an unresolved-fn error.
+            // Hence, we lower itt he same way as `x is Variant`
+            if fn_path.path.segments.len() == 1
+                && fn_path.path.segments[0].ident == "is_variant"
+                && expr_call.args.len() == 2
+            {
+                let variant_name: Option<String> = match expr_call.args.iter().nth(1) {
+                    Some(Expr::Lit(lit)) => {
+                        if let verus_syn::Lit::Str(s) = &lit.lit {
+                            Some(s.value())
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(vname) = variant_name {
+                    let recv_expr = expr_call.args.iter().next().unwrap();
+                    // Compile the receiver as a Ref (it's typically
+                    // `&Option<T>` etc. in spec form).
+                    let recv = compile_expr(ctx, recv_expr, VarMode::Ref, unverified)?;
+                    let owned = match vname.as_str() {
+                        "Some" => quote! { ::core::matches!(#recv, Some(_)) },
+                        "None" => quote! { ::core::matches!(#recv, None) },
+                        "Ok" => quote! { ::core::matches!(#recv, Ok(_)) },
+                        "Err" => quote! { ::core::matches!(#recv, Err(_)) },
+                        _ => {
+                            let method = format_ident!("exec_is_{}", vname);
+                            quote! { #recv.#method() }
+                        }
+                    };
+                    let result = match mode {
+                        VarMode::Ref => quote! { #owned.get_ref() },
+                        VarMode::Owned => owned,
+                    };
+                    return Ok(result);
+                }
+            }
 
             let (exec_fn_path, kind) = compile_expr_path(ctx, &fn_path.path, None)?;
 
@@ -3040,7 +3484,7 @@ fn compile_expr(
         // 3. `lhs matches pat` to `match lhs { pat => true, _ => false }`
         Expr::Matches(ExprMatches { lhs, pat, op_expr, .. }) => {
             let mut ctx = ctx.clone();
-            let mut new_locals = HashSet::new();
+            let mut new_locals = Vec::new();
             let pat = compile_pattern(&mut ctx, pat, &mut new_locals)?;
 
             let lhs = compile_expr(&ctx, lhs, VarMode::Ref, unverified)?;
@@ -3135,6 +3579,20 @@ fn compile_expr(
             }
         }
 
+        // `expr->member` is dispatched to `exec_arrow_<member>`
+        Expr::GetField(verus_syn::ExprGetField { base, member, .. }) => {
+            let base_compiled = compile_expr(ctx, base, VarMode::Ref, unverified)?;
+            let member_str = match member {
+                verus_syn::Member::Named(id) => id.to_string(),
+                verus_syn::Member::Unnamed(idx) => idx.index.to_string(),
+            };
+            let method = Ident::new(&format!("exec_arrow_{}", member_str), member.span());
+            match mode {
+                VarMode::Ref => quote! { #base_compiled.#method().get_ref() },
+                VarMode::Owned => quote! { #base_compiled.#method().get_ref().get_owned() },
+            }
+        }
+
         // TODOs:
         // Expr::Let(expr_let) => todo!(),
 
@@ -3142,7 +3600,6 @@ fn compile_expr(
         // Expr::Verbatim(token_stream) => todo!(),
         // Expr::Has(expr_has) => todo!(),
         // Expr::HasNot(expr_has_not) => todo!(),
-        // Expr::GetField(expr_get_field) => todo!(),
 
         // No plan to support:
         // Expr::Array(expr_array) => todo!(),
@@ -3196,6 +3653,23 @@ fn compile_block(ctx: &LocalCtx, block: &Block, unverified: bool) -> Result<Toke
         match stmt {
             // A local binding
             Stmt::Local(binding) => {
+                // Reject `let tracked` / `let ghost` markers instead of
+                // silently ignoring them.
+                if let Some(tracked_token) = &binding.tracked {
+                    return Err(Error::new_spanned(
+                        tracked_token,
+                        "`let tracked` is not supported by exec_spec: \
+                         tracked bindings are proof-mode artifacts with no executable \
+                         counterpart",
+                    ));
+                }
+                if let Some(ghost_token) = &binding.ghost {
+                    return Err(Error::new_spanned(
+                        ghost_token,
+                        "`let ghost` is not supported in exec_spec",
+                    ));
+                }
+
                 let (var, typ) = get_simple_pat(&binding.pat)?;
 
                 if typ.is_some() {
@@ -3392,6 +3866,28 @@ fn compile_item(item: Item, unverified: bool) -> Result<TokenStream2, Error> {
         Item::Enum(item_enum) => compile_enum(&item_enum),
         Item::Impl(item_impl) => compile_impl(&item_impl, unverified),
         _ => Err(Error::new_spanned(item, "unsupported item")),
+    }
+}
+
+struct ExecSpecTypeInput {
+    is_ref: bool,
+    typ: Type,
+}
+
+impl Parse for ExecSpecTypeInput {
+    fn parse(input: ParseStream) -> verus_syn::parse::Result<ExecSpecTypeInput> {
+        let is_ref = input.parse::<Option<verus_syn::Token![ref]>>()?.is_some();
+        let typ = input.parse()?;
+        Ok(ExecSpecTypeInput { is_ref, typ })
+    }
+}
+
+pub fn exec_spec_type(input: TokenStream) -> TokenStream {
+    let ExecSpecTypeInput { is_ref, typ } = parse_macro_input!(input as ExecSpecTypeInput);
+    let ctx = if is_ref { TypeKind::Ref } else { TypeKind::Owned };
+    match compile_type(&typ, ctx) {
+        Ok(ts) => ts.into(),
+        Err(err) => err.to_compile_error().into(),
     }
 }
 

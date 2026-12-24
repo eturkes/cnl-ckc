@@ -60,6 +60,12 @@ proof fn dec_prepend(d: u8, s: Seq<u8>)
     if s.len() == 0 {
         assert(seq![d] + s =~= seq![d]);
         assert(seq![d].drop_last() =~= Seq::<u8>::empty());
+        let dv = (d - 0x30) as nat;
+        let one = pow10(s.len());
+        assert(dv * one == dv) by (nonlinear_arith)
+            requires
+                one == 1,
+        ;
     } else {
         let p = s.drop_last();
         assert(digits(p));
@@ -69,9 +75,15 @@ proof fn dec_prepend(d: u8, s: Seq<u8>)
         let dv = (d - 0x30) as nat;
         let l = (s.last() - 0x30) as nat;
         let pp = pow10(p.len());
-        assert(pow10(s.len()) == 10 * pp);
-        assert((dv * pp + dec_of(p)) * 10 + l == dv * (10 * pp) + (dec_of(p) * 10 + l))
-            by (nonlinear_arith);
+        let ps = pow10(s.len());
+        let rest = dec_of(p);
+        assert(ps == 10 * pp);
+        assert(dec_of(s) == rest * 10 + l);
+        assert(dec_of(seq![d] + s) == (dv * pp + rest) * 10 + l);
+        assert((dv * pp + rest) * 10 + l == dv * ps + (rest * 10 + l)) by (nonlinear_arith)
+            requires
+                ps == 10 * pp,
+        ;
     }
 }
 
@@ -287,6 +299,41 @@ proof fn take_step(x: Seq<u8>, i: int, q: nat)
     }
 }
 
+// One column of a sum: `sum` = its column's total t + ten times the rest; t's last digit goes to the
+// front of the digits written so far, its tens carry.
+proof fn add_column(low: Seq<u8>, sum: nat, rest: nat, t: u8)
+    requires
+        digits(low),
+        t < 100,
+        sum == 10 * rest + t as nat,
+    ensures
+        digits(low.push((0x30 + t % 10) as u8)),
+        sum * pow10(low.len()) + dec_of(low.reverse()) == (rest + (t / 10) as nat) * pow10(
+            low.len() + 1,
+        ) + dec_of(low.push((0x30 + t % 10) as u8).reverse()),
+{
+    let d = (0x30 + t % 10) as u8;
+    let next = low.push(d);
+    assert(next.reverse() =~= seq![d] + low.reverse());
+    reverse_digits(low);
+    dec_prepend(d, low.reverse());
+    reveal_with_fuel(pow10, 2);
+    let pk = pow10(low.len());
+    let pn = pow10(low.len() + 1);
+    let digit = (t % 10) as nat;
+    let carry = (t / 10) as nat;
+    assert(sum * pk == (rest + carry) * pn + digit * pk) by (nonlinear_arith)
+        requires
+            pn == 10 * pk,
+            sum == 10 * (rest + carry) + digit,
+    ;
+    assert forall|m: int| 0 <= m < next.len() implies is_digit_b(#[trigger] next[m]) by {
+        if m < low.len() {
+            assert(next[m] == low[m]);
+        }
+    }
+}
+
 pub fn mag_add(x: &Vec<u8>, a: Ghost<nat>, y: &Vec<u8>, b: Ghost<nat>) -> (out: Vec<u8>)
     requires
         x@ == udec_bytes(a@),
@@ -358,28 +405,7 @@ pub fn mag_add(x: &Vec<u8>, a: Ghost<nat>, y: &Vec<u8>, b: Ghost<nat>) -> (out: 
         proof {
             assert(qa0 == 10 * qa + dx as nat);
             assert(qb0 == 10 * qb + dy as nat);
-            let k = low0.len();
-            let pk = pow10(k);
-            assert(low@.reverse() =~= seq![d] + low0.reverse());
-            reverse_digits(low0);
-            dec_prepend(d, low0.reverse());
-            reveal_with_fuel(pow10, 2);
-            assert(pow10(low@.len()) == 10 * pk);
-            assert((qa0 + qb0 + c0) * pk == (qa + qb + carry as nat) * (10 * pk) + (t % 10) as nat
-                * pk) by (nonlinear_arith)
-                requires
-                    qa0 + qb0 + c0 == 10 * (qa + qb) + t as nat,
-                    t as nat == 10 * carry as nat + (t % 10) as nat,
-            ;
-            assert(digits(low@)) by {
-                assert forall|m: int| 0 <= m < low@.len() implies is_digit_b(
-                    #[trigger] low@[m],
-                ) by {
-                    if m < low0.len() {
-                        assert(low@[m] == low0[m]);
-                    }
-                }
-            }
+            add_column(low0, qa0 + qb0 + c0, qa + qb, t);
         }
     }
     proof {
@@ -603,10 +629,22 @@ pub fn mag_mul(x: &Vec<u8>, a: Ghost<nat>, y: &Vec<u8>, b: Ghost<nat>) -> (out: 
         } else {
             crate::compare_decimal::multiply(x, d as usize, a)
         };
+        let ghost product = a@ * d as nat;
         proof {
-            assert(d as nat * a@ == a@ * d as nat) by (nonlinear_arith);
+            assert(product == d as nat * a@) by (nonlinear_arith)
+                requires
+                    product == a@ * d as nat,
+            ;
+            if d == 0 {
+                assert(product == 0) by (nonlinear_arith)
+                    requires
+                        product == a@ * d as nat,
+                        d == 0,
+                ;
+            }
+            assert(part@ == udec_bytes(product));
         }
-        let next = mag_add(&shifted, Ghost(10 * av), &part, Ghost(a@ * d as nat));
+        let next = mag_add(&shifted, Ghost(10 * av), &part, Ghost(product));
         proof {
             assert(y@.take(j as int + 1) =~= y@.take(j as int).push(y@[j as int]));
             dec_push(y@.take(j as int), y@[j as int]);

@@ -97,9 +97,11 @@ pub assume_specification<T, A: Allocator>[ Vec::<T, A>::len ](vec: &Vec<T, A>) -
 ;
 
 ////// Other functions
+// does not allocate
 pub assume_specification<T>[ Vec::<T>::new ]() -> (v: Vec<T>)
     ensures
         v@ == Seq::<T>::empty(),
+    no_unwind
 ;
 
 pub assume_specification<T>[ <Vec<T> as core::default::Default>::default ]() -> (v: Vec<T>)
@@ -107,9 +109,11 @@ pub assume_specification<T>[ <Vec<T> as core::default::Default>::default ]() -> 
         v@ == Seq::<T>::empty(),
 ;
 
+// does not allocate
 pub assume_specification<T, A: Allocator>[ Vec::<T, A>::new_in ](alloc: A) -> (v: Vec<T, A>)
     ensures
         v@ == Seq::<T>::empty(),
+    no_unwind
 ;
 
 pub assume_specification<T>[ Vec::<T>::with_capacity ](capacity: usize) -> (v: Vec<T>)
@@ -308,6 +312,23 @@ pub assume_specification<T: Clone, A: Allocator + Clone>[ <Vec<T, A> as Clone>::
         vec@ =~= res@ ==> vec@ == res@,
 ;
 
+pub assume_specification<T: Clone, A: Allocator + Clone>[ <Vec<T, A> as Clone>::clone_from ](
+    vec: &mut Vec<T, A>,
+    source: &Vec<T, A>,
+)
+    ensures
+        final(vec)@.len() == source@.len(),
+        forall|i: int| #![all_triggers] 0 <= i < source@.len() ==>
+            if i < old(vec)@.len() {
+                // Reused elements are updated with T::clone_from, or copied when T: TrivialClone.
+                cloned_from(source@[i], old(vec)@[i], final(vec)@[i])
+            } else {
+                cloned::<T>(source@[i], final(vec)@[i])
+            },
+        vec_clone_trigger(*source, *final(vec)),
+        source@ =~= final(vec)@ ==> source@ == final(vec)@,
+;
+
 pub broadcast proof fn vec_clone_deep_view_proof<T: DeepView, A: Allocator>(
     v1: Vec<T, A>,
     v2: Vec<T, A>,
@@ -384,7 +405,10 @@ impl <T, A: Allocator> super::iter::IteratorSpecImpl for IntoIter<T, A> {
     }
 
     uninterp spec fn remaining(&self) -> Seq<Self::Item>;
-    uninterp spec fn will_return_none(&self) -> bool;
+    #[verifier::prophetic]
+    open spec fn produces(&self) -> Seq<bool> {
+        Seq::new(IteratorSpec::remaining(self).len(), |i: int| true)
+    }
     uninterp spec fn decrease(&self) -> Option<nat>;
 
     open spec fn peek(&self, index: int) -> Option<Self::Item> {
@@ -419,6 +443,9 @@ pub assume_specification<T, A: Allocator>[ Vec::<T, A>::into_iter ](vec: Vec<T, 
 > as core::iter::IntoIterator>::IntoIter)
     ensures
         IteratorSpec::remaining(&iter) == vec@,
+        // Stated via `len()` so callers learn that the length fits in a `usize`
+        // (needed, e.g., by `enumerate` and `position`)
+        IteratorSpec::remaining(&iter).len() == vec.len(),
         into_iter_elts(iter) == IteratorSpec::remaining(&iter),
         IteratorSpec::decrease(&iter) is Some,
 ;
@@ -427,13 +454,16 @@ pub assume_specification<'a, T, A: Allocator> [<&'a Vec<T, A> as core::iter::Int
     (iter: <&'a Vec<T, A> as core::iter::IntoIterator>::IntoIter)
     ensures
         IteratorSpec::remaining(&iter) == vec@.as_ref(),
+        IteratorSpec::remaining(&iter).len() == vec.len(),
         super::slice::into_iter_elts(iter) == IteratorSpec::remaining(&iter).unref(),
         IteratorSpec::decrease(&iter) is Some,
 ;
 
 impl<T>  FromIteratorSpecImpl<T> for Vec<T> {
-    open spec fn from_iter_ensures(remaining: Seq<T>, will_return_none: bool, s: Self) -> bool {
-        will_return_none && remaining == s@
+    open spec fn from_iter_ensures(remaining: Seq<T>, produces: Seq<bool>, s: Self) -> bool {
+        &&& produces.len() == remaining.len()
+        &&& produces.all(|p: bool| p)
+        &&& remaining == s@
     }
 }
 

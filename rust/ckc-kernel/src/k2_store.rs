@@ -5,7 +5,7 @@ use crate::k2_term::{
 };
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, node_ok, root_ok};
-use std::collections::BTreeMap;
+use crate::ord_map::OrdMap;
 use vstd::assert_seqs_equal;
 use vstd::prelude::*;
 
@@ -54,7 +54,7 @@ fn copy_root(source: &ETermArena, input: ETermArena, root: usize) -> (out: (ETer
     let order = crate::k2_rewrite::postorder(source, root);
     let ghost base = input.nodes@;
     let mut target = input;
-    let mut map: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut map: OrdMap<usize, usize> = OrdMap::new();
     let mut i = 0usize;
     while i < order.len()
         invariant

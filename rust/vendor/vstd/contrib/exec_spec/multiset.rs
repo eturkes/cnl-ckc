@@ -7,6 +7,7 @@ verus! {
 
 // Note: all of the exec translations are currently unverified.
 // Some will require axiomatization because their corresponding specs are uninterp.
+// They compute with `T`'s `Hash`/`Eq`, which agree with `T::deep_view()` by `T: ExecSpecKey`.
 broadcast use {
     crate::group_vstd_default,
     crate::std_specs::hash::group_hash_axioms,
@@ -14,9 +15,37 @@ broadcast use {
 };
 
 /// `Multiset<T>` is compiled to `ExecMultiset<T>`.
-#[derive(Eq, PartialEq, Debug)]
+#[derive(Eq, Debug)]
 pub struct ExecMultiset<T: std::hash::Hash + std::cmp::Eq> {
     pub m: HashMap<T, usize>,
+}
+
+/// Compares multiplicities, where an absent element has multiplicity 0 (as in the deep view).
+impl<T: std::hash::Hash + std::cmp::Eq> PartialEq for ExecMultiset<T> {
+    #[verifier::external_body]
+    fn eq(&self, other: &Self) -> bool {
+        let count = |m: &HashMap<T, usize>, k: &T| m.get(k).copied().unwrap_or(0);
+        self.m.iter().all(|(k, v)| count(&other.m, k) == *v) && other.m.iter().all(
+            |(k, v)| count(&self.m, k) == *v,
+        )
+    }
+}
+
+#[cfg(verus_keep_ghost)]
+impl<T: ExecSpecKey> crate::std_specs::cmp::PartialEqSpecImpl for ExecMultiset<T> {
+    open spec fn obeys_eq_spec() -> bool {
+        true
+    }
+
+    open spec fn eq_spec(&self, other: &Self) -> bool {
+        self.deep_view() == other.deep_view()
+    }
+}
+
+impl<T: ExecSpecKey> ObeysDeepEq for ExecMultiset<T> {
+    proof fn lemma_obeys_deep_eq() {
+        reveal(crate::laws_eq::obeys_deep_eq);
+    }
 }
 
 /// Implementations for shared traits
@@ -35,18 +64,14 @@ impl<T: DeepView + std::hash::Hash + std::cmp::Eq> DeepView for ExecMultiset<T> 
     }
 }
 
-impl<'a, T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq> ToRef<
-    &'a ExecMultiset<T>,
-> for &'a ExecMultiset<T> {
+impl<'a, T: ExecSpecKey + DeepViewClone> ToRef<&'a ExecMultiset<T>> for &'a ExecMultiset<T> {
     #[inline(always)]
     fn get_ref(self) -> &'a ExecMultiset<T> {
         &self
     }
 }
 
-impl<'a, T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq> ToOwned<
-    ExecMultiset<T>,
-> for &'a ExecMultiset<T> {
+impl<'a, T: ExecSpecKey + DeepViewClone> ToOwned<ExecMultiset<T>> for &'a ExecMultiset<T> {
     #[verifier::external_body]
     #[inline(always)]
     fn get_owned(self) -> ExecMultiset<T> {
@@ -58,9 +83,7 @@ impl<'a, T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq> ToOwned<
     }
 }
 
-impl<T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq> DeepViewClone for ExecMultiset<
-    T,
-> {
+impl<T: ExecSpecKey + DeepViewClone> DeepViewClone for ExecMultiset<T> {
     #[verifier::external_body]
     #[inline(always)]
     fn deep_clone(&self) -> Self {
@@ -72,35 +95,9 @@ impl<T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq> DeepViewClone
     }
 }
 
-impl<'a, T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq> ExecSpecEq<
-    'a,
-> for &'a ExecMultiset<T> where &'a T: ExecSpecEq<'a, Other = &'a T> {
-    type Other = &'a ExecMultiset<T>;
+impl<'a, T: ExecSpecKey + DeepViewClone> ExecSpecMultisetLen for &'a ExecMultiset<T> {
+    type Elem = T;
 
-    #[verifier::external_body]
-    #[inline(always)]
-    fn exec_eq(this: Self, other: Self::Other) -> bool {
-        if this.m.len() != other.m.len() {
-            return false;
-        }
-        for (k, v) in this.m.iter() {
-            match other.m.get(k) {
-                Some(ov) => {
-                    if !<&'a usize>::exec_eq(v, ov) {
-                        return false;
-                    }
-                },
-                None => return false,
-            }
-        }
-        true
-    }
-}
-
-impl<
-    'a,
-    T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq,
-> ExecSpecLen for &'a ExecMultiset<T> {
     #[inline(always)]
     #[verifier::external_body]
     fn exec_len(self) -> (res: usize)
@@ -118,6 +115,19 @@ impl<
 //
 // Trait definitions for methods
 //
+/// Spec for executable version of [`Multiset::len`].
+///
+/// Unlike [`ExecSpecLen`], this requires the length to fit in a `usize`: the
+/// length of an `ExecMultiset` is a sum of `usize` counts, which can overflow.
+pub trait ExecSpecMultisetLen: Sized + DeepView<V = Multiset<<Self::Elem as DeepView>::V>> {
+    type Elem: DeepView;
+
+    fn exec_len(self) -> usize
+        requires
+            self.deep_view().len() <= usize::MAX,
+    ;
+}
+
 /// Spec for executable version of [`Multiset::count`].
 pub trait ExecSpecMultisetCount: Sized + DeepView {
     type Elem;
@@ -138,8 +148,16 @@ pub trait ExecSpecMultisetSingleton: Sized {
 }
 
 /// Spec for executable version of [`Multiset::add`].
-pub trait ExecSpecMultisetAdd<'a, Out: Sized + DeepView>: Sized + DeepView + ToOwned<Out> {
-    fn exec_add(self, m2: Self) -> Out;
+///
+/// Requires every resulting count to fit in a `usize`.
+pub trait ExecSpecMultisetAdd<'a, Out: Sized + DeepView<V = Multiset<<Self::Elem as DeepView>::V>>>:
+    Sized + DeepView + ToOwned<Out> {
+    type Elem: DeepView;
+
+    fn exec_add(self, m2: Self) -> Out
+        requires
+            forall|v| #[trigger] self.deep_view().add(m2.deep_view()).count(v) <= usize::MAX,
+    ;
 }
 
 /// Spec for executable version of [`Multiset::sub`].
@@ -150,10 +168,7 @@ pub trait ExecSpecMultisetSub<'a, Out: Sized + DeepView>: Sized + DeepView + ToO
 //
 // Implementations for ExecMultiset
 //
-impl<
-    'a,
-    T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq,
-> ExecSpecMultisetCount for &'a ExecMultiset<T> {
+impl<'a, T: ExecSpecKey + DeepViewClone> ExecSpecMultisetCount for &'a ExecMultiset<T> {
     type Elem = T;
 
     #[inline(always)]
@@ -169,7 +184,7 @@ impl<
     }
 }
 
-impl<T: DeepView + std::hash::Hash + std::cmp::Eq> ExecSpecMultisetEmpty for ExecMultiset<T> {
+impl<T: ExecSpecKey> ExecSpecMultisetEmpty for ExecMultiset<T> {
     #[verifier::external_body]
     #[inline(always)]
     fn exec_empty() -> (res: Self)
@@ -180,9 +195,7 @@ impl<T: DeepView + std::hash::Hash + std::cmp::Eq> ExecSpecMultisetEmpty for Exe
     }
 }
 
-impl<
-    T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq,
-> ExecSpecMultisetSingleton for ExecMultiset<T> {
+impl<T: ExecSpecKey + DeepViewClone> ExecSpecMultisetSingleton for ExecMultiset<T> {
     type Elem = T;
 
     #[verifier::external_body]
@@ -198,8 +211,10 @@ impl<
 }
 
 impl<'a, T> ExecSpecMultisetAdd<'a, ExecMultiset<T>> for &'a ExecMultiset<T> where
-    T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq,
+    T: ExecSpecKey + DeepViewClone,
  {
+    type Elem = T;
+
     #[verifier::external_body]
     #[inline(always)]
     fn exec_add(self, m2: Self) -> (res: ExecMultiset<T>)
@@ -220,7 +235,7 @@ impl<'a, T> ExecSpecMultisetAdd<'a, ExecMultiset<T>> for &'a ExecMultiset<T> whe
 }
 
 impl<'a, T> ExecSpecMultisetSub<'a, ExecMultiset<T>> for &'a ExecMultiset<T> where
-    T: DeepView + DeepViewClone + std::hash::Hash + std::cmp::Eq,
+    T: ExecSpecKey + DeepViewClone,
  {
     #[verifier::external_body]
     #[inline(always)]

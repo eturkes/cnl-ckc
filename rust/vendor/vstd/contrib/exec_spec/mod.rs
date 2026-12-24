@@ -7,15 +7,22 @@ use crate::multiset::*;
 use crate::prelude::*;
 use std::collections::HashMap;
 use std::collections::HashSet;
+pub use verus_builtin_macros::exec_spec_type;
 pub use verus_builtin_macros::exec_spec_unverified;
 pub use verus_builtin_macros::exec_spec_verified;
 
+mod arith;
+pub use arith::*;
 mod map;
 pub use map::*;
+mod mem_contents;
+pub use mem_contents::*;
 mod multiset;
 pub use multiset::*;
 mod option;
 pub use option::*;
+mod result;
+pub use result::*;
 mod seq;
 pub use seq::*;
 mod set;
@@ -63,13 +70,53 @@ pub trait ExecSpecType where
     type ExecRefType<'a>: DeepView<V = Self>;
 }
 
-/// Spec for the executable version of equality.
-pub trait ExecSpecEq<'a>: DeepView + Sized {
-    type Other: DeepView<V = Self::V>;
-
-    fn exec_eq(this: Self, other: Self::Other) -> (res: bool)
+/// Types whose Rust equality (`==`) decides deep-view equality.
+pub trait ObeysDeepEq: Sized + PartialEq + DeepView {
+    proof fn lemma_obeys_deep_eq()
         ensures
-            res == (this.deep_view() =~~= other.deep_view()),
+            crate::laws_eq::obeys_deep_eq::<Self>(),
+    ;
+}
+
+/// Executable deep-view equality, i.e., `==` on a type that [`ObeysDeepEq`].
+#[inline(always)]
+pub fn deep_eq<T: ObeysDeepEq>(x: T, y: T) -> (res: bool)
+    ensures
+        res == (x.deep_view() =~~= y.deep_view()),
+{
+    proof {
+        T::lemma_obeys_deep_eq();
+        reveal(crate::laws_eq::obeys_deep_eq);
+    }
+    x.eq(&y)
+}
+
+impl<'a, T: ObeysDeepEq> ObeysDeepEq for &'a T {
+    proof fn lemma_obeys_deep_eq() {
+        broadcast use crate::laws_eq::lemma_ref_obeys_deep_eq;
+
+        T::lemma_obeys_deep_eq();
+    }
+}
+
+/// Types usable as keys of the hash tables that implement [`Set`], [`Map`] and
+/// [`Multiset`] in exec code.
+///
+/// Those hash tables compute with the key's `Hash` and `Eq`, while their
+/// specifications are stated in terms of [`DeepView`]. [`ObeysDeepEq`] ties `==`
+/// to deep-view equality; [`obeys_key_model`](crate::std_specs::hash::obeys_key_model)
+/// additionally ties `Hash` to `==` (equal keys hash identically).
+///
+/// vstd provides impls for primitive types, `String`, `Vec<T>`, `Option<T>` and tuples
+/// (up to arity 4).
+/// Types defined in `exec_spec_verified!` get a generated impl (with an assumption).
+/// For other key types, `obeys_key_model` cannot be proved and must be assumed.
+/// The assumed `obeys_key_model` also covers `Hash::hash_slice`, which is used to hash
+/// `Vec<Self>`.
+pub trait ExecSpecKey: ObeysDeepEq + std::hash::Hash + std::cmp::Eq {
+    proof fn lemma_obeys_key_model()
+        ensures
+            crate::std_specs::hash::obeys_key_model::<Self>(),
     ;
 }
 
@@ -119,22 +166,15 @@ macro_rules! impl_primitives {
                 }
             }
 
-            impl<'a> ExecSpecEq<'a> for $t {
-                type Other = $t;
-
-                #[inline(always)]
-                fn exec_eq(this: Self, other: Self::Other) -> bool {
-                    this == other
+            impl ObeysDeepEq for $t {
+                proof fn lemma_obeys_deep_eq() {
+                    reveal(crate::laws_eq::obeys_deep_eq);
                 }
             }
 
-            // For cases like comparing Seq<u32> and Seq<u32>
-            impl<'a> ExecSpecEq<'a> for &'a $t {
-                type Other = &'a $t;
-
-                #[inline(always)]
-                fn exec_eq(this: Self, other: Self::Other) -> bool {
-                    this == other
+            impl ExecSpecKey for $t {
+                proof fn lemma_obeys_key_model() {
+                    broadcast use crate::std_specs::hash::group_hash_axioms;
                 }
             }
         }
@@ -179,16 +219,17 @@ macro_rules! impl_exec_spec_tuple {
                 }
             }
 
-            impl<'a, $($T: DeepView),*> ExecSpecEq<'a> for &'a ($($T,)*)
-            where
-                $( &'a $T: ExecSpecEq<'a, Other = &'a $T>, )*
-            {
-                type Other = &'a ($($T,)*);
+            impl<$($T: ObeysDeepEq),*> ObeysDeepEq for ($($T,)*) {
+                proof fn lemma_obeys_deep_eq() {
+                    broadcast use crate::laws_eq::group_laws_eq;
+                    $( $T::lemma_obeys_deep_eq(); )*
+                }
+            }
 
-                #[inline(always)]
-                #[allow(non_snake_case)]
-                fn exec_eq(this: Self, other: Self::Other) -> bool {
-                    $( <&$T>::exec_eq(&this.$n, &other.$n) )&&*
+            impl<$($T: ExecSpecKey),*> ExecSpecKey for ($($T,)*) {
+                proof fn lemma_obeys_key_model() {
+                    broadcast use crate::std_specs::hash::group_hash_axioms;
+                    $( $T::lemma_obeys_key_model(); )*
                 }
             }
 

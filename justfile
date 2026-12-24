@@ -556,24 +556,23 @@ clippy:
     cd "{{ ROOT }}/rust" && cargo clippy --workspace --locked --offline --all-targets -q -- -D warnings
     @echo "gate: clippy ok"
 
-# Verus gate: verifier canary, warm vstd plain, then re-verify every first-party crate under --no-cheating.
+# Verus gate: verifier canary, then every first-party crate verified under --no-cheating.
 verify:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ ROOT }}/rust"
     # The pinned verifier must reject every known false proof first.
     bash "{{ ROOT }}/rust/verus-canary/run.sh" "{{ TOOLCHAIN }}/verus-x86-linux/verus"
-    # vstd axiomatizes std and cannot pass --no-cheating, so its cache warms
-    # plain through ckc-spec; cargo then skips unchanged crates whatever the
-    # verifier flag, so the first-party crates are cleaned to force the check.
-    cargo verus verify -p ckc-spec --locked --offline >/dev/null
+    # The verifier flag goes to the workspace's crates alone (`roots`): vstd axiomatizes std and cannot
+    # take --no-cheating. Cargo can keep an unchanged crate's result from a run under other flags, so
+    # the first-party crates are cleaned to force the check.
     cargo clean -p ckc-spec -p ckc-kernel --locked --offline
     # Verus-pass lints reach no other gate (clippy builds with ghost code
     # erased), so any first-party warning line fails here; color stays off so
     # each diagnostic line starts with its `warning` prefix.
     log="{{ ROOT }}/rust/target/verify.log"
     mkdir -p "${log%/*}"
-    CARGO_TERM_COLOR=never cargo verus verify --workspace --locked --offline -- --no-cheating 2>&1 | tee "$log"
+    CARGO_TERM_COLOR=never cargo verus verify --workspace --locked --offline --fwd-verus-args-to roots -- --no-cheating 2>&1 | tee "$log"
     n=$(grep -c '^warning' "$log") || [ $? -eq 1 ]
     if [ "$n" != 0 ]; then echo "verify: $n warning lines" >&2; exit 1; fi
     echo "gate: verify ok"

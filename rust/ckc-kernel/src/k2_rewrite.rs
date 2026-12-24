@@ -3,8 +3,8 @@ use crate::k2_engine::{root_terms, roots_valid};
 use crate::k2_term::{ENode, ENodeKind, ETermArena, push_comp};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, node_ok, root_ok};
+use crate::ord_map::{OrdMap, OrdSet};
 use ckc_spec::term::Term;
-use std::collections::{BTreeMap, BTreeSet};
 use vstd::assert_seqs_equal;
 use vstd::prelude::*;
 
@@ -61,7 +61,7 @@ pub fn child_roots(arena: &ETermArena, root: usize) -> (out: Vec<usize>)
     }
 }
 
-fn missing_child(roots: &Vec<usize>, seen: &BTreeSet<usize>) -> (out: Option<usize>)
+fn missing_child(roots: &Vec<usize>, seen: &OrdSet<usize>) -> (out: Option<usize>)
     ensures
         match out {
             Some(root) => roots@.contains(root) && !seen@.contains(root),
@@ -105,7 +105,7 @@ pub fn postorder(arena: &ETermArena, root: usize) -> (out: Vec<usize>)
 {
     let mut pending = Vec::new();
     pending.push(root);
-    let mut seen = BTreeSet::new();
+    let mut seen = OrdSet::new();
     let mut out = Vec::new();
     let node_count = arena.nodes.len();
     let ghost mut remaining = Set::<int>::range(0, arena.nodes@.len() as int);
@@ -230,7 +230,7 @@ proof fn apply_all(ts: Seq<Term>, shifted: bool, x: nat, value: Term)
     reveal_with_fuel(ckc_spec::engine::subst_all, 1);
 }
 
-pub fn mapped_roots(roots: &Vec<usize>, map: &BTreeMap<usize, usize>) -> (out: (Vec<usize>, bool))
+pub fn mapped_roots(roots: &Vec<usize>, map: &OrdMap<usize, usize>) -> (out: (Vec<usize>, bool))
     requires
         forall|i: int| 0 <= i < roots.len() ==> map@.contains_key(roots@[i]),
     ensures
@@ -306,7 +306,7 @@ pub fn rewrite_root(
     let ghost value = input_arena@[replacement as int];
     let order = postorder(&input_arena, root);
     let mut arena = input_arena;
-    let mut map: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut map: OrdMap<usize, usize> = OrdMap::new();
     let mut i = 0usize;
     while i < order.len()
         invariant

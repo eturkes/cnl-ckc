@@ -60,8 +60,8 @@ base:
   counts about 20,000 lines of specification. An AI model wrote it, and
   no human has reviewed it yet; the aim is to make it as short as
   possible and to have a human review it.
-  `cargo verus verify --workspace -- --no-cheating` (`just verify`) under the pinned verifier
-  (`rust/verus.lock`) proves every kernel entry point against its
+  `just verify` runs `cargo verus verify` over the workspace with `--no-cheating`. Under the pinned verifier
+  (`rust/verus.lock`), that run proves every kernel entry point against its
   specification: clause-file acceptance, the composition modes, query
   answers, proof traces and trace checks, the statements that hold in a
   composition, the corpus validators, the release manifest, emission

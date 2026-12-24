@@ -236,6 +236,19 @@ pub assume_specification<T: Clone, A: Allocator + Clone>[ <VecDeque<T, A> as Clo
         v@ =~= res@ ==> v@ == res@,
 ;
 
+// VecDeque::clone_from clears the destination and re-extends it with clones of
+// the source's elements, so the previous contents do not matter.
+pub assume_specification<T: Clone, A: Allocator + Clone>[ <VecDeque<T, A> as Clone>::clone_from ](
+    dest: &mut VecDeque<T, A>,
+    source: &VecDeque<T, A>,
+)
+    ensures
+        final(dest).len() == source.len(),
+        forall|i| #![all_triggers] 0 <= i < source.len() ==> cloned::<T>(source[i], final(dest)[i]),
+        vec_dequeue_clone_trigger(*source, *final(dest)),
+        source@ =~= final(dest)@ ==> source@ == final(dest)@,
+;
+
 pub assume_specification<T, A: Allocator>[ VecDeque::<T, A>::truncate ](
     v: &mut VecDeque<T, A>,
     len: usize,
@@ -288,7 +301,10 @@ impl<'a, T: 'a> super::iter::IteratorSpecImpl for Iter<'a, T> {
 
     uninterp spec fn remaining(&self) -> Seq<Self::Item>;
 
-    uninterp spec fn will_return_none(&self) -> bool;
+    #[verifier::prophetic]
+    open spec fn produces(&self) -> Seq<bool> {
+        Seq::new(IteratorSpec::remaining(self).len(), |i: int| true)
+    }
 
     uninterp spec fn decrease(&self) -> Option<nat>;
 
@@ -316,6 +332,9 @@ pub assume_specification<'a, T, A: Allocator>[ VecDeque::<T, A>::iter ](
 ) -> (iter: Iter<'a, T>)
     ensures
         IteratorSpec::remaining(&iter) == v@.as_ref(),
+        // Stated via `len()` so callers learn that the length fits in a `usize`
+        // (needed, e.g., by `enumerate` and `position`)
+        IteratorSpec::remaining(&iter).len() == v.len(),
         into_iter_elts(iter) == IteratorSpec::remaining(&iter),
         IteratorSpec::decrease(&iter) is Some,
 ;
