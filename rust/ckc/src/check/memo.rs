@@ -1,6 +1,7 @@
 // The memo of deterministic child runs (contract inc): `CKC_MEMO` names a directory that keeps the
 // stdout of each run that ended rc 0 with an empty stderr, under a key over every byte the run
-// reads. It keeps outputs, never verdicts: a check judges a repeated output like a fresh one.
+// reads, + the bundle digests of each commit a review ledger records (`adjudication.rs`). It keeps
+// outputs, never verdicts: a check judges a repeated output like a fresh one.
 use super::common::*;
 use super::process::Output;
 use sha2::{Digest, Sha256};
@@ -213,6 +214,14 @@ fn own_digest() -> Option<&'static str> {
         })
         .as_deref()
 }
+// The key of a guideline's bundle digests at a commit, whose id covers every byte they derive from.
+pub(super) fn history_key(gid: &str, commit: &str) -> Option<String> {
+    let mut key = Key::new("history");
+    key.part(own_digest()?.as_bytes());
+    key.part(gid.as_bytes());
+    key.part(commit.as_bytes());
+    Some(key.hex())
+}
 // One file a composition names: its path + its bytes.
 pub(crate) type Cell<'a> = (&'a [u8], &'a [u8]);
 // The key of a `ckc v1 <mode>` run over `rows` (a manifest's knowledge + payload cells, in order)
@@ -257,4 +266,17 @@ pub(super) fn manifest_key(mode: &str, manifest: &Path, files: &[&Path]) -> Opti
         .map(|(r, [pl, payload])| [(&*r.pl, &**pl), (&*r.payload, &**payload)])
         .collect();
     composition_key(mode, &rows, files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A commit's digests belong to one guideline at one commit.
+    #[test]
+    fn history_keys_differ_by_guideline_and_commit() {
+        let keys = [("a", "bc"), ("ab", "c"), ("a", "c"), ("b", "bc")];
+        let keys = keys.map(|(gid, commit)| history_key(gid, commit).unwrap());
+        assert_eq!(std::collections::BTreeSet::from(keys).len(), 4);
+    }
 }

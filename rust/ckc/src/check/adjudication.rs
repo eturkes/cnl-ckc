@@ -1,7 +1,8 @@
 use super::common::*;
-use super::{coverage, inventories, process};
+use super::memo::{self, Memo, Sample};
+use super::{coverage, inventories, par, process};
 use ckc_kernel::{EBundle, ECoverage, EDecision, ESrc};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -89,7 +90,7 @@ fn manifest(path: &Path) -> Result<Vec<EBundle>> {
     Ok(rows)
 }
 const PRE_INEXPRESSIBLE_HEADER: &[u8] = b"# format: id<TAB>file<TAB>page<TAB>section<TAB>status\n# status: ace(<docid>) | restates(<id>) | uncovered(<class>: <one-clause reason>) | pending\n# uncovered classes: heading | process | external | aim | descriptive | notice\n";
-fn historical(gid: &str, commit: &str) -> Result<BTreeMap<Vec<u8>, Vec<u8>>> {
+fn historical(gid: &str, commit: &str) -> Result<Digests> {
     let scratch = process::Scratch::new()?;
     let archive = Command::new("git")
         .args(["archive", commit, "--", &format!("guidelines/{gid}")])
@@ -159,14 +160,69 @@ fn historical(gid: &str, commit: &str) -> Result<BTreeMap<Vec<u8>, Vec<u8>>> {
         .map(|b| (b.docid, b.review))
         .collect())
 }
-fn commit_row(
-    gid: &str,
-    index: usize,
-    row: &EDecision,
-    cache: &mut BTreeMap<Vec<u8>, BTreeMap<Vec<u8>, Vec<u8>>>,
-) -> Result {
-    let commit = display(&row.commit);
-    let docid = display(&row.docid);
+// The bundle digests of a guideline at a commit, by document.
+type Digests = BTreeMap<Vec<u8>, Vec<u8>>;
+// `historical`, or what the memo keeps of it: a commit's bytes never change.
+fn attested(memo: Option<&Memo>, gid: &str, commit: &str) -> Result<Digests> {
+    let known = memo.and_then(|memo| Some((memo, memo::history_key(gid, commit)?)));
+    if let Some((memo, key)) = &known
+        && let Some(out) = memo.recall(key, Sample::First)
+    {
+        return Ok(out
+            .split(|b| *b == b'\n')
+            .filter_map(|line| {
+                let tab = line.iter().position(|b| *b == b'\t')?;
+                Some((line[..tab].to_vec(), line[tab + 1..].to_vec()))
+            })
+            .collect());
+    }
+    let digests = historical(gid, commit)?;
+    if let Some((memo, key)) = known {
+        let rows: Vec<_> = digests
+            .iter()
+            .map(|(docid, digest)| [docid.as_slice(), b"\t", digest, b"\n"].concat())
+            .collect();
+        memo.record(&key, &rows.concat());
+    }
+    Ok(digests)
+}
+// The commits a ledger records, each derived once: one read of HEAD's history admits every commit
+// on it, whatever the row count. A failure waits for the first row that names its commit.
+struct History {
+    memo: Option<Memo>,
+    digests: BTreeMap<Vec<u8>, Result<Digests>>,
+}
+impl History {
+    fn read(gid: &str, rows: &[EDecision]) -> Result<Self> {
+        let named: BTreeSet<&[u8]> = rows.iter().map(|r| r.commit.as_slice()).collect();
+        let line = if named.iter().any(|c| !c.is_empty()) {
+            // A repository without a history leaves each row to `on_the_line`.
+            git(&["rev-list", "HEAD"]).unwrap_or_default()
+        } else {
+            vec![]
+        };
+        let known: Vec<&[u8]> = line
+            .split(|b| *b == b'\n')
+            .filter(|c| !c.is_empty() && named.contains(c))
+            .collect();
+        let memo = Memo::open()?;
+        let derived = par::map(&known, |c| Ok(attested(memo.as_ref(), gid, &display(c))))?;
+        let digests = known.iter().map(|c| c.to_vec()).zip(derived).collect();
+        Ok(Self { memo, digests })
+    }
+    fn at(&mut self, gid: &str, index: usize, row: &EDecision) -> Result<&Digests> {
+        let commit = display(&row.commit);
+        if !self.digests.contains_key(&row.commit) {
+            on_the_line(index, &commit)?;
+            let digests = attested(self.memo.as_ref(), gid, &commit);
+            self.digests.insert(row.commit.clone(), digests);
+        }
+        self.digests[&row.commit].as_ref().map_err(Clone::clone)
+    }
+}
+// The site renders from HEAD and records HEAD or an ancestor; a row joined from a colleague's clone
+// must name a commit of this line's history too.
+fn on_the_line(index: usize, commit: &str) -> Result {
     let exists = Command::new("git")
         .args(["cat-file", "-e", &format!("{commit}^{{commit}}")])
         .output();
@@ -176,41 +232,37 @@ fn commit_row(
             format!("ledger row {index} commit absent from repository: {commit}"),
         ));
     }
-    // The site renders from HEAD and records HEAD or an ancestor; a row joined from a
-    // colleague's clone must name a commit of this line's history too.
-    let args = ["merge-base", "--is-ancestor", commit.as_str(), "HEAD"];
+    let args = ["merge-base", "--is-ancestor", commit, "HEAD"];
     let ancestry = Command::new("git")
         .args(args)
         .output()
         .map_err(|_| fail("git", "not executable: git"))?;
     match ancestry.status.code() {
-        Some(0) => {}
-        Some(1) => {
-            return Err(violation(
-                "adjudication",
-                format!("ledger row {index} commit is not HEAD or an ancestor of HEAD: {commit}"),
-            ));
-        }
+        Some(0) => Ok(()),
+        Some(1) => Err(violation(
+            "adjudication",
+            format!("ledger row {index} commit is not HEAD or an ancestor of HEAD: {commit}"),
+        )),
         _ => {
             let why = String::from_utf8_lossy(&ancestry.stderr);
-            return Err(fail(
+            Err(fail(
                 "git",
                 format!(
                     "{} failed: {}",
                     args.join(" "),
                     why.lines().next().unwrap_or("")
                 ),
-            ));
+            ))
         }
     }
-    // The recorded commit is the one the reviewer viewed: its bundle must re-derive to
-    // the ledger digest even when the digest is current.
-    if !cache.contains_key(&row.commit) {
-        cache.insert(row.commit.clone(), historical(gid, &commit)?);
-    }
-    let old = cache
-        .get(&row.commit)
-        .and_then(|m| m.get(&row.docid))
+}
+// The recorded commit is the one the reviewer viewed: its bundle must re-derive to the ledger digest
+// even when the digest is current.
+fn commit_row(gid: &str, index: usize, row: &EDecision, history: &mut History) -> Result {
+    let (docid, commit) = (display(&row.docid), display(&row.commit));
+    let old = history
+        .at(gid, index, row)?
+        .get(&row.docid)
         .filter(|d| !d.is_empty())
         .ok_or_else(|| {
             violation(
@@ -251,10 +303,10 @@ fn ledger(path: &Path, bundles: &Vec<EBundle>, label: &str, odb: bool) -> Result
     let known = bundles.iter().map(|b| b.docid.clone()).collect();
     let (decisions, problem) = ckc_kernel::contract::check_ledger(&src, &known);
     if odb {
-        let mut cache = BTreeMap::new();
+        let mut history = History::read(label, &decisions)?;
         for (i, row) in decisions.iter().enumerate() {
             if !row.commit.is_empty() {
-                commit_row(label, i + 2, row, &mut cache)?;
+                commit_row(label, i + 2, row, &mut history)?;
             }
         }
     }

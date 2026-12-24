@@ -669,6 +669,200 @@ fn colleague_ledger_rows_join_the_line() {
     );
 }
 
+// Review-history cost: 500 ledger rows over 50 commits cost one history read + one derivation a distinct
+// commit, none of which a second run over the memo repeats; each red ledger keeps the verdict of its
+// first bad row. A `git` wrapper logs each git process. One commit edits a document, one has no
+// guideline, the others repeat their parent's tree; a tag's id is a commit the fast path leaves over.
+#[test]
+fn recorded_commits_are_read_once() {
+    let scratch = Scratch(root().join(format!("rust/target/check-history/{}", std::process::id())));
+    let _ = fs::remove_dir_all(&scratch.0);
+    fs::create_dir_all(&scratch.0).unwrap();
+    let head = String::from_utf8(git(&root(), &["rev-parse", "HEAD"])).unwrap();
+    let tree = clone_head(&scratch.0, "tree", &head);
+    let real = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let (log, memo, bin) = (
+        scratch.0.join("log"),
+        scratch.0.join("memo"),
+        scratch.0.join("bin"),
+    );
+    fs::create_dir(&bin).unwrap();
+    fs::write(
+        bin.join("git"),
+        format!(
+            "#!/bin/sh\necho \"$1\" >> '{}'\nexec '{}' \"$@\"\n",
+            log.display(),
+            real.trim()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(bin.join("git"), fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let commit = |args: &[&str]| {
+        let named = ["-c", "user.name=hist", "-c", "user.email=hist@localhost"];
+        let out = git(&tree, &[&named[..], args].concat());
+        String::from_utf8(out).unwrap().trim().to_owned()
+    };
+    let digests = || -> Vec<(String, String)> {
+        String::from_utf8(fs::read(tree.join(MANIFEST)).unwrap())
+            .unwrap()
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .map(|l| {
+                let f: Vec<_> = l.split('\t').collect();
+                (f[0].to_owned(), f[5].to_owned())
+            })
+            .collect()
+    };
+    let before = digests();
+    let mut tip = head.trim().to_owned();
+    let mut line = vec![];
+    for i in 0..50 {
+        if i == 25 {
+            append(&tree, &format!("{G}/ace/{}.ace", before[0].0), b"\n");
+            let manifest = Command::new(program())
+                .args(["review-manifest", "cdc-2022-opioid"])
+                .current_dir(&tree)
+                .output()
+                .unwrap();
+            assert!(manifest.status.success());
+            commit(&["commit", "-qam", "edit"]);
+            tip = commit(&["rev-parse", "HEAD"]);
+        } else {
+            tip = commit(&["commit-tree", "HEAD^{tree}", "-p", &tip, "-m", "same tree"]);
+            commit(&["reset", "-q", "--soft", &tip]);
+        }
+        line.push(tip.clone());
+    }
+    let after = digests();
+    assert_ne!(before[0], after[0]);
+    assert_eq!(before[1..], after[1..]);
+    let empty = commit(&["hash-object", "-t", "tree", "-w", "/dev/null"]);
+    let bare = commit(&["commit-tree", &empty, "-p", &tip, "-m", "no guideline"]);
+    tip = commit(&["commit-tree", "HEAD^{tree}", "-p", &bare, "-m", "again"]);
+    commit(&["reset", "-q", "--soft", &tip]);
+    commit(&["tag", "-a", "-m", "a tag", "viewed", &line[0]]);
+    let tag = commit(&["rev-parse", "refs/tags/viewed"]);
+    assert_ne!(tag, line[0]);
+    // Row = (document, day, digest, commit); sorted as the ledger law asks.
+    type Row = (String, usize, String, String);
+    let mut rows: Vec<Row> = (0..500)
+        .map(|i| {
+            let at = i % 50;
+            let (docid, digest) = &(if at < 25 { &before } else { &after })[i * 7 % before.len()];
+            (docid.clone(), i, digest.clone(), line[at].clone())
+        })
+        .collect();
+    rows.sort();
+    assert!(
+        rows.iter()
+            .any(|r| r.0 == before[0].0 && r.2 == before[0].1)
+    );
+    assert!(rows.iter().any(|r| r.0 == after[0].0 && r.2 == after[0].1));
+    let run = |rows: &[Row], warm: bool| {
+        let mut text = String::from(
+            "# format: docid<TAB>review_sha256<TAB>ace_commit<TAB>verdict<TAB>reviewer<TAB>date<TAB>comment\n",
+        );
+        for (docid, day, digest, commit) in rows {
+            let date = format!(
+                "{}-{:02}-{:02}",
+                2000 + day / 336,
+                day / 28 % 12 + 1,
+                day % 28 + 1
+            );
+            text += &format!("{docid}\t{digest}\t{commit}\tapproved\tparity\t{date}T00:00:00Z\t\n");
+        }
+        fs::write(tree.join(LEDGER), text).unwrap();
+        fs::write(&log, "").unwrap();
+        let out = Command::new(program())
+            .args(["check", "guideline", "cdc-2022-opioid"])
+            .current_dir(&tree)
+            .env("PATH", &path)
+            .env("SWIPL", "/bin/false")
+            .env(
+                "CKC_MEMO",
+                if warm { memo.as_os_str() } else { "".as_ref() },
+            )
+            .output()
+            .unwrap();
+        let mut runs = std::collections::BTreeMap::new();
+        for name in fs::read_to_string(&log).unwrap().lines() {
+            *runs.entry(name.to_owned()).or_insert(0) += 1;
+        }
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let verdict = stdout
+            .lines()
+            .find(|l| l.starts_with("ckc: adjudication"))
+            .unwrap_or(&stdout)
+            .to_owned();
+        (verdict, runs)
+    };
+    let runs = |names: &[(&str, i32)]| names.iter().map(|(n, c)| (n.to_string(), *c)).collect();
+    let green = "ckc: adjudication cdc-2022-opioid approved=494 rejected=0 contested=0 stale=0 \
+                 unreviewed=0 decisions=500";
+    let whole = runs(&[("archive", 50), ("rev-list", 1)]);
+    assert_eq!(run(&rows, false), (green.to_owned(), whole));
+    let red = |edit: &dyn Fn(&mut Vec<Row>), warm: bool| {
+        let mut rows = rows.clone();
+        edit(&mut rows);
+        run(&rows, warm).0
+    };
+    let (gid, absent) = ("cdc-2022-opioid", "f".repeat(40));
+    let at = |i: usize, what: &str| format!("ckc: adjudication: ledger row {} {what}", i + 2);
+    let (docid, viewed) = (rows[300].0.clone(), rows[300].3.clone());
+    let mismatch = at(
+        300,
+        &format!("digest mismatch at recorded commit: {docid} {viewed}"),
+    );
+    let flip = |rows: &mut Vec<Row>| {
+        rows[300].2 = String::from_utf8(flip_first(rows[300].2.as_bytes())).unwrap()
+    };
+    // The stored digests serve every ledger: a row they contradict stays red on a warm memo.
+    for warm in [false, true, true] {
+        assert_eq!(red(&flip, warm), mismatch);
+    }
+    assert_eq!(
+        run(&rows, true),
+        (green.to_owned(), runs(&[("rev-list", 1)]))
+    );
+    // The first bad row decides, whichever commit fails first.
+    let bared = format!("ckc: adjudication: ledger commit lacks guideline tree: {gid} {bare}");
+    let missing = at(299, &format!("commit absent from repository: {absent}"));
+    for (first, after, expected) in [
+        (None, Some(&bare), &mismatch),
+        (Some(&bare), Some(&absent), &bared),
+        (Some(&absent), None, &missing),
+    ] {
+        let plant = |rows: &mut Vec<Row>| {
+            flip(rows);
+            for (i, commit) in [(299, first), (301, after)] {
+                if let Some(commit) = commit {
+                    rows[i].3 = commit.clone();
+                }
+            }
+        };
+        assert_eq!(red(&plant, true), *expected);
+    }
+    // A tag's id is no id of the history, though git reads a commit of the line there.
+    for row in rows.iter_mut().filter(|r| r.3 == line[0]) {
+        row.3 = tag.clone();
+    }
+    let whole = runs(&[
+        ("archive", 50),
+        ("cat-file", 1),
+        ("merge-base", 1),
+        ("rev-list", 1),
+    ]);
+    assert_eq!(run(&rows, false), (green.to_owned(), whole));
+}
+
 // Contract id2 D2 + P2, the `check` frame: an identifier-1 document or `v1` question stops
 // `ckc check` at its release stage (stdout `ckc: dist: schema-identifier <path>`, rc 1), ahead of
 // manifest drift + the per-document stage. The plant re-derives the review manifest (adjudication

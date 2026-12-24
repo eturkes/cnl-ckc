@@ -197,7 +197,8 @@ Run each command in the repository root. The examples call the program
   `just combination`. If you do not set it, these recipes build `ckc`
   first.
 - `CKC_MEMO` names a directory (an absolute path) where `ckc` stores the
-  output of each successful compiler run and composition check. A later run
+  output of each successful compiler run and composition check, and the
+  review digests of each commit that a review ledger names. A later run
   with the same inputs repeats the stored output. `just guideline` and
   `just combination` use `rust/target/ckc-memo` by default. Set an empty
   value to start every run. `just check` and `just certify` always start
