@@ -1,67 +1,120 @@
 use super::common::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, Mutex};
+use std::thread::Scope;
 
-// Worker count: `CKC_JOBS` (a positive integer), else the host's available parallelism.
-pub(super) fn jobs() -> usize {
-    std::env::var("CKC_JOBS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .filter(|&n: &usize| n > 0)
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+// The workers of this process: `CKC_JOBS` (a positive integer), else the host's available
+// parallelism. Every map shares them, a map that another map's item starts included, so no
+// nesting runs more than that many items, + child processes, at once.
+struct Workers {
+    limit: usize,
+    busy: AtomicUsize,
+}
+static SHARED: LazyLock<Workers> = LazyLock::new(|| {
+    Workers::new(
+        std::env::var("CKC_JOBS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|&n: &usize| n > 0)
+            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())),
+    )
+});
+struct Seat<'a>(&'a Workers);
+impl Drop for Seat<'_> {
+    fn drop(&mut self) {
+        self.0.busy.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+impl Workers {
+    // The thread that calls the first map holds a seat of its own.
+    const fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            busy: AtomicUsize::new(1),
+        }
+    }
+    fn seat(&self) -> Option<Seat<'_>> {
+        self.busy
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                (n < self.limit).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Seat(self))
+    }
+    fn map<T: Sync, R: Send>(
+        &self,
+        items: &[T],
+        f: impl Fn(&T) -> Result<R> + Sync,
+    ) -> Result<Vec<R>> {
+        let run = Run {
+            workers: self,
+            items,
+            f,
+            next: AtomicUsize::new(0),
+            failed: AtomicUsize::new(usize::MAX),
+            slots: Mutex::new(items.iter().map(|_| None).collect()),
+        };
+        std::thread::scope(|scope| run.work(scope));
+        let slots = run.slots.into_inner().unwrap_or_else(|e| e.into_inner());
+        let mut out = Vec::with_capacity(items.len());
+        for slot in slots {
+            match slot {
+                Some(Ok(r)) => out.push(r),
+                Some(Err(e)) => return Err(e),
+                None => {
+                    return Err(fail(
+                        "parallel",
+                        "an item before the first failure did not run",
+                    ));
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+struct Run<'a, T, R, F> {
+    workers: &'a Workers,
+    items: &'a [T],
+    f: F,
+    next: AtomicUsize,
+    failed: AtomicUsize,
+    slots: Mutex<Vec<Option<Result<R>>>>,
+}
+impl<T: Sync, R: Send, F: Fn(&T) -> Result<R> + Sync> Run<'_, T, R, F> {
+    // The calling thread works too, on the seat it holds. Each item taken asks for one more
+    // worker: a seat that another map gives back joins this one at its next item.
+    fn work<'scope, 'env>(&'env self, scope: &'scope Scope<'scope, 'env>) {
+        loop {
+            let i = self.next.fetch_add(1, Ordering::SeqCst);
+            if i >= self.items.len() || i > self.failed.load(Ordering::SeqCst) {
+                return;
+            }
+            if i + 1 < self.items.len()
+                && let Some(seat) = self.workers.seat()
+            {
+                scope.spawn(move || {
+                    let _seat = seat;
+                    self.work(scope);
+                });
+            }
+            let result = (self.f)(&self.items[i]);
+            if result.is_err() {
+                self.failed.fetch_min(i, Ordering::SeqCst);
+            }
+            self.slots.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(result);
+        }
+    }
 }
 
-// `f` over `items` on `jobs()` workers: the results in item order, or the failure of
+// `f` over `items` on the shared workers: the results in item order, or the failure of
 // the first failing item in item order — the one a sequential loop reports. Items
 // are taken in order, and none past a failure already seen, so every item before
 // the first failure has run.
-pub(super) fn map<T: Sync, R: Send>(
+pub(crate) fn map<T: Sync, R: Send>(
     items: &[T],
     f: impl Fn(&T) -> Result<R> + Sync,
 ) -> Result<Vec<R>> {
-    let next = AtomicUsize::new(0);
-    let failed = AtomicUsize::new(usize::MAX);
-    let work = || {
-        let mut done = Vec::new();
-        loop {
-            let i = next.fetch_add(1, Ordering::SeqCst);
-            if i >= items.len() || i > failed.load(Ordering::SeqCst) {
-                return done;
-            }
-            let result = f(&items[i]);
-            if result.is_err() {
-                failed.fetch_min(i, Ordering::SeqCst);
-            }
-            done.push((i, result));
-        }
-    };
-    let mut slots: Vec<Option<Result<R>>> = items.iter().map(|_| None).collect();
-    std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..jobs().min(items.len()))
-            .map(|_| scope.spawn(work))
-            .collect();
-        for worker in workers {
-            let done = worker
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-            for (i, result) in done {
-                slots[i] = Some(result);
-            }
-        }
-    });
-    let mut out = Vec::with_capacity(items.len());
-    for slot in slots {
-        match slot {
-            Some(Ok(r)) => out.push(r),
-            Some(Err(e)) => return Err(e),
-            None => {
-                return Err(fail(
-                    "parallel",
-                    "an item before the first failure did not run",
-                ));
-            }
-        }
-    }
-    Ok(out)
+    SHARED.map(items, f)
 }
 
 #[cfg(test)]
@@ -92,5 +145,26 @@ mod tests {
         assert_eq!(err.out, b"ckc: probe: item 40\n");
         let empty: Vec<u64> = Vec::new();
         assert!(map(&empty, |&i| Ok(i)).unwrap().is_empty());
+    }
+
+    // A map of maps keeps to the limit + reaches it, whatever the shape; the seats come back.
+    #[test]
+    fn nested_maps_share_the_workers() {
+        for (limit, outer, inner) in [(1, 4, 4), (3, 8, 8), (4, 2, 30), (4, 30, 2), (64, 5, 5)] {
+            let workers = Workers::new(limit);
+            let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            let child = |&i: &usize| {
+                most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                now.fetch_sub(1, Ordering::SeqCst);
+                Ok(i)
+            };
+            let (rows, cells): (Vec<_>, Vec<_>) = ((0..outer).collect(), (0..inner).collect());
+            let got = workers.map(&rows, |_: &usize| workers.map(&cells, child));
+            assert_eq!(got.unwrap(), vec![cells.clone(); outer]);
+            let most = most.into_inner();
+            assert_eq!(most, limit.min(outer * inner), "{limit} {outer} {inner}");
+            assert_eq!(workers.busy.into_inner(), 1);
+        }
     }
 }

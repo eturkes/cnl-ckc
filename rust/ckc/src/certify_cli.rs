@@ -4,14 +4,13 @@
 // memory.
 use crate::check::front::{Arg, BuildFault, Fault, Front, Program, StageFault};
 use crate::check::memo::{Memo, Sample, composition_key};
+use crate::check::par;
 use crate::check::process::Scratch;
 use ckc_kernel::{EOut, ESrc};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
 
 fn read_text(path: &Path, role: &str) -> Result<Vec<u8>, String> {
     let bytes = fs::read(path).map_err(|_| format!("unreadable({role})."))?;
@@ -317,50 +316,6 @@ fn certify_artifact(
     Ok((pl, output))
 }
 
-fn certify_parallel(
-    artifacts: &[Artifact],
-    stage: &Stage,
-    guideline: &Path,
-    usha: Option<&Vec<u8>>,
-    table: Option<&Table>,
-) -> Result<Vec<Certified>, String> {
-    let workers = thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(1)
-        .min(artifacts.len());
-    let next = AtomicUsize::new(0);
-    thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(workers);
-        for _ in 0..workers {
-            handles.push(
-                thread::Builder::new()
-                    .spawn_scoped(scope, || {
-                        let mut results = Vec::new();
-                        loop {
-                            let index = next.fetch_add(1, Ordering::Relaxed);
-                            let Some(artifact) = artifacts.get(index) else {
-                                break;
-                            };
-                            results.push((
-                                index,
-                                certify_artifact(artifact, stage, guideline, usha, table),
-                            ));
-                        }
-                        results
-                    })
-                    .map_err(|_| "worker_unavailable.".to_owned())?,
-            );
-        }
-        let mut results = Vec::with_capacity(artifacts.len());
-        for handle in handles {
-            results.extend(handle.join().map_err(|_| "worker_failed.".to_owned())?);
-        }
-        // Preserve sorted document/query order regardless of driver completion order.
-        results.sort_unstable_by_key(|(index, _)| *index);
-        Ok(results.into_iter().map(|(_, result)| result).collect())
-    })
-}
-
 // The composition of the certified payloads discharges every obligation: the run `ckc check` starts
 // as `v1 aggregate-check` on the same cells, so one memo entry serves both.
 fn aggregate(
@@ -459,15 +414,17 @@ pub fn run(id: &str) -> ExitCode {
         }
     }
     order_artifacts(&mut artifacts);
-    let results = match certify_parallel(
-        &artifacts,
-        &stage,
-        &guideline,
-        usha.as_ref(),
-        table.as_ref(),
-    ) {
-        Ok(results) => results,
-        Err(why) => return reject(id, &why),
+    // Every artifact runs: the first refusal in document/query order is the one reported.
+    let Ok(results) = par::map(&artifacts, |artifact| {
+        Ok(certify_artifact(
+            artifact,
+            &stage,
+            &guideline,
+            usha.as_ref(),
+            table.as_ref(),
+        ))
+    }) else {
+        return reject(id, "worker_failed.");
     };
     let mut manifest = String::new();
     let mut names = Vec::with_capacity(docs.len());

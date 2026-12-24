@@ -24,7 +24,7 @@ mod documents;
 mod green;
 mod lexicon;
 pub(crate) mod memo;
-mod par;
+pub(crate) mod par;
 pub(crate) mod pipeline;
 mod pipeline_emit;
 mod pipeline_release;

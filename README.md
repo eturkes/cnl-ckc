@@ -207,9 +207,9 @@ Run each command in the repository root. The examples call the program
   `ckc v1 model-check` in seconds. The default is 1800. `ckc v1 model`
   keeps its working files in a private directory under `TMPDIR`, and
   removes them before it prints.
-- `CKC_JOBS` sets how many documents `ckc check`, `ckc compile` and
-  `ckc queries` process at the same time. The default is the number of
-  processor threads.
+- `CKC_JOBS` sets how many documents, questions or test cases
+  `ckc check`, `ckc compile`, `ckc queries` and `ckc certify` process
+  at the same time. The default is the number of processor threads.
 - The reviewer site listens on `127.0.0.1` only. To choose the port,
   give a port number to `ckc ui serve`.
 - `BROWSER` names the program that opens the reviewer site. If you do

@@ -174,33 +174,50 @@ pub(super) fn check(scratch: &process::Scratch, front: &Front, g: &Guideline) ->
     let forward = scratch.0.join("manifest-forward");
     write_manifest(&forward, &pairs)?;
     let reverse = scratch.0.join("manifest-reverse");
-    // The reverse job writes its own manifest: failures keep the sequential order.
-    let reports = par::map(&[false, true], |&backward| {
-        if !backward {
-            return aggregate("aggregate-check", &forward, pairs.len());
+    // The compositions + the questions share the workers. An aggregate failure ends the part; the
+    // other two wait for the order comparison, which a sequential run makes before them.
+    let parts = [
+        Part::Forward,
+        Part::Reverse,
+        Part::Recursion,
+        Part::Questions,
+    ];
+    let mut reports = par::map(&parts, |part| match part {
+        Part::Forward => Ok(Ok(aggregate("aggregate-check", &forward, pairs.len())?)),
+        Part::Reverse => {
+            let reversed: Vec<_> = pairs.iter().rev().cloned().collect();
+            write_manifest(&reverse, &reversed)?;
+            Ok(Ok(aggregate("aggregate-check", &reverse, pairs.len())?))
         }
-        let reversed: Vec<_> = pairs.iter().rev().cloned().collect();
-        write_manifest(&reverse, &reversed)?;
-        aggregate("aggregate-check", &reverse, pairs.len())
-    })?;
-    if reports[0] != reports[1] {
+        Part::Recursion => Ok(aggregate("recursion-check", &forward, pairs.len())
+            .map(|report| format!("ckc: {}", text::strip(&report)))),
+        Part::Questions => Ok(queries::validate(
+            scratch,
+            front,
+            &g.path,
+            g.lexicon.as_deref(),
+            g.vocabulary.as_deref(),
+        )
+        .map(|counts| {
+            let id = name(&g.path);
+            format!("{}\n{}", counts.query_meter(&id), counts.trace_meter(&id))
+        })),
+    })?
+    .into_iter();
+    if reports.next().transpose()? != reports.next().transpose()? {
         return Err(violation(
             "aggregate-order",
             "forward and reverse manifests disagree",
         ));
     }
-    println!(
-        "ckc: {}",
-        text::strip(&aggregate("recursion-check", &forward, pairs.len())?)
-    );
-    let counts = queries::validate(
-        scratch,
-        front,
-        &g.path,
-        g.lexicon.as_deref(),
-        g.vocabulary.as_deref(),
-    )?;
-    println!("{}", counts.query_meter(&name(&g.path)));
-    println!("{}", counts.trace_meter(&name(&g.path)));
+    for report in reports {
+        println!("{}", report?);
+    }
     Ok(())
+}
+enum Part {
+    Forward,
+    Reverse,
+    Recursion,
+    Questions,
 }
