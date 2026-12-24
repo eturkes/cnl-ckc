@@ -113,12 +113,10 @@ jobs:
     container:
       image: docker.io/library/swipl:10.0.2@sha256:83f308504932364dd1b0a33d927f69ce0df35dfcdaf377308166f8cc41425913
     steps:
-      # procps = /bin/kill: `ckc check` kills a timed-out subprocess group with it
-      # (its wall-clock probe always does); the image ships no kill binary.
       - name: Install job tooling
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates curl procps
+          apt-get install -y --no-install-recommends git ca-certificates curl
 
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -32,10 +32,42 @@ fn reader(mut pipe: impl Read + Send + 'static) -> mpsc::Receiver<std::io::Resul
     });
     rx
 }
+// The C library call std lacks. Numbers = Linux's.
+mod sys {
+    use std::io::{Error, Result};
+    const SIGKILL: i32 = 9;
+    const ESRCH: i32 = 3;
+    unsafe extern "C" {
+        safe fn kill(pid: i32, sig: i32) -> i32;
+    }
+    // SIGKILL to every process of the group; a group already gone is no error.
+    pub fn kill_group(pgid: i32) -> Result<()> {
+        if kill(-pgid, SIGKILL) == 0 {
+            return Ok(());
+        }
+        match Error::last_os_error() {
+            e if e.raw_os_error() == Some(ESRCH) => Ok(()),
+            e => Err(e),
+        }
+    }
+}
+pub(crate) use sys::kill_group;
+// How long a killed group may take to end and to release its pipes.
+const KILL_GRACE: Duration = Duration::from_secs(5);
 pub(super) fn walled(
     command: &mut Command,
     input: Option<&[u8]>,
     wall: Duration,
+) -> Result<(bool, Output)> {
+    walled_by(command, input, wall, kill_group)
+}
+// `kill` ends the group at the wall. A kill that fails, or that leaves a process holding the run,
+// is a failure of its own: waiting on would hide a host whose timed-out runs live on.
+fn walled_by(
+    command: &mut Command,
+    input: Option<&[u8]>,
+    wall: Duration,
+    kill: impl Fn(i32) -> std::io::Result<()>,
 ) -> Result<(bool, Output)> {
     let mut child = command
         .stdin(Stdio::piped())
@@ -67,7 +99,7 @@ pub(super) fn walled(
     });
     let start = Instant::now();
     let (mut stdout, mut stderr, mut status) = (None, None, None);
-    let mut timed_out = false;
+    let (mut timed_out, mut limit) = (false, wall);
     loop {
         if stdout.is_none() {
             stdout = out_rx.try_recv().ok();
@@ -85,35 +117,21 @@ pub(super) fn walled(
         if stdout.is_some() && stderr.is_some() && status.is_some() && writer.is_finished() {
             break;
         }
-        if start.elapsed() >= wall {
-            timed_out = true;
+        if start.elapsed() >= limit {
+            if timed_out {
+                return Err(fail(
+                    "group-kill",
+                    format!(
+                        "timed-out process group {pid} outlived its kill by {}s",
+                        KILL_GRACE.as_secs()
+                    ),
+                ));
+            }
             // The group also owns descendant-held pipes after the parent exits.
-            Command::new("/bin/kill")
-                .args(["-KILL", "--", &format!("-{pid}")])
-                .output()
-                .map_err(|e| fail("subprocess", e.to_string()))?;
-            if status.is_none() {
-                status = Some(
-                    child
-                        .wait()
-                        .map_err(|e| fail("subprocess", e.to_string()))?,
-                );
-            }
-            if stdout.is_none() {
-                stdout = Some(
-                    out_rx
-                        .recv()
-                        .map_err(|e| fail("subprocess", e.to_string()))?,
-                );
-            }
-            if stderr.is_none() {
-                stderr = Some(
-                    err_rx
-                        .recv()
-                        .map_err(|e| fail("subprocess", e.to_string()))?,
-                );
-            }
-            break;
+            kill(pid as i32)
+                .map_err(|e| fail("group-kill", format!("timed-out process group {pid}: {e}")))?;
+            timed_out = true;
+            limit = start.elapsed() + KILL_GRACE;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -418,6 +436,42 @@ mod tests {
             "timed {timed}, elapsed {:?}",
             start.elapsed()
         );
+    }
+
+    // A run past its wall whose kill is refused, or kills nothing: each its own failure, seconds
+    // after the wall, never a wait for the run's own end.
+    #[test]
+    fn a_group_kill_that_fails_is_its_own_failure() {
+        let refused = |_| Err(std::io::Error::from_raw_os_error(1));
+        for (kills, detail) in [
+            (None, "Operation not permitted (os error 1)"),
+            (Some(()), "outlived its kill by 5s"),
+        ] {
+            let group = std::cell::Cell::new(0);
+            let start = Instant::now();
+            let ended = walled_by(
+                Command::new("/bin/sh").args(["-c", "sleep 60 & exec sleep 60"]),
+                None,
+                Duration::from_millis(200),
+                |pgid| {
+                    group.set(pgid);
+                    kills.map_or_else(|| refused(pgid), Ok)
+                },
+            );
+            let took = start.elapsed();
+            kill_group(group.get()).unwrap();
+            let Err(f) = ended else {
+                panic!("{detail}: the run reads as ended")
+            };
+            let line = String::from_utf8(f.err).unwrap();
+            assert!(f.rc == 2 && line.starts_with("ckc: group-kill: "), "{line}");
+            assert!(line.trim_end().ends_with(detail), "{line}");
+            assert!(took < Duration::from_secs(10), "{detail}: {took:?}");
+        }
+        // A group already gone is no failure.
+        let mut gone = Command::new("true").process_group(0).spawn().unwrap();
+        gone.wait().unwrap();
+        kill_group(gone.id() as i32).unwrap();
     }
 
     // A leftover whose creator is gone is swept; a name a live pid holds (here the

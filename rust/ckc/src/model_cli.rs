@@ -5,7 +5,7 @@
 // out every end but main's: it takes `RUN` after the claim and keeps it until the process exits;
 // main holds it only around one short step at a time: a spawn, a wait for a killed leader, a name it
 // makes in the scratch.
-use crate::check::process::{locate_swipl, version_guard};
+use crate::check::process::{kill_group, locate_swipl, version_guard};
 use crate::v1_cli::{read_src, sha_of};
 use ckc_kernel::contract;
 use ckc_kernel::{EAsk, EOut, EProducerKind, EResource, ERow, ESrc};
@@ -37,12 +37,10 @@ mod sys {
     const WATCHED: [i32; 3] = [1, 2, 15];
     const SIG_DFL: usize = 0;
     const SIG_IGN: usize = 1;
-    const SIGKILL: i32 = 9;
     const SIGCHLD: i32 = 17;
     unsafe extern "C" {
         fn signal(signum: i32, handler: usize) -> usize;
         safe fn raise(sig: i32) -> i32;
-        safe fn kill(pid: i32, sig: i32) -> i32;
         safe fn umask(mask: u32) -> u32;
     }
     // The claim itself (atomic exchanges alone, async-signal-safe), so a signal received before
@@ -67,9 +65,6 @@ mod sys {
         unsafe { signal(n, SIG_DFL) };
         raise(n);
         std::process::exit(128 + n)
-    }
-    pub fn kill_group(pgid: i32) {
-        kill(-pgid, SIGKILL);
     }
     // Every file of the call, the producer's too: its owner's alone from creation.
     pub fn private_files() {
@@ -382,7 +377,7 @@ fn supervise(cmd: &mut Command) -> Result<Ran, ()> {
             drop(run);
             park();
         };
-        sys::kill_group(pgid);
+        kill_group(pgid).ok();
         if status.is_none() {
             child.wait().ok();
         }
@@ -589,7 +584,7 @@ fn watchdog(deadline: Option<Instant>) {
 fn end_run() -> MutexGuard<'static, Run> {
     let mut run = run_state();
     if let Some((pgid, mut child)) = run.group.take() {
-        sys::kill_group(pgid);
+        kill_group(pgid).ok();
         child.wait().ok();
     }
     if let Some((path, _lock)) = run.scratch.take() {
