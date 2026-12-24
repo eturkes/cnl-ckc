@@ -57,7 +57,6 @@ pub(super) fn trace_numeric() -> Result {
         queries::kernel(
             "trace-check",
             &[&manifest, &query, &answers, &trace],
-            30,
             "trace-numeric",
             "wall_clock for numeric probe",
             Sample::Fresh,

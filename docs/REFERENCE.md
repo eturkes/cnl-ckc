@@ -1642,9 +1642,10 @@ after every derivation succeeds. `check`
 re-derives each file per query twice and compares the bytes. A
 committed answer must be `yes` or nonempty `solutions(...)`;
 committed queries stay demonstrations. The `queries` and `check`
-commands bound every compile, answer, and trace subprocess at 30
-seconds of wall-clock time. A run that exceeds the bound fails the
-gate. The direct `ckc v1` invocation above has no process bound.
+commands stop a compile, answer, or trace subprocess that does not end
+within 15 minutes, and fail. The time that a subprocess waits for a
+processor does not count. The direct `ckc v1` invocation above has no
+process bound.
 
 ### Proof traces
 

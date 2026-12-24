@@ -164,7 +164,9 @@ fn walled_by(
         },
     ))
 }
-pub(crate) const WALL: Duration = Duration::from_secs(300);
+// One wall for every child: it ends a hung run, never a slow one (a question's answer takes 6 s on an
+// idle host, past 30 s on a pool host that other work shares; CDC's aggregate check 105 to 265 s).
+pub(crate) const WALL: Duration = Duration::from_secs(900);
 // `.goal.tmp.<pid>.<n>` in the cwd. A kill skips Drop ⇒ each new scratch first
 // sweeps leftovers whose creator is gone, then steps past names still taken (a
 // reused pid, an in-process sibling). Liveness = `/proc/<pid>` in this pid namespace.

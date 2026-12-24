@@ -7,7 +7,6 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 type Staged = BTreeMap<String, Vec<u8>>;
 type Rights = Vec<Vec<String>>;
@@ -424,7 +423,7 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
     let (timed, out) = process::walled(
         Command::new("tar").args(["-x", "-C"]).arg(&scratch.0),
         Some(&archive),
-        Duration::from_secs(300),
+        process::WALL,
     )?;
     if timed || out.rc != 0 {
         return Err(error("no-input archive"));

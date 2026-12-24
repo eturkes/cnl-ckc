@@ -4,7 +4,7 @@
 // memory.
 use crate::check::front::{Arg, BuildFault, Fault, Front, Program, StageFault};
 use crate::check::memo::{Memo, Sample, composition_key};
-use crate::check::process::{Scratch, WALL};
+use crate::check::process::Scratch;
 use ckc_kernel::{EOut, ESrc};
 use std::fs;
 use std::io::{self, Write};
@@ -68,7 +68,7 @@ impl Stage {
         ace: &[u8],
         sample: Sample,
     ) -> Result<(i32, Vec<u8>), String> {
-        match self.front.walled(program, args, ace, WALL, sample) {
+        match self.front.walled(program, args, ace, sample) {
             Err(fault) => Err(why(fault)),
             Ok((true, _)) => Err("swipl_timeout.".to_owned()),
             Ok((false, output)) => Ok((output.rc, output.out)),

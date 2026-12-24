@@ -7,7 +7,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::Duration;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Program {
@@ -177,7 +176,6 @@ impl Front {
         which: Program,
         args: &[Arg],
         input: &[u8],
-        wall: Duration,
         sample: Sample,
     ) -> std::result::Result<(bool, Output), Fault> {
         let mut fault = None;
@@ -202,7 +200,7 @@ impl Front {
                     Arg::File(path) => command.arg(path),
                 };
             }
-            walled(&mut command, Some(input), wall)
+            walled(&mut command, Some(input), WALL)
         });
         result.map_err(|failure| fault.map_or(Fault::Run(failure), Fault::Stage))
     }
@@ -214,11 +212,11 @@ impl Front {
         label: &str,
         sample: Sample,
     ) -> Result<Output> {
-        let (timed, output) = self.walled(which, args, input, WALL, sample)?;
+        let (timed, output) = self.walled(which, args, input, sample)?;
         if timed {
             return Err(fail(
                 "swipl-timeout",
-                format!("{label} exceeded 300s wall clock"),
+                format!("{label} exceeded {}s wall clock", WALL.as_secs()),
             ));
         }
         Ok(output)
@@ -235,9 +233,10 @@ impl From<StageFault> for Failure {
         match fault {
             StageFault::Copy(why) | StageFault::Clex(why) => fail("ape-stage", why),
             StageFault::Build(BuildFault::Spawn { rc, err }) => relay(rc, err),
-            StageFault::Build(BuildFault::Timeout) => {
-                fail("swipl-timeout", "ape-stage build exceeded 300s wall clock")
-            }
+            StageFault::Build(BuildFault::Timeout) => fail(
+                "swipl-timeout",
+                format!("ape-stage build exceeded {}s wall clock", WALL.as_secs()),
+            ),
             StageFault::Build(BuildFault::Grammar { rc: 0, .. }) => {
                 fail("ape-stage", "missing grammar.plp after build")
             }

@@ -4,7 +4,6 @@ use super::memo::{self, Memo, Sample};
 use super::{par, process, text};
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
 pub(super) struct Counts {
     count: usize,
     wh: usize,
@@ -39,7 +38,6 @@ pub(super) fn manifest(path: &Path, pl: &Path) -> Result {
 pub(super) fn kernel(
     mode: &str,
     paths: &[&Path],
-    seconds: u64,
     category: &str,
     timeout: &str,
     sample: Sample,
@@ -51,7 +49,7 @@ pub(super) fn kernel(
     let memo = Memo::open()?;
     let key = || memo::manifest_key(mode, paths.first()?, &paths[1..]);
     let (timed, result) = memo::through(memo.as_ref(), key, sample, || {
-        process::walled(&mut cmd, None, Duration::from_secs(seconds))
+        process::walled(&mut cmd, None, process::WALL)
     })?;
     if timed {
         return Err(if category == "swipl-timeout" {
@@ -103,8 +101,7 @@ pub(super) fn question(
         Arg::slot(vocabulary),
         Arg::slot(lexicon),
     ];
-    let wall = Duration::from_secs(30);
-    let (timed, out) = front.walled(Program::Compiler, &args, &input, wall, sample)?;
+    let (timed, out) = front.walled(Program::Compiler, &args, &input, sample)?;
     if timed {
         return Err(violation("queries", format!("wall_clock for qid: {id}")));
     }
@@ -115,7 +112,6 @@ pub(super) fn answer(id: &str, manifest: &Path, query: &Path, sample: Sample) ->
         kernel(
             "answer",
             &[manifest, query],
-            30,
             "queries",
             &format!("wall_clock for qid: {id}"),
             sample,
@@ -135,7 +131,6 @@ pub(super) fn trace_raw(
     kernel(
         "trace",
         &[manifest, query, answers],
-        30,
         timeout_category,
         timeout_detail,
         sample,
@@ -199,7 +194,6 @@ pub(super) fn inspect_trace(
     let out = kernel(
         "trace-check",
         &[manifest, query, answers, path],
-        30,
         "queries",
         &format!("wall_clock for qid: {id}"),
         Sample::First,

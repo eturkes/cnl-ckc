@@ -3,7 +3,6 @@ use super::{pipeline_release, process};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
 
 const RIGHTS: &str = "profile\tstatement\turl\tretrieved\tnote\n";
 const GIT_ENV: [(&str, &str); 9] = [
@@ -110,10 +109,10 @@ pub(super) fn build(repo: &Path, dest: &Path) -> Result<process::Output> {
             .arg(dest)
             .current_dir(repo),
         None,
-        Duration::from_secs(300),
+        process::WALL,
     )?;
     if timed {
-        return Err(error("dist build exceeded 300s wall clock"));
+        return Err(error("dist build exceeded its wall clock"));
     }
     Ok(out)
 }
