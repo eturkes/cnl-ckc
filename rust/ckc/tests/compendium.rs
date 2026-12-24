@@ -439,6 +439,16 @@ fn evidence_moves_the_access_of_a_row() {
         said.contains("ckc: probe ok 7 urls: challenge=1 error=1 gated=1 open=4"),
         "{said}"
     );
+    let unread: Vec<&str> = said.lines().filter(|l| !l.contains("probe ok")).collect();
+    assert_eq!(
+        unread,
+        [
+            "ckc: probe: open(reader) https://a1.example/walled",
+            "ckc: probe: gated(sign in to view) https://a1.example/gated",
+            "ckc: probe: challenge(cookie page) https://a1.example/cookie",
+            "ckc: probe: error(28) https://a2.example/down",
+        ]
+    );
     let evidence = world.read("evidence.tsv");
     let verdict = |name: &str| {
         let line = evidence
@@ -530,6 +540,12 @@ fn evidence_moves_the_access_of_a_row() {
     ] {
         assert_eq!(row(name), want);
     }
+    // A person names the gate: the evidence says so again, + changes nothing more.
+    assert_eq!(
+        world.accepted(&["apply", "evidence.tsv", "report.tsv"]),
+        "ckc: compendium: a person names the gate, gated(sign in to view): https://a1.example/gated\n"
+    );
+    assert_eq!(world.read("report.tsv"), report);
     // The table's own rows, one organization's: Beta is gone, Alpha is in work.
     let said = world.accepted(&["probe", "evidence.tsv", "Agency One"]);
     assert!(said.contains("probe ok 2 urls: http=1 open=1"), "{said}");

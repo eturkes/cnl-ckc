@@ -178,6 +178,14 @@ fn host(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     rest.split(['/', '?', '#']).next().unwrap_or("")
 }
+// A refusal that can be the transport's: the proxy is asked before the row carries it.
+fn refused(verdict: &str) -> bool {
+    ["challenge(", "empty(", "error("]
+        .iter()
+        .any(|p| verdict.starts_with(p))
+        || ["http(401)", "http(403)", "http(405)"].contains(&verdict)
+        || transient(verdict)
+}
 fn evidence(url: &str, own: &Host, proxy: &Host) -> Result<String> {
     let mut tries = 0;
     let (answer, verdict) = loop {
@@ -190,12 +198,7 @@ fn evidence(url: &str, own: &Host, proxy: &Host) -> Result<String> {
         // A throttled host answers again after a rest.
         std::thread::sleep(Duration::from_secs(3u64.pow(tries as u32)));
     };
-    let refused = ["challenge(", "empty(", "error("]
-        .iter()
-        .any(|p| verdict.starts_with(p))
-        || ["http(401)", "http(403)", "http(405)"].contains(&verdict.as_str())
-        || transient(&verdict);
-    let verdict = if refused
+    let verdict = if refused(&verdict)
         && host(url) != host(READER)
         && read_by_proxy(&proxy.ask(&format!("{READER}{url}"), CLIENT, "90")?)
     {
@@ -405,6 +408,75 @@ mod tests {
             ),
         ] {
             assert_eq!(verdict(&a), want);
+        }
+    }
+
+    #[test]
+    fn the_proxy_answers_for_a_refusal_with_a_text_of_its_own() {
+        let answer = |http, size: usize, mark: &str| Answer {
+            http,
+            kind: "text/plain".into(),
+            url: String::new(),
+            body: [mark.as_bytes(), &vec![b'x'; size - mark.len()]].concat(),
+        };
+        assert!(read_by_proxy(&answer(Ok(200), 801, "")));
+        for (http, size, mark) in [
+            (Ok(200), 800, ""),
+            (Ok(404), 900, ""),
+            (Err(28), 900, ""),
+            (Ok(200), 900, "Just a moment"),
+            (Ok(200), 900, "Sign in to view"),
+            (Ok(200), 900, "Title: Access denied"),
+        ] {
+            assert!(!read_by_proxy(&answer(http, size, mark)), "{http:?} {mark}");
+        }
+        for verdict in [
+            "challenge(cloudflare)",
+            "empty(200)",
+            "error(28)",
+            "http(401)",
+            "http(403)",
+            "http(405)",
+            "http(429)",
+            "http(503)",
+        ] {
+            assert!(refused(verdict), "{verdict}");
+        }
+        for verdict in ["open", "http(404)", "http(410)", "gated(get access)"] {
+            assert!(!refused(verdict), "{verdict}");
+        }
+    }
+
+    #[test]
+    fn an_answer_moves_a_pending_row_or_takes_a_lost_artifact_back() {
+        let pending = "provisional(access probe pending)";
+        for (access, status, verdict, want) in [
+            ("unverified", pending, "open", Some("open")),
+            ("unverified", pending, "open(reader)", Some("open")),
+            ("unverified", pending, "http(403)", Some("unverified")),
+            ("open", "unqueued", "http(404)", Some("unverified")),
+            ("open", "unqueued", "http(410)", Some("unverified")),
+            ("open", "unqueued", "http(403)", None),
+            ("open", "unqueued", "open", None),
+            ("open", "done", "http(404)", None),
+            ("open", pending, "http(403)", None),
+            ("open", pending, "open", None),
+            ("unverified", "unqueued", "http(404)", None),
+            ("unverified", "excluded(retired)", "open", None),
+            ("unverified", "excluded(retired)", "http(403)", None),
+        ] {
+            let row = [
+                "Agency",
+                "Alpha",
+                "https://a.example/a",
+                access,
+                status,
+                "-",
+            ]
+            .map(String::from);
+            let now = applied(&row, verdict);
+            let now = now.as_ref().map(|[access, _]| access.as_str());
+            assert_eq!(now, want, "{access} {status} {verdict}");
         }
     }
 }

@@ -154,3 +154,90 @@ pub(super) fn distinct<'a>(names: impl Iterator<Item = &'a str>) -> Result {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_source_counts_where_it_proves_something_about_the_organization() {
+        let ada = "American Dental Association";
+        let apta = "APTA Pediatrics";
+        for (org, cpgs, cell, want) in [
+            (ada, "no", "excluded: no guideline found", ""),
+            (ada, "no", "PubMed PMID 1", "needs `excluded: <reason>`"),
+            (ada, "yes", "PubMed PMID 12; JAMA 2024", ""),
+            (ada, "unverified", "PubMed PMID 12", ""),
+            (ada, "yes", "PubMed PMID 12; PMC345", "holds 1"),
+            (
+                ada,
+                "yes",
+                "PubMed PMID 12; NCRDSCB recognized specialties",
+                "holds 1",
+            ),
+            (ada, "yes", "PubMed PMID 12; APTA sections/academies", ""),
+            (
+                apta,
+                "yes",
+                "PubMed PMID 12; APTA sections/academies",
+                "holds 1",
+            ),
+            (
+                apta,
+                "yes",
+                "PubMed PMID 12; ANA organizational affiliates",
+                "",
+            ),
+            (ada, "yes", "PubMed PMID 12; official index; -; ", "holds 1"),
+            (
+                ada,
+                "yes",
+                "PubMed PMID 12; Wikipedia",
+                "no known owner for source `Wikipedia`",
+            ),
+            (ada, "yes", "PubMed PMID 12; JAMAX", "no known owner"),
+            (
+                ada,
+                "yes",
+                "PubMed PMID x; JAMA",
+                "PubMed source without an identifier",
+            ),
+            (ada, "yes", "NCBI Bookshelf NBK5; JAMA", ""),
+            (
+                ada,
+                "yes",
+                "DOI 10.1; JAMA",
+                "DOI source without an identifier",
+            ),
+            (ada, "yes", "DOI 10.1001/x; JAMA", ""),
+            (
+                ada,
+                "yes",
+                "GovInfo ; JAMA",
+                "GovInfo source without an identifier",
+            ),
+            (ada, "yes", "GovInfo FR-1; JAMA", ""),
+        ] {
+            let said = check(org, cpgs, cell)
+                .map_or_else(|e| String::from_utf8(e.out).unwrap(), |()| String::new());
+            assert!(
+                said.contains(want) && said.is_empty() == want.is_empty(),
+                "{org} {cell}: {said}"
+            );
+        }
+    }
+
+    #[test]
+    fn one_body_written_two_ways_is_refused() {
+        let one = |a: &str, b: &str| distinct([a, b].into_iter()).is_err();
+        assert!(one(
+            "Society of Hand Surgery",
+            "The Society for Hand\u{2013}Surgery, Inc."
+        ));
+        assert!(one("Heart Foundation Incorporated", "heart"));
+        assert!(!one("Foundation", "Inc"));
+        assert!(!one("Society of Hand Surgery", "Society of Foot Surgery"));
+        let (parent, unit) = DISTINCT[0];
+        assert!(!one(parent, unit) && one(unit, parent));
+    }
+}
