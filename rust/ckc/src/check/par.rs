@@ -153,17 +153,25 @@ mod tests {
         for (limit, outer, inner) in [(1, 4, 4), (3, 8, 8), (4, 2, 30), (4, 30, 2), (64, 5, 5)] {
             let workers = Workers::new(limit);
             let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            // An item stays until the limit's number of them has met (a slow host starts a thread
+            // late), then a moment longer, so that one more than the limit would show.
+            let want = limit.min(outer * inner);
+            let patience = std::time::Instant::now() + std::time::Duration::from_secs(60);
             let child = |&i: &usize| {
                 most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    if most.load(Ordering::SeqCst) >= want || std::time::Instant::now() > patience {
+                        break;
+                    }
+                }
                 now.fetch_sub(1, Ordering::SeqCst);
                 Ok(i)
             };
             let (rows, cells): (Vec<_>, Vec<_>) = ((0..outer).collect(), (0..inner).collect());
             let got = workers.map(&rows, |_: &usize| workers.map(&cells, child));
             assert_eq!(got.unwrap(), vec![cells.clone(); outer]);
-            let most = most.into_inner();
-            assert_eq!(most, limit.min(outer * inner), "{limit} {outer} {inner}");
+            assert_eq!(most.into_inner(), want, "{limit} {outer} {inner}");
             assert_eq!(workers.busy.into_inner(), 1);
         }
     }
