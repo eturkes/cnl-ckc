@@ -1,0 +1,6 @@
+Running as unit: sb2-r2.service
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 4min 53.644s
+CPU time consumed: 6min 17.193s
+rc=0

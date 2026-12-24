@@ -1,5 +1,5 @@
 // The acceptance harness's readings of /proc, /sys + its own cgroup.
-use std::fs::read_to_string;
+use std::{fs::read_to_string, path::Path};
 
 fn field(pid: u32, key: &str) -> String {
     let status = read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
@@ -54,6 +54,14 @@ pub(super) fn capsule(prolog: u32) -> String {
     let (max, swap) = (group("memory.max"), group("memory.swap.max"));
     format!("memory {max} swap {swap} cpus {own} prolog {other}")
 }
+// The processor package's own sensor, in millidegrees; the machine's other zones measure other parts.
+fn package(zones: &Path) -> Option<String> {
+    let all = std::fs::read_dir(zones).into_iter().flatten().flatten();
+    all.map(|z| z.path()).find_map(|z| {
+        let kind = read_to_string(z.join("type")).ok()?;
+        (kind.trim() == "x86_pkg_temp").then(|| read_to_string(z.join("temp")).ok())?
+    })
+}
 pub(super) fn host() -> String {
     let load = read_to_string("/proc/loadavg").unwrap_or_default();
     let load = load
@@ -71,14 +79,7 @@ pub(super) fn host() -> String {
             .unwrap_or("")
     });
     let mhz = mhz.collect::<Vec<_>>().join(",");
-    let zones = std::fs::read_dir("/sys/class/thermal")
-        .into_iter()
-        .flatten()
-        .flatten();
-    let temp = zones.map(|z| z.path()).find_map(|z| {
-        let kind = read_to_string(z.join("type")).ok()?;
-        (kind.trim() == "x86_pkg_temp").then(|| read_to_string(z.join("temp")).ok())?
-    });
+    let temp = package(Path::new("/sys/class/thermal"));
     let mem = read_to_string("/proc/meminfo").unwrap_or_default();
     let free = mem.lines().find_map(|l| l.strip_prefix("MemAvailable:"));
     format!(
@@ -86,4 +87,27 @@ pub(super) fn host() -> String {
         temp.unwrap_or_default().trim(),
         free.unwrap_or_default().trim()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Contract sb2 D5: the log's temperature = the package's, whatever the other zones read.
+    #[test]
+    fn the_package_sensor_alone_is_read() {
+        let dir = std::env::temp_dir().join(format!("ckc-zones-{}", std::process::id()));
+        let zone = |name: &str, kind: &str, temp: &str| {
+            let at = dir.join(name);
+            std::fs::create_dir_all(&at).unwrap();
+            std::fs::write(at.join("type"), format!("{kind}\n")).unwrap();
+            std::fs::write(at.join("temp"), format!("{temp}\n")).unwrap();
+        };
+        zone("thermal_zone0", "acpitz", "1000");
+        zone("thermal_zone2", "pch_skylake", "2000");
+        assert_eq!(package(&dir), None);
+        zone("thermal_zone1", "x86_pkg_temp", "3000");
+        assert_eq!(package(&dir).as_deref(), Some("3000\n"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

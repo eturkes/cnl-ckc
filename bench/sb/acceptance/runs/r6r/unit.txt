@@ -1,0 +1,6 @@
+Running as unit: sb2-r6r.service; invocation ID: ea2f44b48810430183b750a0a24ca3cd
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 4min 43.834s
+CPU time consumed: 6min 4.503s
+rc=0

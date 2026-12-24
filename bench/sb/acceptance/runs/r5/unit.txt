@@ -1,0 +1,6 @@
+Running as unit: sb2-r5.service; invocation ID: 3a8fc3c161ce488d860a6a94d9d5f78c
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 4min 53.085s
+CPU time consumed: 6min 13.053s
+rc=0

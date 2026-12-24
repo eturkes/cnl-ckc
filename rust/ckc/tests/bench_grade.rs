@@ -529,6 +529,47 @@ fn a_broken_plan_has_its_own_exit() {
     fs::remove_dir_all(repo).unwrap();
 }
 
+// P4: the committed record gives the committed report, byte for byte, + passes; one call 1 ms longer
+// gives another. A run's directory holds the three files its verdict reads: no other file can carry a
+// path or a slice's name in.
+#[test]
+fn the_committed_record_gives_the_committed_report() {
+    let here = root().join("bench/sb/acceptance");
+    let (runs, report) = (here.join("runs"), here.join("report.md"));
+    let grade = |runs: &Path| {
+        let mut ckc = Command::new(program());
+        ckc.args(["bench", "grade"]).arg(runs).current_dir(root());
+        let out = ckc.output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        (out.status.code().unwrap(), text)
+    };
+    let names = |dir: &Path| {
+        let all = fs::read_dir(dir).unwrap().map(|d| d.unwrap().file_name());
+        let mut all: Vec<_> = all.map(|n| n.into_string().unwrap()).collect();
+        all.sort();
+        all
+    };
+    let report = fs::read_to_string(report).unwrap();
+    assert_eq!(grade(&runs), (PASS, report.clone()));
+    for run in names(&runs).iter().filter(|n| *n != "series.tsv") {
+        let want = ["run.log", "shield.tsv", "unit.txt"];
+        assert_eq!(names(&runs.join(run)), want, "{run}");
+    }
+    let copy = std::env::temp_dir().join(format!("ckc-bench-record-{}", std::process::id()));
+    let cp = Command::new("cp").arg("-r").args([&runs, &copy]).status();
+    assert!(cp.unwrap().success());
+    let at = copy.join("f2/run.log");
+    let log = fs::read_to_string(&at).unwrap();
+    let line = log.lines().find(|l| l.starts_with("call\t0\t")).unwrap();
+    let mut c = line.split('\t').collect::<Vec<_>>();
+    let longer = format!("{:.6}", c[CALL_S].parse::<f64>().unwrap() + 0.001);
+    c[CALL_S] = &longer;
+    fs::write(&at, log.replacen(line, &c.join("\t"), 1)).unwrap();
+    let (rc, text) = grade(&copy);
+    fs::remove_dir_all(&copy).unwrap();
+    assert!(rc == PASS && text != report, "{text}");
+}
+
 // P1: every call that has an oracle is compared with it, every knowledge base with its identity.
 #[test]
 fn every_pinned_answer_is_compared() {

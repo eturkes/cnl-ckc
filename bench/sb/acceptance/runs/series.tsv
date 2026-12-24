@@ -1,0 +1,6 @@
+commit	a7093ff9c0f8eab13d2ca22bd191b2ebb6c827d1
+clean	ok
+harness	ckc 31bf66bd1a52dd6d3d17936a88175e4f005624950919b65a609e76084e4ca8ea	swipl 5eb99ae55226e1e66b47aee31b8c436d3b18c43b5f85465468e27a00158c5437
+paused	1 unit inactive
+held	1 unit inactive
+same	ok

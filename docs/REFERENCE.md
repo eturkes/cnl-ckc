@@ -1771,6 +1771,31 @@ the question, or the list, which includes the facts of the patient.
 `model` removes the directory before it prints. `model-check` writes no
 file.
 
+The time and the memory of a call depend on the documents and on the
+patient. One acceptance test ran the library path of these commands over
+synthetic knowledge bases of the size of 100 guidelines, built from an
+earlier version of the compiled CDC guideline. The documents stayed
+loaded, and the facts of one patient followed the facts of another. The
+test had two cores of a shared laptop computer (Intel Core i7-6820HQ)
+and at most 32 GiB of memory. The longest of 584 calls took 31 seconds.
+The largest memory readings of the two processes, added together, were
+10.5 GB. The load before the first call took between 4.4 and 4.9
+minutes.
+
+The test also asked the question "Which recommendation is a
+category-A-recommendation?" about one guideline again and again, with
+that guideline alone and with 99 more loaded. The 99 shared no noun with
+it or with the facts of the patient. In six comparisons, the median time
+of the later calls was 1.4 times as long with the 99 loaded. The first
+two calls after a load took 3.2 and 2.5 times as long, less than 0.1
+seconds each.
+
+A single `ckc v1 model` command repeats the load. In two separate runs
+over 100 guidelines, one question took 7.0 minutes and one list took 7.6
+minutes, with up to 11 GB of memory. All these numbers come from one
+test series on one computer. `bench/sb/acceptance/report.md` lists every
+run.
+
 ## Operating
 
 Guideline work runs as rounds in a Claude Code session that is opened

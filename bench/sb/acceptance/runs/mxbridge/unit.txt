@@ -1,0 +1,6 @@
+Running as unit: sb2-mxbridge.service; invocation ID: 1c6c3a726c694356b7dcc8fbdd1d9979
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 9min 17.357s
+CPU time consumed: 10min 36.402s
+rc=0

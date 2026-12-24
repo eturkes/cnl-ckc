@@ -1,0 +1,6 @@
+Running as unit: sb2-f4l2.service
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 9min 13.730s
+CPU time consumed: 10min 33.405s
+rc=0

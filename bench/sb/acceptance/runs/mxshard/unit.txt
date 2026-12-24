@@ -1,0 +1,6 @@
+Running as unit: sb2-mxshard.service; invocation ID: 5f3dafa7501347cdbc2693ffe50d5eee
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 9min 15.448s
+CPU time consumed: 10min 35.261s
+rc=0

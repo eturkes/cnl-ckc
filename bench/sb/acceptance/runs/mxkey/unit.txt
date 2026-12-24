@@ -1,0 +1,6 @@
+Running as unit: sb2-mxkey.service; invocation ID: 1d50216dcac64a6ea95122690ddf2df5
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 9min 15.174s
+CPU time consumed: 10min 34.488s
+rc=0

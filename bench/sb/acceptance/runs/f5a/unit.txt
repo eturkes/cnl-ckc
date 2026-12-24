@@ -1,0 +1,6 @@
+Running as unit: sb2-f5a.service
+Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+Service runtime: 9min 7.364s
+CPU time consumed: 10min 26.394s
+rc=0
