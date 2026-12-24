@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub(super) struct Output {
+pub(crate) struct Output {
     pub rc: i32,
     pub out: Vec<u8>,
     pub err: Vec<u8>,
@@ -164,22 +164,12 @@ fn walled_by(
         },
     ))
 }
-pub(super) const WALL: Duration = Duration::from_secs(300);
-pub(super) fn bounded(command: &mut Command, label: &str, input: Option<&[u8]>) -> Result<Output> {
-    let (timed, result) = walled(command, input, WALL)?;
-    if timed {
-        return Err(fail(
-            "swipl-timeout",
-            format!("{label} exceeded 300s wall clock"),
-        ));
-    }
-    Ok(result)
-}
+pub(crate) const WALL: Duration = Duration::from_secs(300);
 // `.goal.tmp.<pid>.<n>` in the cwd. A kill skips Drop ⇒ each new scratch first
 // sweeps leftovers whose creator is gone, then steps past names still taken (a
 // reused pid, an in-process sibling). Liveness = `/proc/<pid>` in this pid namespace.
 static NEXT: AtomicU64 = AtomicU64::new(0);
-pub(super) struct Scratch(pub PathBuf);
+pub(crate) struct Scratch(pub PathBuf);
 impl Scratch {
     pub fn new() -> Result<Self> {
         Self::new_in(Path::new(""))
@@ -296,130 +286,6 @@ pub(super) fn swipl() -> Result<PathBuf> {
         ));
     }
     Ok(path)
-}
-fn copy_tree(src: &Path, dst: &Path) -> Result {
-    fs::create_dir(dst).map_err(|e| fail("ape-stage", e.to_string()))?;
-    for path in entries(src, "ape-stage")? {
-        let to = dst.join(path.file_name().unwrap_or_default());
-        if path.is_dir() {
-            copy_tree(&path, &to)?;
-        } else {
-            fs::copy(&path, &to).map_err(|e| fail("ape-stage", e.to_string()))?;
-        }
-    }
-    Ok(())
-}
-pub(super) fn stage(scratch: &Scratch, swipl: &Path) -> Result<PathBuf> {
-    if !Path::new("vendor/ape/prolog/ace_to_pl.pl").is_file() {
-        return Err(fail(
-            "compiler-source",
-            "missing: vendor/ape/prolog/ace_to_pl.pl",
-        ));
-    }
-    let stage = scratch.0.join("ape-stage");
-    copy_tree(Path::new("vendor/ape"), &stage)?;
-    fs::copy(
-        "vendor/clex/clex_lexicon.pl",
-        stage.join("prolog/lexicon/clex_lexicon.pl"),
-    )
-    .map_err(|e| fail("ape-stage", e.to_string()))?;
-    build_stage(&stage, swipl).map_err(|fault| match fault {
-        BuildFault::Spawn { rc, err } => Failure {
-            rc,
-            out: vec![],
-            err,
-        },
-        BuildFault::Timeout => fail("swipl-timeout", "ape-stage build exceeded 300s wall clock"),
-        BuildFault::Grammar { rc: 0, .. } => fail("ape-stage", "missing grammar.plp after build"),
-        BuildFault::Grammar { rc, err } => Failure {
-            rc: rc as u8,
-            out: vec![],
-            err,
-        },
-        BuildFault::Lexicon(detail) => fail("ape-stage", detail),
-    })?;
-    Ok(stage)
-}
-// Where building a copied APE stage stopped; each caller words it in its own vocabulary.
-pub(crate) enum BuildFault {
-    Spawn { rc: u8, err: Vec<u8> },
-    Timeout,
-    Grammar { rc: i32, err: Vec<u8> },
-    Lexicon(String),
-}
-// Builds a copied APE stage in place: the parser (`fit_to_plp`), then Clex qcompiled beside its
-// source with the options `clex.pl` loads it with, so each per-document process loads the `.qlf`
-// (0.10 s vs 1.24 s from source; contract qlf). From source a malformed lexicon reaches stderr in
-// every per-document run; from the `.qlf` only the qcompile run sees it → that run must exit 0
-// silent. SWI-Prolog 10.0.2 reloads from source only once the source's mtime passes the `.qlf`'s
-// (boot/init.pl `'$qlf_out_of_date'`), and recompiles a writable `.qlf` then → the order is checked.
-pub(crate) fn build_stage(stage: &Path, swipl: &Path) -> std::result::Result<(), BuildFault> {
-    let parser = stage.join("prolog/parser");
-    let built = build_run(Command::new(swipl).current_dir(&parser).args([
-        "-O",
-        "-f",
-        "none",
-        "-F",
-        "none",
-        "-g",
-        "[fit_to_plp], halt.",
-        "-t",
-        "halt",
-    ]))?;
-    if built.rc != 0 || !parser.join("grammar.plp").is_file() {
-        return Err(BuildFault::Grammar {
-            rc: built.rc,
-            err: built.err,
-        });
-    }
-    let lexicon = stage.join("prolog/lexicon");
-    let out = build_run(Command::new(swipl).current_dir(&lexicon).args([
-        "-q",
-        "-f",
-        "none",
-        "-F",
-        "none",
-        "-g",
-        "style_check(-discontiguous), qcompile(clex_lexicon, [encoding(utf8)]), halt.",
-        "-t",
-        "halt",
-    ]))?;
-    if out.rc != 0 || !out.out.is_empty() || !out.err.is_empty() {
-        return Err(BuildFault::Lexicon(format!(
-            "clex qcompile rc {}: {}{}",
-            out.rc,
-            String::from_utf8_lossy(&out.out),
-            String::from_utf8_lossy(&out.err)
-        )));
-    }
-    let modified = |name: &str| fs::metadata(lexicon.join(name)).and_then(|m| m.modified());
-    match (modified("clex_lexicon.pl"), modified("clex_lexicon.qlf")) {
-        (Ok(source), Ok(qlf)) if qlf >= source => Ok(()),
-        (_, Err(_)) => Err(BuildFault::Lexicon(
-            "missing clex_lexicon.qlf after qcompile".into(),
-        )),
-        _ => Err(BuildFault::Lexicon(
-            "clex_lexicon.qlf older than its source".into(),
-        )),
-    }
-}
-fn build_run(command: &mut Command) -> std::result::Result<Output, BuildFault> {
-    match walled(command, None, WALL) {
-        Err(f) => Err(BuildFault::Spawn {
-            rc: f.rc,
-            err: f.err,
-        }),
-        Ok((true, _)) => Err(BuildFault::Timeout),
-        Ok((false, out)) => Ok(out),
-    }
-}
-pub(crate) fn compiler(swipl: &Path, stage: &Path, tail: &[String]) -> Command {
-    let mut c = Command::new(swipl);
-    c.args(["-q", "-f", "none", "-F", "none", "-s"])
-        .arg(stage.join("prolog/ace_to_pl.pl"))
-        .args(["-g", "main", "-t", "halt(9)", "--"])
-        .args(tail);
-    c
 }
 pub(super) fn write(path: &Path, bytes: &[u8]) -> Result {
     fs::write(path, bytes).map_err(|e| fail("scratch", e.to_string()))

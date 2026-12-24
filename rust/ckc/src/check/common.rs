@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 #[derive(Debug)]
-pub(super) struct Failure {
+pub(crate) struct Failure {
     pub rc: u8,
     pub out: Vec<u8>,
     pub err: Vec<u8>,
 }
-pub(super) type Result<T = ()> = std::result::Result<T, Failure>;
+pub(crate) type Result<T = ()> = std::result::Result<T, Failure>;
 
 fn message(category: &str, detail: impl AsRef<str>) -> Vec<u8> {
     format!(

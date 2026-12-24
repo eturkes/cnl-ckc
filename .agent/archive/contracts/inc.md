@@ -1,0 +1,27 @@
+# inc — content-keyed run reuse + the gate in parts (contract)
+
+Row: `.agent/deferred.md` "Incremental + sharded gates" (scale review item 14). Tier: gate (a wrong reuse hides a defect from every later step) → `consultant` (consultant-40: sound 1, flawed 3, missing 3; its findings are in D1, D3–D5, D8 + P2, P4–P6). Shell only: no `ckc-spec`, `ckc-kernel`, corpus or page byte changes.
+
+Cost before (8-CPU pool host, commit bec6a51c2): `ckc check` 496 s = 398 s one guideline's documents (4 SWI-Prolog runs each) + aggregate (both orders) + recursion, 40 s its questions, ~58 s fixed; `ckc certify <id>` 214 s; `ckc certify --cases` 124 s; `ckc compile` 181 s; `ckc queries` 27 s; `ckc ui check` 7 s. Everything but the fixed parts grew with each guideline, in one job, on every run.
+
+## Design
+
+- D1 Memo = the absolute directory `CKC_MEMO` names (absent or empty = every run starts). It stores outputs, never verdicts: every check still judges the output it reads. The decisive gate (CI, `just check`, `just certify`, `just test`) runs without it, so each gate samples every run anew; `just guideline` + `just combination` use it on a workstation.
+- D2 Two seams: a SWI-Prolog run of the compiler fork or of `drs_dump.pl` (check, compile, queries, certify, their fixtures) + a `ckc v1 …` run over a composition (aggregate, recursion, answers, traces; the certifier's in-process aggregate shares the entry of `check`'s). Probes (`tests/red`, `tests/green`, trace probes) always run.
+- D3 Key = sha256 over length-framed parts = every input of the run. SWI-Prolog runs: its program + its whole home tree, the fixed words of the run + build commands, the locale variables + `LD_LIBRARY_PATH` + `SWI_HOME_DIR`, the fork's tree, Clex, the driver for a dump, each argument by role (word | file bytes | the tree), stdin. A run sees no other variable of its caller but `PATH` (with `HOME` a user's installed packs were on its library path). Composition runs: the `ckc` program, the mode, each cell in manifest order (file name, bytes, which earlier cell has the same path: scratch directories stay out, a path named twice stays visible), each further file. Outside the key: the system's shared libraries (a cold run samples them).
+- D4 Entry = the stdout of a run that ended in time, rc 0, with an empty stderr, + how many runs gave it (1 | 2), sealed by a digest over the key, the count + the bytes. Anything else runs again each time. A damaged or misplaced entry = a miss; a lost write costs time. The key is read again after the run: an input edited meanwhile stores nothing, and sources that change while the tree is copied stop the command.
+- D5 A caller asks for the first or the second run of a key: a stored count that reaches it answers, else the program runs; equal bytes raise the count, different bytes delete the entry + return, so the caller's comparison (`determinism`, `dump_nondeterministic`) reports them.
+- D6 With a memo the built tree waits for the first run that misses (its inputs are the key's: a hit = the same tree built before).
+- D7 Parts: `ckc check guideline <id>` = that guideline's ledgers, lexicon, documents, compositions + questions; `ckc check combination <id>…` = everything else + the refusal (`shards`) of a list that differs from the inventory; `ckc check` = both in one, today's order + lines.
+- D8 CI = `just ci-shards`: `setup` (the list + the static binary) → `rust` ∥ `verify` ∥ `combination` ∥ one `guideline <id>` each, every container-side control kept per corpus job (version + digest probes, full history, whole-checkout cleanliness); `just ci` requires every listed job green by name, because a skipped or missing one leaves a run green.
+
+## Predicates
+
+- P1 Same result: `compile`, `queries`, `certify`, `check` print the same bytes + write the same files with no memo, a cold one + a warm one; a warm run starts no SWI-Prolog run of a document (`memo.rs`; whole corpus: the measurement below).
+- P2 Each input is in the key (`memo.rs`): ACE text, document id, lexicon, table, question, compiler source, Clex, driver, locale; the committed `.pl` is judged, not keyed; an input edited during its run stores nothing.
+- P3 Plants keep firing over a warm memo: every `just late-mutants` row.
+- P4 Store faults (`memo.rs`): truncated, empty, altered, another key's entry, a changed count, an unusable directory → the cold result; a relative path → refused.
+- P5 Two runs that differ are reported with no memo, an empty one + one that a single run warmed (`memo.rs`).
+- P6 Parts: a list with an unknown, repeated or extra guideline reds; CI's parts start the gate's steps + `ckc` commands, neither more nor fewer; a skipped, missing or renamed job reds `just ci` (`memo.rs`, `recipes.rs`, each with its plant).
+- P7 Scale: a planted ×20 corpus (`corpus-scale.py`): each corpus job's wall on it <= 6 h (8-CPU pool host, cold: `combination` 312 s, `guideline` 840 s).
+- P8 One changed document: a warm guideline part runs that document + the compositions alone. Measured (8-CPU pool host, `check guideline` + `compile` + `queries` + `certify`): cold 640 s, unchanged 13 s, one changed document 295 s = 0.46 of cold; with unit pool's parallel compositions 502 s cold, 290 s. The rest = the compositions' own evaluation (aggregate both orders, recursion-check, 6 questions), which no reuse of whole runs shortens → the bound <= 1/3 moved to `.agent/deferred.md` "Aggregate scope-guard re-derivation".

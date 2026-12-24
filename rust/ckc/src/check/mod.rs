@@ -1,4 +1,3 @@
-use std::process::ExitCode;
 mod agent_law;
 mod agent_spec;
 mod census;
@@ -9,6 +8,7 @@ mod dist_archive;
 mod dist_check;
 mod dist_probes;
 mod fork;
+pub(crate) mod front;
 mod functors;
 mod inventories;
 mod projection;
@@ -23,6 +23,7 @@ mod derived;
 mod documents;
 mod green;
 mod lexicon;
+pub(crate) mod memo;
 mod par;
 pub(crate) mod pipeline;
 mod pipeline_emit;
@@ -33,65 +34,114 @@ mod queries;
 mod query_fixtures;
 mod red;
 pub(crate) mod schema;
-pub(crate) use process::{BuildFault, build_stage};
-fn check() -> common::Result {
-    fork::check()?;
-    probes::docid()?;
-    probes::trace_numeric()?;
-    probes::wall()?;
-    adjudication_fixtures::check()?;
-    compendium::check()?;
-    agent_spec::check()?;
-    agent_law::check()?;
+use common::*;
+use std::process::ExitCode;
+
+// The parts of `ckc check` (contract inc D7): the repository's laws + one guideline's own. A gate
+// that splits the work names every guideline to the combination part, which refuses a list that
+// leaves one out.
+pub enum Part<'a> {
+    Whole,
+    Guideline(&'a str),
+    Combination(&'a [String]),
+}
+
+fn check(part: Part) -> Result {
+    let shared = !matches!(part, Part::Guideline(_));
+    if shared {
+        fork::check()?;
+        probes::docid()?;
+        probes::trace_numeric()?;
+        probes::wall()?;
+        adjudication_fixtures::check()?;
+        compendium::check()?;
+        agent_spec::check()?;
+        agent_law::check()?;
+    }
     let plans = inventories::guidelines()?;
-    let red = inventories::red()?;
-    let green = inventories::green()?;
-    inventories::prolog()?;
-    schema::check()?;
-    for g in &plans {
+    let own: Vec<_> = match part {
+        Part::Whole => plans.iter().collect(),
+        Part::Guideline(id) => vec![
+            plans
+                .iter()
+                .find(|g| name(&g.path) == id)
+                .ok_or_else(|| violation("shards", format!("no such guideline: {id}")))?,
+        ],
+        Part::Combination(ids) => {
+            let ids: Vec<_> = ids.iter().map(String::as_str).collect();
+            let all: Vec<_> = plans.iter().map(|g| name(&g.path)).collect();
+            if ids != all {
+                return Err(violation(
+                    "shards",
+                    format!(
+                        "guidelines named: {}; guidelines present: {}",
+                        ids.join(" "),
+                        all.join(" ")
+                    ),
+                ));
+            }
+            vec![]
+        }
+    };
+    let (red, green) = if shared {
+        let probes = (inventories::red()?, inventories::green()?);
+        inventories::prolog()?;
+        schema::check()?;
+        probes
+    } else {
+        (vec![], vec![])
+    };
+    for g in &own {
         corpus::check(g)?;
     }
-    dist_check::check()?;
+    if shared {
+        dist_check::check()?;
+    }
     let swipl = process::swipl()?;
     let scratch = process::Scratch::new()?;
-    let stage = process::stage(&scratch, &swipl)?;
-    let mut documents = 0;
-    for g in &plans {
-        documents::check(&scratch, &swipl, &stage, g)?;
-        documents += g.docids.len();
+    let front = front::Front::open(&scratch, swipl)?;
+    for g in &own {
+        documents::check(&scratch, &front, g)?;
     }
-    query_fixtures::check(&scratch, &swipl, &stage)?;
-    par::map(&red, |probe| red::run(&swipl, &stage, probe))?;
-    let proofs = par::map(&green, |probe| green::run(&swipl, &stage, probe))?;
+    let mut proofs = vec![];
+    if shared {
+        query_fixtures::check(&scratch, &front)?;
+        par::map(&red, |probe| red::run(&front, probe))?;
+        proofs = par::map(&green, |probe| green::run(&front, probe))?;
+    }
     drop(scratch);
-    println!(
-        "ckc: check ok {} guidelines {documents} documents {} red probes {} green probes ({} proof)",
-        plans.len(),
+    if let Some(memo) = memo::Memo::open()? {
+        memo.prune();
+    }
+    let documents: usize = own.iter().map(|g| g.docids.len()).sum();
+    let guidelines = format!("{} guidelines {documents} documents", own.len());
+    let probes = format!(
+        "{} red probes {} green probes ({} proof)",
         red.len(),
         green.len(),
         proofs.iter().filter(|p| **p).count()
     );
+    match part {
+        Part::Whole => println!("ckc: check ok {guidelines} {probes}"),
+        Part::Guideline(id) => println!("ckc: check guideline ok {id} {documents} documents"),
+        Part::Combination(ids) => println!(
+            "ckc: check combination ok {} guidelines {probes}",
+            ids.len()
+        ),
+    }
     Ok(())
 }
 // The shell's one SWI-Prolog mechanism for callers outside `check` (certify): the
-// SWIPL | PATH program under the 10.0.2 guard, each run inside the group wall.
+// SWIPL | PATH program under the 10.0.2 guard, its runs through the front + the memo.
 pub(crate) fn swipl_program() -> std::result::Result<std::path::PathBuf, ExitCode> {
-    process::swipl().map_err(|f| common::emit(Err(f)))
+    process::swipl().map_err(|f| emit(Err(f)))
 }
-pub(crate) fn swipl_run(
-    command: &mut std::process::Command,
-    input: Option<&[u8]>,
-) -> std::result::Result<(i32, Vec<u8>), &'static str> {
-    match process::walled(command, input, process::WALL) {
-        Err(_) => Err("swipl_unavailable."),
-        Ok((true, _)) => Err("swipl_timeout."),
-        Ok((false, o)) => Ok((o.rc, o.out)),
-    }
+pub(crate) fn memo() -> std::result::Result<Option<memo::Memo>, ExitCode> {
+    memo::Memo::open().map_err(|f| emit(Err(f)))
 }
-pub(crate) use process::compiler;
-pub fn run(root: &str) -> ExitCode {
+pub fn run(root: &str, part: Part) -> ExitCode {
     if std::env::set_current_dir(root).is_err() {
-        return common::emit(Err(common::fail("check", format!("unreadable {root}"))));
+        return emit(Err(fail("check", format!("unreadable {root}"))));
     }
-    common::emit(check())
+    emit(check(part))
 }

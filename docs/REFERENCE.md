@@ -121,7 +121,11 @@ base:
   ("Loading a whole knowledge base"). `just gate` is the full
   acceptance gate: the Rust chain, the phone layout, `just check` and
   `just certify`. `just check` runs `.agent/spec-lint`, `ckc check`, `ckc ui check`, and a fresh
-  compile whose output must equal the committed corpus.
+  compile whose output must equal the committed corpus. CI runs the same
+  checks as parallel jobs. `just guideline <id>` holds the checks of one
+  guideline, and `just combination <id>…` holds the checks that span all
+  guidelines. On a workstation, these two recipes repeat the output of a
+  run whose inputs did not change (`CKC_MEMO`, README "Configure").
   `.agent/spec-lint` checks the shape of `.agent/spec.md`, the
   `Phase` section included. `ckc check`:
 
@@ -185,6 +189,8 @@ installed copy came from that archive.
 ckc compile <guideline-id>          # ACE → Prolog (+ guidelines/schema.pl)
 ckc queries <guideline-id>          # query/answer/trace artifacts
 ckc check                           # corpus acceptance gate
+ckc check guideline <guideline-id>  # its part for one guideline
+ckc check combination <id>…         # its part that spans all guidelines
 ckc certify <guideline-id>          # emission certification against emit.rs
 ckc ui serve [<port>]               # reviewer interface
 ckc ui render <outdir>              # static page export
@@ -1901,7 +1907,9 @@ While a document is in progress, a round advances it one increment:
    be helpful, not exhaustive. When a later edit changes the ACE text
    or the passage, author the alignment again; the render stops on
    stale offsets.
-5. **Close** — `ckc check` must be green. Make a scoped commit. When
+5. **Close** — `just guideline <id>` and `just combination <id>…` must
+   be green. Name every guideline to the second recipe. Make a scoped
+   commit. When
    the commit touches `guidelines/`, the vendored compiler or lexicon,
    `NOTICE`, `LICENSE`, or the `docs/REFERENCE.md` schema section,
    `release-manifest.tsv` goes stale: run `just amend-manifest` after

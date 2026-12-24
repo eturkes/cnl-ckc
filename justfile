@@ -68,6 +68,8 @@ ci unit:
         [ "$i" -lt 31 ] || { echo "ci: run $id: $pending jobs without an end time after 5 min" >&2; exit 2; }
         sleep 10
     done
+    # A skipped or missing job leaves a run green, so each expected one is named.
+    shards=$(just ci-shards)
     jobs=$(view --json jobs -q '.jobs[] | select(.conclusion != "skipped") | [.name, .conclusion,
         if [.startedAt, .completedAt] | any(startswith("0001-")) then "-"
         else (.completedAt | fromdate) - (.startedAt | fromdate) end] | @tsv')
@@ -83,12 +85,31 @@ ci unit:
         printf 'gate-ledger\t%s\n' "$row"
         { flock 9; printf '%s\n' "$row" >> "$l"; } 9>> "$l.lock"
     done <<< "$jobs"
+    while read -r name; do
+        n=$(awk -F'\t' -v name="$name" '$1 == name && $2 == "success"' <<< "$jobs" | wc -l)
+        [ "$n" = 1 ] || { echo "ci: run $id: $n green jobs named \"$name\", 1 expected" >&2; rc=1; }
+    done < <(echo setup; jq -r '.[][].name' <<< "$shards")
     if [ "$rc" -ne 0 ]; then
         gh run view "$id" --log-failed | tail -80
         echo "ci: run $id red, branch $b kept" >&2; exit 1
     fi
     git push -q origin --delete "$b"
     echo "gate: ci ok"
+
+# The gate as ci.yml's parallel jobs. `rust`: {name, steps}, the steps of `just gate` before the
+# corpus chain (the proofs apart: a third of their time). `corpus`: {name, run}, `check` + `certify` in
+# parts; the combination part gets every guideline's name and refuses a list that differs from the
+# directories. The jobs' names come from here alone, so `just ci` misses each one that did not run.
+[doc("Print the gate's parallel CI jobs as JSON: the rust chain's parts, the corpus chain's parts.")]
+ci-shards:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ ROOT }}"
+    steps=$(printf '%s\n' {{ RUST_STEPS }} mobile | grep -vx verify | paste -sd ' ')
+    for g in guidelines/*/; do basename "$g"; done | jq -cnR --arg steps "$steps" '[inputs] as $ids | {
+        rust: [{name: "rust", steps: $steps}, {name: "verify", steps: "verify"}],
+        corpus: ([{name: "combination", run: ("combination " + ($ids | join(" ")))}]
+            + ($ids | map({name: ("guideline " + .), run: ("guideline " + .)})))}'
 
 # Each step's wall-clock + verdict follows its own output, a failed step's included, and lands as one
 # row in the step ledger (.claude/rules/ops.md Step ledger: the record of which steps buy signal); the
@@ -658,8 +679,8 @@ test:
     cd "{{ ROOT }}/rust" || exit 2
     mkdir -p target; log=target/test.log
     # cargo's status lines stay on, uncolored: each `Running` | `Doc-tests` line names the binary
-    # whose `test result` line follows; libtest stays terse.
-    CARGO_TERM_COLOR=never cargo test --workspace --locked --offline --no-fail-fast -- --quiet > "$log" 2>&1; rc=$?
+    # whose `test result` line follows; libtest stays terse. No suite repeats a run from the memo.
+    CKC_MEMO='' CARGO_TERM_COLOR=never cargo test --workspace --locked --offline --no-fail-fast -- --quiet > "$log" 2>&1; rc=$?
     awk '/^ +Running /{n=$NF; gsub(/[()]/, "", n); sub(/.*\//, "", n); sub(/-[0-9a-f]+$/, "", n); print "start", n}
         /^ +Doc-tests /{n="doc:" $2; print "start", n}
         /^test result/{t=$NF; sub(/s$/, "", t); printf "%s %s %s %s %s\n", t, n, $4, $6, $8}' "$log" > "$log.t"
@@ -1089,12 +1110,13 @@ mobile:
 # Corpus chain: `.agent/spec-lint` (spec.md shape, the template's byte copy),
 # `ckc check` (every custody, coverage, lexicon, fixture and release-manifest law),
 # `ckc ui check`, then a fresh compile + queries per guideline must leave
-# guidelines/ byte-identical. CKC_BIN names a prebuilt binary.
+# guidelines/ byte-identical. CKC_BIN names a prebuilt binary. Every run starts: no memo.
 [doc("Run the corpus chain: spec shape, ckc check, ui check, fresh compile + queries.")]
 check:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ ROOT }}"
+    unset CKC_MEMO
     .agent/spec-lint
     echo "spec-lint: ok"
     bin="${CKC_BIN:-}"
@@ -1110,17 +1132,54 @@ check:
 
 # Emission certification (M6, R83/R86): every committed document + query certifies
 # against rust/ckc-spec/src/emit.rs through the upstream APE parser, then the
-# tests/certify battery replays. CKC_BIN names a prebuilt binary (CI artifact).
+# tests/certify battery replays. CKC_BIN names a prebuilt binary (CI artifact). No memo.
 [doc("Certify every committed document and question against the emission spec.")]
 certify:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ ROOT }}"
+    unset CKC_MEMO
     bin="${CKC_BIN:-}"
     if [ -z "$bin" ]; then just build >/dev/null; bin="{{ ROOT }}/rust/target/release/ckc"; fi
     for g in guidelines/*/; do "$bin" certify "$(basename "$g")"; done
     "$bin" certify --cases tests/certify/cases.tsv
     echo "gate: certify ok"
+
+# `check` + `certify` in parts (contract inc): one a guideline + one for all that spans them. Each is
+# a job of ci.yml, which starts every run (CKC_MEMO empty). On a workstation the memo repeats the runs
+# whose inputs are unchanged, so a changed document costs its own runs + its composition's.
+MEMO := env("CKC_MEMO", ROOT / "rust/target/ckc-memo")
+
+[doc("Check, recompile and certify one guideline; runs with unchanged inputs come from the memo.")]
+guideline id:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ ROOT }}"
+    export CKC_MEMO="{{ MEMO }}"
+    id={{ quote(id) }}
+    bin="${CKC_BIN:-}"
+    if [ -z "$bin" ]; then just build >/dev/null; bin="{{ ROOT }}/rust/target/release/ckc"; fi
+    "$bin" check guideline "$id"
+    "$bin" compile "$id"
+    "$bin" queries "$id"
+    git diff --quiet -- guidelines/
+    "$bin" certify "$id"
+    echo "gate: guideline ok"
+
+[doc("Check what spans the guidelines (every id named): laws, archive, pages, fixtures, probes.")]
+combination +ids:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ ROOT }}"
+    export CKC_MEMO="{{ MEMO }}"
+    .agent/spec-lint
+    echo "spec-lint: ok"
+    bin="${CKC_BIN:-}"
+    if [ -z "$bin" ]; then just build >/dev/null; bin="{{ ROOT }}/rust/target/release/ckc"; fi
+    "$bin" check combination {{ ids }}
+    "$bin" ui check
+    "$bin" certify --cases tests/certify/cases.tsv
+    echo "gate: combination ok"
 
 # `ckc release-manifest` digests HEAD's release inputs (guidelines/, the fork, clex, NOTICE, the
 # REFERENCE schema section) without a commit id, so a commit touching them carries its own manifest.

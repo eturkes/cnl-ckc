@@ -20,17 +20,70 @@ concurrency:
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/ci/') }}
 
 jobs:
-  # Rust chain = `just rust`: verusfmt, clippy -D warnings, Verus --no-cheating,
-  # build, trust-audit, tests, cargo-deny, gitleaks, zizmor, ShellCheck, ESLint; then the phone-layout
-  # check (`just mobile`: the pinned headless Chrome, whose libraries the runner image
-  # carries). Tools + toolchain come from the sha256-pinned locks (rust/verus.lock,
-  # rust/tools.lock) via `just tools`; the SWI-backed test harnesses use the pinned
-  # SWI-Prolog source build of `just swipl`, cached on its pin. The container jobs run
-  # its static musl binary (`just build-static`).
-  rust:
-    name: rust
+  # The parts of `just gate` (`just ci-shards`), which the jobs below run side by side, + the static
+  # musl binary (`just build-static`) of the container jobs. Tools + toolchain come from the
+  # sha256-pinned locks (rust/verus.lock, rust/tools.lock) via `just tools`.
+  setup:
+    name: setup
     if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-26.04
+    outputs:
+      rust: ${{ steps.shards.outputs.rust }}
+      corpus: ${{ steps.shards.outputs.corpus }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bootstrap just (rust/tools.lock)
+        uses: $/.github/actions/bootstrap-just
+
+      - name: List the parts of the gate
+        id: shards
+        run: |
+          set -eu
+          shards=$(just ci-shards)
+          for part in rust corpus; do
+            list=$(printf '%s' "$shards" | jq -c ".$part")
+            echo "$part=$list" | tee -a "$GITHUB_OUTPUT"
+          done
+
+      - name: Cache toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .toolchain
+            !.toolchain/dl
+            !.toolchain/swipl-*
+          key: toolchain-${{ runner.os }}-${{ hashFiles('rust/verus.lock', 'rust/tools.lock', 'rust/rust-toolchain.toml', 'tools/eslint/package-lock.json') }}
+
+      - name: Install pinned tools
+        run: just tools
+
+      - name: Build static ckc
+        run: just build-static
+
+      - name: Upload ckc binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ckc
+          path: rust/target/x86_64-unknown-linux-musl/release/ckc
+          retention-days: 1
+
+  # Rust chain = `just rust` + `just mobile` in parts: the proofs (Verus --no-cheating); verusfmt, clippy
+  # -D warnings, build, trust-audit, tests, cargo-deny, gitleaks, zizmor, ShellCheck, ESLint + the
+  # phone-layout check (the pinned headless Chrome, whose libraries the runner image carries). The
+  # SWI-backed test harnesses use the pinned SWI-Prolog source build of `just swipl`, cached on its pin.
+  rust:
+    name: ${{ matrix.shard.name }}
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    needs: setup
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.setup.outputs.rust) }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,31 +138,25 @@ jobs:
       - name: Install SWI-Prolog (just swipl)
         run: just swipl
 
-      - name: Rust gate
-        run: just rust
+      - name: Rust chain part
+        env:
+          STEPS: ${{ matrix.shard.steps }}
+        run: just _timed "$STEPS"
 
-      - name: Phone layout
-        run: just mobile
-
-      - name: Build static ckc
-        run: just build-static
-
-      - name: Upload ckc binary
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ckc
-          path: rust/target/x86_64-unknown-linux-musl/release/ckc
-          retention-days: 1
-
-  # Corpus chain = `just check` over the rust job's static binary inside the pinned
-  # swipl container (the reference runtime): spec-lint, ckc check, ckc ui check, fresh
-  # compile + queries byte-stable. Full history: fork-notice dates + ledger commits
-  # read git log.
-  check:
-    name: check
+  # Corpus chain + emission certification = `just check` + `just certify` in parts (`just ci-shards`):
+  # one job a guideline + one for all that spans them, so a run's length follows the largest guideline,
+  # not their number. Each runs over the setup job's static binary (the swipl image carries no linker)
+  # inside the pinned swipl container (the reference runtime). Full history: fork-notice dates + ledger
+  # commits read git log. `just ci` names every part: a skipped one leaves a run green.
+  corpus:
+    name: ${{ matrix.shard.name }}
     if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
-    needs: rust
+    needs: setup
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.setup.outputs.corpus) }}
     container:
       image: docker.io/library/swipl:10.0.2@sha256:83f308504932364dd1b0a33d927f69ce0df35dfcdaf377308166f8cc41425913
     steps:
@@ -150,54 +197,22 @@ jobs:
           name: ckc
           path: ${{ runner.temp }}/ckc-bin
 
-      - name: Corpus chain
+      # CKC_MEMO is empty: every run starts, none is repeated from another job or commit.
+      - name: Corpus part
+        shell: bash
+        env:
+          CKC_MEMO: ""
+          SHARD: ${{ matrix.shard.run }}
         run: |
           chmod +x "$RUNNER_TEMP/ckc-bin/ckc"
-          CKC_BIN="$RUNNER_TEMP/ckc-bin/ckc" just check
+          read -ra shard <<< "$SHARD"
+          CKC_BIN="$RUNNER_TEMP/ckc-bin/ckc" just "${shard[@]}"
 
       - name: Verify repository cleanliness
         run: |
           set -eu
           git diff --exit-code
           test -z "$(git status --porcelain)"
-
-  # Emission certification (M6, R83) = `just certify` over the rust job's static
-  # binary inside the pinned swipl container (the reference runtime): the swipl image
-  # carries no linker, so the artifact is the seam.
-  certify:
-    name: certify
-    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
-    needs: rust
-    runs-on: ubuntu-26.04
-    container:
-      image: docker.io/library/swipl:10.0.2@sha256:83f308504932364dd1b0a33d927f69ce0df35dfcdaf377308166f8cc41425913
-    steps:
-      - name: Install job tooling
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates curl
-
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Trust workspace
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - name: Bootstrap just (rust/tools.lock)
-        uses: $/.github/actions/bootstrap-just
-
-      - name: Download ckc binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ckc
-          path: ${{ runner.temp }}/ckc-bin
-
-      - name: Certify
-        run: |
-          chmod +x "$RUNNER_TEMP/ckc-bin/ckc"
-          CKC_BIN="$RUNNER_TEMP/ckc-bin/ckc" just certify
 
   # Weekly: RustSec advisories + license/source policy over the committed Cargo.lock, Trivy over
   # the container image digest, RustSec advisories over the Kani installer's Cargo.lock.

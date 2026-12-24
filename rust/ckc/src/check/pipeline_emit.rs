@@ -1,8 +1,9 @@
 use super::common::*;
+use super::front::{Arg, Front, Program};
+use super::memo::Sample;
 use super::{documents, inventories, par, pipeline, process, queries};
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 // The guideline-wide inputs a compile reads beside its ACE text.
 #[derive(Clone, Copy)]
@@ -12,8 +13,7 @@ struct Tables<'a> {
 }
 
 fn certify(
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
     id: &str,
     ace: &Path,
     tables: Tables,
@@ -30,27 +30,15 @@ fn certify(
     let tsha = traw
         .as_ref()
         .map(|t| crate::trust::sha256_hex(t).into_bytes());
-    let mut command = Command::new(swipl);
-    command
-        .args([
-            "-q",
-            "-f",
-            "none",
-            "-F",
-            "none",
-            "-s",
-            "rust/ckc/prolog/drs_dump.pl",
-            "-g",
-            "main",
-            "-t",
-            "halt(9)",
-            "--",
-        ])
-        .arg(stage);
-    if let Some(lexicon) = lexicon {
-        command.arg(lexicon);
-    }
-    let dump = process::bounded(&mut command, &format!("certify {id}"), Some(&input))?;
+    let mut args = vec![Arg::Tree];
+    args.extend(lexicon.map(|p| Arg::File(p.to_owned())));
+    let dump = front.bounded(
+        Program::Dump,
+        &args,
+        &input,
+        &format!("certify {id}"),
+        Sample::First,
+    )?;
     if dump.rc != 0 {
         return Err(dump.relay());
     }
@@ -124,17 +112,16 @@ pub(super) fn compile(gid: &str) -> Result {
     }
     let swipl = process::swipl()?;
     let scratch = process::Scratch::new()?;
-    let stage = process::stage(&scratch, &swipl)?;
+    let front = Front::open(&scratch, swipl)?;
     let new = scratch.0.join("pl-new");
     mkdir(&new)?;
     let pairs = par::map(&g.docids, |id| {
-        let bytes = documents::compile(&swipl, &stage, &g, id, false)?;
+        let bytes = documents::compile(&front, &g, id, false, Sample::First)?;
         let target = new.join(format!("{id}.pl"));
         process::write(&target, &bytes)?;
         documents::load(&target)?;
         let payload = certify(
-            &swipl,
-            &stage,
+            &front,
             id,
             &g.ace(id),
             Tables {
@@ -188,7 +175,7 @@ pub(super) fn queries(gid: &str) -> Result {
     let vocabulary = inventories::collect(&path)?.vocabulary;
     let swipl = process::swipl()?;
     let scratch = process::Scratch::new()?;
-    let stage = process::stage(&scratch, &swipl)?;
+    let front = Front::open(&scratch, swipl)?;
     let manifest = scratch.0.join("queries-manifest");
     queries::manifest(&manifest, &path.join("pl"))?;
     for name in ["pl", "answers", "traces"] {
@@ -197,16 +184,15 @@ pub(super) fn queries(gid: &str) -> Result {
     par::map(&ids, |id| {
         let ace = root.join(format!("{id}.ace"));
         let bytes = queries::question(
-            &swipl,
-            &stage,
+            &front,
             id,
             &ace,
             lexicon.as_deref(),
             vocabulary.as_deref(),
+            Sample::First,
         )?;
         certify(
-            &swipl,
-            &stage,
+            &front,
             id,
             &ace,
             Tables {
@@ -218,10 +204,10 @@ pub(super) fn queries(gid: &str) -> Result {
         )?;
         let pl = scratch.0.join("pl").join(format!("{id}.pl"));
         process::write(&pl, &bytes)?;
-        let answer = queries::answer(id, &manifest, &pl)?;
+        let answer = queries::answer(id, &manifest, &pl, Sample::First)?;
         let answers = scratch.0.join("answers").join(format!("{id}.pl"));
         process::write(&answers, &answer)?;
-        let trace = queries::trace(id, &manifest, &pl, &answers)?;
+        let trace = queries::trace(id, &manifest, &pl, &answers, Sample::First)?;
         let traces = scratch.0.join("traces").join(format!("{id}.pl"));
         process::write(&traces, &trace)?;
         queries::inspect_trace(id, &manifest, &pl, &answers, &traces)

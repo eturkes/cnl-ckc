@@ -1,29 +1,32 @@
 use super::common::*;
+use super::front::{Arg, Front, Program};
+use super::memo::Sample;
 use super::{inventories::Guideline, par, process, queries, text};
 use std::path::{Path, PathBuf};
 pub(super) fn compile(
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
     g: &Guideline,
     id: &str,
     proof: bool,
+    sample: Sample,
 ) -> Result<Vec<u8>> {
     let bytes = read(&g.ace(id), "guideline")?;
     // c1 D5: `<tree> <docid> <vocabulary|-> <ulex|-> [proof]`.
-    let dash = |p: &Option<PathBuf>| p.as_deref().map_or("-".to_owned(), show);
-    let mut tail = vec![
-        show(stage),
-        id.to_owned(),
-        dash(&g.vocabulary),
-        dash(&g.lexicon),
+    let mut args = vec![
+        Arg::Tree,
+        Arg::word(id),
+        Arg::slot(g.vocabulary.as_deref()),
+        Arg::slot(g.lexicon.as_deref()),
     ];
     if proof {
-        tail.push("proof".to_owned());
+        args.push(Arg::word("proof"));
     }
-    let out = process::bounded(
-        &mut process::compiler(swipl, stage, &tail),
+    let out = front.bounded(
+        Program::Compiler,
+        &args,
+        &bytes,
         &format!("compile {id}"),
-        Some(&bytes),
+        sample,
     )?;
     if out.rc != 0 {
         return Err(out.relay());
@@ -88,6 +91,7 @@ pub(super) fn aggregate(mode: &str, path: &Path, count: usize) -> Result<String>
         COMPOSITION_WALL_S,
         "swipl-timeout",
         &format!("{mode} exceeded {COMPOSITION_WALL_S}s wall clock"),
+        Sample::First,
     )?;
     if out.rc != 0 {
         return Err(out.relay());
@@ -116,14 +120,13 @@ pub(super) fn aggregate(mode: &str, path: &Path, count: usize) -> Result<String>
 }
 // One document's checks, in order; its proof payload lands in `payload_dir`.
 fn document(
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
     g: &Guideline,
     payload_dir: &Path,
     id: &str,
 ) -> Result<(PathBuf, PathBuf)> {
-    let first = compile(swipl, stage, g, id, false)?;
-    let second = compile(swipl, stage, g, id, false)?;
+    let first = compile(front, g, id, false, Sample::First)?;
+    let second = compile(front, g, id, false, Sample::Second)?;
     if first != second {
         return Err(violation(
             "determinism",
@@ -140,8 +143,8 @@ fn document(
             ),
         ));
     }
-    let first = compile(swipl, stage, g, id, true)?;
-    let second = compile(swipl, stage, g, id, true)?;
+    let first = compile(front, g, id, true, Sample::First)?;
+    let second = compile(front, g, id, true, Sample::Second)?;
     if first != second {
         return Err(violation(
             "determinism",
@@ -153,17 +156,12 @@ fn document(
     load(&committed)?;
     Ok((committed, payload))
 }
-pub(super) fn check(
-    scratch: &process::Scratch,
-    swipl: &Path,
-    stage: &Path,
-    g: &Guideline,
-) -> Result {
+pub(super) fn check(scratch: &process::Scratch, front: &Front, g: &Guideline) -> Result {
     let payload_dir = scratch.0.join("payloads");
     if !payload_dir.is_dir() {
         std::fs::create_dir(&payload_dir).map_err(|e| fail("scratch", e.to_string()))?;
     }
-    let pairs = par::map(&g.docids, |id| document(swipl, stage, g, &payload_dir, id))?;
+    let pairs = par::map(&g.docids, |id| document(front, g, &payload_dir, id))?;
     let manifest_ids: Vec<String> = pairs
         .iter()
         .map(|(p, _)| name(p).strip_suffix(".pl").unwrap_or("").to_owned())
@@ -201,8 +199,7 @@ pub(super) fn check(
     );
     let counts = queries::validate(
         scratch,
-        swipl,
-        stage,
+        front,
         &g.path,
         g.lexicon.as_deref(),
         g.vocabulary.as_deref(),

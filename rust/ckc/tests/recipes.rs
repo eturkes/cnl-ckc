@@ -2637,39 +2637,224 @@ fn ledger_import_is_idempotent() {
     );
 }
 
-// CI runs every chain `just gate` runs (.agent/law/late.md `Gate`): each component
-// of the gate recipe has a `just <recipe>` step in ci.yml (RUST_STEPS = `just rust`).
-fn ci_gaps(justfile: &str, ci: &str) -> Vec<String> {
-    let gate = justfile
+// CI runs the gate in parts (contract inc D7 + D8): `just ci-shards` names them, ci.yml starts a job
+// for each. The parts' steps = the gate's; the corpus parts start the `ckc` commands of `check` +
+// `certify`, where `ckc check` stands for its parts.
+struct Parts {
+    steps: Vec<String>,
+    commands: Vec<String>,
+}
+// The gate's own list + the commands of its two corpus recipes, then the same of the parts.
+fn gate_and_parts(s: &Scratch, case: &str, text: &str) -> (Parts, Parts) {
+    let fx = Fixture::new(s, case, text);
+    put_exec(
+        &fx.mock.join("ckc"),
+        "#!/usr/bin/env bash\necho \"$* memo=${CKC_MEMO-unset}\" >> \"$MOCK_DATA/ckc.log\"\n",
+    );
+    put_exec(&fx.root.join(".agent/spec-lint"), "#!/usr/bin/env bash\n");
+    for id in ["alpha", "beta"] {
+        put(&fx.root.join(format!("guidelines/{id}/ace/doc.ace")), "x");
+    }
+    fx.git(&["init", "-q"]);
+    let start = |recipe: &str, args: &[&str], memo: Option<&str>| {
+        fs::remove_file(fx.data.join("ckc.log")).ok();
+        let mut command = fx.command(&just());
+        command
+            .arg("--justfile")
+            .arg(fx.root.join("justfile"))
+            .arg(recipe)
+            .args(args);
+        if let Some(memo) = memo {
+            command.env("CKC_MEMO", memo);
+        }
+        let out = command.output().unwrap();
+        assert!(out.status.success(), "{case} {recipe}: {}", show(&out));
+        (
+            String::from_utf8(out.stdout).unwrap(),
+            fs::read_to_string(fx.data.join("ckc.log")).unwrap_or_default(),
+        )
+    };
+    let steps = text
+        .lines()
+        .find_map(|l| l.strip_prefix("RUST_STEPS := \"")?.strip_suffix('"'))
+        .expect("RUST_STEPS shape");
+    let gate = text
         .lines()
         .find_map(|l| l.strip_prefix("gate: (_timed RUST_STEPS + \""))
         .and_then(|l| l.strip_suffix("\")"))
         .expect("gate recipe shape");
-    std::iter::once("rust")
+    let (corpus, rust): (Vec<_>, Vec<_>) = steps
+        .split_whitespace()
         .chain(gate.split_whitespace())
-        .filter(|step| {
-            !ci.lines().any(|l| {
-                l.split_whitespace()
-                    .collect::<Vec<_>>()
-                    .windows(2)
-                    .any(|w| w[0] == "just" && w[1] == *step)
-            })
-        })
         .map(str::to_owned)
-        .collect()
+        .partition(|step| ["check", "certify"].contains(&step.as_str()));
+    assert_eq!(corpus, ["check", "certify"]);
+    // The gate repeats no run, whatever its caller exports.
+    let mut whole = String::new();
+    for recipe in ["check", "certify"] {
+        whole += &start(recipe, &[], Some("/elsewhere")).1;
+    }
+    let mut commands: Vec<String> = whole
+        .lines()
+        .flat_map(|l| match l {
+            "check memo=unset" => vec![
+                "check combination alpha beta".to_owned(),
+                "check guideline alpha".to_owned(),
+                "check guideline beta".to_owned(),
+            ],
+            other => vec![other.replace(" memo=unset", "")],
+        })
+        .collect();
+    let field = |json: &str, query: &str| {
+        put(&fx.data.join("shards.json"), json);
+        let out = Command::new("jq")
+            .args(["-r", query])
+            .arg(fx.data.join("shards.json"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", show(&out));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let (shards, _) = start("ci-shards", &[], None);
+    let mut parts = Parts {
+        steps: field(&shards, ".rust[].steps")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+        commands: vec![],
+    };
+    for run in field(&shards, ".corpus[].run").lines() {
+        let words: Vec<&str> = run.split_whitespace().collect();
+        // ci.yml empties the memo; a workstation's default sits in the build directory.
+        let (_, cold) = start(words[0], &words[1..], Some(""));
+        let (_, own) = start(words[0], &words[1..], None);
+        let default = format!(" memo={}", fx.root.join("rust/target/ckc-memo").display());
+        assert_eq!(own, cold.replace(" memo=", &default), "{case} {run}");
+        parts
+            .commands
+            .extend(cold.lines().map(|l| l.replace(" memo=", "")));
+    }
+    let mut gate = Parts {
+        steps: rust,
+        commands: vec![],
+    };
+    commands.sort();
+    parts.commands.sort();
+    parts.steps.sort();
+    gate.steps.sort();
+    gate.commands = commands;
+    (gate, parts)
 }
 
 #[test]
-fn ci_runs_every_gate_chain() {
+fn ci_parts_run_what_the_gate_runs() {
     let text = justfile();
+    let s = scratch("ci-parts");
+    let (gate, parts) = gate_and_parts(&s, "control", &text);
+    assert_eq!(gate.steps, parts.steps);
+    assert_eq!(gate.commands, parts.commands);
+    assert!(gate.commands.contains(&"certify beta".to_owned()));
+    for (case, from, to) in [
+        (
+            "guideline",
+            "    for g in guidelines/*/; do basename",
+            "    for g in guidelines/a*/; do basename",
+        ),
+        ("certifier", "    \"$bin\" certify \"$id\"\n", ""),
+        (
+            "pages",
+            "    \"$bin\" check combination {{ ids }}\n    \"$bin\" ui check\n",
+            "    \"$bin\" check combination {{ ids }}\n",
+        ),
+        ("step", "grep -vx verify", "grep -vxE 'verify|deny'"),
+    ] {
+        let (gate, parts) = gate_and_parts(&s, case, &plant(&text, &[(from, to)]));
+        assert!(
+            gate.steps != parts.steps || gate.commands != parts.commands,
+            "a CI part without its {case} slipped through"
+        );
+    }
+}
+
+// What ci.yml leaves out of the parts: each job takes its list from `ci-shards`, starts the part it
+// is given, repeats no run from a memo + fails with it.
+fn ci_gaps(ci: &str) -> Vec<String> {
+    let job = |id: &str| {
+        let from = ci.find(&format!("\n  {id}:\n")).map_or(ci.len(), |i| i + 1);
+        let rest = &ci[from..];
+        let end = rest
+            .match_indices("\n  ")
+            .map(|(i, _)| i + 1)
+            .find(|&i| i > 1 && !rest[i + 2..].starts_with([' ', '#']))
+            .unwrap_or(rest.len());
+        rest[..end]
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let wanted = [
+        ("setup", "shards=$(just ci-shards)"),
+        ("setup", "rust: ${{ steps.shards.outputs.rust }}"),
+        ("setup", "corpus: ${{ steps.shards.outputs.corpus }}"),
+        ("rust", "shard: ${{ fromJSON(needs.setup.outputs.rust) }}"),
+        ("rust", "name: ${{ matrix.shard.name }}"),
+        ("rust", "STEPS: ${{ matrix.shard.steps }}"),
+        ("rust", "run: just _timed \"$STEPS\""),
+        (
+            "corpus",
+            "shard: ${{ fromJSON(needs.setup.outputs.corpus) }}",
+        ),
+        ("corpus", "name: ${{ matrix.shard.name }}"),
+        ("corpus", "SHARD: ${{ matrix.shard.run }}"),
+        ("corpus", "just \"${shard[@]}\""),
+        ("corpus", "CKC_MEMO: \"\""),
+        ("corpus", "fetch-depth: 0"),
+        ("corpus", "git status --porcelain"),
+        (
+            "corpus",
+            "da2cb6ad175bc966de5e79c6e16777f8a98b610c2424a894132df2815be50677",
+        ),
+    ];
+    let mut out: Vec<String> = wanted
+        .iter()
+        .filter(|(id, text)| !job(id).contains(text))
+        .map(|(id, text)| format!("{id}: {text}"))
+        .collect();
+    for id in ["setup", "rust", "corpus"] {
+        for tolerated in ["continue-on-error", "exclude:", "|| true"] {
+            if job(id).contains(tolerated) {
+                out.push(format!("{id}: {tolerated}"));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn ci_starts_every_part() {
     let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).unwrap();
-    assert_eq!(ci_gaps(&text, &ci), Vec::<String>::new());
-    let planted = ci.replace("just mobile", "just build");
-    assert_eq!(
-        ci_gaps(&text, &planted),
-        ["mobile"],
-        "a dropped CI chain slipped through"
-    );
+    assert_eq!(ci_gaps(&ci), Vec::<String>::new());
+    for (from, to, gap) in [
+        (
+            "just _timed \"$STEPS\"",
+            "just build",
+            "rust: run: just _timed \"$STEPS\"",
+        ),
+        ("CKC_MEMO: \"\"", "OTHER: \"\"", "corpus: CKC_MEMO: \"\""),
+        (
+            "      matrix:\n        shard: ${{ fromJSON(needs.setup.outputs.corpus) }}\n",
+            "      matrix:\n        shard: ${{ fromJSON(needs.setup.outputs.corpus) }}\n    continue-on-error: true\n",
+            "corpus: continue-on-error",
+        ),
+    ] {
+        assert_eq!(ci.matches(from).count(), 1, "{from}");
+        assert_eq!(
+            ci_gaps(&ci.replace(from, to)),
+            [gap],
+            "{gap} slipped through"
+        );
+    }
 }
 
 // Mock gh for `just ci`: run 4242, its record state.json; the first read of the jobs answers
@@ -2727,22 +2912,27 @@ fn ci_waits_for_every_job_end_before_its_timings() {
             r#"{{"name":"{name}","status":"{status}","conclusion":"{conclusion}","startedAt":"2026-10-27T10:00:00Z","completedAt":"{end}"}}"#
         )
     };
-    let jobs = |check_done: bool| {
+    let jobs = |combination_done: bool| {
         format!(
-            r#"{{"jobs":[{},{},{},{{"name":"kani","status":"completed","conclusion":"skipped","startedAt":"0001-01-01T00:00:00Z","completedAt":"0001-01-01T00:00:00Z"}}]}}"#,
+            r#"{{"jobs":[{},{},{},{},{{"name":"kani","status":"completed","conclusion":"skipped","startedAt":"0001-01-01T00:00:00Z","completedAt":"0001-01-01T00:00:00Z"}}]}}"#,
+            job("setup", true, 40),
             job("rust", true, 60),
-            job("check", check_done, 120),
-            job("certify", true, 30)
+            job("combination", combination_done, 120),
+            job("guideline fx", true, 30)
         )
     };
-    // `ends` = the check job records its end after the first read (else never); `refused` = the
-    // first + last of the calls that GitHub refuses; `watch` = how each watch ends (GH_CI).
-    let watched = |name: &str, justfile: &str, ends: bool, refused: (u32, u32), watch: &str| {
+    // `last` = the jobs as each read after the first one sees them; `refused` = the first + last of
+    // the calls that GitHub refuses; `watch` = how each watch ends (GH_CI).
+    let watched = |name: &str, justfile: &str, last: &str, refused: (u32, u32), watch: &str| {
         let fx = Fixture::new(&s, name, justfile);
         put_exec(&fx.mock.join("gh"), GH_CI);
         put_exec(&fx.mock.join("sleep"), "#!/usr/bin/env bash\n");
+        put_exec(
+            &fx.mock.join("just"),
+            "#!/usr/bin/env bash\n[ \"$*\" = ci-shards ] || exit 96\necho '{\"rust\":[{\"name\":\"rust\"}],\"corpus\":[{\"name\":\"combination\"},{\"name\":\"guideline fx\"}]}'\n",
+        );
         put(&fx.data.join("jobs-early.json"), jobs(false));
-        put(&fx.data.join("jobs.json"), jobs(ends));
+        put(&fx.data.join("jobs.json"), last);
         put(
             &fx.data.join("state.json"),
             r#"{"status":"in_progress","conclusion":""}"#,
@@ -2765,7 +2955,7 @@ fn ci_waits_for_every_job_end_before_its_timings() {
         (out, fx)
     };
     let case = |name: &str, justfile: &str, ends: bool, refused: (u32, u32)| {
-        watched(name, justfile, ends, refused, "")
+        watched(name, justfile, &jobs(ends), refused, "")
     };
     let (out, fx) = case("control", &text, true, (0, 0));
     assert_eq!(out.status.code(), Some(0), "control: {}", show(&out));
@@ -2774,9 +2964,10 @@ fn ci_waits_for_every_job_end_before_its_timings() {
     assert_eq!(
         times,
         [
+            "time: setup success 40 s",
             "time: rust success 60 s",
-            "time: check success 120 s",
-            "time: certify success 30 s"
+            "time: combination success 120 s",
+            "time: guideline fx success 30 s"
         ],
         "control: {}",
         show(&out)
@@ -2788,16 +2979,17 @@ fn ci_waits_for_every_job_end_before_its_timings() {
     );
     // One step-ledger row per graded job (skipped kani none), on the pushed tree.
     let tree = fx.git(&["rev-parse", "HEAD^{tree}"]).trim().to_owned();
-    let jobs: Vec<String> = ledger_rows(&fx)
+    let rows: Vec<String> = ledger_rows(&fx)
         .iter()
         .map(|r| format!("{} {} {} {} {}", r[1] == tree, r[2], r[3], r[4], r[5]))
         .collect();
     assert_eq!(
-        jobs,
+        rows,
         [
+            "true ci:setup 40 ok -",
             "true ci:rust 60 ok -",
-            "true ci:check 120 ok -",
-            "true ci:certify 30 ok -"
+            "true ci:combination 120 ok -",
+            "true ci:guideline fx 30 ok -"
         ],
         "control: {}",
         show(&out)
@@ -2878,7 +3070,7 @@ fn ci_waits_for_every_job_end_before_its_timings() {
     for (watch, rc) in [("early\nearly\n", 0), ("fails\n", 0), ("red\n", 1)] {
         let kind = watch.lines().next().unwrap();
         let ended = |name: &str, justfile: &str| {
-            let (out, fx) = watched(name, justfile, true, (0, 0), watch);
+            let (out, fx) = watched(name, justfile, &jobs(true), (0, 0), watch);
             let state = fs::read_to_string(fx.data.join("state.json")).unwrap();
             (out.status.code(), state.contains("completed"), show(&out))
         };
@@ -2890,6 +3082,32 @@ fn ci_waits_for_every_job_end_before_its_timings() {
             (Some(rc), true),
             "{kind} slipped through: {out}"
         );
+    }
+    // A run is green with a part skipped or missing: the recipe names the part + fails.
+    let names = &text[text.find("    while read -r name; do\n").unwrap()
+        ..text
+            .find("    if [ \"$rc\" -ne 0 ]; then\n        gh run view")
+            .unwrap()];
+    let unnamed = plant(&text, &[(names, "")]);
+    let full = jobs(true);
+    let part = job("guideline fx", true, 30);
+    let skipped = part.replace("success", "skipped");
+    for (kind, last) in [
+        ("skipped", full.replace(&part, &skipped)),
+        ("missing", full.replace(&format!("{part},"), "")),
+        ("renamed", full.replace("guideline fx", "guideline other")),
+    ] {
+        assert_ne!(last, full, "{kind}");
+        let (out, _) = watched(&format!("part-{kind}"), &text, &last, (0, 0), "");
+        assert_eq!(out.status.code(), Some(1), "{kind}: {}", show(&out));
+        assert!(
+            String::from_utf8_lossy(&out.stderr)
+                .contains("ci: run 4242: 0 green jobs named \"guideline fx\", 1 expected"),
+            "{kind}: {}",
+            show(&out)
+        );
+        let (out, _) = watched(&format!("planted-part-{kind}"), &unnamed, &last, (0, 0), "");
+        assert_eq!(out.status.code(), Some(0), "{kind}: {}", show(&out));
     }
     // A job that never records its end: the bounded re-read gives up with rc 2.
     let (out, _) = case("never", &text, false, (0, 0));
@@ -2927,7 +3145,10 @@ fn unbootstrapped_jobs(ci: &str, action: &str) -> Vec<String> {
             .split_whitespace()
             .collect::<Vec<_>>()
             .windows(2)
-            .any(|w| w[0] == "just" && w[1].starts_with(|c: char| c.is_ascii_lowercase()));
+            .any(|w| {
+                w[0] == "just"
+                    && w[1].starts_with(|c: char| c.is_ascii_lowercase() || ['"', '_'].contains(&c))
+            });
         if calls && !*booted && !*reported {
             *reported = true;
             out.push(id.clone());
@@ -2942,13 +3163,13 @@ fn ci_jobs_bootstrap_the_pinned_just() {
     let action =
         fs::read_to_string(root().join(".github/actions/bootstrap-just/action.yml")).unwrap();
     assert_eq!(unbootstrapped_jobs(&ci, &action), Vec::<String>::new());
-    let at = ci.find("  certify:\n").expect("certify job");
+    let at = ci.find("  corpus:\n").expect("corpus job");
     let step = "        uses: $/.github/actions/bootstrap-just\n";
-    let cut = at + ci[at..].find(step).expect("certify bootstrap step");
+    let cut = at + ci[at..].find(step).expect("corpus bootstrap step");
     let planted = format!("{}{}", &ci[..cut], &ci[cut + step.len()..]);
     assert_eq!(
         unbootstrapped_jobs(&planted, &action),
-        ["certify"],
+        ["corpus"],
         "a job without the pinned just slipped through"
     );
     let unverified = action.replace("sha256sum -c", "true");

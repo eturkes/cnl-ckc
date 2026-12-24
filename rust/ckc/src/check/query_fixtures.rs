@@ -1,4 +1,6 @@
 use super::common::*;
+use super::front::Front;
+use super::memo::Sample;
 use super::{par, process, queries};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -126,12 +128,11 @@ fn case_result(
     gid: &Path,
     is_red: bool,
     scratch: &process::Scratch,
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
 ) -> Result {
     let n = name(case);
     let pin = if is_red { "expect" } else { "golden" };
-    let (rc, stdout, stderr) = match queries::fixture(scratch, swipl, stage, gid) {
+    let (rc, stdout, stderr) = match queries::fixture(scratch, front, gid) {
         Ok(bytes) => (0, bytes, Vec::new()),
         Err(e) => (e.rc, e.out, e.err),
     };
@@ -194,9 +195,9 @@ fn golden(
         }
         let expected = read(&p, "queries-fixtures")?;
         let bytes = if lane == "answers-golden" {
-            queries::answer(id, manifest, &pl)?
+            queries::answer(id, manifest, &pl, Sample::First)?
         } else {
-            queries::trace(id, manifest, &pl, &answers)?
+            queries::trace(id, manifest, &pl, &answers, Sample::First)?
         };
         if bytes != expected {
             let kind = if lane == "answers-golden" {
@@ -266,6 +267,7 @@ fn rejects(
             &root.join(format!("{id}.answers")),
             "queries-fixtures",
             &format!("wall_clock for trace-reject: {n}/{id}"),
+            Sample::Fresh,
         )?;
         if out.rc != 2 {
             return Err(violation(
@@ -313,6 +315,7 @@ fn nonfinite(scratch: &process::Scratch) -> Result {
         &answers,
         "trace-nonfinite",
         "wall_clock for non-finite float probe",
+        Sample::Fresh,
     )?;
     if out.rc != 2 {
         return Err(violation(
@@ -339,8 +342,7 @@ fn fixture_case(
     case: &Path,
     color: &str,
     scratch: &process::Scratch,
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
 ) -> Result<(String, Vec<String>)> {
     let mut pins = vec![];
     let n = name(case);
@@ -423,8 +425,7 @@ fn fixture_case(
         gid,
         expect,
         &process::Scratch::new_in(&scratch.0)?,
-        swipl,
-        stage,
+        front,
     )?;
     let manifest = scratch
         .0
@@ -445,7 +446,7 @@ fn fixture_case(
     }
     Ok((n, pins))
 }
-pub(super) fn check(scratch: &process::Scratch, swipl: &Path, stage: &Path) -> Result {
+pub(super) fn check(scratch: &process::Scratch, front: &Front) -> Result {
     let root = Path::new("tests/queries");
     if root.is_symlink() {
         return Err(violation("queries-fixtures", "is a symlink: tests/queries"));
@@ -479,9 +480,7 @@ pub(super) fn check(scratch: &process::Scratch, swipl: &Path, stage: &Path) -> R
             ));
         }
         let cases = entries(&path, "queries-fixtures")?;
-        for (n, case_pins) in par::map(&cases, |case| {
-            fixture_case(case, color, scratch, swipl, stage)
-        })? {
+        for (n, case_pins) in par::map(&cases, |case| fixture_case(case, color, scratch, front))? {
             if color == "red" {
                 red.push(n);
             } else {

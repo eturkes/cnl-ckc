@@ -1,48 +1,51 @@
 use super::common::*;
-use super::{inventories::RedProbe, process};
+use super::front::{Arg, Front, Program};
+use super::inventories::RedProbe;
+use super::memo::Sample;
 use std::path::Path;
 // c1 D5 + D11: argv = `[question] <tree> <id> <vocabulary|-> <ulex|->` from the
 // `<probe>.vocabulary.tsv` + `<probe>.ulex` sidecars (`<stem>--query-…` = question
 // mode); a `<probe>.argv` sidecar names the whole tail (`@TREE@`, `@ID@`, `@TABLE@`,
 // `@ULEX@` = the stage, the id and the sidecar paths) so every argv shape is pinnable.
-pub(super) fn tail(stage: &Path, probe: &Path, id: &str) -> Result<Vec<String>> {
+pub(super) fn args(probe: &Path, id: &str) -> Result<Vec<Arg>> {
     let table = probe.with_extension("vocabulary.tsv");
     let forced = probe.with_extension("argv");
     let lexicon = probe.with_extension("ulex");
-    let file_or_dash = |p: &Path| if p.is_file() { show(p) } else { "-".to_owned() };
     if forced.is_file() {
         return Ok(text(&forced, "red-probe")?
             .split_whitespace()
             .map(|t| match t {
-                "@TREE@" => show(stage),
-                "@ID@" => id.to_owned(),
-                "@TABLE@" => show(&table),
-                "@ULEX@" => show(&lexicon),
-                other => other.to_owned(),
+                "@TREE@" => Arg::Tree,
+                "@ID@" => Arg::word(id),
+                "@TABLE@" => Arg::File(table.clone()),
+                "@ULEX@" => Arg::File(lexicon.clone()),
+                other => Arg::word(other),
             })
             .collect());
     }
-    let mut tail = if name(probe).contains("--query-") {
-        vec!["question".to_owned()]
+    let mut args = if name(probe).contains("--query-") {
+        vec![Arg::word("question")]
     } else {
         vec![]
     };
-    tail.extend([
-        show(stage),
-        id.to_owned(),
-        file_or_dash(&table),
-        file_or_dash(&lexicon),
+    args.extend([
+        Arg::Tree,
+        Arg::word(id),
+        Arg::slot(table.is_file().then_some(&*table)),
+        Arg::slot(lexicon.is_file().then_some(&*lexicon)),
     ]);
-    Ok(tail)
+    Ok(args)
 }
-pub(super) fn run(swipl: &Path, stage: &Path, probe: &RedProbe) -> Result {
+pub(super) fn run(front: &Front, probe: &RedProbe) -> Result {
     let n = name(&probe.path);
     let input = read(&probe.path, "red-probe")?;
-    let tail = tail(stage, &probe.path, "red-probe")?;
-    let out = process::bounded(
-        &mut process::compiler(swipl, stage, &tail),
+    let args = args(&probe.path, "red-probe")?;
+    let out = front.bounded(
+        Program::Compiler,
+        &args,
+        &input,
         &format!("red-probe {n}"),
-        Some(&input),
+        Sample::Fresh,
     )?;
     if out.rc != probe.rc {
         return Err(violation(

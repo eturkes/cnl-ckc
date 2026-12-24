@@ -1,4 +1,6 @@
 use super::common::*;
+use super::front::{Arg, Front, Program};
+use super::memo::{self, Memo, Sample};
 use super::{par, process, text};
 use std::path::Path;
 use std::process::Command;
@@ -40,12 +42,17 @@ pub(super) fn kernel(
     seconds: u64,
     category: &str,
     timeout: &str,
+    sample: Sample,
 ) -> Result<process::Output> {
     // A child enters the public v1 binding; the parent retains the legacy wall.
     let executable = std::env::current_exe().map_err(|e| fail("subprocess", e.to_string()))?;
     let mut cmd = Command::new(executable);
     cmd.args(["v1", mode]).args(paths);
-    let (timed, result) = process::walled(&mut cmd, None, Duration::from_secs(seconds))?;
+    let memo = Memo::open()?;
+    let key = || memo::manifest_key(mode, paths.first()?, &paths[1..]);
+    let (timed, result) = memo::through(memo.as_ref(), key, sample, || {
+        process::walled(&mut cmd, None, Duration::from_secs(seconds))
+    })?;
     if timed {
         return Err(if category == "swipl-timeout" {
             fail(category, timeout)
@@ -80,34 +87,30 @@ fn artifact(out: process::Output, kind: &str, id: &str) -> Result<Vec<u8>> {
     Ok(out.out)
 }
 pub(super) fn question(
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
     id: &str,
     ace: &Path,
     lexicon: Option<&Path>,
     vocabulary: Option<&Path>,
+    sample: Sample,
 ) -> Result<Vec<u8>> {
     let input = read(ace, "queries")?;
     // c1 D5: `question <tree> <qid> <vocabulary|-> <ulex|->`.
-    let dash = |p: Option<&Path>| p.map_or("-".to_owned(), show);
-    let tail = vec![
-        "question".to_owned(),
-        show(stage),
-        id.to_owned(),
-        dash(vocabulary),
-        dash(lexicon),
+    let args = [
+        Arg::word("question"),
+        Arg::Tree,
+        Arg::word(id),
+        Arg::slot(vocabulary),
+        Arg::slot(lexicon),
     ];
-    let (timed, out) = process::walled(
-        &mut process::compiler(swipl, stage, &tail),
-        Some(&input),
-        Duration::from_secs(30),
-    )?;
+    let wall = Duration::from_secs(30);
+    let (timed, out) = front.walled(Program::Compiler, &args, &input, wall, sample)?;
     if timed {
         return Err(violation("queries", format!("wall_clock for qid: {id}")));
     }
     artifact(out, "compiler", id)
 }
-pub(super) fn answer(id: &str, manifest: &Path, query: &Path) -> Result<Vec<u8>> {
+pub(super) fn answer(id: &str, manifest: &Path, query: &Path, sample: Sample) -> Result<Vec<u8>> {
     artifact(
         kernel(
             "answer",
@@ -115,6 +118,7 @@ pub(super) fn answer(id: &str, manifest: &Path, query: &Path) -> Result<Vec<u8>>
             30,
             "queries",
             &format!("wall_clock for qid: {id}"),
+            sample,
         )?,
         "answer",
         id,
@@ -126,6 +130,7 @@ pub(super) fn trace_raw(
     answers: &Path,
     timeout_category: &str,
     timeout_detail: &str,
+    sample: Sample,
 ) -> Result<process::Output> {
     kernel(
         "trace",
@@ -133,9 +138,16 @@ pub(super) fn trace_raw(
         30,
         timeout_category,
         timeout_detail,
+        sample,
     )
 }
-pub(super) fn trace(id: &str, manifest: &Path, query: &Path, answers: &Path) -> Result<Vec<u8>> {
+pub(super) fn trace(
+    id: &str,
+    manifest: &Path,
+    query: &Path,
+    answers: &Path,
+    sample: Sample,
+) -> Result<Vec<u8>> {
     artifact(
         trace_raw(
             manifest,
@@ -143,6 +155,7 @@ pub(super) fn trace(id: &str, manifest: &Path, query: &Path, answers: &Path) -> 
             answers,
             "queries",
             &format!("wall_clock for qid: {id}"),
+            sample,
         )?,
         "trace",
         id,
@@ -189,6 +202,7 @@ pub(super) fn inspect_trace(
         30,
         "queries",
         &format!("wall_clock for qid: {id}"),
+        Sample::First,
     )?;
     if out.rc != 0 && out.out.is_empty() {
         let error = match (out.rc, out.err.as_slice()) {
@@ -317,8 +331,7 @@ fn answer_result(bytes: &[u8]) -> String {
 }
 // One question's checks, in order: (yes/no question, trace node count).
 fn question_checks(
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
     root: &Path,
     mpath: &Path,
     id: &str,
@@ -326,8 +339,9 @@ fn question_checks(
     vocabulary: Option<&Path>,
 ) -> Result<(bool, usize)> {
     let ace = root.join(format!("{id}.ace"));
-    let first = question(swipl, stage, id, &ace, lexicon, vocabulary)?;
-    let second = question(swipl, stage, id, &ace, lexicon, vocabulary)?;
+    let compile = |sample| question(front, id, &ace, lexicon, vocabulary, sample);
+    let first = compile(Sample::First)?;
+    let second = compile(Sample::Second)?;
     if first != second {
         return Err(violation(
             "determinism",
@@ -344,8 +358,8 @@ fn question_checks(
             ),
         ));
     }
-    let first_answer = answer(id, mpath, &pl)?;
-    let second_answer = answer(id, mpath, &pl)?;
+    let first_answer = answer(id, mpath, &pl, Sample::First)?;
+    let second_answer = answer(id, mpath, &pl, Sample::Second)?;
     if first_answer != second_answer {
         return Err(violation(
             "determinism",
@@ -384,8 +398,8 @@ fn question_checks(
         ));
     }
     let yesno = lines[3].ends_with("answers([])).");
-    let first_trace = trace(id, mpath, &pl, &answers)?;
-    let second_trace = trace(id, mpath, &pl, &answers)?;
+    let first_trace = trace(id, mpath, &pl, &answers, Sample::First)?;
+    let second_trace = trace(id, mpath, &pl, &answers, Sample::Second)?;
     if first_trace != second_trace {
         return Err(violation(
             "determinism",
@@ -407,8 +421,7 @@ fn question_checks(
 }
 pub(super) fn validate(
     scratch: &process::Scratch,
-    swipl: &Path,
-    stage: &Path,
+    front: &Front,
     gid: &Path,
     lexicon: Option<&Path>,
     vocabulary: Option<&Path>,
@@ -441,7 +454,7 @@ pub(super) fn validate(
     let mpath = scratch.0.join(format!("queries-manifest-{}", name(gid)));
     manifest(&mpath, &gid.join("pl"))?;
     let tallies = par::map(&qids, |id| {
-        question_checks(swipl, stage, &root, &mpath, id, lexicon, vocabulary)
+        question_checks(front, &root, &mpath, id, lexicon, vocabulary)
     })?;
     for (yesno, nodes) in tallies {
         if yesno {
@@ -453,12 +466,7 @@ pub(super) fn validate(
     }
     Ok(counts)
 }
-pub(super) fn fixture(
-    scratch: &process::Scratch,
-    swipl: &Path,
-    stage: &Path,
-    gid: &Path,
-) -> Result<Vec<u8>> {
+pub(super) fn fixture(scratch: &process::Scratch, front: &Front, gid: &Path) -> Result<Vec<u8>> {
     if gid.is_symlink() {
         return Err(fail("guideline", format!("is a symlink: {}", show(gid))));
     }
@@ -473,17 +481,12 @@ pub(super) fn fixture(
         ));
     }
     let lexicon = lexicon.is_file().then_some(lexicon);
-    let swipl = process::swipl().map(|_| swipl)?;
-    if !stage.is_dir() {
-        return Err(fail("ape-stage", format!("missing stage: {}", show(stage))));
-    }
     super::inventories::retired_table(gid)?;
     let vocabulary = gid.join("vocabulary.tsv");
     let vocabulary = vocabulary.is_file().then_some(vocabulary);
     let counts = validate(
         scratch,
-        swipl,
-        stage,
+        front,
         gid,
         lexicon.as_deref(),
         vocabulary.as_deref(),

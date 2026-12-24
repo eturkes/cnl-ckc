@@ -1,19 +1,23 @@
 use super::common::*;
-use super::{process, red};
+use super::front::{Arg, Front, Program};
+use super::memo::Sample;
+use super::red;
 use std::path::Path;
 // q12 P4: a green probe compiles under the docid of its stem (red-probe sidecars)
 // to exactly its `.expect` pin, which the kernel reader accepts; c1 P4: its optional
 // `.proof.expect` pin = the proof-mode payload of the same argv + `proof`.
 // Ok(true) = the proof lane ran too.
-pub(super) fn run(swipl: &Path, stage: &Path, probe: &Path) -> Result<bool> {
+pub(super) fn run(front: &Front, probe: &Path) -> Result<bool> {
     let n = name(probe);
     let input = read(probe, "green-probe")?;
     let id = n.strip_suffix(".ace").unwrap_or(&n);
-    let tail = red::tail(stage, probe, id)?;
-    let out = process::bounded(
-        &mut process::compiler(swipl, stage, &tail),
+    let mut args = red::args(probe, id)?;
+    let out = front.bounded(
+        Program::Compiler,
+        &args,
+        &input,
         &format!("green-probe {n}"),
-        Some(&input),
+        Sample::Fresh,
     )?;
     if out.rc != 0 || !out.err.is_empty() {
         return Err(violation(
@@ -40,12 +44,13 @@ pub(super) fn run(swipl: &Path, stage: &Path, probe: &Path) -> Result<bool> {
     if !pin.is_file() {
         return Ok(false);
     }
-    let mut tail = tail;
-    tail.push("proof".to_owned());
-    let proof = process::bounded(
-        &mut process::compiler(swipl, stage, &tail),
+    args.push(Arg::word("proof"));
+    let proof = front.bounded(
+        Program::Compiler,
+        &args,
+        &input,
         &format!("green-probe {n} proof"),
-        Some(&input),
+        Sample::Fresh,
     )?;
     if proof.rc != 0 || !proof.err.is_empty() {
         return Err(violation(

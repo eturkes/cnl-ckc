@@ -193,8 +193,15 @@ Run each command in the repository root. The examples call the program
 - `CKC_TOOLCHAIN` names the directory of the pinned tools. The default
   is `.toolchain/` in the repository root.
 - `CKC_BIN` names a prebuilt `ckc` program for `just mobile`,
-  `just check`, and `just certify`. If you do not set it, these recipes
-  build `ckc` first.
+  `just check`, `just certify`, `just guideline`, and
+  `just combination`. If you do not set it, these recipes build `ckc`
+  first.
+- `CKC_MEMO` names a directory (an absolute path) where `ckc` stores the
+  output of each successful compiler run and composition check. A later run
+  with the same inputs repeats the stored output. `just guideline` and
+  `just combination` use `rust/target/ckc-memo` by default. Set an empty
+  value to start every run. `just check` and `just certify` always start
+  every run.
 - `CKC_MODEL_DEADLINE_S` sets the time limit of `ckc v1 model` and
   `ckc v1 model-check` in seconds. The default is 1800. `ckc v1 model`
   keeps its working files in a private directory under `TMPDIR`, and

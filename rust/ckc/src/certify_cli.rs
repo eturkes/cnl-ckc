@@ -2,38 +2,16 @@
 // runs, source hashes, verified certification, each certified document payload
 // equal to the fork's own proof run (contract ws D8). Derived payloads stay in
 // memory.
+use crate::check::front::{Arg, BuildFault, Fault, Front, Program, StageFault};
+use crate::check::memo::{Memo, Sample, composition_key};
+use crate::check::process::{Scratch, WALL};
 use ckc_kernel::{EOut, ESrc};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-
-struct Stage {
-    dir: PathBuf,
-    swipl: PathBuf,
-}
-
-impl Drop for Stage {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
-    fs::create_dir(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_tree(&entry.path(), &target)?;
-        } else {
-            fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
-}
 
 fn read_text(path: &Path, role: &str) -> Result<Vec<u8>, String> {
     let bytes = fs::read(path).map_err(|_| format!("unreadable({role})."))?;
@@ -52,66 +30,55 @@ fn optional_ulex(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
+// The guideline's inputs as one run reads them: the fork's front + snapshots of the two tables.
+struct Stage {
+    front: Front,
+    ulex: Option<PathBuf>,
+    table: Option<PathBuf>,
+    _scratch: Scratch,
+}
 impl Stage {
     fn new(
-        root: &Path,
-        swipl: &Path,
+        swipl: PathBuf,
+        memo: Option<Memo>,
         ulex: Option<&[u8]>,
         table: Option<&[u8]>,
     ) -> Result<Self, String> {
-        let mut index = 0u64;
-        let stage = loop {
-            let path =
-                std::env::temp_dir().join(format!("ckc-certify-{}-{index}", std::process::id()));
-            match fs::create_dir(&path) {
-                Ok(()) => {
-                    break Self {
-                        dir: path,
-                        swipl: swipl.to_owned(),
-                    };
-                }
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                    index = index.checked_add(1).ok_or("stage_unavailable.")?;
-                }
-                Err(_) => return Err("stage_unavailable.".to_owned()),
-            }
+        let scratch =
+            Scratch::new_in(&std::env::temp_dir()).map_err(|_| "stage_unavailable.".to_owned())?;
+        let snapshot = |name: &str, bytes: Option<&[u8]>, why: &str| {
+            let path = scratch.0.join(name);
+            bytes
+                .map(|b| fs::write(&path, b).map(|()| path))
+                .transpose()
+                .map_err(|_| why.to_owned())
         };
-        let ape = stage.dir.join("ape-stage");
-        copy_tree(&root.join("vendor/ape"), &ape).map_err(|_| "stage_copy_failed.")?;
-        fs::copy(
-            root.join("vendor/clex/clex_lexicon.pl"),
-            ape.join("prolog/lexicon/clex_lexicon.pl"),
-        )
-        .map_err(|_| "stage_clex_failed.")?;
-        if let Some(bytes) = ulex {
-            fs::write(stage.dir.join("lexicon.ulex"), bytes).map_err(|_| "stage_ulex_failed.")?;
-        }
-        if let Some(bytes) = table {
-            fs::write(stage.dir.join("vocabulary.tsv"), bytes)
-                .map_err(|_| "stage_vocabulary_failed.")?;
-        }
-        use crate::check::BuildFault;
-        ape.to_str().ok_or("stage_path_utf8.")?;
-        crate::check::build_stage(&ape, &stage.swipl).map_err(|fault| match fault {
-            BuildFault::Spawn { .. } => "swipl_unavailable.",
-            BuildFault::Timeout => "swipl_timeout.",
-            BuildFault::Grammar { .. } => "stage_grammar_failed.",
-            BuildFault::Lexicon(_) => "stage_lexicon_failed.",
-        })?;
-        Ok(stage)
+        Ok(Self {
+            ulex: snapshot("lexicon.ulex", ulex, "stage_ulex_failed.")?,
+            table: snapshot("vocabulary.tsv", table, "stage_vocabulary_failed.")?,
+            front: Front::new(&scratch, swipl, memo).map_err(why)?,
+            _scratch: scratch,
+        })
     }
 
-    fn dump(&self, root: &Path, ace: &[u8], with_ulex: bool) -> Result<Vec<u8>, String> {
-        let mut command = Command::new(&self.swipl);
-        command
-            .args(["-q", "-f", "none", "-F", "none", "-s"])
-            .arg(root.join("rust/ckc/prolog/drs_dump.pl"))
-            .args(["-g", "main", "-t", "halt(9)", "--"])
-            .arg(self.dir.join("ape-stage"));
-        if with_ulex {
-            command.arg(self.dir.join("lexicon.ulex"));
+    fn run(
+        &self,
+        program: Program,
+        args: &[Arg],
+        ace: &[u8],
+        sample: Sample,
+    ) -> Result<(i32, Vec<u8>), String> {
+        match self.front.walled(program, args, ace, WALL, sample) {
+            Err(fault) => Err(why(fault)),
+            Ok((true, _)) => Err("swipl_timeout.".to_owned()),
+            Ok((false, output)) => Ok((output.rc, output.out)),
         }
-        let (rc, out) = crate::check::swipl_run(&mut command, Some(ace))?;
+    }
+
+    fn dump(&self, ace: &[u8], sample: Sample) -> Result<Vec<u8>, String> {
+        let mut args = vec![Arg::Tree];
+        args.extend(self.ulex.clone().map(Arg::File));
+        let (rc, out) = self.run(Program::Dump, &args, ace, sample)?;
         if rc != 0 {
             return Err(format!("driver_failed({rc})."));
         }
@@ -122,29 +89,33 @@ impl Stage {
     // Contract ws D8: the fork's own proof run over the staged snapshots (c1 D5 argv), an
     // untrusted producer whose payload must equal the certified one. Its stderr stays
     // `ckc check`'s law: a C locale adds source-load warnings, never other payload bytes.
-    fn proof(&self, id: &str, ace: &[u8], ulex: bool, table: bool) -> Result<Vec<u8>, String> {
-        let ape = self.dir.join("ape-stage");
-        let slot = |staged: bool, name: &str| {
-            if staged {
-                self.dir.join(name).display().to_string()
-            } else {
-                "-".to_owned()
-            }
-        };
-        let tail = [
-            ape.display().to_string(),
-            id.to_owned(),
-            slot(table, "vocabulary.tsv"),
-            slot(ulex, "lexicon.ulex"),
-            "proof".to_owned(),
+    fn proof(&self, id: &str, ace: &[u8]) -> Result<Vec<u8>, String> {
+        let args = [
+            Arg::Tree,
+            Arg::word(id),
+            Arg::slot(self.table.as_deref()),
+            Arg::slot(self.ulex.as_deref()),
+            Arg::word("proof"),
         ];
-        let mut command = crate::check::compiler(&self.swipl, &ape, &tail);
-        let (rc, out) = crate::check::swipl_run(&mut command, Some(ace))?;
+        let (rc, out) = self.run(Program::Compiler, &args, ace, Sample::First)?;
         if rc != 0 {
             return Err(format!("fork_failed({rc})."));
         }
         Ok(out)
     }
+}
+fn why(fault: Fault) -> String {
+    match fault {
+        Fault::Run(_) | Fault::Stage(StageFault::Build(BuildFault::Spawn { .. })) => {
+            "swipl_unavailable."
+        }
+        Fault::Stage(StageFault::Copy(_)) => "stage_copy_failed.",
+        Fault::Stage(StageFault::Clex(_)) => "stage_clex_failed.",
+        Fault::Stage(StageFault::Build(BuildFault::Timeout)) => "swipl_timeout.",
+        Fault::Stage(StageFault::Build(BuildFault::Grammar { .. })) => "stage_grammar_failed.",
+        Fault::Stage(StageFault::Build(BuildFault::Lexicon(_))) => "stage_lexicon_failed.",
+    }
+    .to_owned()
 }
 
 // (raw vocabulary.tsv bytes, its sha256 hex): the annotating projection input (c1 D8).
@@ -319,7 +290,6 @@ type Certified = Result<(Vec<u8>, EOut), String>;
 fn certify_artifact(
     artifact: &Artifact,
     stage: &Stage,
-    root: &Path,
     guideline: &Path,
     usha: Option<&Vec<u8>>,
     table: Option<&Table>,
@@ -330,8 +300,8 @@ fn certify_artifact(
         &guideline.join(pl_dir).join(format!("{}.pl", artifact.id)),
         "pl",
     )?;
-    let first = stage.dump(root, &ace, usha.is_some())?;
-    let second = stage.dump(root, &ace, usha.is_some())?;
+    let first = stage.dump(&ace, Sample::First)?;
+    let second = stage.dump(&ace, Sample::Second)?;
     if first != second {
         return Err("dump_nondeterministic.".to_owned());
     }
@@ -341,10 +311,7 @@ fn certify_artifact(
         Mode::Doc
     };
     let output = certify(mode, &artifact.id, &ace, usha, table, &first, &pl);
-    if mode == Mode::Doc
-        && output.rc == 0
-        && stage.proof(&artifact.id, &ace, usha.is_some(), table.is_some())? != output.out
-    {
+    if mode == Mode::Doc && output.rc == 0 && stage.proof(&artifact.id, &ace)? != output.out {
         return Err("fork_payload_mismatch.".to_owned());
     }
     Ok((pl, output))
@@ -353,7 +320,6 @@ fn certify_artifact(
 fn certify_parallel(
     artifacts: &[Artifact],
     stage: &Stage,
-    root: &Path,
     guideline: &Path,
     usha: Option<&Vec<u8>>,
     table: Option<&Table>,
@@ -377,7 +343,7 @@ fn certify_parallel(
                             };
                             results.push((
                                 index,
-                                certify_artifact(artifact, stage, root, guideline, usha, table),
+                                certify_artifact(artifact, stage, guideline, usha, table),
                             ));
                         }
                         results
@@ -395,6 +361,46 @@ fn certify_parallel(
     })
 }
 
+// The composition of the certified payloads discharges every obligation: the run `ckc check` starts
+// as `v1 aggregate-check` on the same cells, so one memo entry serves both.
+fn aggregate(
+    memo: Option<&Memo>,
+    manifest: String,
+    names: &[[String; 2]],
+    pls: &Vec<ESrc>,
+    payloads: &Vec<ESrc>,
+) -> Result<(), String> {
+    let key = memo.and_then(|_| {
+        let rows: Vec<_> = names
+            .iter()
+            .zip(pls.iter().zip(payloads))
+            .map(|(name, cells)| match cells {
+                (ESrc::Bytes(pl), ESrc::Bytes(payload)) => Some([
+                    (name[0].as_bytes(), pl.as_slice()),
+                    (name[1].as_bytes(), payload.as_slice()),
+                ]),
+                _ => None,
+            })
+            .collect::<Option<_>>()?;
+        composition_key("aggregate-check", &rows, &[])
+    });
+    let known = memo.zip(key.as_deref());
+    if known.is_some_and(|(memo, key)| memo.recall(key, Sample::First).is_some()) {
+        return Ok(());
+    }
+    let manifest = ESrc::Bytes(manifest.into_bytes());
+    let report = ckc_kernel::contract::v1_aggregate_check(b"certify", &manifest, pls, payloads);
+    if report.rc != 0 {
+        return Err(String::from_utf8_lossy(&report.err)
+            .trim_end_matches('\n')
+            .to_owned());
+    }
+    if let Some((memo, key)) = known {
+        memo.record(key, &report.out);
+    }
+    Ok(())
+}
+
 pub fn run(id: &str) -> ExitCode {
     if !name_ok(id) {
         return reject(id, "guideline_id.");
@@ -405,6 +411,10 @@ pub fn run(id: &str) -> ExitCode {
     };
     let swipl = match crate::check::swipl_program() {
         Ok(swipl) => swipl,
+        Err(rc) => return rc,
+    };
+    let memo = match crate::check::memo() {
+        Ok(memo) => memo,
         Err(rc) => return rc,
     };
     let guideline = root.join("guidelines").join(id);
@@ -418,8 +428,8 @@ pub fn run(id: &str) -> ExitCode {
         }
         let table = optional_table(&guideline.join("vocabulary.tsv"))?;
         let stage = Stage::new(
-            &root,
-            &swipl,
+            swipl,
+            memo.clone(),
             ulex.as_deref(),
             table.as_ref().map(|t| t.0.as_slice()),
         )?;
@@ -452,7 +462,6 @@ pub fn run(id: &str) -> ExitCode {
     let results = match certify_parallel(
         &artifacts,
         &stage,
-        &root,
         &guideline,
         usha.as_ref(),
         table.as_ref(),
@@ -461,6 +470,7 @@ pub fn run(id: &str) -> ExitCode {
         Err(why) => return reject(id, &why),
     };
     let mut manifest = String::new();
+    let mut names = Vec::with_capacity(docs.len());
     let mut pls = Vec::with_capacity(docs.len());
     let mut payloads = Vec::with_capacity(docs.len());
     for (artifact, result) in artifacts.iter().zip(results) {
@@ -469,27 +479,20 @@ pub fn run(id: &str) -> ExitCode {
             Ok((_, output)) if output.rc != 0 => return emit(output),
             Ok((pl, output)) if !artifact.query => {
                 // One row and two immutable source snapshots satisfy K2's cells_ok.
-                manifest.push_str(&format!(
-                    "guidelines/{id}/pl/{}.pl\t{}.proof\n",
-                    artifact.id, artifact.id
-                ));
+                let name = [
+                    format!("guidelines/{id}/pl/{}.pl", artifact.id),
+                    format!("{}.proof", artifact.id),
+                ];
+                manifest.push_str(&format!("{}\t{}\n", name[0], name[1]));
+                names.push(name);
                 pls.push(ESrc::Bytes(pl));
                 payloads.push(ESrc::Bytes(output.out));
             }
             Ok(_) => {}
         }
     }
-    let aggregate = ckc_kernel::contract::v1_aggregate_check(
-        b"certify",
-        &ESrc::Bytes(manifest.into_bytes()),
-        &pls,
-        &payloads,
-    );
-    if aggregate.rc != 0 {
-        return reject(
-            "aggregate",
-            String::from_utf8_lossy(&aggregate.err).trim_end_matches('\n'),
-        );
+    if let Err(why) = aggregate(memo.as_ref(), manifest, &names, &pls, &payloads) {
+        return reject("aggregate", &why);
     }
     println!(
         "ckc: certify ok {id} {} documents {} queries",

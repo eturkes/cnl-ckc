@@ -1,4 +1,5 @@
 use super::common::*;
+use super::memo::Sample;
 use super::{process, queries};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -59,6 +60,7 @@ pub(super) fn trace_numeric() -> Result {
             30,
             "trace-numeric",
             "wall_clock for numeric probe",
+            Sample::Fresh,
         )
     };
     for ordinal in ["1", "9999999999"] {
@@ -67,8 +69,11 @@ pub(super) fn trace_numeric() -> Result {
         process::write(&doc, format!(
             "{prefix}% S{ordinal}: There is a patient.\nguideline_entity(actual,'$guideline_id'(product,doc,{ordinal},ref(1),[]),patient,countable).\n"
         ).as_bytes())?;
-        process::write(&answers, &queries::answer("probe", &manifest, &query)?)?;
-        let fresh = queries::trace("probe", &manifest, &query, &answers)?;
+        process::write(
+            &answers,
+            &queries::answer("probe", &manifest, &query, Sample::Fresh)?,
+        )?;
+        let fresh = queries::trace("probe", &manifest, &query, &answers, Sample::Fresh)?;
         process::write(&trace, &fresh)?;
         let out = check()?;
         if ordinal == "9999999999" {
