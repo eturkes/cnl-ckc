@@ -1,3 +1,4 @@
+use crate::k2_db::EDb;
 use crate::k2_term::{ENode, ENodeKind, EOrder, ETermArena, int_order, push_comp, push_var};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{
@@ -4229,74 +4230,6 @@ pub fn literal_matches(arena: &ETermArena, root: usize, name: &Vec<u8>, arity: u
     }
 }
 
-pub fn next_match(
-    arena: &ETermArena,
-    db: &Vec<EClause>,
-    name: &Vec<u8>,
-    arity: usize,
-    from: usize,
-) -> (out: Option<usize>)
-    requires
-        arena_ok(arena),
-        db_valid(arena.nodes@, db@),
-    ensures
-        match out {
-            Some(m) => {
-                &&& from <= m < db@.len()
-                &&& ckc_spec::engine::next_match(
-                    db_view(arena.nodes@, db@),
-                    name@,
-                    arity as nat,
-                    from as nat,
-                ) == Some(m as nat)
-                &&& ckc_spec::engine::lit_fa(clause_view(arena.nodes@, &db@[m as int]).head)
-                    == Some((name@, arity as nat))
-            },
-            None => ckc_spec::engine::next_match(
-                db_view(arena.nodes@, db@),
-                name@,
-                arity as nat,
-                from as nat,
-            ) is None,
-        },
-{
-    let mut i = from;
-    while i < db.len()
-        invariant
-            arena_ok(arena),
-            db_valid(arena.nodes@, db@),
-            from <= i,
-            ckc_spec::engine::next_match(
-                db_view(arena.nodes@, db@),
-                name@,
-                arity as nat,
-                from as nat,
-            ) == ckc_spec::engine::next_match(
-                db_view(arena.nodes@, db@),
-                name@,
-                arity as nat,
-                i as nat,
-            ),
-        decreases db.len() as int - i,
-    {
-        proof {
-            assert(clause_valid(arena.nodes@, &db@[i as int]));
-        }
-        let matched = literal_matches(arena, db[i].head, name, arity);
-        proof {
-            reveal(ckc_spec::engine::next_match);
-        }
-        if matched {
-            return Some(i);
-        }
-        i += 1;
-    }
-    proof {
-        reveal(ckc_spec::engine::next_match);
-    }
-    None
-}
-
 #[verifier::rlimit(5000)]
 fn shift_roots(arena: &mut ETermArena, roots: &Vec<usize>, off: usize) -> (out: Vec<usize>)
     requires
@@ -5095,7 +5028,7 @@ fn arith_step(
 
 // next_match facts (contract cix D4): a gap without the predicate leaves the
 // match unchanged; a match is the least position of the predicate.
-proof fn next_match_none_gap(
+pub proof fn next_match_none_gap(
     db: Seq<ckc_spec::v1text::DocClause>,
     name: Seq<u8>,
     arity: nat,
@@ -5116,7 +5049,7 @@ proof fn next_match_none_gap(
     }
 }
 
-proof fn next_match_some_gap(
+pub proof fn next_match_some_gap(
     db: Seq<ckc_spec::v1text::DocClause>,
     name: Seq<u8>,
     arity: nat,
@@ -5140,7 +5073,7 @@ proof fn next_match_some_gap(
     }
 }
 
-proof fn next_match_skip(
+pub proof fn next_match_skip(
     db: Seq<ckc_spec::v1text::DocClause>,
     name: Seq<u8>,
     arity: nat,
@@ -5167,7 +5100,12 @@ proof fn next_match_skip(
     }
 }
 
-proof fn candidate_matches(db: Seq<ckc_spec::v1text::DocClause>, name: Seq<u8>, arity: nat, m: nat)
+pub proof fn candidate_matches(
+    db: Seq<ckc_spec::v1text::DocClause>,
+    name: Seq<u8>,
+    arity: nat,
+    m: nat,
+)
     requires
         m < db.len(),
         ckc_spec::engine::lit_fa(db[m as int].head) == Some((name, arity)),
@@ -5179,7 +5117,7 @@ proof fn candidate_matches(db: Seq<ckc_spec::v1text::DocClause>, name: Seq<u8>, 
 
 // A clause of the goal's predicate that is no candidate (contract cix3 D3)
 // clashes on an argument pair with different keys after renaming apart.
-proof fn noncandidate_clash(
+pub proof fn noncandidate_clash(
     cl: ckc_spec::v1text::DocClause,
     name: Seq<u8>,
     args: Seq<Term>,
@@ -5421,9 +5359,8 @@ fn prefix_state(
 #[verifier::rlimit(5000)]
 pub fn call(
     arena: &mut ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     initial: ECfg,
     name: Vec<u8>,
     args: Vec<usize>,
@@ -5442,7 +5379,7 @@ pub fn call(
         goals_valid(old(arena).nodes@, rest@),
         goals_levels(rest@, initial.alts@.len()),
         depth > 0,
-        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
@@ -5482,7 +5419,7 @@ pub fn call(
             goals_levels(rest@, initial.alts@.len()),
             depth > 0,
             model_db == db_view(base, db@),
-            crate::k2_index::index_valid(*ix, model_db, front as nat),
+            crate::k2_index::index_valid(*ix, model_db, db.ahead().len()),
             c == cfg_view(base, &initial),
             actual_args == root_terms(base, args@),
             prefix == goals_view(base, pre@),
@@ -5506,7 +5443,7 @@ pub fn call(
                 continuation,
                 ci as nat,
             ),
-        decreases db.len() - ci,
+        decreases db@.len() - ci,
     {
         proof {
             db_models_prefix(base, arena.nodes@, db@);
@@ -5515,7 +5452,7 @@ pub fn call(
             goals_models_prefix(base, arena.nodes@, pre@);
             goals_models_prefix(base, arena.nodes@, rest@);
         }
-        let matched = crate::k2_index::next_candidate(arena, db, ix, front, &name, &args, ci);
+        let matched = crate::k2_index::next_candidate(arena, db, ix, &name, &args, ci);
         match matched {
             None => {
                 proof {
@@ -5528,7 +5465,7 @@ pub fn call(
                         prefix,
                         continuation,
                         ci as nat,
-                        db.len() as nat,
+                        db@.len(),
                     );
                     call_no_match(
                         model_db,
@@ -5538,7 +5475,7 @@ pub fn call(
                         depth as nat,
                         prefix,
                         continuation,
-                        db.len() as nat,
+                        db@.len(),
                     );
                 }
                 return fail(arena, initial);
@@ -5560,7 +5497,7 @@ pub fn call(
                     assert(clause_valid(arena.nodes@, &db@[m as int]));
                     reveal(ckc_spec::engine::lit_fa);
                 }
-                if head_clash(arena, &args, db[m].head, Ghost(initial.fresh as nat)) {
+                if head_clash(arena, &args, db.at(m).head, Ghost(initial.fresh as nat)) {
                     proof {
                         let u = ckc_spec::engine::UState {
                             pairs: ckc_spec::engine::zip(
@@ -5595,7 +5532,7 @@ pub fn call(
                 }
                 let (prepared, fresh) = prepare_clause(
                     arena,
-                    &db[m],
+                    db.at(m),
                     &args,
                     &rest,
                     &initial.sol,
@@ -5763,16 +5700,15 @@ fn predicate_parts(arena: &ETermArena, c: &ECfg) -> (out: Option<(Vec<u8>, Vec<u
 
 pub fn step(
     arena: &mut ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     initial: ECfg,
 ) -> (out: EStep)
     requires
         arena_ok(old(arena)),
         db_valid(old(arena).nodes@, db@),
         cfg_valid(old(arena).nodes@, &initial),
-        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
@@ -5792,7 +5728,7 @@ pub fn step(
         proof {
             crate::k2_select::selected_facts(before.stack);
         }
-        return step_selected(arena, db, ix, front, initial, k);
+        return step_selected(arena, db, ix, initial, k);
     }
     match predicate_parts(arena, &initial) {
         None => step_simple(arena, initial, Ghost(db_view(arena.nodes@, db@))),
@@ -5840,7 +5776,7 @@ pub fn step(
                     fail(arena, initial)
                 }
             } else {
-                call(arena, db, ix, front, initial, name, args, depth, pre, rest, from)
+                call(arena, db, ix, initial, name, args, depth, pre, rest, from)
             }
         },
     }
@@ -5851,9 +5787,8 @@ pub fn step(
 #[verifier::rlimit(5000)]
 fn step_selected(
     arena: &mut ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     initial: ECfg,
     k: usize,
 ) -> (out: EStep)
@@ -5861,7 +5796,7 @@ fn step_selected(
         arena_ok(old(arena)),
         db_valid(old(arena).nodes@, db@),
         cfg_valid(old(arena).nodes@, &initial),
-        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
         0 < k < initial.stack.len(),
         k == ckc_spec::engine::selected(cfg_view(old(arena).nodes@, &initial).stack),
         crate::k2_select::run_goal(cfg_view(old(arena).nodes@, &initial).stack[k as int]),
@@ -6039,7 +5974,7 @@ fn step_selected(
                 return fail(arena, initial);
             }
             let from = initial.ci;
-            call(arena, db, ix, front, initial, name, args, depth, pre, rest, from)
+            call(arena, db, ix, initial, name, args, depth, pre, rest, from)
         },
         EGoal::NafCut { .. } => {
             proof {
@@ -6073,9 +6008,8 @@ fn finish(arena: &mut ETermArena, c: ECfg, complete: bool, floor: usize) -> (out
 #[verifier::rlimit(5000)]
 fn run_inner(
     input: ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     initial: ECfg,
     fuel: usize,
 ) -> (out: (ETermArena, EROut))
@@ -6083,7 +6017,7 @@ fn run_inner(
         arena_ok(&input),
         db_valid(input.nodes@, db@),
         cfg_valid(input.nodes@, &initial),
-        crate::k2_index::index_valid(*ix, db_view(input.nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(input.nodes@, db@), db.ahead().len()),
         initial.base == input.nodes.len(),
     ensures
         arena_ok(&out.0),
@@ -6114,7 +6048,7 @@ fn run_inner(
             db_valid(arena.nodes@, db@),
             model_db == db_view(arena.nodes@, db@),
             model_db == db_view(base, db@),
-            crate::k2_index::index_valid(*ix, model_db, front as nat),
+            crate::k2_index::index_valid(*ix, model_db, db.ahead().len()),
             cfg_valid(arena.nodes@, &c),
             start == cfg_view(base, &initial),
             expected == ckc_spec::engine::run(model_db, start, fuel as nat),
@@ -6127,7 +6061,7 @@ fn run_inner(
     {
         let ghost before = arena.nodes@;
         let ghost model = cfg_view(before, &c);
-        let next = step(&mut arena, db, ix, front, c);
+        let next = step(&mut arena, db, ix, c);
         proof {
             crate::k2_load::prefix_chain(base, before, arena.nodes@);
             db_models_prefix(before, arena.nodes@, db@);
@@ -6174,9 +6108,8 @@ fn run_inner(
 
 pub fn run(
     arena: &mut ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     initial: ECfg,
     fuel: usize,
 ) -> (out: EROut)
@@ -6184,7 +6117,7 @@ pub fn run(
         arena_ok(old(arena)),
         db_valid(old(arena).nodes@, db@),
         cfg_valid(old(arena).nodes@, &initial),
-        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
         initial.base == old(arena).nodes.len(),
     ensures
         arena_ok(final(arena)),
@@ -6198,7 +6131,7 @@ pub fn run(
 {
     let mut owned = crate::k2_reject::empty_arena();
     core::mem::swap(arena, &mut owned);
-    let (mut owned, out) = run_inner(owned, db, ix, front, initial, fuel);
+    let (mut owned, out) = run_inner(owned, db, ix, initial, fuel);
     core::mem::swap(arena, &mut owned);
     out
 }
@@ -6231,17 +6164,19 @@ pub fn solve(
         ),
 {
     let ix = crate::k2_index::build_index(arena, db);
+    let none: Vec<EClause> = Vec::new();
+    let whole = EDb::new(&none, db);
     proof {
+        assert(whole@ =~= db@);
         assert(db_view(arena.nodes@, db@).skip(0) =~= db_view(arena.nodes@, db@));
     }
-    solve_in(arena, db, &ix, 0, goal, depth, sol, collect, fuel)
+    solve_in(arena, &whole, &ix, goal, depth, sol, collect, fuel)
 }
 
 pub fn solve_in(
     arena: &mut ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     goal: usize,
     depth: usize,
     sol: Vec<usize>,
@@ -6252,7 +6187,7 @@ pub fn solve_in(
         root_ok(old(arena), goal),
         db_valid(old(arena).nodes@, db@),
         roots_valid(old(arena).nodes@, sol@),
-        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
@@ -6298,7 +6233,7 @@ pub fn solve_in(
         assert_seqs_equal!(rows_view(initial.saved.nodes@, initial.rows@) == Seq::empty());
         reveal(ckc_spec::engine::solve);
     }
-    let out = run(arena, db, ix, front, initial, fuel);
+    let out = run(arena, db, ix, initial, fuel);
     proof {
         assert(base.is_prefix_of(arena.nodes@));
     }
@@ -6307,15 +6242,14 @@ pub fn solve_in(
 
 pub fn head_proved(
     arena: &mut ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     head: usize,
 ) -> (out: bool)
     requires
         root_ok(old(arena), head),
         db_valid(old(arena).nodes@, db@),
-        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
@@ -6329,7 +6263,7 @@ pub fn head_proved(
     proof {
         assert_seqs_equal!(root_terms(arena.nodes@, empty@) == Seq::empty());
     }
-    let result = solve_in(arena, db, ix, front, head, 4000, empty, false, 1000000);
+    let result = solve_in(arena, db, ix, head, 4000, empty, false, 1000000);
     proof {
         reveal(ckc_spec::engine::head_proved);
         reveal(ckc_spec::engine::replay_depth);
@@ -6345,16 +6279,15 @@ pub fn head_proved(
 
 pub fn heads_proved(
     arena: &mut ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &crate::k2_index::EClauseIndex,
-    front: usize,
     heads: &Vec<usize>,
 ) -> (out: bool)
     requires
         arena_ok(old(arena)),
         db_valid(old(arena).nodes@, db@),
         roots_valid(old(arena).nodes@, heads@),
-        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), front as nat),
+        crate::k2_index::index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
@@ -6372,7 +6305,7 @@ pub fn heads_proved(
             base.is_prefix_of(arena.nodes@),
             db_valid(base, db@),
             roots_valid(base, heads@),
-            crate::k2_index::index_valid(*ix, db_view(base, db@), front as nat),
+            crate::k2_index::index_valid(*ix, db_view(base, db@), db.ahead().len()),
             i <= heads@.len(),
             forall|j: int|
                 0 <= j < i ==> ckc_spec::engine::head_proved(
@@ -6385,7 +6318,7 @@ pub fn heads_proved(
             db_models_prefix(base, arena.nodes@, db@);
             roots_models_prefix(base, arena.nodes@, heads@);
         }
-        let proved = head_proved(arena, db, ix, front, heads[i]);
+        let proved = head_proved(arena, db, ix, heads[i]);
         proof {
             assert(base.is_prefix_of(arena.nodes@));
         }

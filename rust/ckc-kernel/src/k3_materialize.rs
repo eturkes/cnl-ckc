@@ -1,6 +1,10 @@
+use crate::k2_buckets::*;
 use crate::k2_engine::EClause;
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{clause_valid, db_valid, db_view, root_terms, roots_valid};
+use crate::k2_index::mix_exec;
+#[cfg(verus_keep_ghost)]
+use crate::k2_index::{mix, wrap64};
 use crate::k2_term::{ENode, ETermArena};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, root_ok};
@@ -148,7 +152,119 @@ fn path_equal(a: &Vec<usize>, b: &Vec<usize>) -> (out: bool)
     true
 }
 
-fn event_at(arena: &ETermArena, log: &Vec<EEntry>, path: &Vec<usize>) -> (out: Option<usize>)
+// The proof log by path (contract kca D6).
+spec fn steps_hash(path: Seq<usize>, h: u64) -> u64
+    decreases path.len(),
+{
+    if path.len() == 0 {
+        h
+    } else {
+        steps_hash(path.drop_first(), mix(h, wrap64(path[0] as nat)))
+    }
+}
+
+pub closed spec fn log_hashes(log: Seq<EEntry>) -> Seq<u64> {
+    log.map_values(|e: EEntry| steps_hash(e.path@, 0))
+}
+
+fn steps_hash_exec(path: &Vec<usize>) -> (h: u64)
+    ensures
+        h == steps_hash(path@, 0),
+{
+    let mut h = 0u64;
+    let mut i = 0usize;
+    proof {
+        assert(path@.skip(0) =~= path@);
+    }
+    while i < path.len()
+        invariant
+            i <= path.len(),
+            steps_hash(path@, 0) == steps_hash(path@.skip(i as int), h),
+        decreases path.len() - i,
+    {
+        proof {
+            assert(path@.skip(i as int).drop_first() =~= path@.skip(i as int + 1));
+        }
+        h = mix_exec(h, path[i] as u64);
+        i += 1;
+    }
+    proof {
+        assert(path@.skip(i as int) =~= Seq::<usize>::empty());
+    }
+    h
+}
+
+pub fn log_index(log: &Vec<EEntry>) -> (ix: EBuckets)
+    ensures
+        bucketed(ix, log_hashes(log@)),
+{
+    let ghost hs = log_hashes(log@);
+    let mut ix = no_buckets();
+    let mut i = 0usize;
+    proof {
+        assert(hs.take(0) =~= Seq::<u64>::empty());
+    }
+    while i < log.len()
+        invariant
+            i <= log.len(),
+            hs == log_hashes(log@),
+            bucketed(ix, hs.take(i as int)),
+        decreases log.len() - i,
+    {
+        put(&mut ix, steps_hash_exec(&log[i].path), i, Ghost(hs.take(i as int)));
+        proof {
+            assert(hs.take(i as int + 1) =~= hs.take(i as int).push(hs[i as int]));
+        }
+        i += 1;
+    }
+    proof {
+        assert(hs.take(i as int) =~= hs);
+    }
+    ix
+}
+
+// No entry before i has the path.
+proof fn ev_from(log: Seq<(Seq<nat>, TEv)>, path: Seq<nat>, i: int)
+    requires
+        0 <= i <= log.len(),
+        forall|k: int| 0 <= k < i ==> (#[trigger] log[k]).0 != path,
+    ensures
+        ev_at(log, path) == ev_at(log.skip(i), path),
+    decreases i,
+{
+    reveal(ev_at);
+    if i == 0 {
+        assert(log.skip(0) =~= log);
+    } else {
+        let rest = log.drop_first();
+        assert(log[0].0 != path);
+        assert forall|k: int| 0 <= k < i - 1 implies (#[trigger] rest[k]).0 != path by {
+            assert(rest[k] == log[k + 1]);
+        }
+        ev_from(rest, path, i - 1);
+        assert(rest.skip(i - 1) =~= log.skip(i));
+    }
+}
+
+// Two paths of one step list hash alike.
+proof fn path_same(a: Seq<usize>, b: Seq<usize>)
+    requires
+        path_view(a) == path_view(b),
+    ensures
+        a == b,
+{
+    assert(path_view(a).len() == a.len() && path_view(b).len() == b.len());
+    assert forall|i: int| 0 <= i < a.len() implies a[i] == b[i] by {
+        assert(path_view(a)[i] == a[i] as nat);
+        assert(path_view(b)[i] == b[i] as nat);
+    }
+    assert(a =~= b);
+}
+
+pub fn event_at(arena: &ETermArena, log: &Vec<EEntry>, ix: &EBuckets, path: &Vec<usize>) -> (out:
+    Option<usize>)
+    requires
+        bucketed(*ix, log_hashes(log@)),
     ensures
         match out {
             Some(i) => i < log.len() && ev_at(log_view(arena.nodes@, log@), path_view(path@))
@@ -156,35 +272,72 @@ fn event_at(arena: &ETermArena, log: &Vec<EEntry>, path: &Vec<usize>) -> (out: O
             None => ev_at(log_view(arena.nodes@, log@), path_view(path@)) is None,
         },
 {
-    let mut i = 0usize;
+    let ghost hs = log_hashes(log@);
+    let ghost entries = log_view(arena.nodes@, log@);
+    let ghost at = path_view(path@);
+    let h = steps_hash_exec(path);
+    let none: Vec<usize> = Vec::new();
+    let list = match listed(ix, h) {
+        Some(list) => list,
+        None => &none,
+    };
     proof {
-        assert_seqs_equal!(log@.skip(0) == log@);
-    }
-    while i < log.len()
-        invariant
-            i <= log.len(),
-            ev_at(log_view(arena.nodes@, log@), path_view(path@)) == ev_at(
-                log_view(arena.nodes@, log@.skip(i as int)),
-                path_view(path@),
-            ),
-        decreases log.len() - i,
-    {
-        let found = path_equal(&log[i].path, path);
-        proof {
-            assert(log_view(arena.nodes@, log@.skip(i as int))[0] == entry_view(
-                arena.nodes@,
-                &log@[i as int],
-            ));
-            assert_seqs_equal!(log_view(arena.nodes@, log@.skip(i as int)).drop_first() == log_view(arena.nodes@, log@.skip(i as int + 1)));
-            reveal(ev_at);
+        assert(list@ =~= bucket(*ix, h));
+        assert(exact(bucket(*ix, h), hs, h));
+        assert(entries.len() == log.len());
+        // a position with the path stands in the list
+        assert forall|k: int| 0 <= k < log.len() && (#[trigger] entries[k]).0 == at implies hs[k]
+            == h by {
+            assert(entries[k] == entry_view(arena.nodes@, &log@[k]));
+            path_same(log@[k].path@, path@);
         }
-        if found {
+    }
+    let mut p = 0usize;
+    while p < list.len()
+        invariant
+            exact(list@, hs, h),
+            hs.len() == log.len(),
+            entries == log_view(arena.nodes@, log@),
+            entries.len() == log.len(),
+            at == path_view(path@),
+            forall|k: int| 0 <= k < log.len() && (#[trigger] entries[k]).0 == at ==> hs[k] == h,
+            p <= list.len(),
+            forall|q: int| 0 <= q < p ==> entries[#[trigger] list@[q] as int].0 != at,
+        decreases list.len() - p,
+    {
+        let i = list[p];
+        proof {
+            assert((list@[p as int] as int) < hs.len());
+            assert(entries[i as int] == entry_view(arena.nodes@, &log@[i as int]));
+        }
+        if path_equal(&log[i].path, path) {
+            proof {
+                assert forall|k: int| 0 <= k < i implies (#[trigger] entries[k]).0 != at by {
+                    if entries[k].0 == at {
+                        assert(hs[k] == h);
+                        let q = choose|q: int| 0 <= q < list@.len() && list@[q] == k as usize;
+                        assert(list@[q] < list@[p as int]);
+                        assert(entries[list@[q] as int].0 != at);
+                    }
+                }
+                ev_from(entries, at, i as int);
+                reveal(ev_at);
+                assert(entries.skip(i as int)[0] == entries[i as int]);
+            }
             return Some(i);
         }
-        i += 1;
+        p += 1;
     }
     proof {
-        assert_seqs_equal!(log_view(arena.nodes@, log@.skip(i as int)) == Seq::empty());
+        assert forall|k: int| 0 <= k < log.len() implies (#[trigger] entries[k]).0 != at by {
+            if entries[k].0 == at {
+                assert(hs[k] == h);
+                let q = choose|q: int| 0 <= q < list@.len() && list@[q] == k as usize;
+                assert(entries[list@[q] as int].0 != at);
+            }
+        }
+        ev_from(entries, at, log.len() as int);
+        assert(entries.skip(log.len() as int) =~= Seq::empty());
         reveal(ev_at);
     }
     None
@@ -292,6 +445,7 @@ fn node(
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
     log: &Vec<EEntry>,
+    ix: &EBuckets,
     path: &Vec<usize>,
     base: usize,
 ) -> (out: (ETermArena, EMat))
@@ -300,6 +454,7 @@ fn node(
         db_valid(input.nodes@, db@),
         coords_ok(coords@),
         log_valid(input.nodes@, db.len() as nat, log@),
+        bucketed(*ix, log_hashes(log@)),
         base <= input.nodes.len(),
     ensures
         arena_ok(&out.0),
@@ -327,7 +482,7 @@ fn node(
         }
         return naf(arena, nil, base);
     }
-    let found = event_at(&arena, log, path);
+    let found = event_at(&arena, log, ix, path);
     match found {
         None => {
             let nil = crate::k2_term::push_nil(&mut arena);
@@ -398,6 +553,7 @@ fn node(
                         coords,
                         digests,
                         log,
+                        ix,
                         path,
                         db[*m].body.len(),
                         base,
@@ -463,6 +619,7 @@ fn children(
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
     log: &Vec<EEntry>,
+    ix: &EBuckets,
     path: &Vec<usize>,
     count: usize,
     base: usize,
@@ -472,6 +629,7 @@ fn children(
         db_valid(input.nodes@, db@),
         coords_ok(coords@),
         log_valid(input.nodes@, db.len() as nat, log@),
+        bucketed(*ix, log_hashes(log@)),
         base <= input.nodes.len(),
         path.len() <= log.len(),
     ensures
@@ -523,6 +681,7 @@ fn children(
             log_valid(arena.nodes@, db.len() as nat, log@),
             log_view(arena.nodes@, log@) == events,
             events == log_view(origin, log@),
+            bucketed(*ix, log_hashes(log@)),
             path.len() <= log.len(),
             i <= count,
             numbered <= arena.nodes.len(),
@@ -566,7 +725,7 @@ fn children(
                 old_base,
             );
         }
-        let (next_arena, child) = node(arena, db, coords, digests, log, &child_path, numbered);
+        let (next_arena, child) = node(arena, db, coords, digests, log, ix, &child_path, numbered);
         arena = next_arena;
         proof {
             crate::k2_engine::db_models_prefix(before, arena.nodes@, db@);
@@ -697,9 +856,20 @@ pub fn forest(
                 assert_seqs_equal!(path_view(path@).push(i as nat) == seq![i as nat]);
             });
     }
+    let ix = log_index(log);
     let mut owned = crate::k2_reject::empty_arena();
     core::mem::swap(arena, &mut owned);
-    let (mut owned, result) = children(owned, db, coords, digests, log, &path, goals.len(), base);
+    let (mut owned, result) = children(
+        owned,
+        db,
+        coords,
+        digests,
+        log,
+        &ix,
+        &path,
+        goals.len(),
+        base,
+    );
     core::mem::swap(arena, &mut owned);
     result
 }

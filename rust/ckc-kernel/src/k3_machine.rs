@@ -1,6 +1,10 @@
+use crate::k2_db::EDb;
 use crate::k2_engine::{EClause, EPair};
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{clause_valid, db_valid, db_view, root_terms, roots_valid};
+use crate::k2_index::EClauseIndex;
+#[cfg(verus_keep_ghost)]
+use crate::k2_index::{candidate, index_valid};
 use crate::k2_term::{ENode, ENodeKind, ETermArena};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, node_ok};
@@ -441,9 +445,81 @@ proof fn call_some(
     reveal(tcall);
 }
 
+// Clauses that are no candidate of the goal leave the search where it was: each one's head clashes,
+// so its unification fails + the search moves to the next.
+proof fn call_skip(
+    db: Seq<ckc_spec::v1text::DocClause>,
+    c: TCfg,
+    name: Seq<u8>,
+    args: Seq<Term>,
+    depth: nat,
+    pre: Seq<TGoal>,
+    rest: Seq<TGoal>,
+    from: nat,
+    to: nat,
+    path: Seq<nat>,
+)
+    requires
+        from <= to <= db.len(),
+        forall|j: int| from <= j < to ==> !candidate(#[trigger] db[j], name, args),
+    ensures
+        tcall(db, c, name, args, depth, pre, rest, from, path) == tcall(
+            db,
+            c,
+            name,
+            args,
+            depth,
+            pre,
+            rest,
+            to,
+            path,
+        ),
+    decreases to - from,
+{
+    if from < to {
+        match ckc_spec::engine::next_match(db, name, args.len(), from) {
+            None => {
+                crate::k2_engine::next_match_none_gap(db, name, args.len(), from);
+                crate::k2_engine::next_match_skip(db, name, args.len(), from, to);
+                reveal(tcall);
+            },
+            Some(m) => {
+                crate::k2_engine::next_match_some_gap(db, name, args.len(), from, m);
+                if m >= to {
+                    crate::k2_engine::next_match_skip(db, name, args.len(), from, to);
+                    reveal(tcall);
+                } else {
+                    let stack = pre + tbody_goals(
+                        db[m as int].body,
+                        c.fresh,
+                        (depth - 1) as nat,
+                        path,
+                    ) + rest;
+                    let state = ckc_spec::engine::UState {
+                        pairs: ckc_spec::engine::zip(
+                            args,
+                            ckc_spec::engine::args_of(
+                                ckc_spec::engine::shift(db[m as int].head, c.fresh),
+                            ),
+                        ),
+                        stack: Seq::empty(),
+                        sol: stack.map_values(|g: TGoal| tgoal_term(g)),
+                    };
+                    crate::k2_engine::noncandidate_clash(db[m as int], name, args, c.fresh);
+                    crate::k2_engine::clash_fails(state);
+                    reveal(tunify);
+                    call_some(db, c, name, args, depth, pre, rest, from, path, m);
+                    call_skip(db, c, name, args, depth, pre, rest, m + 1, to, path);
+                }
+            },
+        }
+    }
+}
+
 fn call(
     input: ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
+    ix: &EClauseIndex,
     initial: ECfg,
     name: Vec<u8>,
     args: Vec<usize>,
@@ -456,17 +532,18 @@ fn call(
     requires
         arena_ok(&input),
         db_valid(input.nodes@, db@),
-        cfg_valid(input.nodes@, db.len() as nat, &initial),
+        cfg_valid(input.nodes@, db@.len(), &initial),
         roots_valid(input.nodes@, args@),
         goals_valid(input.nodes@, pre@),
         goals_levels(pre@, initial.alts.len() as nat),
         goals_valid(input.nodes@, rest@),
         goals_levels(rest@, initial.alts.len() as nat),
         depth > 0,
+        index_valid(*ix, db_view(input.nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(&out.0),
         input.nodes@.is_prefix_of(out.0.nodes@),
-        step_valid(out.0.nodes@, db.len() as nat, &out.1),
+        step_valid(out.0.nodes@, db@.len(), &out.1),
         step_view(out.0.nodes@, &out.1) == tcall(
             db_view(input.nodes@, db@),
             cfg_view(input.nodes@, &initial),
@@ -496,7 +573,7 @@ fn call(
             arena_ok(&arena),
             base.is_prefix_of(arena.nodes@),
             db_valid(base, db@),
-            cfg_valid(base, db.len() as nat, &initial),
+            cfg_valid(base, db@.len(), &initial),
             roots_valid(base, args@),
             goals_valid(base, pre@),
             goals_levels(pre@, initial.alts.len() as nat),
@@ -504,6 +581,7 @@ fn call(
             goals_levels(rest@, initial.alts.len() as nat),
             depth > 0,
             program == db_view(base, db@),
+            index_valid(*ix, program, db.ahead().len()),
             c == cfg_view(base, &initial),
             actual == root_terms(base, args@),
             prefix == goals_view(base, pre@),
@@ -529,43 +607,64 @@ fn call(
                 ci as nat,
                 path_view(path@),
             ),
-        decreases db.len() - ci,
+        decreases db@.len() - ci,
     {
         proof {
             crate::k2_engine::db_models_prefix(base, arena.nodes@, db@);
-            cfg_prefix(base, arena.nodes@, db.len() as nat, &initial);
+            cfg_prefix(base, arena.nodes@, db@.len(), &initial);
             crate::k2_engine::roots_models_prefix(base, arena.nodes@, args@);
             goals_prefix(base, arena.nodes@, pre@);
             goals_prefix(base, arena.nodes@, rest@);
         }
-        let matched = crate::k2_engine::next_match(&arena, db, &name, args.len(), ci);
+        let matched = crate::k2_index::next_candidate(&arena, db, ix, &name, &args, ci);
         match matched {
             None => {
                 proof {
-                    call_none(
+                    let end = db@.len();
+                    let at = path_view(path@);
+                    let d = depth as nat;
+                    call_skip(
                         program,
                         c,
                         name@,
                         actual,
-                        depth as nat,
+                        d,
                         prefix,
                         continuation,
                         ci as nat,
-                        path_view(path@),
+                        end,
+                        at,
                     );
+                    reveal(ckc_spec::engine::next_match);
+                    call_none(program, c, name@, actual, d, prefix, continuation, end, at);
                 }
-                let result = fail(&arena, initial, Ghost(db.len() as nat));
+                let result = fail(&arena, initial, Ghost(db@.len()));
                 return (arena, result);
             },
             Some(m) => {
                 proof {
+                    let at = path_view(path@);
+                    let d = depth as nat;
+                    call_skip(
+                        program,
+                        c,
+                        name@,
+                        actual,
+                        d,
+                        prefix,
+                        continuation,
+                        ci as nat,
+                        m as nat,
+                        at,
+                    );
+                    crate::k2_engine::candidate_matches(program, name@, actual.len(), m as nat);
                     assert(clause_valid(arena.nodes@, &db@[m as int]));
                     reveal(ckc_spec::engine::lit_fa);
                 }
                 if crate::k2_engine::head_clash(
                     &arena,
                     &args,
-                    db[m].head,
+                    db.at(m).head,
                     Ghost(initial.fresh as nat),
                 ) {
                     proof {
@@ -596,7 +695,7 @@ fn call(
                             depth as nat,
                             prefix,
                             continuation,
-                            ci as nat,
+                            m as nat,
                             path_view(path@),
                             m as nat,
                         );
@@ -606,7 +705,7 @@ fn call(
                 }
                 let (pairs, prepared, fresh) = crate::k3_adapter::prepare(
                     &mut arena,
-                    &db[m],
+                    db.at(m),
                     &args,
                     &rest,
                     initial.fresh,
@@ -640,7 +739,7 @@ fn call(
                         depth as nat,
                         prefix,
                         continuation,
-                        ci as nat,
+                        m as nat,
                         path_view(path@),
                         m as nat,
                     );
@@ -653,7 +752,7 @@ fn call(
                 );
                 proof {
                     assert(base.is_prefix_of(arena.nodes@));
-                    cfg_prefix(base, arena.nodes@, db.len() as nat, &initial);
+                    cfg_prefix(base, arena.nodes@, db@.len(), &initial);
                 }
                 match result {
                     EUni::Ok(stack) => {
@@ -664,7 +763,7 @@ fn call(
                             fresh,
                             m,
                             path,
-                            Ghost(db.len() as nat),
+                            Ghost(db@.len()),
                         );
                         return (arena, result);
                     },
@@ -680,7 +779,7 @@ fn call(
         }
     }
     proof {
-        cfg_prefix(base, arena.nodes@, db.len() as nat, &initial);
+        cfg_prefix(base, arena.nodes@, db@.len(), &initial);
         reveal(ckc_spec::engine::next_match);
         call_none(
             program,
@@ -694,7 +793,7 @@ fn call(
             path_view(path@),
         );
     }
-    let result = fail(&arena, initial, Ghost(db.len() as nat));
+    let result = fail(&arena, initial, Ghost(db@.len()));
     (arena, result)
 }
 
@@ -971,15 +1070,16 @@ fn simple(
     }
 }
 
-fn step(input: ETermArena, db: &Vec<EClause>, initial: ECfg) -> (out: (ETermArena, EStep))
+fn step(input: ETermArena, db: &EDb, ix: &EClauseIndex, initial: ECfg) -> (out: (ETermArena, EStep))
     requires
         arena_ok(&input),
         db_valid(input.nodes@, db@),
-        cfg_valid(input.nodes@, db.len() as nat, &initial),
+        cfg_valid(input.nodes@, db@.len(), &initial),
+        index_valid(*ix, db_view(input.nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(&out.0),
         input.nodes@.is_prefix_of(out.0.nodes@),
-        step_valid(out.0.nodes@, db.len() as nat, &out.1),
+        step_valid(out.0.nodes@, db@.len(), &out.1),
         step_view(out.0.nodes@, &out.1) == tstep(
             db_view(input.nodes@, db@),
             cfg_view(input.nodes@, &initial),
@@ -994,9 +1094,9 @@ fn step(input: ETermArena, db: &Vec<EClause>, initial: ECfg) -> (out: (ETermAren
             crate::k2_select::selected_facts(erased);
             assert(erased[k as int] == erase(before.stack[k as int]));
         }
-        return step_selected(input, db, initial, k);
+        return step_selected(input, db, ix, initial, k);
     }
-    match predicate_parts(&input, &initial, Ghost(db.len() as nat)) {
+    match predicate_parts(&input, &initial, Ghost(db@.len())) {
         None => {
             let result = simple(&input, initial, Ghost(db_view(input.nodes@, db@)));
             (input, result)
@@ -1013,16 +1113,7 @@ fn step(input: ETermArena, db: &Vec<EClause>, initial: ECfg) -> (out: (ETermAren
                     reveal(tstep);
                     assert(goals_view(input.nodes@, rest@) =~= before.stack.skip(1));
                 }
-                return arith_enter(
-                    input,
-                    initial,
-                    &name,
-                    &args,
-                    pre,
-                    rest,
-                    path,
-                    Ghost(db.len() as nat),
-                );
+                return arith_enter(input, initial, &name, &args, pre, rest, path, Ghost(db@.len()));
             }
             if crate::compare_impl::is_builtin_exec(&name, args.len()) {
                 if crate::compare_impl::holds_exec(&input, &name, &args) {
@@ -1046,21 +1137,14 @@ fn step(input: ETermArena, db: &Vec<EClause>, initial: ECfg) -> (out: (ETermAren
                         assert(before.stack.take(0) + before.stack.drop_first()
                             =~= before.stack.drop_first());
                     }
-                    let result = enter_builtin(
-                        &input,
-                        initial,
-                        rest,
-                        root,
-                        path,
-                        Ghost(db.len() as nat),
-                    );
+                    let result = enter_builtin(&input, initial, rest, root, path, Ghost(db@.len()));
                     (input, result)
                 } else {
-                    let result = fail(&input, initial, Ghost(db.len() as nat));
+                    let result = fail(&input, initial, Ghost(db@.len()));
                     (input, result)
                 }
             } else {
-                call(input, db, initial, name, args, depth, pre, rest, from, path)
+                call(input, db, ix, initial, name, args, depth, pre, rest, from, path)
             }
         },
     }
@@ -1069,21 +1153,22 @@ fn step(input: ETermArena, db: &Vec<EClause>, initial: ECfg) -> (out: (ETermAren
 // A goal selected past the front (contract eso D4): a predicate literal is
 // resolved in place, a conjunction splits in place; paths ride along.
 #[verifier::rlimit(5000)]
-fn step_selected(input: ETermArena, db: &Vec<EClause>, initial: ECfg, k: usize) -> (out: (
+fn step_selected(input: ETermArena, db: &EDb, ix: &EClauseIndex, initial: ECfg, k: usize) -> (out: (
     ETermArena,
     EStep,
 ))
     requires
         arena_ok(&input),
         db_valid(input.nodes@, db@),
-        cfg_valid(input.nodes@, db.len() as nat, &initial),
+        cfg_valid(input.nodes@, db@.len(), &initial),
+        index_valid(*ix, db_view(input.nodes@, db@), db.ahead().len()),
         0 < k < initial.stack.len(),
         k == tselected(cfg_view(input.nodes@, &initial).stack),
         crate::k2_select::run_goal(erase(cfg_view(input.nodes@, &initial).stack[k as int])),
     ensures
         arena_ok(&out.0),
         input.nodes@.is_prefix_of(out.0.nodes@),
-        step_valid(out.0.nodes@, db.len() as nat, &out.1),
+        step_valid(out.0.nodes@, db@.len(), &out.1),
         step_view(out.0.nodes@, &out.1) == tstep(
             db_view(input.nodes@, db@),
             cfg_view(input.nodes@, &initial),
@@ -1136,7 +1221,7 @@ fn step_selected(input: ETermArena, db: &Vec<EClause>, initial: ECfg, k: usize) 
     if depth == 0 {
         let mut c = initial;
         c.pruned = true;
-        let result = fail(&input, c, Ghost(db.len() as nat));
+        let result = fail(&input, c, Ghost(db@.len()));
         return (input, result);
     }
     proof {
@@ -1191,7 +1276,7 @@ fn step_selected(input: ETermArena, db: &Vec<EClause>, initial: ECfg, k: usize) 
         return (input, EStep::Next(c));
     }
     if crate::compare_impl::is_arith_exec(&name, args.len()) {
-        return arith_enter(input, initial, &name, &args, pre, rest, path, Ghost(db.len() as nat));
+        return arith_enter(input, initial, &name, &args, pre, rest, path, Ghost(db@.len()));
     }
     if crate::compare_impl::is_builtin_exec(&name, args.len()) {
         if crate::compare_impl::holds_exec(&input, &name, &args) {
@@ -1205,28 +1290,29 @@ fn step_selected(input: ETermArena, db: &Vec<EClause>, initial: ECfg, k: usize) 
                     k as int + 1,
                 ));
             }
-            let result = enter_builtin(&input, initial, pre, root, path, Ghost(db.len() as nat));
+            let result = enter_builtin(&input, initial, pre, root, path, Ghost(db@.len()));
             return (input, result);
         }
-        let result = fail(&input, initial, Ghost(db.len() as nat));
+        let result = fail(&input, initial, Ghost(db@.len()));
         return (input, result);
     }
     let from = initial.ci;
-    call(input, db, initial, name, args, depth, pre, rest, from, path)
+    call(input, db, ix, initial, name, args, depth, pre, rest, from, path)
 }
 
-fn run_inner(input: ETermArena, db: &Vec<EClause>, initial: ECfg, fuel: usize) -> (out: (
+fn run_inner(input: ETermArena, db: &EDb, ix: &EClauseIndex, initial: ECfg, fuel: usize) -> (out: (
     ETermArena,
     (EOut, usize),
 ))
     requires
         arena_ok(&input),
         db_valid(input.nodes@, db@),
-        cfg_valid(input.nodes@, db.len() as nat, &initial),
+        cfg_valid(input.nodes@, db@.len(), &initial),
+        index_valid(*ix, db_view(input.nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(&out.0),
         input.nodes@.is_prefix_of(out.0.nodes@),
-        out_valid(out.0.nodes@, db.len() as nat, &out.1.0),
+        out_valid(out.0.nodes@, db@.len(), &out.1.0),
         (out_view(out.0.nodes@, &out.1.0), out.1.1 as nat) == trun(
             db_view(input.nodes@, db@),
             cfg_view(input.nodes@, &initial),
@@ -1246,13 +1332,14 @@ fn run_inner(input: ETermArena, db: &Vec<EClause>, initial: ECfg, fuel: usize) -
         invariant
             base == input.nodes@,
             program == db_view(base, db@),
+            index_valid(*ix, program, db.ahead().len()),
             start == cfg_view(base, &initial),
             arena_ok(&arena),
             base.is_prefix_of(arena.nodes@),
             db_valid(base, db@),
             db_valid(arena.nodes@, db@),
             db_view(arena.nodes@, db@) == program,
-            cfg_valid(arena.nodes@, db.len() as nat, &current),
+            cfg_valid(arena.nodes@, db@.len(), &current),
             left <= fuel,
             trun(program, start, fuel as nat) == trun(
                 program,
@@ -1264,7 +1351,7 @@ fn run_inner(input: ETermArena, db: &Vec<EClause>, initial: ECfg, fuel: usize) -
         let ghost before_nodes = arena.nodes@;
         let ghost before = cfg_view(before_nodes, &current);
         let ghost old_left = left as nat;
-        let (next_arena, next) = step(arena, db, current);
+        let (next_arena, next) = step(arena, db, ix, current);
         arena = next_arena;
         proof {
             crate::k2_engine::db_models_prefix(before_nodes, arena.nodes@, db@);
@@ -1287,18 +1374,18 @@ fn run_inner(input: ETermArena, db: &Vec<EClause>, initial: ECfg, fuel: usize) -
     (arena, (EOut::Limit, left))
 }
 
-pub fn run(arena: &mut ETermArena, db: &Vec<EClause>, initial: ECfg, fuel: usize) -> (out: (
-    EOut,
-    usize,
-))
+// The clauses + their index (contract kca D5): one index serves every proof of a command.
+pub fn run(arena: &mut ETermArena, db: &EDb, ix: &EClauseIndex, initial: ECfg, fuel: usize) -> (out:
+    (EOut, usize))
     requires
         arena_ok(old(arena)),
         db_valid(old(arena).nodes@, db@),
-        cfg_valid(old(arena).nodes@, db.len() as nat, &initial),
+        cfg_valid(old(arena).nodes@, db@.len(), &initial),
+        index_valid(*ix, db_view(old(arena).nodes@, db@), db.ahead().len()),
     ensures
         arena_ok(final(arena)),
         old(arena).nodes@.is_prefix_of(final(arena).nodes@),
-        out_valid(final(arena).nodes@, db.len() as nat, &out.0),
+        out_valid(final(arena).nodes@, db@.len(), &out.0),
         (out_view(final(arena).nodes@, &out.0), out.1 as nat) == trun(
             db_view(old(arena).nodes@, db@),
             cfg_view(old(arena).nodes@, &initial),
@@ -1308,7 +1395,7 @@ pub fn run(arena: &mut ETermArena, db: &Vec<EClause>, initial: ECfg, fuel: usize
 {
     let mut owned = crate::k2_reject::empty_arena();
     core::mem::swap(arena, &mut owned);
-    let (mut owned, result) = run_inner(owned, db, initial, fuel);
+    let (mut owned, result) = run_inner(owned, db, ix, initial, fuel);
     core::mem::swap(arena, &mut owned);
     result
 }

@@ -1,6 +1,7 @@
 // Contract cix3: P3 exact postings + D5 selectivity and skip safety, P4 term keys + solve,
 // P6 CPU scaling (ignored; CIX3_CASE, CIX3_SIZE via .agent/archive/bench/cix3-scaling).
 use crate::cix_tests::{Term, atom, comp, p, put};
+use crate::k2_db::EDb;
 use crate::k2_engine::{EBodyItem, EClause, EROut, solve};
 use crate::k2_index::{arg_token_exec, build_index, next_candidate, node_key, pred_token_exec};
 use crate::k2_term::{ENodeKind, ETermArena, push_atom, push_comp};
@@ -198,10 +199,10 @@ fn check_clauses(heads: &[Term], goals: &[Goal], rules: bool) -> usize {
         })
         .collect();
     let mut count = 0;
-    for front in 0..=db.len() {
+    for front in 0..=heads.len() {
         let suffix = db.split_off(front);
         let ix = build_index(&arena, &suffix);
-        db.extend(suffix);
+        let whole = EDb::new(&db, &suffix);
         let postings = reference(&heads[front..], 4);
         for (token, expected) in &postings {
             assert_eq!(
@@ -220,8 +221,8 @@ fn check_clauses(heads: &[Term], goals: &[Goal], rules: bool) -> usize {
             // The index must survive arena growth between construction and lookup.
             let roots = q.1.iter().map(|t| checked_put(&mut arena, t)).collect();
             let positions = selected(heads, front, q, &postings, 4, false);
-            for from in (0..=db.len() + 1).chain([usize::MAX]) {
-                let got = next_candidate(&arena, &db, &ix, front, &q.0, &roots, from);
+            for from in (0..=heads.len() + 1).chain([usize::MAX]) {
+                let got = next_candidate(&arena, &whole, &ix, &q.0, &roots, from);
                 if let Some(m) = got {
                     assert!(
                         from <= m && m < heads.len(),
@@ -233,7 +234,7 @@ fn check_clauses(heads: &[Term], goals: &[Goal], rules: bool) -> usize {
                         heads[m]
                     );
                 }
-                let stop = got.unwrap_or(db.len());
+                let stop = got.unwrap_or(heads.len());
                 assert!(
                     !eligible.iter().any(|&m| from <= m && m < stop),
                     "D3 skip: front={front} from={from} goal={q:?} got={got:?} candidates={eligible:?} heads={heads:?}"
@@ -246,6 +247,7 @@ fn check_clauses(heads: &[Term], goals: &[Goal], rules: bool) -> usize {
                 count += 1;
             }
         }
+        db.extend(suffix);
     }
     count
 }
@@ -951,7 +953,7 @@ fn self_plants_disagree_with_lookup() {
             .collect();
         let ix = build_index(&arena, &db);
         let args = query.1.iter().map(|t| checked_put(&mut arena, t)).collect();
-        let got = next_candidate(&arena, &db, &ix, 0, &query.0, &args, 0);
+        let got = next_candidate(&arena, &EDb::new(&vec![], &db), &ix, &query.0, &args, 0);
         let parts = if plant == "slot" { 3 } else { 4 };
         let mut lists = reference(&heads, parts);
         if plant == "drop" {
@@ -1050,13 +1052,14 @@ fn probe(case: &str, sizes: &[usize]) {
     let start = cpu_ticks();
     let ix = black_box(build_index(black_box(&arena), black_box(&db)));
     let build = cpu_ticks().checked_sub(start).unwrap();
+    let none = vec![];
+    let whole = EDb::new(&none, &db);
     let start = cpu_ticks();
     for (answer, goal) in answers.iter_mut().zip(&batch) {
         *answer = black_box(next_candidate(
             black_box(&arena),
-            black_box(&db),
+            black_box(&whole),
             black_box(&ix),
-            0,
             black_box(&goal.name),
             black_box(&goal.args),
             0,
@@ -1103,6 +1106,8 @@ fn enumerate(case: &str, query: Term) {
         })
         .collect();
     let ix = build_index(&arena, &db);
+    let none = vec![];
+    let whole = EDb::new(&none, &db);
     let name = b"p".to_vec();
     let args = vec![put(&mut arena, &query)];
     let expected: Vec<_> = (0..size).filter(|i| case == "open" || i % 3 != 2).collect();
@@ -1113,7 +1118,7 @@ fn enumerate(case: &str, query: Term) {
         actual.clear();
         let mut from = 0;
         let start = cpu_ticks();
-        while let Some(m) = black_box(next_candidate(&arena, &db, &ix, 0, &name, &args, from)) {
+        while let Some(m) = black_box(next_candidate(&arena, &whole, &ix, &name, &args, from)) {
             assert!(from <= m && m < size);
             actual.push(m);
             from = m + 1;

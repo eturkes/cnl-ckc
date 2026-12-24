@@ -637,12 +637,12 @@ fn tuple_win(
     }
     let fr = roots(arena, &facts);
     let hr = roots(arena, &heads);
-    let witnessed = crate::k2_bridge::witness_db_exec(arena, &fr, db);
+    let front = crate::k2_bridge::witness_facts(arena, &fr);
+    let witnessed = crate::k2_db::EDb::new(&front, db);
     proof {
-        let w = ckc_spec::engine::witness_db(models(facts@), p@);
-        assert(w.skip(fr.len() as int) =~= p@);
+        crate::k2_bridge::witness_view(arena.nodes@, fr@, witnessed);
     }
-    let proved = crate::k2_engine::heads_proved(arena, &witnessed, ix, fr.len(), &hr);
+    let proved = crate::k2_engine::heads_proved(arena, &witnessed, ix, &hr);
     proof {
         map_prefix(n3, arena.nodes@, pairs@);
         reveal(ws::win);

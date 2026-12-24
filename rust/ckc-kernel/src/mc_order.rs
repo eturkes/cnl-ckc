@@ -91,7 +91,7 @@ pub open spec fn strict(s: Seq<Term>) -> bool {
     forall|i: int, j: int| 0 <= i < j < s.len() ==> term_lt(#[trigger] s[i], #[trigger] s[j])
 }
 
-proof fn le_trans(a: Term, b: Term, c: Term)
+pub proof fn le_trans(a: Term, b: Term, c: Term)
     requires
         le(a, b),
         le(b, c),
@@ -189,7 +189,7 @@ proof fn insert_sorted_sorted(x: Term, s: Seq<Term>)
     }
 }
 
-proof fn msort_sorted(s: Seq<Term>)
+pub proof fn msort_sorted(s: Seq<Term>)
     ensures
         sorted(msort(s)),
     decreases s.len(),

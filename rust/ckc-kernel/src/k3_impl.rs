@@ -1,49 +1,47 @@
 // K3 public bindings: custody, directed proofs, materialization, and committed joins.
+use crate::contract::TraceSrc;
+use crate::k2_term::ETermArena;
+#[cfg(verus_keep_ghost)]
+use crate::k2_term::arena_ok;
+use crate::k3_front::EFront;
+#[cfg(verus_keep_ghost)]
+use crate::k3_front::{front_model, front_ok};
 use ckc_spec::replay::{EOut, ESrc};
 use vstd::prelude::*;
+use vstd::slice::slice_to_vec;
 
 verus! {
 
-pub fn v1_trace_lines_impl(
-    mpath: &[u8],
-    m: &ESrc,
-    pls: &Vec<ESrc>,
-    pys: &Vec<ESrc>,
-    query: &ESrc,
-    qsha: &[u8],
-    answers: &ESrc,
-) -> (r: Result<Vec<Vec<u8>>, EOut>)
-    requires
-        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
-    ensures
-        ckc_spec::trace::lines_view(r) == ckc_spec::trace::trace_lines(
-            mpath@,
-            m@,
-            ckc_spec::replay::srcs(pls@),
-            ckc_spec::replay::srcs(pys@),
-            query@,
-            qsha@,
-            answers@,
-        ),
-{
-    let mut arena = crate::k2_reject::empty_arena();
-    let front = match crate::k3_front::front_exec(
-        &mut arena,
-        mpath,
-        m,
-        pls,
-        pys,
-        query,
-        qsha,
-        answers,
-    ) {
-        Err(o) => return Err(o),
-        Ok(front) => front,
-    };
-    Ok(crate::k3_print::db_lines(&arena, &front.loaded.db))
+// The composition + the question of one trace command, read once (contract kca D8). The invariant
+// ties them to their sources, so whoever holds a run needs no further condition.
+pub struct ETraceRun {
+    arena: ETermArena,
+    front: EFront,
+    qsha: Vec<u8>,
+    src: Ghost<TraceSrc>,
 }
 
-pub fn v1_trace_impl(
+spec fn front_of(s: TraceSrc) -> Result<ckc_spec::trace::Front, ckc_spec::replay::Out> {
+    ckc_spec::trace::front(s.mpath, s.m, s.pls, s.pys, s.query, s.qsha, s.answers)
+}
+
+impl ETraceRun {
+    #[verifier::type_invariant]
+    spec fn inv(self) -> bool {
+        &&& arena_ok(&self.arena)
+        &&& front_ok(self.arena.nodes@, &self.front)
+        &&& self.qsha@ == self.src@.qsha
+        &&& front_of(self.src@) == Ok::<ckc_spec::trace::Front, ckc_spec::replay::Out>(
+            front_model(self.arena.nodes@, &self.front),
+        )
+    }
+
+    pub closed spec fn src(self) -> TraceSrc {
+        self.src@
+    }
+}
+
+pub fn v1_trace_open_impl(
     mpath: &[u8],
     m: &ESrc,
     pls: &Vec<ESrc>,
@@ -51,13 +49,20 @@ pub fn v1_trace_impl(
     query: &ESrc,
     qsha: &[u8],
     answers: &ESrc,
-    asha: &[u8],
-    digests: &Vec<Vec<u8>>,
-) -> (r: EOut)
+) -> (r: Result<ETraceRun, EOut>)
     requires
         ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
     ensures
-        r@ == ckc_spec::trace::trace_output(
+        r matches Ok(run) ==> run.src() == (TraceSrc {
+            mpath: mpath@,
+            m: m@,
+            pls: ckc_spec::replay::srcs(pls@),
+            pys: ckc_spec::replay::srcs(pys@),
+            query: query@,
+            qsha: qsha@,
+            answers: answers@,
+        }),
+        r matches Err(o) ==> ckc_spec::trace::trace_lines(
             mpath@,
             m@,
             ckc_spec::replay::srcs(pls@),
@@ -65,24 +70,61 @@ pub fn v1_trace_impl(
             query@,
             qsha@,
             answers@,
+        ) == Err::<Seq<Seq<u8>>, ckc_spec::replay::Out>(o@),
+{
+    let ghost src = TraceSrc {
+        mpath: mpath@,
+        m: m@,
+        pls: ckc_spec::replay::srcs(pls@),
+        pys: ckc_spec::replay::srcs(pys@),
+        query: query@,
+        qsha: qsha@,
+        answers: answers@,
+    };
+    let mut arena = crate::k2_reject::empty_arena();
+    match crate::k3_front::front_exec(&mut arena, mpath, m, pls, pys, query, qsha, answers) {
+        Err(o) => Err(o),
+        Ok(front) => Ok(ETraceRun { arena, front, qsha: slice_to_vec(qsha), src: Ghost(src) }),
+    }
+}
+
+pub fn v1_trace_lines_impl(run: &ETraceRun) -> (r: Vec<Vec<u8>>)
+    ensures
+        ckc_spec::trace::lines_view(Ok(r)) == ckc_spec::trace::trace_lines(
+            run.src().mpath,
+            run.src().m,
+            run.src().pls,
+            run.src().pys,
+            run.src().query,
+            run.src().qsha,
+            run.src().answers,
+        ),
+{
+    proof {
+        use_type_invariant(run);
+    }
+    crate::k3_print::db_lines(&run.arena, &run.front.loaded.db)
+}
+
+pub fn v1_trace_impl(run: ETraceRun, asha: &[u8], digests: &Vec<Vec<u8>>) -> (r: EOut)
+    ensures
+        r@ == ckc_spec::trace::trace_output(
+            run.src().mpath,
+            run.src().m,
+            run.src().pls,
+            run.src().pys,
+            run.src().query,
+            run.src().qsha,
+            run.src().answers,
             asha@,
             ckc_spec::trace::digests_view(digests@),
         ),
 {
-    let mut arena = crate::k2_reject::empty_arena();
-    let front = match crate::k3_front::front_exec(
-        &mut arena,
-        mpath,
-        m,
-        pls,
-        pys,
-        query,
-        qsha,
-        answers,
-    ) {
-        Err(o) => return o,
-        Ok(f) => f,
-    };
+    proof {
+        use_type_invariant(&run);
+    }
+    let ETraceRun { arena: input, front, qsha, src } = run;
+    let mut arena = input;
     let result = match crate::k3_rows::result_exec(
         &mut arena,
         &front.loaded.db,
@@ -94,32 +136,26 @@ pub fn v1_trace_impl(
         Err(o) => return o,
         Ok(root) => root,
     };
-    crate::k3_print::traces_exec(&mut arena, front.query.qid.as_slice(), qsha, asha, result)
+    crate::k3_print::traces_exec(
+        &mut arena,
+        front.query.qid.as_slice(),
+        qsha.as_slice(),
+        asha,
+        result,
+    )
 }
 
-pub fn v1_trace_check_impl(
-    mpath: &[u8],
-    m: &ESrc,
-    pls: &Vec<ESrc>,
-    pys: &Vec<ESrc>,
-    query: &ESrc,
-    qsha: &[u8],
-    answers: &ESrc,
-    asha: &[u8],
-    trace: &ESrc,
-    digests: &Vec<Vec<u8>>,
-) -> (r: EOut)
-    requires
-        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
+pub fn v1_trace_check_impl(run: ETraceRun, asha: &[u8], trace: &ESrc, digests: &Vec<Vec<u8>>) -> (r:
+    EOut)
     ensures
         r@ == ckc_spec::trace::trace_check_output(
-            mpath@,
-            m@,
-            ckc_spec::replay::srcs(pls@),
-            ckc_spec::replay::srcs(pys@),
-            query@,
-            qsha@,
-            answers@,
+            run.src().mpath,
+            run.src().m,
+            run.src().pls,
+            run.src().pys,
+            run.src().query,
+            run.src().qsha,
+            run.src().answers,
             asha@,
             trace@,
             ckc_spec::trace::digests_view(digests@),
@@ -129,25 +165,16 @@ pub fn v1_trace_check_impl(
     hide(ckc_spec::trace::trace_custody);
     hide(ckc_spec::trace::trace_result);
     hide(ckc_spec::trace::result_join);
-    let mut arena = crate::k2_reject::empty_arena();
-    let front = match crate::k3_front::front_exec(
-        &mut arena,
-        mpath,
-        m,
-        pls,
-        pys,
-        query,
-        qsha,
-        answers,
-    ) {
-        Err(o) => return o,
-        Ok(f) => f,
-    };
+    proof {
+        use_type_invariant(&run);
+    }
+    let ETraceRun { arena: input, front, qsha, src } = run;
+    let mut arena = input;
     let ghost before_trace = arena.nodes@;
     let committed = match crate::k3_front::trace_custody_exec(
         &mut arena,
         trace,
-        qsha,
+        qsha.as_slice(),
         asha,
         &front.query.qid,
         Ghost(front.query.file@),

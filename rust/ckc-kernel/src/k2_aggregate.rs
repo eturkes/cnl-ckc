@@ -6,6 +6,10 @@ use crate::k2_payload::{ob_valid, ob_view, obs_prefix, obs_valid, obs_view, obs_
 use crate::k2_term::ETermArena;
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::arena_ok;
+#[cfg(verus_keep_ghost)]
+use crate::mc_order::strict;
+#[cfg(verus_keep_ghost)]
+use ckc_spec::engine::term_lt;
 use ckc_spec::replay::Ob;
 #[cfg(verus_keep_ghost)]
 use ckc_spec::replay::{ds, key, wf_obs};
@@ -598,45 +602,18 @@ pub fn key_check_exec(arena: &mut ETermArena, obs: &Vec<EOb>) -> (out: (
     (None, pairs)
 }
 
-fn contains_root(arena: &ETermArena, roots: &Vec<usize>, root: usize) -> (out: bool)
-    requires
-        crate::k2_sort::roots_ok(arena, roots@),
-        crate::k2_sort::roots_ground(arena, roots@),
-        crate::k2_term::root_ok(arena, root),
-        ground(arena@[root as int]),
-    ensures
-        out == root_terms(arena.nodes@, roots@).contains(arena@[root as int]),
-{
-    let mut i = 0usize;
-    while i < roots.len()
-        invariant
-            crate::k2_sort::roots_ok(arena, roots@),
-            crate::k2_sort::roots_ground(arena, roots@),
-            crate::k2_term::root_ok(arena, root),
-            ground(arena@[root as int]),
-            i <= roots.len(),
-            forall|j: int|
-                0 <= j < i ==> #[trigger] root_terms(arena.nodes@, roots@)[j]
-                    != arena@[root as int],
-        decreases roots.len() - i,
-    {
-        if crate::k2_sort::term_equal(arena, roots[i], root) {
-            proof {
-                assert(root_terms(arena.nodes@, roots@)[i as int] == arena@[root as int]);
-            }
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-
-fn first_absent_root(arena: &ETermArena, xs: &Vec<usize>, ys: &Vec<usize>) -> (out: Option<usize>)
+// The first entry of one strictly rising list that another lacks: one walk over both (contract kca
+// D3). Every entry of `ys` below j stands before all of `xs` from i on.
+pub fn first_absent_root(arena: &ETermArena, xs: &Vec<usize>, ys: &Vec<usize>) -> (out: Option<
+    usize,
+>)
     requires
         crate::k2_sort::roots_ok(arena, xs@),
         crate::k2_sort::roots_ground(arena, xs@),
         crate::k2_sort::roots_ok(arena, ys@),
         crate::k2_sort::roots_ground(arena, ys@),
+        strict(root_terms(arena.nodes@, xs@)),
+        strict(root_terms(arena.nodes@, ys@)),
     ensures
         out matches Some(root) ==> root < arena.nodes.len() && xs@.contains(root),
         selected_root(arena.nodes@, out) == ckc_spec::replay::first_absent(
@@ -648,6 +625,7 @@ fn first_absent_root(arena: &ETermArena, xs: &Vec<usize>, ys: &Vec<usize>) -> (o
     let ghost models = root_terms(arena.nodes@, xs@);
     let ghost others = root_terms(arena.nodes@, ys@);
     let mut i = 0usize;
+    let mut j = 0usize;
     proof {
         assert_seqs_equal!(models.skip(0) == models);
     }
@@ -658,25 +636,57 @@ fn first_absent_root(arena: &ETermArena, xs: &Vec<usize>, ys: &Vec<usize>) -> (o
             crate::k2_sort::roots_ok(arena, ys@),
             crate::k2_sort::roots_ground(arena, ys@),
             i <= xs.len(),
+            j <= ys.len(),
             models == root_terms(arena.nodes@, xs@),
             others == root_terms(arena.nodes@, ys@),
+            strict(models),
+            strict(others),
+            i < xs.len() ==> forall|q: int|
+                0 <= q < j ==> term_lt(#[trigger] others[q], models[i as int]),
             ckc_spec::replay::first_absent(models, others) == ckc_spec::replay::first_absent(
                 models.skip(i as int),
                 others,
             ),
-        decreases xs.len() - i,
+        decreases (xs.len() - i) + (ys.len() - j),
     {
+        let ghost x = models[i as int];
         proof {
             reveal_with_fuel(ckc_spec::replay::first_absent, 1);
             assert_seqs_equal!(models.skip(i as int).drop_first() == models.skip(i as int + 1));
         }
-        if !contains_root(arena, ys, xs[i]) {
+        if j < ys.len() && crate::k2_term::term_lt(arena, ys[j], xs[i]) {
+            j += 1;
+            continue;
+        }
+        if j >= ys.len() || crate::k2_term::term_lt(arena, xs[i], ys[j]) {
             proof {
+                assert forall|q: int| 0 <= q < others.len() implies #[trigger] others[q] != x by {
+                    crate::k2_term::term_lt_irreflexive(x);
+                    if q > j {
+                        crate::mc_order::term_lt_trans(x, others[j as int], others[q]);
+                    }
+                }
                 assert(xs@.contains(xs@[i as int]));
             }
             return Some(xs[i]);
         }
+        proof {
+            crate::k2_sort::term_order_total(others[j as int], x);
+            assert(others[j as int] == x);
+            if i + 1 < xs.len() {
+                assert forall|q: int| 0 <= q < j + 1 implies term_lt(
+                    #[trigger] others[q],
+                    models[i as int + 1],
+                ) by {
+                    assert(term_lt(models[i as int], models[i as int + 1]));
+                    if q < j {
+                        crate::mc_order::term_lt_trans(others[q], x, models[i as int + 1]);
+                    }
+                }
+            }
+        }
         i += 1;
+        j += 1;
     }
     proof {
         assert_seqs_equal!(models.skip(i as int) == Seq::empty());
@@ -873,6 +883,8 @@ pub fn coverage_check_exec(
         }
         crate::k2_sort::sort_unique_property(root_terms(arena.nodes@, all@), shape);
         crate::k2_sort::sort_unique_property(root_terms(arena.nodes@, pairs@), shape);
+        crate::mc_order::sort_unique_canonical(root_terms(arena.nodes@, all@));
+        crate::mc_order::sort_unique_canonical(root_terms(arena.nodes@, pairs@));
     }
     let missing_name: &[u8] = b"missing_obligation";
     let extra_name: &[u8] = b"extra_obligation";
@@ -966,21 +978,12 @@ fn unproved_inner(
             reveal_with_fuel(ckc_spec::replay::first_unproved, 1);
             assert_seqs_equal!(models.skip(i as int).drop_first() == models.skip(i as int + 1));
         }
-        let witnessed = crate::k2_bridge::witness_db_exec(&arena, &obs[i].facts, db);
+        let facts = crate::k2_bridge::witness_facts(&arena, &obs[i].facts);
+        let witnessed = crate::k2_db::EDb::new(&facts, db);
         proof {
-            // the witness facts precede the composition (contract cix D5)
-            let facts = root_terms(arena.nodes@, obs@[i as int].facts@);
-            let w = ckc_spec::engine::witness_db(facts, database);
-            assert(facts.len() == obs@[i as int].facts@.len());
-            assert(w.skip(obs@[i as int].facts@.len() as int) =~= database);
+            crate::k2_bridge::witness_view(arena.nodes@, obs@[i as int].facts@, witnessed);
         }
-        let proved = crate::k2_engine::heads_proved(
-            &mut arena,
-            &witnessed,
-            &ix,
-            obs[i].facts.len(),
-            &obs[i].heads,
-        );
+        let proved = crate::k2_engine::heads_proved(&mut arena, &witnessed, &ix, &obs[i].heads);
         proof {
             crate::k2_engine::db_models_prefix(before, arena.nodes@, db@);
             obs_prefix(before, arena.nodes@, obs@);

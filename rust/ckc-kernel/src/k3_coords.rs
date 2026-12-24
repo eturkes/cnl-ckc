@@ -1,3 +1,7 @@
+use crate::k2_buckets::*;
+#[cfg(verus_keep_ghost)]
+use crate::k2_index::{fold_bytes, mix};
+use crate::k2_index::{fold_exec, mix_exec};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::root_ok;
 use crate::k2_term::{ENodeKind, EOrder, ETermArena};
@@ -328,15 +332,94 @@ pub fn digest_equal(digests: &Vec<Vec<u8>>, i: usize, value: &[u8]) -> (out: boo
     }
 }
 
+// The clauses by coordinate + digest (contract kca D7).
+spec fn join_key(docid: Seq<u8>, ordinal: Seq<u8>, digest: Seq<u8>) -> u64 {
+    fold_bytes(digest, mix(fold_bytes(ordinal, mix(fold_bytes(docid, 0), 0)), 0))
+}
+
+pub closed spec fn join_keys(coords: Seq<ECoord>, digests: Seq<Seq<u8>>) -> Seq<u64> {
+    Seq::new(
+        coords.len(),
+        |i: int| join_key(coords[i].docid@, coords[i].ordinal@, digest_at(digests, i as nat)),
+    )
+}
+
+fn join_key_exec(coord: &ECoord, digest: &Vec<u8>) -> (h: u64)
+    ensures
+        h == join_key(coord.docid@, coord.ordinal@, digest@),
+{
+    let h = mix_exec(fold_exec(&coord.docid, 0), 0);
+    fold_exec(digest, mix_exec(fold_exec(&coord.ordinal, h), 0))
+}
+
+pub fn join_index(coords: &Vec<ECoord>, digests: &Vec<Vec<u8>>) -> (ix: EBuckets)
+    ensures
+        bucketed(ix, join_keys(coords@, digests_view(digests@))),
+{
+    let ghost ds = digests_view(digests@);
+    let ghost hs = join_keys(coords@, ds);
+    let empty: Vec<u8> = Vec::new();
+    let mut ix = no_buckets();
+    let mut i = 0usize;
+    proof {
+        assert(hs.take(0) =~= Seq::<u64>::empty());
+    }
+    while i < coords.len()
+        invariant
+            i <= coords.len(),
+            empty@.len() == 0,
+            ds == digests_view(digests@),
+            hs == join_keys(coords@, ds),
+            bucketed(ix, hs.take(i as int)),
+        decreases coords.len() - i,
+    {
+        let digest = if i < digests.len() {
+            &digests[i]
+        } else {
+            &empty
+        };
+        proof {
+            assert(digest@ =~= digest_at(ds, i as nat));
+        }
+        put(&mut ix, join_key_exec(&coords[i], digest), i, Ghost(hs.take(i as int)));
+        proof {
+            assert(hs.take(i as int + 1) =~= hs.take(i as int).push(hs[i as int]));
+        }
+        i += 1;
+    }
+    proof {
+        assert(hs.take(i as int) =~= hs);
+    }
+    ix
+}
+
+// Positions without a match add nothing.
+proof fn join_gap(cs: Seq<Coord>, ds: Seq<Seq<u8>>, c: Coord, h: Seq<u8>, i: nat, j: nat)
+    requires
+        i <= j <= cs.len(),
+        forall|k: int| i <= k < j ==> !(#[trigger] cs[k] == c && digest_at(ds, k as nat) == h),
+    ensures
+        join_count(cs, ds, c, h, i) == join_count(cs, ds, c, h, j),
+    decreases j - i,
+{
+    if i < j {
+        assert(!(cs[i as int] == c && digest_at(ds, i) == h));
+        reveal_with_fuel(join_count, 1);
+        join_gap(cs, ds, c, h, i + 1, j);
+    }
+}
+
 pub fn join_count_exec(
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
+    ix: &EBuckets,
     coord: &ECoord,
-    hash: &[u8],
+    hash: &Vec<u8>,
 ) -> (out: usize)
     requires
         coords_ok(coords@),
         coord_ok(coord),
+        bucketed(*ix, join_keys(coords@, digests_view(digests@))),
     ensures
         out as nat == join_count(
             coords_view(coords@),
@@ -347,39 +430,112 @@ pub fn join_count_exec(
         ),
         out <= coords.len(),
 {
+    hide(join_count);
     let ghost cs = coords_view(coords@);
     let ghost ds = digests_view(digests@);
-    let mut i = 0usize;
+    let ghost c = coord.model@;
+    let ghost hs = join_keys(coords@, ds);
+    let h = join_key_exec(coord, hash);
+    let none: Vec<usize> = Vec::new();
+    let list = match listed(ix, h) {
+        Some(list) => list,
+        None => &none,
+    };
+    proof {
+        assert(list@ =~= bucket(*ix, h));
+        assert(exact(bucket(*ix, h), hs, h));
+        assert forall|k: int|
+            0 <= k < cs.len() && #[trigger] cs[k] == c && digest_at(ds, k as nat)
+                == hash@ implies hs[k] == h by {
+            assert(coord_ok(&coords@[k]));
+            assert(coords@[k].model@ == c);
+        }
+    }
+    let mut p = 0usize;
     let mut count = 0usize;
-    while i < coords.len()
+    let ghost mut next: nat = 0;
+    while p < list.len()
         invariant
             coords_ok(coords@),
             coord_ok(coord),
             cs == coords_view(coords@),
             ds == digests_view(digests@),
-            i <= coords.len(),
-            count <= i,
-            count as nat + join_count(cs, ds, coord.model@, hash@, i as nat) == join_count(
-                cs,
-                ds,
-                coord.model@,
-                hash@,
-                0,
-            ),
-        decreases coords.len() - i,
+            c == coord.model@,
+            hs.len() == coords.len(),
+            exact(list@, hs, h),
+            forall|k: int|
+                0 <= k < cs.len() && #[trigger] cs[k] == c && digest_at(ds, k as nat) == hash@
+                    ==> hs[k] == h,
+            p <= list.len(),
+            p == 0 ==> next == 0,
+            p > 0 ==> next == list@[p - 1] + 1,
+            next <= coords.len(),
+            count <= next,
+            count as nat + join_count(cs, ds, c, hash@, next) == join_count(cs, ds, c, hash@, 0),
+        decreases list.len() - p,
     {
+        let i = list[p];
+        proof {
+            assert((list@[p as int] as int) < hs.len());
+            if p > 0 {
+                assert(list@[p - 1] < list@[p as int]);
+            }
+            assert forall|k: int| next <= k < i implies !(#[trigger] cs[k] == c && digest_at(
+                ds,
+                k as nat,
+            ) == hash@) by {
+                if cs[k] == c && digest_at(ds, k as nat) == hash@ {
+                    unlisted(list@, hs, h, p as int, k);
+                }
+            }
+            join_gap(cs, ds, c, hash@, next, i as nat);
+            assert(coord_ok(&coords@[i as int]));
+            reveal_with_fuel(join_count, 1);
+        }
         if coord_equal(&coords[i], coord) && digest_equal(digests, i, hash) {
             count += 1;
         }
         proof {
-            reveal_with_fuel(join_count, 1);
+            next = (i + 1) as nat;
         }
-        i += 1;
+        p += 1;
     }
     proof {
+        assert forall|k: int| next <= k < cs.len() implies !(#[trigger] cs[k] == c && digest_at(
+            ds,
+            k as nat,
+        ) == hash@) by {
+            if cs[k] == c && digest_at(ds, k as nat) == hash@ {
+                unlisted(list@, hs, h, p as int, k);
+            }
+        }
+        join_gap(cs, ds, c, hash@, next, cs.len());
         reveal_with_fuel(join_count, 1);
     }
     count
+}
+
+// A position with hash h lies outside every gap between two entries of its list.
+proof fn unlisted(list: Seq<usize>, hs: Seq<u64>, h: u64, p: int, k: int)
+    requires
+        exact(list, hs, h),
+        hs.len() <= usize::MAX,
+        0 <= p <= list.len(),
+        0 <= k < hs.len(),
+        hs[k] == h,
+        p > 0 ==> list[p - 1] < k,
+        p < list.len() ==> k < list[p],
+    ensures
+        false,
+{
+    let q = choose|q: int| 0 <= q < list.len() && list[q] == k as usize;
+    if q < p {
+        if q < p - 1 {
+            assert(list[q] < list[p - 1]);
+        }
+    } else if q > p {
+        assert(list[p] < list[q]);
+    }
 }
 
 } // verus!

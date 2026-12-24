@@ -106,48 +106,20 @@ fn run_trace(mpath: &str, query: &str, answers: &str, trace: Option<&str>) -> Ex
     let qsha = sha_of(&qs);
     let ans = read_src(answers.as_bytes());
     let asha = sha_of(&ans);
-    let lines = match ckc_kernel::contract::v1_trace_lines(
-        mp,
-        &m,
-        &pls,
-        &pys,
-        &qs,
-        qsha.as_bytes(),
-        &ans,
-    ) {
-        Ok(lines) => lines,
-        Err(o) => return emit(o),
-    };
-    let digests: Vec<Vec<u8>> = lines
+    let run =
+        match ckc_kernel::contract::v1_trace_open(mp, &m, &pls, &pys, &qs, qsha.as_bytes(), &ans) {
+            Ok(run) => run,
+            Err(o) => return emit(o),
+        };
+    let digests: Vec<Vec<u8>> = ckc_kernel::contract::v1_trace_lines(&run)
         .iter()
         .map(|l| crate::trust::sha256_hex(l).into_bytes())
         .collect();
     emit(match trace {
-        None => ckc_kernel::contract::v1_trace(
-            mp,
-            &m,
-            &pls,
-            &pys,
-            &qs,
-            qsha.as_bytes(),
-            &ans,
-            asha.as_bytes(),
-            &digests,
-        ),
+        None => ckc_kernel::contract::v1_trace(run, asha.as_bytes(), &digests),
         Some(t) => {
             let ts = read_src(t.as_bytes());
-            ckc_kernel::contract::v1_trace_check(
-                mp,
-                &m,
-                &pls,
-                &pys,
-                &qs,
-                qsha.as_bytes(),
-                &ans,
-                asha.as_bytes(),
-                &ts,
-                &digests,
-            )
+            ckc_kernel::contract::v1_trace_check(run, asha.as_bytes(), &ts, &digests)
         }
     })
 }

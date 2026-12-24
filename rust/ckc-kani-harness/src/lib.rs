@@ -71,7 +71,7 @@ mod harness {
         let query = ESrc::Bytes(QUERIES[0].to_vec());
         let answers = ESrc::Bytes(ANSWERS.to_vec());
         let trace = ESrc::Bytes(bytes.to_vec());
-        let result = contract::v1_trace_check(
+        let run = contract::v1_trace_open(
             b"m",
             &manifest,
             &docs,
@@ -79,6 +79,12 @@ mod harness {
             &query,
             QUERY_SHA256[0],
             &answers,
+        );
+        let Ok(run) = run else {
+            panic!("the constant sources open")
+        };
+        let result = contract::v1_trace_check(
+            run,
             b"b6d49488b626b6ef7b0549737cda3dacd479f0ee3db22a8c827376e64ed4ba57",
             &trace,
             &Vec::new(),

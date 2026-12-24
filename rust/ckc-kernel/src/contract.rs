@@ -119,37 +119,22 @@ pub fn v1_answer(
     crate::k2_impl::v1_answer_impl(mpath, m, pls, pys, query, qsha)
 }
 
-// M5.2b K3: trace mode + trace-check (contract m5u2b). The shell hashes: it
-// asks the kernel which lines (one canonical clause line per loaded clause,
-// in `db_of` order), hashes each with the vendored sha2, and hands the
-// lowercase-hex digests back; qsha/asha = hex sha256 of the raw query/answers
-// bytes (R3). A mode's result = the exact triple of its spec fn.
-pub fn v1_trace_lines(
-    mpath: &[u8],
-    m: &ckc_spec::replay::ESrc,
-    pls: &Vec<ckc_spec::replay::ESrc>,
-    pys: &Vec<ckc_spec::replay::ESrc>,
-    query: &ckc_spec::replay::ESrc,
-    qsha: &[u8],
-    answers: &ckc_spec::replay::ESrc,
-) -> (r: Result<Vec<Vec<u8>>, ckc_spec::replay::EOut>)
-    requires
-        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
-    ensures
-        ckc_spec::trace::lines_view(r) == ckc_spec::trace::trace_lines(
-            mpath@,
-            m@,
-            ckc_spec::replay::srcs(pls@),
-            ckc_spec::replay::srcs(pys@),
-            query@,
-            qsha@,
-            answers@,
-        ),
-{
-    crate::k3_impl::v1_trace_lines_impl(mpath, m, pls, pys, query, qsha, answers)
+// M5.2b K3: trace mode + trace-check (contracts m5u2b, kca D8). A command opens its sources once
+// (`v1_trace_open`), asks which lines to hash (`v1_trace_lines`: one canonical clause line per loaded
+// clause, in `db_of` order), hashes each with the vendored sha2 and hands the lowercase-hex digests
+// back; qsha/asha = hex sha256 of the raw query/answers bytes (R3). A mode's result = the exact
+// triple of its spec fn over the run's own sources; an opener's refusal = the result of both modes.
+pub ghost struct TraceSrc {
+    pub mpath: Seq<u8>,
+    pub m: ckc_spec::replay::Src,
+    pub pls: Seq<ckc_spec::replay::Src>,
+    pub pys: Seq<ckc_spec::replay::Src>,
+    pub query: ckc_spec::replay::Src,
+    pub qsha: Seq<u8>,
+    pub answers: ckc_spec::replay::Src,
 }
 
-pub fn v1_trace(
+pub fn v1_trace_open(
     mpath: &[u8],
     m: &ckc_spec::replay::ESrc,
     pls: &Vec<ckc_spec::replay::ESrc>,
@@ -157,13 +142,20 @@ pub fn v1_trace(
     query: &ckc_spec::replay::ESrc,
     qsha: &[u8],
     answers: &ckc_spec::replay::ESrc,
-    asha: &[u8],
-    digests: &Vec<Vec<u8>>,
-) -> (r: ckc_spec::replay::EOut)
+) -> (r: Result<crate::k3_impl::ETraceRun, ckc_spec::replay::EOut>)
     requires
         ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
     ensures
-        r@ == ckc_spec::trace::trace_output(
+        r matches Ok(run) ==> run.src() == (TraceSrc {
+            mpath: mpath@,
+            m: m@,
+            pls: ckc_spec::replay::srcs(pls@),
+            pys: ckc_spec::replay::srcs(pys@),
+            query: query@,
+            qsha: qsha@,
+            answers: answers@,
+        }),
+        r matches Err(o) ==> ckc_spec::trace::trace_lines(
             mpath@,
             m@,
             ckc_spec::replay::srcs(pls@),
@@ -171,53 +163,65 @@ pub fn v1_trace(
             query@,
             qsha@,
             answers@,
+        ) == Err::<Seq<Seq<u8>>, ckc_spec::replay::Out>(o@),
+{
+    crate::k3_impl::v1_trace_open_impl(mpath, m, pls, pys, query, qsha, answers)
+}
+
+pub fn v1_trace_lines(run: &crate::k3_impl::ETraceRun) -> (r: Vec<Vec<u8>>)
+    ensures
+        ckc_spec::trace::lines_view(Ok(r)) == ckc_spec::trace::trace_lines(
+            run.src().mpath,
+            run.src().m,
+            run.src().pls,
+            run.src().pys,
+            run.src().query,
+            run.src().qsha,
+            run.src().answers,
+        ),
+{
+    crate::k3_impl::v1_trace_lines_impl(run)
+}
+
+pub fn v1_trace(run: crate::k3_impl::ETraceRun, asha: &[u8], digests: &Vec<Vec<u8>>) -> (r:
+    ckc_spec::replay::EOut)
+    ensures
+        r@ == ckc_spec::trace::trace_output(
+            run.src().mpath,
+            run.src().m,
+            run.src().pls,
+            run.src().pys,
+            run.src().query,
+            run.src().qsha,
+            run.src().answers,
             asha@,
             ckc_spec::trace::digests_view(digests@),
         ),
 {
-    crate::k3_impl::v1_trace_impl(mpath, m, pls, pys, query, qsha, answers, asha, digests)
+    crate::k3_impl::v1_trace_impl(run, asha, digests)
 }
 
 pub fn v1_trace_check(
-    mpath: &[u8],
-    m: &ckc_spec::replay::ESrc,
-    pls: &Vec<ckc_spec::replay::ESrc>,
-    pys: &Vec<ckc_spec::replay::ESrc>,
-    query: &ckc_spec::replay::ESrc,
-    qsha: &[u8],
-    answers: &ckc_spec::replay::ESrc,
+    run: crate::k3_impl::ETraceRun,
     asha: &[u8],
     trace: &ckc_spec::replay::ESrc,
     digests: &Vec<Vec<u8>>,
 ) -> (r: ckc_spec::replay::EOut)
-    requires
-        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@)),
     ensures
         r@ == ckc_spec::trace::trace_check_output(
-            mpath@,
-            m@,
-            ckc_spec::replay::srcs(pls@),
-            ckc_spec::replay::srcs(pys@),
-            query@,
-            qsha@,
-            answers@,
+            run.src().mpath,
+            run.src().m,
+            run.src().pls,
+            run.src().pys,
+            run.src().query,
+            run.src().qsha,
+            run.src().answers,
             asha@,
             trace@,
             ckc_spec::trace::digests_view(digests@),
         ),
 {
-    crate::k3_impl::v1_trace_check_impl(
-        mpath,
-        m,
-        pls,
-        pys,
-        query,
-        qsha,
-        answers,
-        asha,
-        trace,
-        digests,
-    )
+    crate::k3_impl::v1_trace_check_impl(run, asha, trace, digests)
 }
 
 // K3 soundness (proved ⇒ derivable): every forest the trace derivation

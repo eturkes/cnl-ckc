@@ -54,6 +54,8 @@ pub mod contract;
 mod k2_aggregate;
 mod k2_answers;
 mod k2_bridge;
+mod k2_buckets;
+mod k2_db;
 mod k2_engine;
 mod k2_impl;
 mod k2_index;
@@ -163,6 +165,8 @@ mod k5_text;
 mod k5_titles;
 mod k5_url;
 mod k5_utf8;
+#[cfg(test)]
+mod kca_tests;
 mod m6_ante;
 mod m6_arith;
 mod m6_assemble;

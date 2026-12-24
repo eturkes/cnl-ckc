@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Scaling of the composition commands (contract kca P3 + P4): CPU user time + peak memory a command.
+
+  python3 -I .agent/archive/bench/kca-scale synthetic <repo-root> <ckc> <work> [<n>...]
+  python3 -I .agent/archive/bench/kca-scale corpus <repo-root> <ckc> <obligations-dir> <work> <copies>
+
+synthetic: compositions of n + 2n documents, one fact + one obligation each (default n = 16384); each
+command's median of 3 at 2n must stay <= 2.5 x the median at n. Questions: one answer, min(n // 2, 4096)
+answers, a flat proof of n / 256 conjuncts.
+corpus: renamed copies of the CDC guideline (documents + the payloads of `ckc obligations`), every
+content word renamed a copy; the first copy's six questions must give the bytes that copy gives alone,
+each command <= 1.5 x copies x its time over one copy. <work> = a new directory. rc 1 = a bound or a
+byte missed.
+"""
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+CHECKS = ("recursion-check", "aggregate-check")
+bad = []
+
+
+def run(ckc, args, out):
+    with open(out, "wb") as sink:
+        child = subprocess.Popen([ckc, "v1", *map(str, args)], stdout=sink, stderr=subprocess.STDOUT)
+        _, status, usage = os.wait4(child.pid, 0)
+        child.returncode = os.waitstatus_to_exitcode(status)
+    return child.returncode, usage.ru_utime, usage.ru_maxrss // 1024
+
+
+def timed(ckc, args, out, rounds=3):
+    runs = [run(ckc, args, out) for _ in range(rounds)]
+    if any(rc for rc, _, _ in runs):
+        sys.exit(f"kca-scale: rc {runs[0][0]}: {args}: {pathlib.Path(out).read_bytes()[-400:]!r}")
+    return sorted(t for _, t, _ in runs)[rounds // 2], max(m for _, _, m in runs)
+
+
+def judge(name, small, large, bound):
+    ratio = large[0] / max(small[0], 0.01)
+    verdict = "ok" if ratio <= bound else "RED"
+    if verdict != "ok":
+        bad.append(name)
+    print(f"{verdict:4}{name:34}{small[0]:9.2f} s {small[1]:7} MB {large[0]:9.2f} s {large[1]:7} MB  x{ratio:.2f} (<= {bound})", flush=True)
+
+
+def synthetic(root, ckc, work, sizes):
+    shape = (root / "guidelines/cdc-2022-opioid/pl/cdc2022-opioid-rec01.pl").read_text()
+    header = shape.split("guideline_schema_version(2).\n")[0].split("\n", 1)[1]
+    zero = "0" * 64
+
+    def fact(i, noun):
+        return f"guideline_entity(actual,'$guideline_id'(product,d{i:06},1,ref(1),[]),{noun},countable)"
+
+    def nested(goals):
+        return goals[0] if len(goals) == 1 else f"','({goals[0]},{nested(goals[1:])})"
+
+    def plant(n):
+        home = work / f"n{n}"
+        home.mkdir(parents=True)
+        rows = []
+        for i in range(n):
+            noun = "wide" if i < min(n // 2, 4096) else f"w{i:06}"
+            clause = fact(i, noun)
+            text = f"% d{i:06}.pl compiled from ACE by ace_to_pl; regenerate via ckc compile; do not edit.\n{header}guideline_schema_version(2).\nguideline_document(d{i:06},ace_sha256('{zero}'),ulex(none),vocabulary(none)).\n% S1: Scale probe.\n{clause}.\n"
+            (home / f"d{i:06}.pl").write_text(text)
+            (home / f"d{i:06}.proof").write_text(f"'$guideline_proof'(d{i:06},1,variant(1),witness([]),prove([{clause}])).\n")
+            rows.append(f"{home}/d{i:06}.pl\t{home}/d{i:06}.proof\n")
+        (home / "manifest").write_text("".join(rows))
+        last = n - 1
+        # the goals' own variables, in order of first use
+        names = [chr(65 + k % 26) + (str(k // 26) if k >= 26 else "") for k in range(200)]
+        flat = [f"guideline_entity(actual,{names[k]},w{last - k:06},countable)" for k in range(min(n // 256, 64))]
+        goals = {
+            "one": (f"guideline_entity(actual,A,w{last:06},countable)", "[]"),
+            "open": ("guideline_entity(actual,A,wide,countable)", "[answer(A,noun(wide,countable))]"),
+            "flat": (nested(flat), "[]"),
+        }
+        for name, (goal, rows) in goals.items():
+            (home / f"{name}.pl").write_text(f"% {name} compiled from ACE question by ace_to_pl question mode; do not edit.\n'$guideline_query'(v2,{name},ace_sha256('{zero}'),ulex(none),vocabulary(none)).\n% Q1: Scale probe?\n'$guideline_query_projection'(goal({goal}),answers({rows})).\n")
+        return home
+
+    for n in sizes:
+        small, large = plant(n), plant(2 * n)
+        for mode in CHECKS:
+            times = [timed(ckc, [mode, h / "manifest"], h / mode) for h in (small, large)]
+            judge(f"{mode} {n}", *times, 2.5)
+        for q in ("one", "open", "flat"):
+            for mode in ("answer", "trace", "trace-check"):
+                times = []
+                for h in (small, large):
+                    inputs = [h / "manifest", h / f"{q}.pl"]
+                    inputs += [h / f"{q}.answer"] if mode != "answer" else []
+                    inputs += [h / f"{q}.trace"] if mode == "trace-check" else []
+                    times.append(timed(ckc, [mode, *inputs], h / f"{q}.{mode}"))
+                judge(f"{mode} {q} {n}", *times, 2.5)
+                want = min(n // 2, 4096) if q == "open" else 1
+                got = (large / f"{q}.answer").read_text()
+                if q == "open" and got.count("d0") < want or q != "open" and "result(yes)" not in got:
+                    sys.exit(f"kca-scale: {q}: unexpected answer")
+
+
+# The words a copy renames, by predicate + argument: entity nouns, event words, property + qualifier words.
+WORDS = {("guideline_entity", 2), ("guideline_event", 2), ("guideline_property", 2), ("guideline_qualifier", 3)}
+TOKEN = re.compile(rb"'(?:[^'\\]|\\.)*'|[A-Za-z0-9_$]+|[(),\[\]]|[^A-Za-z0-9_$'(),\[\]]+")
+
+
+def pieces(data):
+    """The text cut at each renamed word + each document id; odd entries get the copy's suffix."""
+    out, last = [], 0
+    stack = []
+    for line_start, line in lines(data):
+        if line.startswith(b"%"):
+            continue
+        stack.clear()
+        previous = b""
+        for m in TOKEN.finditer(line):
+            t = m.group()
+            if t == b"(":
+                stack.append([previous, 0])
+            elif t == b"[":
+                stack.append([b"[", 0])
+            elif t in b")]":
+                stack.pop()
+            elif t == b"," and stack:
+                stack[-1][1] += 1
+            elif stack and (stack[-1][0].decode(), stack[-1][1]) in WORDS and not t[:1].isupper() and t[:1] != b"_":
+                at, end = line_start + m.start(), line_start + m.end()
+                out += [data[last:at] + b"'" + t.strip(b"'"), b"'"]
+                last = end
+            previous = t
+    out.append(data[last:])
+    return out
+
+
+def lines(data):
+    at = 0
+    for line in data.splitlines(keepends=True):
+        yield at, line
+        at += len(line)
+
+
+def copy(parts, k):
+    """Copy k: documents cdc2022-opNNNN, scope key cdc-2022-opNNNN, words <word>-gNNNN."""
+    suffix = b"-g%04d" % k
+    text = b"".join(p if i % 2 == 0 else suffix + p for i, p in enumerate(parts))
+    return text.replace(b"cdc2022-opioid", b"cdc2022-op%04d" % k).replace(b"cdc-2022-opioid", b"cdc-2022-op%04d" % k)
+
+
+def corpus(root, ckc, obligations, work, copies):
+    guideline = root / "guidelines/cdc-2022-opioid"
+    texts = {p.stem + ".pl": pieces(p.read_bytes()) for p in sorted((guideline / "pl").glob("*.pl"))}
+    texts |= {p.name: pieces(p.read_bytes()) for p in sorted(obligations.glob("*.proof"))}
+    ids = sorted(n[:-3] for n in texts if n.endswith(".pl"))
+    manifests = []
+    for k in range(copies):
+        home = work / f"c{k:04}"
+        home.mkdir(parents=True)
+        for name, parts in texts.items():
+            (home / name).write_bytes(copy(parts, k))
+        manifests.append("".join(f"{home}/{i}.pl\t{home}/{i}.proof\n" for i in ids))
+    for k, _ in enumerate(manifests[:1]):
+        for q in (guideline / "queries/pl").glob("*.pl"):
+            (work / q.name).write_bytes(copy(pieces(q.read_bytes()), k))
+    (work / "one").write_text(manifests[0])
+    (work / "all").write_text("".join(manifests))
+    bound = 1.5 * copies
+    for mode in CHECKS:
+        times = [timed(ckc, [mode, work / m], work / f"{m}.{mode}", 1) for m in ("one", "all")]
+        judge(mode, *times, bound)
+        print("    " + (work / f"all.{mode}").read_text().strip())
+    for q in sorted(p.name for p in (guideline / "queries/pl").glob("*.pl")):
+        for mode in ("answer", "trace", "trace-check"):
+            times = []
+            for m in ("one", "all"):
+                inputs = [work / m, work / q]
+                inputs += [work / f"{m}.{q}.answer"] if mode != "answer" else []
+                inputs += [work / f"{m}.{q}.trace"] if mode == "trace-check" else []
+                times.append(timed(ckc, [mode, *inputs], work / f"{m}.{q}.{mode}", 1))
+            judge(f"{mode} {q}", *times, bound)
+            if (work / f"one.{q}.{mode}").read_bytes() != (work / f"all.{q}.{mode}").read_bytes():
+                bad.append(f"{mode} {q}: other bytes")
+                print(f"RED {mode} {q}: other bytes than the copy alone")
+
+
+mode, root, ckc = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), str(pathlib.Path(sys.argv[3]).resolve())
+if mode == "synthetic":
+    synthetic(root, ckc, pathlib.Path(sys.argv[4]).resolve(), [int(n) for n in sys.argv[5:]] or [16384])
+else:
+    corpus(root, ckc, pathlib.Path(sys.argv[4]).resolve(), pathlib.Path(sys.argv[5]).resolve(), int(sys.argv[6]))
+print("kca-scale:", "ok" if not bad else f"{len(bad)} red")
+sys.exit(1 if bad else 0)

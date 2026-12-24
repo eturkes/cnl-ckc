@@ -64,13 +64,11 @@ const SPLIT_TOKENS: [(&str, bool); 6] = [
 // so nothing would catch the shell breaking a precondition. Ruled exception = the composition
 // modes: `replay::cells_ok`, one pl + one payload text per manifest row, which the shell builds
 // row by row.
-const CELL_BINDINGS: [&str; 6] = [
+const CELL_BINDINGS: [&str; 4] = [
     "v1_aggregate_check",
     "v1_recursion_check",
     "v1_answer",
-    "v1_trace_lines",
-    "v1_trace",
-    "v1_trace_check",
+    "v1_trace_open",
 ];
 // Trusted-surface coverage beyond ckc-spec/src: kernel binding files + the
 // allowlists + toolchain pins. The manifest must list exactly these + every

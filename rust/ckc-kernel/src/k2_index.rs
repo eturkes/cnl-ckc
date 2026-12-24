@@ -3,6 +3,7 @@
 // clause head's argument there. A key is a function of the term, so different keys = different
 // terms, and every clause a lookup skips makes the spec's `unify` fail: `call` sees the spec's
 // result. A key or token collision lengthens a list, never drops a clause.
+use crate::k2_db::EDb;
 use crate::k2_engine::{EClause, literal_matches, max_var_root};
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{
@@ -238,21 +239,21 @@ pub open spec fn index_over(ix: EClauseIndex, b: Seq<DocClause>) -> bool {
     index_part(ix, b, b.len(), Set::empty())
 }
 
-// The index covers db[front..]; positions below `front` (aggregate witness
-// facts) are scanned directly.
+// The index covers db[front..]; the positions below `front` (an obligation's witness facts) are
+// scanned directly.
 pub open spec fn index_valid(ix: EClauseIndex, db: Seq<DocClause>, front: nat) -> bool {
     front <= db.len() && index_over(ix, db.skip(front as int))
 }
 
 // --- exec keys + tokens ---
-fn mix_exec(h: u64, b: u64) -> (r: u64)
+pub fn mix_exec(h: u64, b: u64) -> (r: u64)
     ensures
         r == mix(h, b),
 {
     h.wrapping_mul(1099511628211).wrapping_add(b)
 }
 
-fn fold_exec(bytes: &Vec<u8>, seed: u64) -> (h: u64)
+pub fn fold_exec(bytes: &Vec<u8>, seed: u64) -> (h: u64)
     ensures
         h == fold_bytes(bytes@, seed),
 {
@@ -825,7 +826,7 @@ fn least_from(
 // The first listed clause of the goal's predicate at or after `from`, in positions of `b`.
 fn listed_match(
     arena: &ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     front: usize,
     x: &Vec<usize>,
     y: &Vec<usize>,
@@ -837,7 +838,7 @@ fn listed_match(
     requires
         arena_ok(arena),
         db_valid(arena.nodes@, db@),
-        front <= db.len(),
+        front <= db@.len(),
         arity == args.len(),
         chosen(x@, y@, db_view(arena.nodes@, db@).skip(front as int), name@, args),
     ensures
@@ -855,14 +856,16 @@ fn listed_match(
         }),
 {
     let ghost b = db_view(arena.nodes@, db@).skip(front as int);
+    let total = db.len();
     let mut s = from;
     loop
         invariant
             arena_ok(arena),
             db_valid(arena.nodes@, db@),
             b == db_view(arena.nodes@, db@).skip(front as int),
-            b.len() == db.len() - front,
-            front <= db.len(),
+            total == db@.len(),
+            b.len() == total - front,
+            front <= total,
             arity == args.len(),
             from <= s,
             chosen(x@, y@, b, name@, args),
@@ -880,7 +883,7 @@ fn listed_match(
             assert(b[v as int] == clause_view(arena.nodes@, &db@[front + v]));
             assert(clause_valid(arena.nodes@, &db@[front + v]));
         }
-        if literal_matches(arena, db[front + v].head, name, arity) {
+        if literal_matches(arena, db.at(front + v).head, name, arity) {
             return Some(v);
         }
         s = v + 1;
@@ -888,12 +891,11 @@ fn listed_match(
 }
 
 // The first clause of the goal's predicate at or after `from` in the goal's shortest lists (the
-// witness facts below `front`: in a direct scan); no clause passed over is a candidate.
+// clauses ahead of the composition: in a direct scan); no clause passed over is a candidate.
 pub fn next_candidate(
     arena: &ETermArena,
-    db: &Vec<EClause>,
+    db: &EDb,
     ix: &EClauseIndex,
-    front: usize,
     name: &Vec<u8>,
     args: &Vec<usize>,
     from: usize,
@@ -902,22 +904,24 @@ pub fn next_candidate(
         arena_ok(arena),
         db_valid(arena.nodes@, db@),
         roots_valid(arena.nodes@, args@),
-        index_valid(*ix, db_view(arena.nodes@, db@), front as nat),
+        index_valid(*ix, db_view(arena.nodes@, db@), db.ahead().len()),
     ensures
         ({
             let d = db_view(arena.nodes@, db@);
             let goal = root_terms(arena.nodes@, args@);
             match out {
                 Some(m) => {
-                    &&& from <= m < db.len()
+                    &&& from <= m < db@.len()
                     &&& lit_fa(d[m as int].head) == Some((name@, args.len() as nat))
                     &&& forall|j: int| from <= j < m ==> !candidate(#[trigger] d[j], name@, goal)
                 },
                 None => forall|j: int|
-                    from <= j < db.len() ==> !candidate(#[trigger] d[j], name@, goal),
+                    from <= j < db@.len() ==> !candidate(#[trigger] d[j], name@, goal),
             }
         }),
 {
+    let front = db.ahead_len();
+    let total = db.len();
     let ghost d = db_view(arena.nodes@, db@);
     let ghost goal = root_terms(arena.nodes@, args@);
     let ghost b = d.skip(front as int);
@@ -928,7 +932,8 @@ pub fn next_candidate(
             db_valid(arena.nodes@, db@),
             d == db_view(arena.nodes@, db@),
             goal == root_terms(arena.nodes@, args@),
-            front <= db.len(),
+            front <= total,
+            total == db@.len(),
             from <= j,
             j <= front || j == from,
             forall|k: int| from <= k < j ==> !candidate(#[trigger] d[k], name@, goal),
@@ -937,7 +942,7 @@ pub fn next_candidate(
         proof {
             assert(clause_valid(arena.nodes@, &db@[j as int]));
         }
-        if literal_matches(arena, db[j].head, name, args.len()) {
+        if literal_matches(arena, db.at(j).head, name, args.len()) {
             return Some(j);
         }
         j += 1;

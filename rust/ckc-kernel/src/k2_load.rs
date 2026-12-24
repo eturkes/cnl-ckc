@@ -1,3 +1,4 @@
+use crate::k2_buckets::*;
 use crate::k2_engine::EClause;
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{
@@ -98,111 +99,180 @@ pub fn manifest_stage_exec(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ES
     Ok(rows)
 }
 
-pub open spec fn path_views(paths: Seq<Vec<u8>>) -> Seq<Seq<u8>> {
-    paths.map_values(|p: Vec<u8>| p@)
+// The paths of the given rows.
+pub open spec fn picked(rows: Seq<ERow>, firsts: Seq<usize>) -> Seq<Seq<u8>> {
+    firsts.map_values(|r: usize| rows[r as int].pl@)
 }
 
-fn path_contains(paths: &Vec<Vec<u8>>, path: &Vec<u8>) -> (out: bool)
+pub open spec fn path_hash(path: Seq<u8>) -> u64 {
+    crate::k2_index::fold_bytes(path, 0)
+}
+
+spec fn picked_hashes(rows: Seq<ERow>, firsts: Seq<usize>) -> Seq<u64> {
+    picked(rows, firsts).map_values(|p: Seq<u8>| path_hash(p))
+}
+
+// Each distinct path once, by its first row.
+pub open spec fn first_rows_ok(rows: Seq<ERow>, firsts: Seq<usize>) -> bool {
+    let models = rows.map_values(|r: ERow| r@);
+    forall|k: int|
+        0 <= k < firsts.len() ==> (#[trigger] firsts[k] as int) < rows.len() && firsts[k] as nat
+            == row_index(models, rows[firsts[k] as int].pl@, 0)
+}
+
+proof fn row_index_at(models: Seq<MRow>, i: int, from: nat)
+    requires
+        from <= i < models.len(),
+        forall|j: int| from <= j < i ==> (#[trigger] models[j]).pl != models[i].pl,
     ensures
-        out == path_views(paths@).contains(path@),
+        row_index(models, models[i].pl, from) == i,
+    decreases i - from,
 {
-    let mut i = 0usize;
-    while i < paths.len()
-        invariant
-            i <= paths.len(),
-            forall|j: int| 0 <= j < i ==> path_views(paths@)[j] != path@,
-        decreases paths.len() - i,
-    {
-        if crate::k2_engine::vec_equal(&paths[i], path) {
+    reveal_with_fuel(row_index, 2);
+    if from < i {
+        assert(models[from as int].pl != models[i].pl);
+        row_index_at(models, i, from + 1);
+    }
+}
+
+// Whether one of the picked rows has the path.
+fn picked_has(
+    rows: &Vec<ERow>,
+    firsts: &Vec<usize>,
+    seen: &EBuckets,
+    path: &Vec<u8>,
+    h: u64,
+) -> (out: bool)
+    requires
+        first_rows_ok(rows@, firsts@),
+        bucketed(*seen, picked_hashes(rows@, firsts@)),
+        h == path_hash(path@),
+    ensures
+        out == picked(rows@, firsts@).contains(path@),
+{
+    let ghost paths = picked(rows@, firsts@);
+    let ghost hs = picked_hashes(rows@, firsts@);
+    let list = match listed(seen, h) {
+        Some(list) => list,
+        None => {
             proof {
-                assert(path_views(paths@)[i as int] == path@);
+                assert(exact(bucket(*seen, h), hs, h));
+                assert forall|k: int| 0 <= k < paths.len() implies paths[k] != path@ by {
+                    if paths[k] == path@ {
+                        assert(hs[k] == h);
+                    }
+                }
             }
+            return false;
+        },
+    };
+    proof {
+        assert(exact(bucket(*seen, h), hs, h));
+    }
+    let mut p = 0usize;
+    while p < list.len()
+        invariant
+            first_rows_ok(rows@, firsts@),
+            paths == picked(rows@, firsts@),
+            hs == picked_hashes(rows@, firsts@),
+            exact(list@, hs, h),
+            p <= list.len(),
+            forall|q: int| 0 <= q < p ==> paths[#[trigger] list@[q] as int] != path@,
+        decreases list.len() - p,
+    {
+        let k = list[p];
+        proof {
+            assert((list@[p as int] as int) < hs.len());
+            assert(paths[k as int] == rows@[firsts@[k as int] as int].pl@);
+        }
+        if crate::k2_engine::vec_equal(&rows[firsts[k]].pl, path) {
             return true;
         }
-        i += 1;
+        p += 1;
+    }
+    proof {
+        assert forall|k: int| 0 <= k < paths.len() implies paths[k] != path@ by {
+            if paths[k] == path@ {
+                assert(hs[k] == h);
+                let q = choose|q: int| 0 <= q < list@.len() && list@[q] == k as usize;
+                assert(paths[list@[q] as int] != path@);
+            }
+        }
     }
     false
 }
 
-fn unique_paths_exec(rows: &Vec<ERow>) -> (out: Vec<Vec<u8>>)
+// The manifest's distinct documents, each by its first row (contract kca D4).
+pub fn first_rows(rows: &Vec<ERow>) -> (out: Vec<usize>)
     ensures
-        path_views(out@) == unique_paths(rows@.map_values(|r: ERow| r@)),
-        out@.len() <= rows@.len(),
-        forall|j: int|
-            0 <= j < out@.len() ==> row_paths(rows@, false).contains(
-                #[trigger] path_views(out@)[j],
-            ),
+        first_rows_ok(rows@, out@),
+        picked(rows@, out@) == unique_paths(rows@.map_values(|r: ERow| r@)),
 {
     let ghost models = rows@.map_values(|r: ERow| r@);
-    let mut out = Vec::new();
+    let mut out: Vec<usize> = Vec::new();
+    let mut seen = no_buckets();
     proof {
-        assert_seqs_equal!(path_views(out@) == Seq::empty());
+        assert(picked(rows@, out@) =~= Seq::empty());
+        assert(picked_hashes(rows@, out@) =~= Seq::empty());
     }
     let mut i = 0usize;
     while i < rows.len()
         invariant
             i <= rows.len(),
-            out@.len() <= i,
+            out.len() <= i,
             models == rows@.map_values(|r: ERow| r@),
-            unique_paths(models) == unique_from(models, i as nat, path_views(out@)),
-            forall|j: int|
-                0 <= j < out@.len() ==> row_paths(rows@, false).contains(
-                    #[trigger] path_views(out@)[j],
-                ),
+            first_rows_ok(rows@, out@),
+            bucketed(seen, picked_hashes(rows@, out@)),
+            unique_paths(models) == unique_from(models, i as nat, picked(rows@, out@)),
+            forall|j: int| 0 <= j < i ==> picked(rows@, out@).contains((#[trigger] models[j]).pl),
         decreases rows.len() - i,
     {
         let ghost before = out@;
-        let duplicate = path_contains(&out, &rows[i].pl);
-        if !duplicate {
-            out.push(rows[i].pl.clone());
+        let ghost paths = picked(rows@, before);
+        let h = crate::k2_index::fold_exec(&rows[i].pl, 0);
+        proof {
+            assert(models[i as int].pl == rows@[i as int].pl@);
+            reveal_with_fuel(unique_from, 1);
+        }
+        if !picked_has(rows, &out, &seen, &rows[i].pl, h) {
+            put(&mut seen, h, out.len(), Ghost(picked_hashes(rows@, before)));
+            out.push(i);
             proof {
-                assert_seqs_equal!(path_views(out@) == path_views(before).push(rows@[i as int].pl@));
-                assert(row_paths(rows@, false)[i as int] == rows@[i as int].pl@);
-                assert forall|j: int| 0 <= j < out@.len() implies row_paths(rows@, false).contains(
-                    #[trigger] path_views(out@)[j],
+                let path = models[i as int].pl;
+                assert(picked(rows@, out@) =~= paths.push(path));
+                assert(picked_hashes(rows@, out@) =~= picked_hashes(rows@, before).push(h));
+                assert forall|j: int| 0 <= j < i implies (#[trigger] models[j]).pl != path by {
+                    assert(paths.contains(models[j].pl));
+                }
+                row_index_at(models, i as int, 0);
+                assert forall|k: int| 0 <= k < out@.len() implies (#[trigger] out@[k] as int)
+                    < rows.len() && out@[k] as nat == row_index(
+                    models,
+                    rows@[out@[k] as int].pl@,
+                    0,
                 ) by {
-                    if j < before.len() {
-                        assert(path_views(out@)[j] == path_views(before)[j]);
+                    if k < before.len() {
+                        assert(out@[k] == before[k]);
+                    }
+                }
+                assert forall|j: int| 0 <= j < i + 1 implies picked(rows@, out@).contains(
+                    (#[trigger] models[j]).pl,
+                ) by {
+                    if j < i {
+                        let k = choose|k: int| 0 <= k < paths.len() && paths[k] == models[j].pl;
+                        assert(picked(rows@, out@)[k] == models[j].pl);
+                    } else {
+                        assert(picked(rows@, out@)[before.len() as int] == path);
                     }
                 }
             }
         }
-        proof {
-            reveal_with_fuel(unique_from, 1);
-        }
         i += 1;
+    }
+    proof {
+        reveal_with_fuel(unique_from, 1);
     }
     out
-}
-
-fn row_index_exec(rows: &Vec<ERow>, path: &Vec<u8>) -> (out: usize)
-    ensures
-        out <= rows.len(),
-        out as nat == row_index(rows@.map_values(|r: ERow| r@), path@, 0),
-        row_paths(rows@, false).contains(path@) ==> out < rows.len(),
-        out < rows.len() ==> rows@[out as int].pl@ == path@,
-{
-    let mut i = 0usize;
-    while i < rows.len()
-        invariant
-            i <= rows.len(),
-            row_index(rows@.map_values(|r: ERow| r@), path@, 0) == row_index(
-                rows@.map_values(|r: ERow| r@),
-                path@,
-                i as nat,
-            ),
-            forall|j: int| 0 <= j < i ==> row_paths(rows@, false)[j] != path@,
-        decreases rows.len() - i,
-    {
-        if crate::k2_engine::vec_equal(&rows[i].pl, path) {
-            return i;
-        }
-        proof {
-            reveal_with_fuel(row_index, 1);
-        }
-        i += 1;
-    }
-    i
 }
 
 pub struct ELoaded {
@@ -456,7 +526,7 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
     let ghost origin = input_arena.nodes@;
     let mut arena = input_arena;
     let ghost models = rows@.map_values(|r: ERow| r@);
-    let paths = unique_paths_exec(rows);
+    let firsts = first_rows(rows);
     let ghost ms = members(models, srcs(pls@));
     let ghost bs = unique_paths(models).map_values(
         |p: Seq<u8>| src_bytes(src_of(models, srcs(pls@), p)),
@@ -466,25 +536,22 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
     proof {
         assert_seqs_equal!(bs.take(0).filter(|b: Seq<u8>| the_v1(b) is Doc)
             == cell_texts(loaded.cells@, pls@));
-        assert(ms.len() == paths@.len());
+        assert(ms.len() == firsts@.len());
         assert_seqs_equal!(ms.take(0) == Seq::empty());
         reveal_with_fuel(docs_of, 1);
     }
-    while i < paths.len()
+    while i < firsts.len()
         invariant
             arena_ok(&arena),
             origin == input_arena.nodes@,
             origin.is_prefix_of(arena.nodes@),
             rows.len() == pls.len(),
-            i <= paths.len(),
+            i <= firsts.len(),
             models == rows@.map_values(|r: ERow| r@),
-            path_views(paths@) == unique_paths(models),
+            first_rows_ok(rows@, firsts@),
+            picked(rows@, firsts@) == unique_paths(models),
             ms == members(models, srcs(pls@)),
-            ms.len() == paths@.len(),
-            forall|j: int|
-                0 <= j < paths@.len() ==> row_paths(rows@, false).contains(
-                    #[trigger] path_views(paths@)[j],
-                ),
+            ms.len() == firsts@.len(),
             loaded_ok(arena.nodes@, &loaded),
             bs == unique_paths(models).map_values(
                 |p: Seq<u8>| src_bytes(src_of(models, srcs(pls@), p)),
@@ -494,17 +561,20 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
                 |b: Seq<u8>| the_v1(b) is Doc,
             ),
             loaded.docs@ == docs_of(ms.take(i as int)),
-            first_bad_member(models, srcs(pls@), path_views(paths@), 0) == first_bad_member(
+            first_bad_member(models, srcs(pls@), unique_paths(models), 0) == first_bad_member(
                 models,
                 srcs(pls@),
-                path_views(paths@),
+                unique_paths(models),
                 i as nat,
             ),
             name@ == ckc_spec::v1text::ascii("noncanonical"@),
-        decreases paths.len() - i,
+        decreases firsts.len() - i,
     {
-        let index = row_index_exec(rows, &paths[i]);
-        let ghost source = src_of(models, srcs(pls@), paths@[i as int]@);
+        let index = firsts[i];
+        let ghost source = src_of(models, srcs(pls@), rows@[index as int].pl@);
+        proof {
+            assert(picked(rows@, firsts@)[i as int] == rows@[index as int].pl@);
+        }
         let ghost before_parse = arena.nodes@;
         proof {
             assert(source == pls@[index as int]@);
@@ -526,7 +596,7 @@ fn load_inner(input_arena: ETermArena, rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ou
                     assert(!(source is Bytes) || !ckc_spec::v1text::accepts(src_bytes(source)));
                     reveal_with_fuel(first_bad_member, 1);
                 }
-                let error = crate::k2_output::named_atom_error(name, &paths[i], false);
+                let error = crate::k2_output::named_atom_error(name, &rows[index].pl, false);
                 return (Err(error), arena);
             },
             Some(parsed) => parsed,

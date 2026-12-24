@@ -1,3 +1,5 @@
+#[cfg(verus_keep_ghost)]
+use crate::k2_db::EDb;
 use crate::k2_engine::{EBodyItem, EClause};
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{
@@ -7,7 +9,7 @@ use crate::k2_engine::{
 use crate::k2_output::{atom_root, comp1, comp3, comp4, int_root};
 use crate::k2_term::ETermArena;
 #[cfg(verus_keep_ghost)]
-use crate::k2_term::root_ok;
+use crate::k2_term::{ENode, root_ok};
 use crate::v1_term_impl::{EBodyRoot, EDocClause, EParsedV1};
 #[cfg(verus_keep_ghost)]
 use crate::v1_term_impl::{
@@ -432,66 +434,16 @@ pub fn document_db(
     out
 }
 
-fn copy_clause(arena: &ETermArena, clause: &EClause) -> (out: EClause)
-    requires
-        clause_valid(arena.nodes@, clause),
-    ensures
-        clause_valid(arena.nodes@, &out),
-        clause_view(arena.nodes@, &out) == clause_view(arena.nodes@, clause),
-{
-    let mut body = Vec::new();
-    let mut i = 0usize;
-    while i < clause.body.len()
-        invariant
-            clause_valid(arena.nodes@, clause),
-            i <= clause.body.len(),
-            body.len() == i,
-            crate::k2_engine::body_items_valid(arena.nodes@, body@),
-            forall|j: int|
-                0 <= j < i ==> crate::k2_engine::body_item_view(arena.nodes@, &body@[j])
-                    == crate::k2_engine::body_item_view(arena.nodes@, &clause.body@[j]),
-        decreases clause.body.len() - i,
-    {
-        let ghost before = body@;
-        proof {
-            assert(crate::k2_engine::body_item_valid(arena.nodes@, &clause.body@[i as int]));
-        }
-        let item = match &clause.body[i] {
-            EBodyItem::Pos { root } => EBodyItem::Pos { root: *root },
-            EBodyItem::Naf { roots } => EBodyItem::Naf { roots: roots.clone() },
-        };
-        body.push(item);
-        proof {
-            assert forall|j: int| 0 <= j < body.len() implies crate::k2_engine::body_item_valid(
-                arena.nodes@,
-                &body@[j],
-            ) && crate::k2_engine::body_item_view(arena.nodes@, &body@[j])
-                == crate::k2_engine::body_item_view(arena.nodes@, &clause.body@[j]) by {
-                if j < before.len() {
-                    assert(body@[j] == before[j]);
-                }
-            }
-        }
-        i += 1;
-    }
-    proof {
-        assert_seqs_equal!(body_items_view(arena.nodes@, body@) == body_items_view(arena.nodes@, clause.body@));
-    }
-    EClause { head: clause.head, body }
-}
-
-pub fn witness_db_exec(arena: &ETermArena, facts: &Vec<usize>, db: &Vec<EClause>) -> (out: Vec<
-    EClause,
->)
+// An obligation's witness facts as clauses, in the order they precede the composition.
+pub fn witness_facts(arena: &ETermArena, facts: &Vec<usize>) -> (out: Vec<EClause>)
     requires
         crate::k2_term::arena_ok(arena),
         roots_valid(arena.nodes@, facts@),
-        db_valid(arena.nodes@, db@),
     ensures
+        out@.len() == facts@.len(),
         db_valid(arena.nodes@, out@),
-        db_view(arena.nodes@, out@) == ckc_spec::engine::witness_db(
-            root_terms(arena.nodes@, facts@),
-            db_view(arena.nodes@, db@),
+        db_view(arena.nodes@, out@) == root_terms(arena.nodes@, facts@).reverse().map_values(
+            |t: ckc_spec::term::Term| ckc_spec::engine::fact_clause(t),
         ),
 {
     let ghost models = root_terms(arena.nodes@, facts@).reverse().map_values(
@@ -509,6 +461,7 @@ pub fn witness_db_exec(arena: &ETermArena, facts: &Vec<usize>, db: &Vec<EClause>
             models == root_terms(arena.nodes@, facts@).reverse().map_values(
                 |t: ckc_spec::term::Term| ckc_spec::engine::fact_clause(t),
             ),
+            models.len() == facts.len(),
             i <= facts.len(),
             out.len() == i,
             db_valid(arena.nodes@, out@),
@@ -531,53 +484,38 @@ pub fn witness_db_exec(arena: &ETermArena, facts: &Vec<usize>, db: &Vec<EClause>
         }
         i += 1;
     }
-    let mut j = 0usize;
     proof {
         assert_seqs_equal!(models.take(i as int) == models);
-        assert_seqs_equal!(db_view(arena.nodes@, db@).take(0) == Seq::empty());
-    }
-    while j < db.len()
-        invariant
-            db_valid(arena.nodes@, db@),
-            j <= db.len(),
-            db_valid(arena.nodes@, out@),
-            out.len() == models.len() + j,
-            db_view(arena.nodes@, out@) == models + db_view(arena.nodes@, db@).take(j as int),
-            models == root_terms(arena.nodes@, facts@).reverse().map_values(
-                |t: ckc_spec::term::Term| ckc_spec::engine::fact_clause(t),
-            ),
-        decreases db.len() - j,
-    {
-        let ghost before = out@;
-        proof {
-            assert(clause_valid(arena.nodes@, &db@[j as int]));
-        }
-        let clause = copy_clause(arena, &db[j]);
-        out.push(clause);
-        proof {
-            assert forall|k: int| 0 <= k < out.len() implies clause_valid(
-                arena.nodes@,
-                &out@[k],
-            ) by {
-                if k < before.len() {
-                    assert(out@[k] == before[k]);
-                }
-            }
-            let base = db_view(arena.nodes@, before);
-            let next = db_view(arena.nodes@, db@)[j as int];
-            assert(base == models + db_view(arena.nodes@, db@).take(j as int));
-            assert_seqs_equal!(db_view(arena.nodes@, out@) == base.push(next), k => {
-                if k < before.len() { assert(out@[k] == before[k]); }
-                else { assert(db_view(arena.nodes@, out@)[k] == next); }
-            });
-            assert_seqs_equal!(base.push(next) == models + db_view(arena.nodes@, db@).take(j as int + 1));
-        }
-        j += 1;
-    }
-    proof {
-        assert_seqs_equal!(db_view(arena.nodes@, db@).take(j as int) == db_view(arena.nodes@, db@));
     }
     out
+}
+
+// The clauses an obligation is replayed over = the spec's witness database.
+pub proof fn witness_view(nodes: Seq<ENode>, facts: Seq<usize>, db: EDb)
+    requires
+        db_valid(nodes, db.ahead()),
+        db_valid(nodes, db.own()),
+        db_view(nodes, db.ahead()) == root_terms(nodes, facts).reverse().map_values(
+            |t: ckc_spec::term::Term| ckc_spec::engine::fact_clause(t),
+        ),
+    ensures
+        db_valid(nodes, db@),
+        db_view(nodes, db@) == ckc_spec::engine::witness_db(
+            root_terms(nodes, facts),
+            db_view(nodes, db.own()),
+        ),
+        db_view(nodes, db@).skip(db.ahead().len() as int) == db_view(nodes, db.own()),
+{
+    let (a, b) = (db.ahead(), db.own());
+    assert forall|i: int| 0 <= i < db@.len() implies clause_valid(nodes, &#[trigger] db@[i]) by {
+        if i < a.len() {
+            assert(db@[i] == a[i]);
+        } else {
+            assert(db@[i] == b[i - a.len()]);
+        }
+    }
+    assert_seqs_equal!(db_view(nodes, db@) == db_view(nodes, a) + db_view(nodes, b));
+    assert_seqs_equal!(db_view(nodes, db@).skip(a.len() as int) == db_view(nodes, b));
 }
 
 } // verus!

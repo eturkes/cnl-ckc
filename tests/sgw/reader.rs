@@ -51,7 +51,7 @@ fn trace_lines(
     supplied_qsha: &str,
     answer_qsha: &str,
 ) -> Result<Vec<Vec<u8>>, ckc_kernel::EOut> {
-    contract::v1_trace_lines(
+    contract::v1_trace_open(
         b"manifest.tsv",
         &ESrc::Bytes(b"doc.pl\tpayload.pl\n".to_vec()),
         &vec![ESrc::Bytes(doc.to_vec())],
@@ -60,6 +60,7 @@ fn trace_lines(
         supplied_qsha.as_bytes(),
         &ESrc::Bytes(answers(answer_qsha, "no(finite_failure)").into_bytes()),
     )
+    .map(|run| contract::v1_trace_lines(&run))
 }
 
 fn check_lines(checks: &mut Checks, label: &str, raw: &[u8], clauses: &str) {

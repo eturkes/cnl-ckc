@@ -1,11 +1,12 @@
+use crate::k2_buckets::*;
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{root_terms, roots_valid, term_size};
 use crate::k2_term::{ENode, ENodeKind, ETermArena};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, root_ok};
-use crate::k3_coords::ECoord;
+use crate::k3_coords::{ECoord, join_index};
 #[cfg(verus_keep_ghost)]
-use crate::k3_coords::{coords_ok, coords_view};
+use crate::k3_coords::{coords_ok, coords_view, join_keys};
 use crate::k3_front::is_comp;
 use ckc_spec::replay::EOut;
 #[cfg(verus_keep_ghost)]
@@ -269,11 +270,13 @@ pub fn node_join_exec(
     arena: &ETermArena,
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
+    ix: &EBuckets,
     root: usize,
 ) -> (out: EJoin)
     requires
         root_ok(arena, root),
         coords_ok(coords@),
+        bucketed(*ix, join_keys(coords@, digests_view(digests@))),
     ensures
         join_valid(arena.nodes@, &out),
         join_view(arena.nodes@, &out) == node_join(
@@ -320,6 +323,7 @@ pub fn node_join_exec(
         invariant
             root_ok(arena, root),
             coords_ok(coords@),
+            bucketed(*ix, join_keys(coords@, digests_view(digests@))),
             cs == coords_view(coords@),
             ds == digests_view(digests@),
             model == arena@[root as int],
@@ -378,7 +382,7 @@ pub fn node_join_exec(
                         Some(h) => h,
                         None => return EJoin::Bad(EWhy::NodeShape),
                     };
-                    let count = crate::k3_coords::join_count_exec(coords, digests, &c, &h);
+                    let count = crate::k3_coords::join_count_exec(coords, digests, ix, &c, &h);
                     if count != 1 {
                         return EJoin::Bad(EWhy::Join { sentence: args[0], count });
                     }
@@ -525,12 +529,14 @@ pub fn roots_join_exec(
     arena: &ETermArena,
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
+    ix: &EBuckets,
     nodes: &Vec<usize>,
 ) -> (out: EJoin)
     requires
         arena_ok(arena),
         roots_valid(arena.nodes@, nodes@),
         coords_ok(coords@),
+        bucketed(*ix, join_keys(coords@, digests_view(digests@))),
     ensures
         join_valid(arena.nodes@, &out),
         join_view(arena.nodes@, &out) == roots_join(
@@ -563,6 +569,7 @@ pub fn roots_join_exec(
             arena_ok(arena),
             roots_valid(arena.nodes@, nodes@),
             coords_ok(coords@),
+            bucketed(*ix, join_keys(coords@, digests_view(digests@))),
             i <= nodes.len(),
             cs == coords_view(coords@),
             ds == digests_view(digests@),
@@ -582,7 +589,7 @@ pub fn roots_join_exec(
         if !is_comp(arena, nodes[i], clause, 3) && !is_comp(arena, nodes[i], builtin, 1) {
             return EJoin::Bad(EWhy::NodeShape);
         }
-        match node_join_exec(arena, coords, digests, nodes[i]) {
+        match node_join_exec(arena, coords, digests, ix, nodes[i]) {
             EJoin::Bad(why) => return EJoin::Bad(why),
             EJoin::Ok(mut next) => {
                 proof {
@@ -608,12 +615,14 @@ pub fn rows_join_exec(
     arena: &ETermArena,
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
+    ix: &EBuckets,
     rows: &Vec<usize>,
 ) -> (out: EJoin)
     requires
         arena_ok(arena),
         roots_valid(arena.nodes@, rows@),
         coords_ok(coords@),
+        bucketed(*ix, join_keys(coords@, digests_view(digests@))),
     ensures
         join_valid(arena.nodes@, &out),
         join_view(arena.nodes@, &out) == rows_join(
@@ -637,6 +646,7 @@ pub fn rows_join_exec(
             arena_ok(arena),
             roots_valid(arena.nodes@, rows@),
             coords_ok(coords@),
+            bucketed(*ix, join_keys(coords@, digests_view(digests@))),
             i <= rows.len(),
             cs == coords_view(coords@),
             ds == digests_view(digests@),
@@ -659,7 +669,7 @@ pub fn rows_join_exec(
             Some(nodes) => nodes,
             None => return EJoin::Bad(EWhy::NonDemo),
         };
-        match roots_join_exec(arena, coords, digests, &nodes) {
+        match roots_join_exec(arena, coords, digests, ix, &nodes) {
             EJoin::Bad(why) => return EJoin::Bad(why),
             EJoin::Ok(mut next) => {
                 proof {
@@ -717,7 +727,8 @@ pub fn result_join_exec(
             Some(nodes) => nodes,
             None => return EJoin::Bad(EWhy::NonDemo),
         };
-        roots_join_exec(arena, coords, digests, &nodes)
+        let ix = join_index(coords, digests);
+        roots_join_exec(arena, coords, digests, &ix, &nodes)
     } else if is_comp(arena, root, sols, 1) {
         let args = crate::k2_engine::args_roots(arena, root);
         let rows = match crate::k2_walk::list_items_exec(arena, args[0]) {
@@ -727,7 +738,8 @@ pub fn result_join_exec(
         if rows.len() == 0 {
             return EJoin::Bad(EWhy::NonDemo);
         }
-        rows_join_exec(arena, coords, digests, &rows)
+        let ix = join_index(coords, digests);
+        rows_join_exec(arena, coords, digests, &ix, &rows)
     } else {
         EJoin::Bad(EWhy::NonDemo)
     }

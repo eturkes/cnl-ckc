@@ -1,9 +1,13 @@
 use crate::k2_answers::EQuery;
 #[cfg(verus_keep_ghost)]
 use crate::k2_answers::{query_ok, result_view};
+use crate::k2_db::EDb;
 use crate::k2_engine::EClause;
 #[cfg(verus_keep_ghost)]
 use crate::k2_engine::{db_valid, db_view, root_terms, roots_valid, roots_work};
+use crate::k2_index::EClauseIndex;
+#[cfg(verus_keep_ghost)]
+use crate::k2_index::index_over;
 use crate::k2_term::{ENode, ENodeKind, ETermArena};
 #[cfg(verus_keep_ghost)]
 use crate::k2_term::{arena_ok, node_ok, root_ok};
@@ -271,6 +275,7 @@ fn unproved_root(arena: &mut ETermArena, finite: bool) -> (out: usize)
 fn prove(
     mut arena: ETermArena,
     db: &Vec<EClause>,
+    ix: &EClauseIndex,
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
     goal: usize,
@@ -279,6 +284,7 @@ fn prove(
     requires
         root_ok(&arena, goal),
         db_valid(arena.nodes@, db@),
+        index_over(*ix, db_view(arena.nodes@, db@)),
         coords_ok(coords@),
         base <= arena.nodes.len(),
     ensures
@@ -305,7 +311,13 @@ fn prove(
         assert(crate::k3_state::cfg_view(arena.nodes@, &initial) == roots_cfg(conj_leaves(model)));
     }
     let ghost before_run = arena.nodes@;
-    let (result, left) = crate::k3_machine::run(&mut arena, db, initial, 100000);
+    let none: Vec<EClause> = Vec::new();
+    let whole = EDb::new(&none, db);
+    proof {
+        assert(whole@ =~= db@);
+        assert(program.skip(0) =~= program);
+    }
+    let (result, left) = crate::k3_machine::run(&mut arena, &whole, ix, initial, 100000);
     let work = 100000usize - left;
     proof {
         crate::k2_engine::db_models_prefix(before_run, arena.nodes@, db@);
@@ -401,6 +413,7 @@ proof fn bad_values_row(
 fn rows(
     input: ETermArena,
     db: &Vec<EClause>,
+    ix: &EClauseIndex,
     coords: &Vec<ECoord>,
     digests: &Vec<Vec<u8>>,
     goal: usize,
@@ -410,6 +423,7 @@ fn rows(
     requires
         root_ok(&input, goal),
         db_valid(input.nodes@, db@),
+        index_over(*ix, db_view(input.nodes@, db@)),
         coords_ok(coords@),
         roots_valid(input.nodes@, vars@),
         roots_valid(input.nodes@, sols@),
@@ -467,6 +481,7 @@ fn rows(
             coords_ok(coords@),
             db_view(arena.nodes@, db@) == program,
             program == db_view(origin, db@),
+            index_over(*ix, program),
             root_ok(&arena, goal),
             goal < origin.len(),
             model == arena@[goal as int],
@@ -548,7 +563,7 @@ fn rows(
         proof {
             crate::k2_engine::db_models_prefix(before, arena.nodes@, db@);
         }
-        let (next_arena, payload) = prove(arena, db, coords, digests, bound, base);
+        let (next_arena, payload) = prove(arena, db, ix, coords, digests, bound, base);
         arena = next_arena;
         proof {
             crate::k2_engine::db_models_prefix(before, arena.nodes@, db@);
@@ -675,7 +690,8 @@ fn result_inner(
         if !crate::k3_front::is_atom(&arena, answer.result, yes) {
             return (arena, Ok(answer.result));
         }
-        let (next_arena, result) = prove(arena, db, coords, digests, query.goal, 0);
+        let ix = crate::k2_index::build_index(&arena, db);
+        let (next_arena, result) = prove(arena, db, &ix, coords, digests, query.goal, 0);
         arena = next_arena;
         match result {
             ERow::Err(e) => (arena, Err(e)),
@@ -699,7 +715,8 @@ fn result_inner(
             crate::k2_engine::db_models_prefix(origin, arena.nodes@, db@);
             crate::k2_engine::roots_models_prefix(origin, arena.nodes@, sols@);
         }
-        let (next_arena, result) = rows(arena, db, coords, digests, query.goal, &vars, &sols);
+        let ix = crate::k2_index::build_index(&arena, db);
+        let (next_arena, result) = rows(arena, db, &ix, coords, digests, query.goal, &vars, &sols);
         arena = next_arena;
         match result {
             ERows::Err(e) => (arena, Err(e)),
