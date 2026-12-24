@@ -407,13 +407,13 @@ pub open spec fn align_outcome(align: Seq<char>, src: Seq<char>, ace: Seq<char>)
     }
 }
 
-// --- resolver (`goal align`, legacy align_command; contract m5u4 P4): the
+// --- resolver (`ckc align`, legacy align_command; contract m5u4 P4): the
 // occurrence-form stdin TSV `group<TAB>side<TAB>occurrence<TAB>span` resolves
 // to artifact rows `group<TAB>side<TAB>start<TAB>span`, ace rows before src
 // rows, each side sorted by (start, end, group, span); the first failure in
-// legacy order = an F-class detail (`goal: align: <detail>`, stderr, rc2).
+// legacy order = an F-class detail (`ckc: align: <detail>`, stderr, rc2).
 // Shell: guideline/docid/payload/ACE-file pre-checks, stdin bytes, the file
-// write, the meter `goal: align <docid> groups <g> spans <n>`. ---
+// write, the meter `ckc: align <docid> groups <g> spans <n>`. ---
 // Python `int(s)` with `str(int(s)) == s`: canonical digits, or one leading
 // '-' on a nonzero canonical value.
 pub open spec fn is_canonical_int(s: Seq<char>) -> bool {

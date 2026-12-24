@@ -137,41 +137,67 @@ pub fn nth(text: &[char], span: &[char], n: usize, i: usize) -> (r: Option<usize
                 <= text.len(),
             None => nth_start(text@, span@, n as int, i as int) == -1,
         },
-    decreases text.len() - i,
 {
-    proof {
-        reveal_with_fuel(nth_start, 2);
-    }
-    if span.len() > text.len() - i {
-        return None;
-    }
-    if a::seq_equal(slice_subrange(text, i, i + span.len()), span) {
-        if n == 1 {
-            Some(i)
+    let mut left = n;
+    let mut at = i;
+    while span.len() <= text.len() - at
+        invariant
+            span.len() > 0,
+            left > 0,
+            at <= text.len(),
+            nth_start(text@, span@, n as int, i as int) == nth_start(
+                text@,
+                span@,
+                left as int,
+                at as int,
+            ),
+        decreases text.len() - at,
+    {
+        if a::seq_equal(slice_subrange(text, at, at + span.len()), span) {
+            if left == 1 {
+                return Some(at);
+            }
+            left -= 1;
+            at += span.len();
         } else {
-            nth(text, span, n - 1, i + span.len())
+            at += 1;
         }
-    } else {
-        nth(text, span, n, i + 1)
     }
+    None
 }
 
 pub fn chars_le_exec(x: &[char], y: &[char]) -> (r: bool)
     ensures
         r == chars_le(x@, y@),
-    decreases x.len(),
 {
-    if x.len() == 0 {
-        true
-    } else if y.len() == 0 {
-        false
-    } else if x[0] < y[0] {
-        true
-    } else if x[0] > y[0] {
-        false
-    } else {
-        chars_le_exec(slice_subrange(x, 1, x.len()), slice_subrange(y, 1, y.len()))
+    let mut i = 0usize;
+    proof {
+        assert_seqs_equal!(x@.skip(0) == x@);
+        assert_seqs_equal!(y@.skip(0) == y@);
     }
+    while i < x.len()
+        invariant
+            i <= x.len(),
+            i <= y.len(),
+            chars_le(x@, y@) == chars_le(x@.skip(i as int), y@.skip(i as int)),
+        decreases x.len() - i,
+    {
+        if i == y.len() {
+            return false;
+        }
+        if x[i] < y[i] {
+            return true;
+        }
+        if x[i] > y[i] {
+            return false;
+        }
+        proof {
+            assert_seqs_equal!(x@.skip(i as int).drop_first() == x@.skip(i as int + 1));
+            assert_seqs_equal!(y@.skip(i as int).drop_first() == y@.skip(i as int + 1));
+        }
+        i += 1;
+    }
+    true
 }
 
 pub fn less(x: &Span, y: &Span) -> (r: bool)
@@ -334,26 +360,32 @@ pub fn group_list_exec(s: &Vec<Span>, i: usize, mut acc: Vec<Vec<char>>) -> (r: 
         groups(r@) == group_list(spans(s@).skip(i as int), groups(acc@)),
         canon(r@),
         r.len() <= acc.len() + s.len() - i,
-    decreases s.len() - i,
 {
-    proof {
-        reveal_with_fuel(group_list, 2);
-    }
-    if i == s.len() {
-        return acc;
-    }
-    let ghost original = acc@;
-    if !contains_group(&acc, &s[i].group) {
-        let g = slice_to_vec(s[i].group.as_slice());
-        acc.push(g);
+    let ghost whole = group_list(spans(s@).skip(i as int), groups(acc@));
+    let ghost most = acc.len() + s.len() - i;
+    let mut at = i;
+    while at < s.len()
+        invariant
+            at <= s.len(),
+            valid(s@),
+            canon(acc@),
+            acc.len() + s.len() - at <= most,
+            whole == group_list(spans(s@).skip(at as int), groups(acc@)),
+        decreases s.len() - at,
+    {
         proof {
-            assert_seqs_equal!(groups(acc@)==groups(original).push(dec_value(g@)));
+            assert_seqs_equal!(spans(s@).skip(at as int).drop_first()==spans(s@).skip(at as int+1));
         }
+        if !contains_group(&acc, &s[at].group) {
+            let g = slice_to_vec(s[at].group.as_slice());
+            proof {
+                assert_seqs_equal!(groups(acc@.push(g))==groups(acc@).push(dec_value(g@)));
+            }
+            acc.push(g);
+        }
+        at += 1;
     }
-    proof {
-        assert_seqs_equal!(spans(s@).skip(i as int).drop_first()==spans(s@).skip(i as int+1));
-    }
-    group_list_exec(s, i + 1, acc)
+    acc
 }
 
 pub fn groups_subset(x: &Vec<Vec<char>>, y: &Vec<Vec<char>>) -> (r: bool)
@@ -407,59 +439,87 @@ pub fn side(name: &[char], s: &Vec<Span>, i: usize, prev: usize) -> (r: Result<
             Ok(t) => side_out(name@, spans(s@).skip(i as int), prev as int) == Ok(t@),
             Err(e) => side_out(name@, spans(s@).skip(i as int), prev as int) == Err(e@),
         },
-    decreases s.len() - i,
 {
+    let ghost all = spans(s@);
+    let ghost whole = side_out(name@, all.skip(i as int), prev as int);
+    let mut out: Vec<char> = Vec::new();
+    let mut at = i;
+    let mut end = prev;
     proof {
-        reveal_with_fuel(side_out, 2);
+        match whole {
+            Ok(t) => {
+                assert_seqs_equal!(out@ + t == t);
+            },
+            Err(_) => {},
+        }
     }
-    if i == s.len() {
-        return Ok(Vec::new());
-    }
-    let x = &s[i];
-    if x.start < prev {
-        let mut e = a::concat_chars(crate::resolve_text::overlap(), slice_to_vec(name));
-        e = a::concat_chars(e, crate::resolve_text::offset());
-        e = a::concat_chars(e, a::decimal_chars(x.start));
-        return Err(e);
-    }
-    proof {
-        assert_seqs_equal!(spans(s@).skip(i as int).drop_first()==spans(s@).skip(i as int+1));
-    }
-    let tail = side(name, s, i + 1, x.end);
-    proof {
-        reveal_with_fuel(side_out, 2);
-        assert(spans(s@).skip(i as int)[0] == x@);
-    }
-    match tail {
-        Err(e) => {
+    while at < s.len()
+        invariant
+            at <= s.len(),
+            valid(s@),
+            all == spans(s@),
+            whole == side_out(name@, all.skip(i as int), prev as int),
+            whole == after(out@, side_out(name@, all.skip(at as int), end as int)),
+        decreases s.len() - at,
+    {
+        let x = &s[at];
+        proof {
+            assert_seqs_equal!(all.skip(at as int).drop_first()==all.skip(at as int+1));
+            assert(all.skip(at as int)[0] == x@);
+        }
+        if x.start < end {
+            let mut e = a::concat_chars(crate::resolve_text::overlap(), slice_to_vec(name));
+            e = a::concat_chars(e, crate::resolve_text::offset());
+            e = a::concat_chars(e, a::decimal_chars(x.start));
             proof {
-                assert(side_out(name@, spans(s@).skip(i as int + 1), x.end as int) == Err(e@));
                 reveal_with_fuel(side_out, 2);
-                assert(side_out(name@, spans(s@).skip(i as int), prev as int) == Err(e@));
+                assert(side_out(name@, all.skip(at as int), end as int) == Err::<
+                    Seq<char>,
+                    Seq<char>,
+                >(e@));
             }
-            Err(e)
-        },
-        Ok(t) => {
-            let mut row = slice_to_vec(x.group.as_slice());
-            proof {
-                canonical_print(x.group@);
+            return Err(e);
+        }
+        let mut row = slice_to_vec(x.group.as_slice());
+        proof {
+            canonical_print(x.group@);
+        }
+        row.push('\t');
+        row = a::concat_chars(row, slice_to_vec(name));
+        row.push('\t');
+        row = a::concat_chars(row, a::decimal_chars(x.start));
+        row.push('\t');
+        row = a::concat_chars(row, slice_to_vec(x.span.as_slice()));
+        row.push('\n');
+        proof {
+            reveal_strlit("\t");
+            reveal_strlit("\n");
+            assert_seqs_equal!(row@ == dec_str(x@.group) + "\t"@ + name@ + "\t"@ + dec_str(x@.start) + "\t"@ + x@.span + "\n"@);
+            match side_out(name@, all.skip(at as int + 1), x.end as int) {
+                Ok(t) => {
+                    assert_seqs_equal!(out@ + (row@ + t) == (out@ + row@) + t);
+                },
+                Err(_) => {},
             }
-            row.push('\t');
-            row = a::concat_chars(row, slice_to_vec(name));
-            row.push('\t');
-            row = a::concat_chars(row, a::decimal_chars(x.start));
-            row.push('\t');
-            row = a::concat_chars(row, slice_to_vec(x.span.as_slice()));
-            row.push('\n');
-            proof {
-                reveal_strlit("\t");
-                reveal_strlit("\n");
-                assert_seqs_equal!(row@ == dec_str(x@.group) + "\t"@ + name@ + "\t"@ + dec_str(x@.start) + "\t"@ + x@.span + "\n"@);
-                reveal_with_fuel(side_out, 2);
-                assert(side_out(name@, spans(s@).skip(i as int), prev as int) == Ok(row@ + t@));
-            }
-            Ok(a::concat_chars(row, t))
-        },
+        }
+        out = a::concat_chars(out, row);
+        end = x.end;
+        at += 1;
+    }
+    proof {
+        assert_seqs_equal!(out@ + Seq::empty() == out@);
+    }
+    Ok(out)
+}
+
+// The outcome of a side whose rows so far wrote `text`.
+pub open spec fn after(text: Seq<char>, rest: Result<Seq<char>, Seq<char>>) -> Result<
+    Seq<char>,
+    Seq<char>,
+> {
+    match rest {
+        Ok(t) => Ok(text + t),
+        Err(e) => Err(e),
     }
 }
 

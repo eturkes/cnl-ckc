@@ -19,7 +19,7 @@ paths:
   - verified statements (kernel `wf_*`, `model_cli.rs`, `model_producer.pl`): `wf_unit`, `wf_gate`, `wf_cli`, `imp_acceptance_model`, `imp_acceptance_ta` (the gate), `sb_oracle`; kernel test `wf_seam` (`cargo test -p ckc-kernel wf_seam`: ~8 min unoptimized)
   - whole corpus: `imp_characterization`, `consumer_recipe`, `bf_consumers`, `sgw_acceptance`, `check_mutants`, `wf_unit` `p4_cdc`
   - schema identifier: `id2_unit`, `imp_acceptance_id2`, `kani_constants`
-  - alignment: `align_suite`, `align_probes`
+  - alignment: `align_suite`, `align_probes`, `aln_acceptance`
   - reviewer UI (`ui.md`): `ui_fixtures`, `ui_socket`, `ui_lock`, `ui_commit`, `ui_contrast`, `ur_ui`, `sup4_ui`, `rd_disclosure`, `rev_k`, `n22_viewport`, `n23_separators`, `copy_registry`
   - release: `dist_cases`; scale benchmark (`bench.md`): `bench_fixtures`, `bench_gen`, `bench_run`, `bench_grade`
   - repository + gate: `trust_battery`, `check_mutants`, `recipes` (`toolchain.md`), `tf_harness`

@@ -252,78 +252,97 @@ pub open spec fn decimal_cmp_contract(c: EDecimalCmp, a: Seq<char>, b: Seq<char>
     }
 }
 
+// Digits of a number of `len` digits that stand before the last `left` places.
+pub open spec fn upper(len: int, left: int) -> int {
+    if len >= left {
+        len - left
+    } else {
+        0
+    }
+}
+
+proof fn place(s: Seq<char>, left: int)
+    requires
+        0 < left,
+        ckc_spec::align::all_ascii_digits(s),
+    ensures
+        ckc_spec::align::dec_value(s.take(upper(s.len() as int, left - 1)))
+            == ckc_spec::align::dec_value(s.take(upper(s.len() as int, left))) * 10 + if s.len()
+            >= left {
+            ckc_spec::align::digit_value(s[s.len() - left])
+        } else {
+            0
+        },
+{
+    reveal_with_fuel(ckc_spec::align::dec_value, 2);
+    if s.len() >= left {
+        let k = s.len() - left;
+        assert_seqs_equal!(s.take(k + 1).drop_last() == s.take(k));
+        assert(s.take(k + 1).last() == s[k]);
+    } else {
+        assert(s.take(0).len() == 0);
+    }
+}
+
 pub(crate) fn decimal_cmp(a: &[char], b: &[char]) -> (c: EDecimalCmp)
     requires
         ckc_spec::align::all_ascii_digits(a@),
         ckc_spec::align::all_ascii_digits(b@),
     ensures
         decimal_cmp_contract(c, a@, b@),
-    decreases a.len() + b.len(),
 {
-    if a.len() == 0 && b.len() == 0 {
-        return EDecimalCmp::Equal;
-    }
-    let ap = if a.len() == 0 {
-        a
+    let mut c = EDecimalCmp::Equal;
+    let mut left = if a.len() >= b.len() {
+        a.len()
     } else {
-        slice_subrange(a, 0, a.len() - 1)
-    };
-    let bp = if b.len() == 0 {
-        b
-    } else {
-        slice_subrange(b, 0, b.len() - 1)
-    };
-    let da = if a.len() == 0 {
-        0
-    } else {
-        assert(ckc_spec::align::is_ascii_digit(a@[a@.len() - 1]));
-        digit_value(a[a.len() - 1])
-    };
-    let db = if b.len() == 0 {
-        0
-    } else {
-        assert(ckc_spec::align::is_ascii_digit(b@[b@.len() - 1]));
-        digit_value(b[b.len() - 1])
+        b.len()
     };
     proof {
-        if a@.len() == 0 {
-            reveal_with_fuel(ckc_spec::align::dec_value, 2);
-        } else {
-            assert_seqs_equal!(ap@ == a@.drop_last());
-            all_digits_drop_last(a@);
-            reveal_with_fuel(ckc_spec::align::dec_value, 2);
-        }
-        if b@.len() == 0 {
-            reveal_with_fuel(ckc_spec::align::dec_value, 2);
-        } else {
-            assert_seqs_equal!(bp@ == b@.drop_last());
-            all_digits_drop_last(b@);
-            reveal_with_fuel(ckc_spec::align::dec_value, 2);
-        }
-        assert(ckc_spec::align::dec_value(a@) == ckc_spec::align::dec_value(ap@) * 10 + da as int);
-        assert(ckc_spec::align::dec_value(b@) == ckc_spec::align::dec_value(bp@) * 10 + db as int);
+        assert(a@.take(0).len() == 0 && b@.take(0).len() == 0);
     }
-    match decimal_cmp(ap, bp) {
-        EDecimalCmp::Less => {
-            assert(ckc_spec::align::dec_value(ap@) + 1 <= ckc_spec::align::dec_value(bp@));
-            assert(da <= 9 && db <= 9);
-            EDecimalCmp::Less
-        },
-        EDecimalCmp::Greater => {
-            assert(ckc_spec::align::dec_value(bp@) + 1 <= ckc_spec::align::dec_value(ap@));
-            assert(da <= 9 && db <= 9);
-            EDecimalCmp::Greater
-        },
-        EDecimalCmp::Equal => {
-            if da < db {
+    while left > 0
+        invariant
+            ckc_spec::align::all_ascii_digits(a@),
+            ckc_spec::align::all_ascii_digits(b@),
+            decimal_cmp_contract(
+                c,
+                a@.take(upper(a@.len() as int, left as int)),
+                b@.take(upper(b@.len() as int, left as int)),
+            ),
+        decreases left,
+    {
+        let da = if a.len() >= left {
+            digit_value(a[a.len() - left])
+        } else {
+            0
+        };
+        let db = if b.len() >= left {
+            digit_value(b[b.len() - left])
+        } else {
+            0
+        };
+        proof {
+            place(a@, left as int);
+            place(b@, left as int);
+        }
+        c =
+        match c {
+            EDecimalCmp::Equal => if da < db {
                 EDecimalCmp::Less
             } else if da > db {
                 EDecimalCmp::Greater
             } else {
                 EDecimalCmp::Equal
-            }
-        },
+            },
+            other => other,
+        };
+        left -= 1;
     }
+    proof {
+        assert_seqs_equal!(a@.take(a@.len() as int) == a@);
+        assert_seqs_equal!(b@.take(b@.len() as int) == b@);
+    }
+    c
 }
 
 fn decimal_le(a: &[char], b: &[char]) -> (r: bool)
@@ -595,22 +614,6 @@ pub open spec fn seqs_view(s: Seq<Vec<char>>) -> Seq<Seq<char>>
     }
 }
 
-proof fn remove_zero<A>(s: Seq<A>)
-    requires
-        s.len() > 0,
-    ensures
-        s.remove(0) == s.drop_first(),
-{
-    assert_seqs_equal!(s.remove(0) == s.drop_first());
-}
-
-proof fn insert_zero<A>(s: Seq<A>, x: A)
-    ensures
-        s.insert(0, x) == seq![x] + s,
-{
-    assert_seqs_equal!(s.insert(0, x) == seq![x] + s);
-}
-
 proof fn seqs_view_concat(a: Seq<Vec<char>>, b: Seq<Vec<char>>)
     ensures
         seqs_view(a + b) == seqs_view(a) + seqs_view(b),
@@ -623,14 +626,6 @@ proof fn seqs_view_concat(a: Seq<Vec<char>>, b: Seq<Vec<char>>)
     } else {
         assert(a == Seq::<Vec<char>>::empty());
     }
-}
-
-proof fn seqs_view_drop_first(s: Seq<Vec<char>>)
-    requires
-        s.len() > 0,
-    ensures
-        seqs_view(s.drop_first()) == seqs_view(s).drop_first(),
-{
 }
 
 pub(crate) proof fn seqs_view_len(s: Seq<Vec<char>>)
@@ -674,30 +669,6 @@ proof fn raw_view_concat(a: Seq<ERawSpan>, b: Seq<ERawSpan>)
     }
 }
 
-proof fn raw_view_prepend(s: Seq<ERawSpan>, x: ERawSpan)
-    ensures
-        raw_view(s.insert(0, x)) == seq![x@] + raw_view(s),
-{
-    insert_zero(s, x);
-    raw_view_concat(seq![x], s);
-    reveal_with_fuel(raw_view, 2);
-}
-
-proof fn raw_canonical_prepend(s: Seq<ERawSpan>, x: ERawSpan)
-    requires
-        raw_groups_canonical(s),
-        ckc_spec::align::is_canonical_decimal(x.group@),
-    ensures
-        raw_groups_canonical(s.insert(0, x)),
-{
-    s.insert_ensures(0, x);
-    assert(forall|i: int|
-        #![auto]
-        0 <= i < s.insert(0, x).len() ==> ckc_spec::align::is_canonical_decimal(
-            s.insert(0, x)[i].group@,
-        ));
-}
-
 proof fn raw_view_len(s: Seq<ERawSpan>)
     ensures
         raw_view(s).len() == s.len(),
@@ -725,34 +696,6 @@ proof fn raw_view_index(s: Seq<ERawSpan>, i: int)
     }
 }
 
-proof fn raw_view_drop_first(s: Seq<ERawSpan>)
-    requires
-        s.len() > 0,
-    ensures
-        raw_view(s.drop_first()) == raw_view(s).drop_first(),
-{
-    reveal_with_fuel(raw_view, 2);
-}
-
-proof fn raw_canonical_drop_first(s: Seq<ERawSpan>)
-    requires
-        s.len() > 0,
-        raw_groups_canonical(s),
-    ensures
-        raw_groups_canonical(s.drop_first()),
-        ckc_spec::align::is_canonical_decimal(s[0].group@),
-{
-    assert forall|i: int|
-        #![auto]
-        0 <= i < s.drop_first().len() ==> ckc_spec::align::is_canonical_decimal(
-            s.drop_first()[i].group@,
-        ) by {
-        if 0 <= i < s.drop_first().len() {
-            assert(s.drop_first()[i] == s[i + 1]);
-        }
-    }
-}
-
 proof fn split_nonempty(s: Seq<char>, sep: char)
     ensures
         ckc_spec::align::split_at_seps(s, sep).len() > 0,
@@ -763,69 +706,125 @@ proof fn split_nonempty(s: Seq<char>, sep: char)
     }
 }
 
+// One element on in a suffix: the loops below walk an index whose invariant speaks of `skip(i)`.
+proof fn skip_first<A>(s: Seq<A>, i: int)
+    requires
+        0 <= i < s.len(),
+    ensures
+        s.skip(i).len() > 0,
+        s.skip(i)[0] == s[i],
+        s.skip(i).drop_first() == s.skip(i + 1),
+{
+    assert_seqs_equal!(s.skip(i).drop_first() == s.skip(i + 1));
+}
+
+proof fn skip_ends<A>(s: Seq<A>)
+    ensures
+        s.skip(0) == s,
+        s.skip(s.len() as int) == Seq::<A>::empty(),
+{
+    assert_seqs_equal!(s.skip(0) == s);
+    assert_seqs_equal!(s.skip(s.len() as int) == Seq::<A>::empty());
+}
+
+// The pieces of a text whose first piece already holds `cur`.
+pub open spec fn glue(cur: Seq<char>, rest: Seq<Seq<char>>) -> Seq<Seq<char>> {
+    seq![cur + rest[0]] + rest.drop_first()
+}
+
+proof fn split_step(s: Seq<char>, sep: char, i: int, cur: Seq<char>)
+    requires
+        0 <= i < s.len(),
+    ensures
+        glue(cur, ckc_spec::align::split_at_seps(s.skip(i), sep)) == if s[i] == sep {
+            seq![cur] + glue(Seq::empty(), ckc_spec::align::split_at_seps(s.skip(i + 1), sep))
+        } else {
+            glue(cur.push(s[i]), ckc_spec::align::split_at_seps(s.skip(i + 1), sep))
+        },
+{
+    skip_first(s, i);
+    let next = ckc_spec::align::split_at_seps(s.skip(i + 1), sep);
+    split_nonempty(s.skip(i + 1), sep);
+    let here = ckc_spec::align::split_at_seps(s.skip(i), sep);
+    if s[i] == sep {
+        assert(here == seq![Seq::<char>::empty()] + next);
+        assert_seqs_equal!(here.drop_first() == next);
+        assert_seqs_equal!(cur + here[0] == cur);
+        assert_seqs_equal!(Seq::<char>::empty() + next[0] == next[0]);
+        assert_seqs_equal!(glue(Seq::empty(), next) == next);
+    } else {
+        assert(here == seq![seq![s[i]] + next[0]] + next.drop_first());
+        assert_seqs_equal!(here.drop_first() == next.drop_first());
+        assert_seqs_equal!(cur + here[0] == cur.push(s[i]) + next[0]);
+    }
+}
+
+proof fn seqs_view_push(s: Seq<Vec<char>>, x: Vec<char>)
+    ensures
+        seqs_view(s.push(x)) == seqs_view(s).push(x@),
+{
+    assert_seqs_equal!(s.push(x) == s + seq![x]);
+    seqs_view_concat(s, seq![x]);
+    reveal_with_fuel(seqs_view, 2);
+    assert_seqs_equal!(seqs_view(seq![x]) == seq![x@]);
+}
+
 pub(crate) fn split_at_seps(s: &[char], sep: char) -> (out: Vec<Vec<char>>)
     ensures
         seqs_view(out@) == ckc_spec::align::split_at_seps(s@, sep),
-    decreases s.len(),
 {
-    if s.len() == 0 {
-        let mut out = Vec::new();
-        out.push(Vec::new());
-        proof {
-            reveal_with_fuel(seqs_view, 2);
-        }
-        out
-    } else {
-        let tail = slice_subrange(s, 1, s.len());
-        let mut rest = split_at_seps(tail, sep);
-        proof {
-            split_nonempty(tail@, sep);
-        }
-        let ghost before = rest@;
-        let mut out = Vec::new();
-        if s[0] == sep {
-            out.push(Vec::new());
-            proof {
-                reveal_with_fuel(seqs_view, 2);
-            }
-            assert(seqs_view(out@) == seq![Seq::<char>::empty()]);
-            assert(rest@ == before);
-        } else {
-            let mut first = rest.remove(0);
-            proof {
-                remove_zero(before);
-            }
-            assert(rest@ == before.drop_first());
-            assert(first@ == before[0]@);
-            let ghost first_before = first@;
-            first.insert(0, s[0]);
-            proof {
-                insert_zero(first_before, s@[0]);
-            }
-            assert(first@ == seq![s@[0]] + before[0]@);
-            out.push(first);
-            proof {
-                reveal_with_fuel(seqs_view, 2);
-            }
-            assert(seqs_view(out@) == seq![seq![s@[0]] + before[0]@]);
-        }
-        let ghost head = out@;
-        let ghost remaining = rest@;
-        out.append(&mut rest);
-        proof {
-            seqs_view_concat(head, remaining);
-        }
-        assert(seqs_view(out@) == seqs_view(head) + seqs_view(remaining));
-        proof {
-            seqs_view_drop_first(before);
-        }
-        assert(seqs_view(out@) == if s@[0] == sep {
-            seq![Seq::<char>::empty()] + seqs_view(before)
-        } else {
-            seq![seq![s@[0]] + seqs_view(before)[0]] + seqs_view(before).drop_first()
-        });
-        out
+    let mut out: Vec<Vec<char>> = Vec::new();
+    let mut cur: Vec<char> = Vec::new();
+    let mut i = 0usize;
+    let ghost whole = ckc_spec::align::split_at_seps(s@, sep);
+    proof {
+        skip_ends(s@);
+        split_nonempty(s@, sep);
+        assert_seqs_equal!(cur@ + whole[0] == whole[0]);
+        assert_seqs_equal!(seqs_view(out@) + glue(cur@, whole) == whole);
     }
+    while i < s.len()
+        invariant
+            i <= s@.len(),
+            whole == seqs_view(out@) + glue(
+                cur@,
+                ckc_spec::align::split_at_seps(s@.skip(i as int), sep),
+            ),
+        decreases s.len() - i,
+    {
+        proof {
+            split_step(s@, sep, i as int, cur@);
+        }
+        if s[i] == sep {
+            let ghost before = out@;
+            let ghost rest = glue(
+                Seq::empty(),
+                ckc_spec::align::split_at_seps(s@.skip(i as int + 1), sep),
+            );
+            proof {
+                seqs_view_push(before, cur);
+                assert_seqs_equal!(
+                    seqs_view(before) + (seq![cur@] + rest) == seqs_view(before).push(cur@) + rest
+                );
+            }
+            out.push(cur);
+            cur = Vec::new();
+        } else {
+            cur.push(s[i]);
+        }
+        i += 1;
+    }
+    proof {
+        skip_ends(s@);
+        let last = ckc_spec::align::split_at_seps(s@.skip(i as int), sep);
+        assert(last == seq![Seq::<char>::empty()]);
+        assert_seqs_equal!(cur@ + last[0] == cur@);
+        assert_seqs_equal!(glue(cur@, last) == seq![cur@]);
+        seqs_view_push(out@, cur);
+        assert_seqs_equal!(seqs_view(out@) + seq![cur@] == seqs_view(out@).push(cur@));
+    }
+    out.push(cur);
+    out
 }
 
 fn row_violation(row: &[char], n: usize, src: &[char], ace: &[char]) -> (r: Option<EViolation>)
@@ -879,140 +878,178 @@ fn row_violation(row: &[char], n: usize, src: &[char], ace: &[char]) -> (r: Opti
     None
 }
 
+proof fn raw_view_push(s: Seq<ERawSpan>, x: ERawSpan)
+    ensures
+        raw_view(s.push(x)) == raw_view(s).push(x@),
+{
+    assert_seqs_equal!(s.push(x) == s + seq![x]);
+    raw_view_concat(s, seq![x]);
+    reveal_with_fuel(raw_view, 2);
+    assert_seqs_equal!(raw_view(seq![x]) == seq![x@]);
+}
+
+// Row i's part of one side's spans.
+pub open spec fn side_part(row: Seq<char>, side: Seq<char>) -> Seq<ckc_spec::align::RawSpan> {
+    let fields = ckc_spec::align::split_at_seps(row, '\t');
+    if fields.len() == 4 && fields[1] == side {
+        seq![
+            ckc_spec::align::RawSpan {
+                start: ckc_spec::align::dec_value(fields[2]),
+                end: ckc_spec::align::dec_value(fields[2]) + fields[3].len(),
+                group: ckc_spec::align::dec_value(fields[0]),
+            },
+        ]
+    } else {
+        Seq::empty()
+    }
+}
+
+proof fn side_step(
+    rows: Seq<Seq<char>>,
+    i: int,
+    side: Seq<char>,
+    acc: Seq<ckc_spec::align::RawSpan>,
+)
+    requires
+        0 <= i < rows.len(),
+    ensures
+        acc + ckc_spec::align::side_spans(rows.skip(i), side) == acc + side_part(rows[i], side)
+            + ckc_spec::align::side_spans(rows.skip(i + 1), side),
+{
+    skip_first(rows, i);
+    let rest = ckc_spec::align::side_spans(rows.skip(i + 1), side);
+    assert_seqs_equal!(
+        ckc_spec::align::side_spans(rows.skip(i), side) == side_part(rows[i], side) + rest
+    );
+    assert_seqs_equal!(
+        acc + (side_part(rows[i], side) + rest) == acc + side_part(rows[i], side) + rest
+    );
+}
+
+// The span a row without violation states, and whether its side is the source.
+fn row_span(row: &[char], n: usize, src: &[char], ace: &[char]) -> (r: (bool, ERawSpan))
+    requires
+        ckc_spec::align::row_violation(row@, n as int, src@, ace@) is None,
+    ensures
+        ckc_spec::align::is_canonical_decimal(r.1.group@),
+        side_part(row@, "src"@) == if r.0 {
+            seq![r.1@]
+        } else {
+            Seq::empty()
+        },
+        side_part(row@, "ace"@) == if r.0 {
+            Seq::empty()
+        } else {
+            seq![r.1@]
+        },
+{
+    let fields = split_at_seps(row, '\t');
+    proof {
+        side_names_distinct();
+        seqs_view_len(fields@);
+        seqs_view_index(fields@, 0);
+        seqs_view_index(fields@, 1);
+        seqs_view_index(fields@, 2);
+        seqs_view_index(fields@, 3);
+    }
+    let src_side = is_src(fields[1].as_slice());
+    let text = if src_side {
+        src
+    } else {
+        ace
+    };
+    let start = match bounded_decimal(fields[2].as_slice(), text.len()) {
+        Some(v) => v,
+        None => {
+            assert(false);
+            0
+        },
+    };
+    let end = start + fields[3].len();
+    (src_side, ERawSpan { start, end, group: slice_to_vec(fields[0].as_slice()) })
+}
+
 fn rows_scan(rows: &[Vec<char>], n: usize, src_text: &[char], ace_text: &[char]) -> (r: ERows)
     requires
         n >= 1,
         n as int - 1 + rows@.len() <= usize::MAX as int,
     ensures
         rows_contract(r, seqs_view(rows@), n as int, src_text@, ace_text@),
-    decreases rows.len(),
 {
+    let ghost all = seqs_view(rows@);
+    let mut src: Vec<ERawSpan> = Vec::new();
+    let mut ace: Vec<ERawSpan> = Vec::new();
+    let mut i = 0usize;
     proof {
-        reveal_strlit("src");
-        reveal_strlit("ace");
-        side_names_distinct();
         seqs_view_len(rows@);
+        skip_ends(all);
+        assert_seqs_equal!(
+            raw_view(src@) + ckc_spec::align::side_spans(all, "src"@)
+                == ckc_spec::align::side_spans(all, "src"@)
+        );
+        assert_seqs_equal!(
+            raw_view(ace@) + ckc_spec::align::side_spans(all, "ace"@)
+                == ckc_spec::align::side_spans(all, "ace"@)
+        );
     }
-    if rows.len() == 0 {
-        let result = ERows::Ok { src: Vec::new(), ace: Vec::new() };
-        assert(rows_contract(result, seqs_view(rows@), n as int, src_text@, ace_text@));
-        return result;
+    while i < rows.len()
+        invariant
+            n >= 1,
+            n as int - 1 + rows@.len() <= usize::MAX as int,
+            i <= rows@.len(),
+            all == seqs_view(rows@),
+            all.len() == rows@.len(),
+            ckc_spec::align::rows_violation(all, n as int, src_text@, ace_text@)
+                == ckc_spec::align::rows_violation(
+                all.skip(i as int),
+                n as int + i as int,
+                src_text@,
+                ace_text@,
+            ),
+            ckc_spec::align::side_spans(all, "src"@) == raw_view(src@)
+                + ckc_spec::align::side_spans(all.skip(i as int), "src"@),
+            ckc_spec::align::side_spans(all, "ace"@) == raw_view(ace@)
+                + ckc_spec::align::side_spans(all.skip(i as int), "ace"@),
+            raw_groups_canonical(src@),
+            raw_groups_canonical(ace@),
+        decreases rows.len() - i,
+    {
+        proof {
+            seqs_view_index(rows@, i as int);
+            skip_first(all, i as int);
+        }
+        let row = rows[i].as_slice();
+        if let Some(v) = row_violation(row, n + i, src_text, ace_text) {
+            return ERows::Err(v);
+        }
+        let (src_side, span) = row_span(row, n + i, src_text, ace_text);
+        proof {
+            side_step(all, i as int, "src"@, raw_view(src@));
+            side_step(all, i as int, "ace"@, raw_view(ace@));
+            assert_seqs_equal!(raw_view(src@) + Seq::empty() == raw_view(src@));
+            assert_seqs_equal!(raw_view(ace@) + Seq::empty() == raw_view(ace@));
+        }
+        if src_side {
+            proof {
+                raw_view_push(src@, span);
+                assert_seqs_equal!(raw_view(src@) + seq![span@] == raw_view(src@).push(span@));
+            }
+            src.push(span);
+        } else {
+            proof {
+                raw_view_push(ace@, span);
+                assert_seqs_equal!(raw_view(ace@) + seq![span@] == raw_view(ace@).push(span@));
+            }
+            ace.push(span);
+        }
+        i += 1;
     }
     proof {
-        seqs_view_index(rows@, 0);
+        skip_ends(all);
+        assert_seqs_equal!(raw_view(src@) + Seq::empty() == raw_view(src@));
+        assert_seqs_equal!(raw_view(ace@) + Seq::empty() == raw_view(ace@));
     }
-    match row_violation(rows[0].as_slice(), n, src_text, ace_text) {
-        Some(v) => {
-            let result = ERows::Err(v);
-            assert(rows_contract(result, seqs_view(rows@), n as int, src_text@, ace_text@));
-            result
-        },
-        None => {
-            let tail = slice_subrange(rows, 1, rows.len());
-            proof {
-                assert_seqs_equal!(tail@ == rows@.drop_first());
-                seqs_view_drop_first(rows@);
-            }
-            let rest = if tail.len() == 0 {
-                ERows::Ok { src: Vec::new(), ace: Vec::new() }
-            } else {
-                assert(n < usize::MAX);
-                rows_scan(tail, n + 1, src_text, ace_text)
-            };
-            assert(rows_contract(rest, seqs_view(tail@), n as int + 1, src_text@, ace_text@));
-            match rest {
-                ERows::Err(v) => {
-                    let result = ERows::Err(v);
-                    assert(rows_contract(result, seqs_view(rows@), n as int, src_text@, ace_text@));
-                    result
-                },
-                ERows::Ok { mut src, mut ace } => {
-                    assert(raw_view(src@) == ckc_spec::align::side_spans(seqs_view(tail@), "src"@));
-                    assert(raw_view(ace@) == ckc_spec::align::side_spans(seqs_view(tail@), "ace"@));
-                    let fields = split_at_seps(rows[0].as_slice(), '\t');
-                    proof {
-                        seqs_view_len(fields@);
-                        seqs_view_index(fields@, 0);
-                        seqs_view_index(fields@, 1);
-                        seqs_view_index(fields@, 2);
-                        seqs_view_index(fields@, 3);
-                    }
-                    let src_side = is_src(fields[1].as_slice());
-                    if src_side {
-                        assert(fields[1]@ == "src"@);
-                        assert(fields[1]@ != "ace"@);
-                    } else {
-                        assert(fields[1]@ == "ace"@);
-                    }
-                    let text = if src_side {
-                        src_text
-                    } else {
-                        ace_text
-                    };
-                    let start = match bounded_decimal(fields[2].as_slice(), text.len()) {
-                        Some(v) => v,
-                        None => {
-                            assert(false);
-                            0
-                        },
-                    };
-                    let end = start + fields[3].len();
-                    let group = slice_to_vec(fields[0].as_slice());
-                    let span = ERawSpan { start, end, group };
-                    let ghost span_view = span@;
-                    if src_side {
-                        let ghost before = src@;
-                        proof {
-                            raw_view_prepend(before, span);
-                            raw_canonical_prepend(before, span);
-                        }
-                        src.insert(0, span);
-                        assert(raw_view(src@) == seq![span_view] + raw_view(before));
-                        assert(raw_view(ace@) == ckc_spec::align::side_spans(
-                            seqs_view(tail@),
-                            "ace"@,
-                        ));
-                        assert(ckc_spec::align::side_spans(seqs_view(rows@), "ace"@)
-                            == ckc_spec::align::side_spans(seqs_view(tail@), "ace"@));
-                    } else {
-                        let ghost before = ace@;
-                        proof {
-                            raw_view_prepend(before, span);
-                            raw_canonical_prepend(before, span);
-                        }
-                        ace.insert(0, span);
-                        assert(raw_view(ace@) == seq![span_view] + raw_view(before));
-                        assert(raw_view(ace@) == seq![span_view] + ckc_spec::align::side_spans(
-                            seqs_view(tail@),
-                            "ace"@,
-                        ));
-                        proof {
-                            reveal_with_fuel(ckc_spec::align::side_spans, 2);
-                        }
-                        assert(ckc_spec::align::side_spans(seqs_view(rows@), "ace"@) == seq![
-                            span_view,
-                        ] + ckc_spec::align::side_spans(seqs_view(tail@), "ace"@));
-                    }
-                    proof {
-                        reveal_with_fuel(ckc_spec::align::side_spans, 2);
-                    }
-                    assert(ckc_spec::align::rows_violation(
-                        seqs_view(rows@),
-                        n as int,
-                        src_text@,
-                        ace_text@,
-                    ) is None);
-                    assert(raw_view(src@) == ckc_spec::align::side_spans(seqs_view(rows@), "src"@));
-                    assert(raw_view(ace@) == ckc_spec::align::side_spans(seqs_view(rows@), "ace"@));
-                    assert(raw_groups_canonical(src@));
-                    assert(raw_groups_canonical(ace@));
-                    let result = ERows::Ok { src, ace };
-                    assert(rows_contract(result, seqs_view(rows@), n as int, src_text@, ace_text@));
-                    result
-                },
-            }
-        },
-    }
+    ERows::Ok { src, ace }
 }
 
 fn group_equal(a: &[char], b: &[char]) -> (r: bool)
@@ -1039,25 +1076,40 @@ fn contains_group(needle: &[char], spans: &[ERawSpan]) -> (r: bool)
         r == ckc_spec::align::groups_of(raw_view(spans@)).contains(
             ckc_spec::align::dec_value(needle@),
         ),
-    decreases spans.len(),
 {
-    if spans.len() == 0 {
-        false
-    } else {
-        proof {
-            raw_canonical_drop_first(spans@);
-        }
-        if group_equal(needle, spans[0].group.as_slice()) {
-            true
-        } else {
-            let tail = slice_subrange(spans, 1, spans.len());
-            proof {
-                assert_seqs_equal!(tail@ == spans@.drop_first());
-                raw_view_drop_first(spans@);
-            }
-            contains_group(needle, tail)
-        }
+    let ghost all = raw_view(spans@);
+    let ghost value = ckc_spec::align::dec_value(needle@);
+    let mut i = 0usize;
+    proof {
+        raw_view_len(spans@);
+        skip_ends(all);
     }
+    while i < spans.len()
+        invariant
+            i <= spans@.len(),
+            all == raw_view(spans@),
+            all.len() == spans@.len(),
+            value == ckc_spec::align::dec_value(needle@),
+            ckc_spec::align::is_canonical_decimal(needle@),
+            raw_groups_canonical(spans@),
+            ckc_spec::align::groups_of(all).contains(value) == ckc_spec::align::groups_of(
+                all.skip(i as int),
+            ).contains(value),
+        decreases spans.len() - i,
+    {
+        proof {
+            raw_view_index(spans@, i as int);
+            skip_first(all, i as int);
+        }
+        if group_equal(needle, spans[i].group.as_slice()) {
+            return true;
+        }
+        i += 1;
+    }
+    proof {
+        skip_ends(all);
+    }
+    false
 }
 
 fn all_groups_in(left: &[ERawSpan], right: &[ERawSpan]) -> (r: bool)
@@ -1068,25 +1120,44 @@ fn all_groups_in(left: &[ERawSpan], right: &[ERawSpan]) -> (r: bool)
         r == ckc_spec::align::groups_of(raw_view(left@)).subset_of(
             ckc_spec::align::groups_of(raw_view(right@)),
         ),
-    decreases left.len(),
 {
-    if left.len() == 0 {
-        true
-    } else {
-        proof {
-            raw_canonical_drop_first(left@);
-        }
-        if !contains_group(left[0].group.as_slice(), right) {
-            false
-        } else {
-            let tail = slice_subrange(left, 1, left.len());
-            proof {
-                assert_seqs_equal!(tail@ == left@.drop_first());
-                raw_view_drop_first(left@);
-            }
-            all_groups_in(tail, right)
-        }
+    let ghost all = raw_view(left@);
+    let ghost held = ckc_spec::align::groups_of(raw_view(right@));
+    let mut i = 0usize;
+    proof {
+        raw_view_len(left@);
+        skip_ends(all);
     }
+    while i < left.len()
+        invariant
+            i <= left@.len(),
+            all == raw_view(left@),
+            all.len() == left@.len(),
+            held == ckc_spec::align::groups_of(raw_view(right@)),
+            raw_groups_canonical(left@),
+            raw_groups_canonical(right@),
+            ckc_spec::align::groups_of(all).subset_of(held) == ckc_spec::align::groups_of(
+                all.skip(i as int),
+            ).subset_of(held),
+        decreases left.len() - i,
+    {
+        let ghost here = ckc_spec::align::groups_of(all.skip(i as int));
+        let ghost group = ckc_spec::align::dec_value(left@[i as int].group@);
+        proof {
+            raw_view_index(left@, i as int);
+            skip_first(all, i as int);
+            assert(here == ckc_spec::align::groups_of(all.skip(i as int + 1)).insert(group));
+            assert(here.contains(group));
+        }
+        if !contains_group(left[i].group.as_slice(), right) {
+            return false;
+        }
+        i += 1;
+    }
+    proof {
+        skip_ends(all);
+    }
+    true
 }
 
 fn groups_equal(src: &[ERawSpan], ace: &[ERawSpan]) -> (r: bool)
@@ -1133,6 +1204,64 @@ fn raw_le(a: &ERawSpan, b: &ERawSpan) -> (r: bool)
     }
 }
 
+// Insertion before the first span that is not smaller.
+proof fn insert_raw_at(x: ckc_spec::align::RawSpan, s: Seq<ckc_spec::align::RawSpan>, i: int)
+    requires
+        0 <= i <= s.len(),
+        forall|j: int| 0 <= j < i ==> !ckc_spec::align::raw_le(x, #[trigger] s[j]),
+        i == s.len() || ckc_spec::align::raw_le(x, s[i]),
+    ensures
+        ckc_spec::align::insert_raw(x, s) == s.insert(i, x),
+    decreases i,
+{
+    reveal_with_fuel(ckc_spec::align::insert_raw, 2);
+    if i == 0 {
+        assert_seqs_equal!(s.insert(0, x) == seq![x] + s);
+    } else {
+        assert(!ckc_spec::align::raw_le(x, s[0]));
+        assert forall|j: int| 0 <= j < i - 1 implies !ckc_spec::align::raw_le(
+            x,
+            #[trigger] s.drop_first()[j],
+        ) by {
+            assert(s.drop_first()[j] == s[j + 1]);
+        }
+        insert_raw_at(x, s.drop_first(), i - 1);
+        assert_seqs_equal!(s.insert(i, x) == seq![s[0]] + s.drop_first().insert(i - 1, x));
+    }
+}
+
+proof fn raw_view_insert(s: Seq<ERawSpan>, i: int, x: ERawSpan)
+    requires
+        0 <= i <= s.len(),
+        raw_groups_canonical(s),
+        ckc_spec::align::is_canonical_decimal(x.group@),
+    ensures
+        raw_view(s.insert(i, x)) == raw_view(s).insert(i, x@),
+        raw_groups_canonical(s.insert(i, x)),
+{
+    let grown = s.insert(i, x);
+    raw_view_len(s);
+    raw_view_len(grown);
+    assert forall|j: int| 0 <= j < grown.len() implies #[trigger] raw_view(grown)[j] == raw_view(
+        s,
+    ).insert(i, x@)[j] && ckc_spec::align::is_canonical_decimal(grown[j].group@) by {
+        raw_view_index(grown, j);
+        if j < i {
+            raw_view_index(s, j);
+            assert(grown[j] == s[j]);
+        } else if j > i {
+            raw_view_index(s, j - 1);
+            assert(grown[j] == s[j - 1]);
+        }
+    }
+    assert forall|j: int|
+        #![auto]
+        0 <= j < grown.len() implies ckc_spec::align::is_canonical_decimal(grown[j].group@) by {
+        assert(raw_view(grown)[j] == raw_view(s).insert(i, x@)[j]);
+    }
+    assert_seqs_equal!(raw_view(grown) == raw_view(s).insert(i, x@));
+}
+
 fn insert_raw(x: ERawSpan, mut s: Vec<ERawSpan>) -> (out: Vec<ERawSpan>)
     requires
         ckc_spec::align::is_canonical_decimal(x.group@),
@@ -1140,72 +1269,39 @@ fn insert_raw(x: ERawSpan, mut s: Vec<ERawSpan>) -> (out: Vec<ERawSpan>)
     ensures
         raw_view(out@) == ckc_spec::align::insert_raw(x@, raw_view(s@)),
         raw_groups_canonical(out@),
-    decreases s.len(),
 {
-    let ghost before = s@;
-    let ghost x_view = x@;
-    let ghost x_group = x.group@;
-    if s.len() == 0 {
-        s.push(x);
-        proof {
-            reveal_with_fuel(raw_view, 2);
-            reveal_with_fuel(ckc_spec::align::insert_raw, 2);
-        }
-        assert(raw_view(s@) == seq![x_view]);
-        assert(ckc_spec::align::insert_raw(x_view, raw_view(before)) == seq![x_view]);
-        s
-    } else {
-        proof {
-            raw_canonical_drop_first(before);
-        }
-        if raw_le(&x, &s[0]) {
-            assert(ckc_spec::align::raw_le(x_view, before[0]@));
-            proof {
-                raw_view_prepend(before, x);
-                raw_canonical_prepend(before, x);
-            }
-            s.insert(0, x);
-            proof {
-                reveal_with_fuel(ckc_spec::align::insert_raw, 2);
-            }
-            assert(raw_view(s@) == seq![x_view] + raw_view(before));
-            assert(ckc_spec::align::insert_raw(x_view, raw_view(before)) == seq![x_view] + raw_view(
-                before,
-            ));
-            s
-        } else {
-            assert(!ckc_spec::align::raw_le(x_view, before[0]@));
-            proof {
-                raw_view_drop_first(before);
-            }
-            let first = s.remove(0);
-            proof {
-                remove_zero(before);
-            }
-            let mut out = insert_raw(x, s);
-            let ghost out_before = out@;
-            proof {
-                raw_view_prepend(out_before, first);
-                raw_canonical_prepend(out_before, first);
-            }
-            out.insert(0, first);
-            proof {
-                reveal_with_fuel(ckc_spec::align::insert_raw, 2);
-            }
-            assert(raw_view(out@) == seq![before[0]@] + ckc_spec::align::insert_raw(
-                x_view,
-                raw_view(before.drop_first()),
-            ));
-            proof {
-                reveal_with_fuel(raw_view, 2);
-            }
-            assert(raw_view(before) == seq![before[0]@] + raw_view(before.drop_first()));
-            assert(ckc_spec::align::insert_raw(x_view, raw_view(before)) == seq![before[0]@]
-                + ckc_spec::align::insert_raw(x_view, raw_view(before.drop_first())));
-            assert(ckc_spec::align::is_canonical_decimal(x_group));
-            out
-        }
+    let ghost all = raw_view(s@);
+    let mut i = 0usize;
+    proof {
+        raw_view_len(s@);
     }
+    while i < s.len()
+        invariant
+            i <= s@.len(),
+            all == raw_view(s@),
+            all.len() == s@.len(),
+            ckc_spec::align::is_canonical_decimal(x.group@),
+            raw_groups_canonical(s@),
+            forall|j: int| 0 <= j < i ==> !ckc_spec::align::raw_le(x@, #[trigger] all[j]),
+        ensures
+            i <= s@.len(),
+            i == s@.len() || ckc_spec::align::raw_le(x@, all[i as int]),
+        decreases s.len() - i,
+    {
+        proof {
+            raw_view_index(s@, i as int);
+        }
+        if raw_le(&x, &s[i]) {
+            break;
+        }
+        i += 1;
+    }
+    proof {
+        insert_raw_at(x@, all, i as int);
+        raw_view_insert(s@, i as int, x);
+    }
+    s.insert(i, x);
+    s
 }
 
 fn sort_raw(mut s: Vec<ERawSpan>) -> (out: Vec<ERawSpan>)
@@ -1214,42 +1310,44 @@ fn sort_raw(mut s: Vec<ERawSpan>) -> (out: Vec<ERawSpan>)
     ensures
         raw_view(out@) == ckc_spec::align::sort_raw(raw_view(s@)),
         raw_groups_canonical(out@),
-    decreases s.len(),
 {
-    if s.len() == 0 {
-        proof {
-            reveal_with_fuel(raw_view, 2);
-            reveal_with_fuel(ckc_spec::align::sort_raw, 2);
-        }
-        s
-    } else {
-        let ghost before = s@;
-        proof {
-            raw_canonical_drop_first(before);
-            raw_view_drop_first(before);
-        }
-        let first = s.remove(0);
-        proof {
-            remove_zero(before);
-        }
-        let rest = sort_raw(s);
-        assert(raw_view(rest@) == ckc_spec::align::sort_raw(raw_view(before.drop_first())));
-        let out = insert_raw(first, rest);
-        assert(raw_view(out@) == ckc_spec::align::insert_raw(
-            before[0]@,
-            ckc_spec::align::sort_raw(raw_view(before.drop_first())),
-        ));
-        proof {
-            reveal_with_fuel(raw_view, 2);
-            reveal_with_fuel(ckc_spec::align::sort_raw, 2);
-        }
-        assert(raw_view(before) == seq![before[0]@] + raw_view(before.drop_first()));
-        assert(ckc_spec::align::sort_raw(raw_view(before)) == ckc_spec::align::insert_raw(
-            before[0]@,
-            ckc_spec::align::sort_raw(raw_view(before.drop_first())),
-        ));
-        out
+    let ghost all = s@;
+    let ghost view = raw_view(all);
+    let mut out: Vec<ERawSpan> = Vec::new();
+    proof {
+        raw_view_len(all);
+        skip_ends(view);
+        assert_seqs_equal!(all.take(all.len() as int) == all);
+        assert(raw_view(out@) == Seq::<ckc_spec::align::RawSpan>::empty());
     }
+    while s.len() > 0
+        invariant
+            s@.len() <= all.len(),
+            s@ == all.take(s@.len() as int),
+            view == raw_view(all),
+            view.len() == all.len(),
+            raw_groups_canonical(all),
+            raw_groups_canonical(out@),
+            raw_view(out@) == ckc_spec::align::sort_raw(view.skip(s@.len() as int)),
+        decreases s.len(),
+    {
+        let ghost k = s@.len() - 1;
+        proof {
+            raw_view_index(all, k);
+            skip_first(view, k);
+            assert(s@.last() == all[k]);
+        }
+        let x = s.pop().unwrap();
+        proof {
+            assert_seqs_equal!(all.take(k + 1).drop_last() == all.take(k));
+            assert(x@ == view[k]);
+        }
+        out = insert_raw(x, out);
+    }
+    proof {
+        skip_ends(view);
+    }
+    out
 }
 
 pub open spec fn raw_overlap_at(s: Seq<ERawSpan>, i: int, j: int) -> bool
@@ -1684,25 +1782,20 @@ proof fn raw_group_values_len(s: Seq<ERawSpan>)
     }
 }
 
-proof fn raw_group_values_drop_first(s: Seq<ERawSpan>)
+proof fn raw_group_values_index(s: Seq<ERawSpan>, i: int)
     requires
-        s.len() > 0,
+        0 <= i < s.len(),
     ensures
-        raw_group_values(s.drop_first()) == raw_group_values(s).drop_first(),
+        i < raw_group_values(s).len(),
+        raw_group_values(s)[i] == s[i]@.group,
+    decreases i,
 {
+    raw_group_values_len(s);
     reveal_with_fuel(raw_group_values, 2);
-}
-
-proof fn raw_group_values_prepend(s: Seq<ERawSpan>, x: ERawSpan)
-    ensures
-        raw_group_values(s.insert(0, x)) == seq![x@.group] + raw_group_values(s),
-{
-    insert_zero(s, x);
-    assert(s.insert(0, x) == seq![x] + s);
-    assert(s.insert(0, x).len() > 0);
-    assert(s.insert(0, x)[0] == x);
-    assert_seqs_equal!(s.insert(0, x).drop_first() == s);
-    reveal_with_fuel(raw_group_values, 2);
+    if i > 0 {
+        raw_group_values_index(s.drop_first(), i - 1);
+        assert(s.drop_first()[i - 1] == s[i]);
+    }
 }
 
 fn copy_raw_span(x: &ERawSpan) -> (out: ERawSpan)
@@ -1720,118 +1813,131 @@ fn copy_raw_spans(spans: &[ERawSpan]) -> (out: Vec<ERawSpan>)
     ensures
         raw_view(out@) == raw_view(spans@),
         raw_groups_canonical(out@),
-    decreases spans.len(),
 {
-    if spans.len() == 0 {
-        let out = Vec::new();
-        proof {
-            reveal_with_fuel(raw_view, 2);
+    let mut out: Vec<ERawSpan> = Vec::new();
+    let mut i = 0usize;
+    while i < spans.len()
+        invariant
+            i <= spans@.len(),
+            out@.len() == i,
+            raw_groups_canonical(spans@),
+            raw_groups_canonical(out@),
+            forall|j: int| 0 <= j < i ==> (#[trigger] out@[j])@ == spans@[j]@,
+        decreases spans.len() - i,
+    {
+        out.push(copy_raw_span(&spans[i]));
+        i += 1;
+    }
+    proof {
+        raw_view_len(out@);
+        raw_view_len(spans@);
+        assert forall|j: int| 0 <= j < out@.len() implies raw_view(out@)[j] == raw_view(
+            spans@,
+        )[j] by {
+            raw_view_index(out@, j);
+            raw_view_index(spans@, j);
+            assert(out@[j]@ == spans@[j]@);
         }
-        out
+        assert_seqs_equal!(raw_view(out@) == raw_view(spans@));
+    }
+    out
+}
+
+proof fn groups_of_push(s: Seq<ckc_spec::align::RawSpan>, x: ckc_spec::align::RawSpan)
+    ensures
+        ckc_spec::align::groups_of(s.push(x)) == ckc_spec::align::groups_of(s).insert(x.group),
+    decreases s.len(),
+{
+    reveal_with_fuel(ckc_spec::align::groups_of, 2);
+    if s.len() == 0 {
+        assert_seqs_equal!(s.push(x).drop_first() == Seq::empty());
     } else {
-        proof {
-            raw_canonical_drop_first(spans@);
-            raw_view_drop_first(spans@);
-        }
-        let first = copy_raw_span(&spans[0]);
-        let tail = slice_subrange(spans, 1, spans.len());
-        proof {
-            assert_seqs_equal!(tail@ == spans@.drop_first());
-        }
-        let mut out = copy_raw_spans(tail);
-        let ghost before = out@;
-        proof {
-            assert(first@ == spans@[0]@);
-            assert(ckc_spec::align::is_canonical_decimal(first.group@));
-            raw_view_prepend(before, first);
-            raw_canonical_prepend(before, first);
-        }
-        out.insert(0, first);
-        proof {
-            reveal_with_fuel(raw_view, 2);
-        }
-        assert(raw_view(out@) == seq![spans@[0]@] + raw_view(spans@.drop_first()));
-        out
+        groups_of_push(s.drop_first(), x);
+        assert_seqs_equal!(s.push(x).drop_first() == s.drop_first().push(x));
+        assert_sets_equal!(
+            ckc_spec::align::groups_of(s.push(x))
+                == ckc_spec::align::groups_of(s).insert(x.group)
+        );
     }
 }
 
-fn group_order(mut spans: Vec<ERawSpan>, mut seen: Vec<ERawSpan>) -> (out: Vec<ERawSpan>)
+proof fn raw_group_values_push(s: Seq<ERawSpan>, x: ERawSpan)
+    ensures
+        raw_group_values(s.push(x)) == raw_group_values(s).push(x@.group),
+    decreases s.len(),
+{
+    reveal_with_fuel(raw_group_values, 2);
+    if s.len() == 0 {
+        assert_seqs_equal!(s.push(x).drop_first() == Seq::empty());
+        assert_seqs_equal!(raw_group_values(s.push(x)) == raw_group_values(s).push(x@.group));
+    } else {
+        raw_group_values_push(s.drop_first(), x);
+        assert_seqs_equal!(s.push(x).drop_first() == s.drop_first().push(x));
+        assert_seqs_equal!(raw_group_values(s.push(x)) == raw_group_values(s).push(x@.group));
+    }
+}
+
+// The first span of each group, in row order: the kept spans are the groups seen.
+fn group_order(spans: &[ERawSpan]) -> (out: Vec<ERawSpan>)
     requires
         raw_groups_canonical(spans@),
-        raw_groups_canonical(seen@),
     ensures
-        raw_group_values(out@) == ckc_spec::align::groups_in_order(
-            raw_view(spans@),
-            ckc_spec::align::groups_of(raw_view(seen@)),
-        ),
+        raw_group_values(out@) == ckc_spec::align::groups_in_order(raw_view(spans@), Set::empty()),
         raw_groups_canonical(out@),
-    decreases spans.len(),
 {
-    if spans.len() == 0 {
-        let out = Vec::new();
-        proof {
-            reveal_with_fuel(raw_view, 2);
-            reveal_with_fuel(raw_group_values, 2);
-            reveal_with_fuel(ckc_spec::align::groups_in_order, 2);
-        }
-        out
-    } else {
-        let ghost before = spans@;
-        let ghost seen_before = seen@;
-        proof {
-            raw_canonical_drop_first(before);
-            raw_view_drop_first(before);
-        }
-        let present = contains_group(spans[0].group.as_slice(), seen.as_slice());
-        let first = spans.remove(0);
-        proof {
-            remove_zero(before);
-        }
-        if present {
-            let out = group_order(spans, seen);
-            proof {
-                reveal_with_fuel(raw_view, 2);
-                reveal_with_fuel(ckc_spec::align::groups_in_order, 2);
-            }
-            assert(raw_view(before)[0] == first@);
-            assert(raw_view(before).drop_first() == raw_view(before.drop_first()));
-            assert(ckc_spec::align::groups_of(raw_view(seen_before)).contains(first@.group));
-            out
-        } else {
-            let seen_copy = copy_raw_span(&first);
-            let ghost seen_old = seen@;
-            proof {
-                assert(seen_copy@ == first@);
-                assert(ckc_spec::align::is_canonical_decimal(seen_copy.group@));
-                raw_view_prepend(seen_old, seen_copy);
-                raw_canonical_prepend(seen_old, seen_copy);
-            }
-            seen.insert(0, seen_copy);
-            proof {
-                assert(raw_view(seen@) == seq![first@] + raw_view(seen_old));
-                assert(raw_view(seen@).len() > 0);
-                assert(raw_view(seen@)[0] == first@);
-                assert_seqs_equal!(raw_view(seen@).drop_first() == raw_view(seen_old));
-                reveal_with_fuel(ckc_spec::align::groups_of, 2);
-                assert(ckc_spec::align::groups_of(raw_view(seen@)) == ckc_spec::align::groups_of(
-                    raw_view(seen_old),
-                ).insert(first@.group));
-            }
-            let mut out = group_order(spans, seen);
-            let ghost out_before = out@;
-            proof {
-                raw_group_values_prepend(out_before, first);
-                raw_canonical_prepend(out_before, first);
-            }
-            out.insert(0, first);
-            proof {
-                reveal_with_fuel(raw_view, 2);
-                reveal_with_fuel(ckc_spec::align::groups_in_order, 2);
-            }
-            assert(raw_view(before).drop_first() == raw_view(before.drop_first()));
-            out
-        }
+    let ghost all = raw_view(spans@);
+    let ghost whole = ckc_spec::align::groups_in_order(all, Set::empty());
+    let mut out: Vec<ERawSpan> = Vec::new();
+    let mut i = 0usize;
+    proof {
+        raw_view_len(spans@);
+        skip_ends(all);
+        assert(ckc_spec::align::groups_of(raw_view(out@)) == Set::<int>::empty());
+        assert_seqs_equal!(raw_group_values(out@) + whole == whole);
     }
+    while i < spans.len()
+        invariant
+            i <= spans@.len(),
+            all == raw_view(spans@),
+            all.len() == spans@.len(),
+            raw_groups_canonical(spans@),
+            raw_groups_canonical(out@),
+            whole == raw_group_values(out@) + ckc_spec::align::groups_in_order(
+                all.skip(i as int),
+                ckc_spec::align::groups_of(raw_view(out@)),
+            ),
+        decreases spans.len() - i,
+    {
+        proof {
+            raw_view_index(spans@, i as int);
+            skip_first(all, i as int);
+        }
+        if !contains_group(spans[i].group.as_slice(), out.as_slice()) {
+            let kept = copy_raw_span(&spans[i]);
+            proof {
+                let seen = ckc_spec::align::groups_of(raw_view(out@));
+                let group = all[i as int].group;
+                let rest = ckc_spec::align::groups_in_order(
+                    all.skip(i as int + 1),
+                    seen.insert(group),
+                );
+                raw_view_push(out@, kept);
+                groups_of_push(raw_view(out@), kept@);
+                raw_group_values_push(out@, kept);
+                assert_seqs_equal!(
+                    raw_group_values(out@) + (seq![group] + rest)
+                        == raw_group_values(out@).push(group) + rest
+                );
+            }
+            out.push(kept);
+        }
+        i += 1;
+    }
+    proof {
+        skip_ends(all);
+        assert_seqs_equal!(raw_group_values(out@) + Seq::empty() == raw_group_values(out@));
+    }
+    out
 }
 
 fn group_index(order: &[ERawSpan], group: &[char]) -> (index: usize)
@@ -1844,39 +1950,41 @@ fn group_index(order: &[ERawSpan], group: &[char]) -> (index: usize)
             ckc_spec::align::dec_value(group@),
         ),
         index <= order.len(),
-    decreases order.len(),
 {
-    if order.len() == 0 {
-        proof {
-            reveal_with_fuel(raw_group_values, 2);
-            reveal_with_fuel(ckc_spec::align::index_in, 2);
-        }
-        0
-    } else {
-        proof {
-            raw_canonical_drop_first(order@);
-            raw_group_values_drop_first(order@);
-        }
-        if group_equal(group, order[0].group.as_slice()) {
-            proof {
-                reveal_with_fuel(raw_group_values, 2);
-                reveal_with_fuel(ckc_spec::align::index_in, 2);
-            }
-            0
-        } else {
-            let tail = slice_subrange(order, 1, order.len());
-            proof {
-                assert_seqs_equal!(tail@ == order@.drop_first());
-            }
-            let rest = group_index(tail, group);
-            assert(rest < usize::MAX);
-            proof {
-                reveal_with_fuel(raw_group_values, 2);
-                reveal_with_fuel(ckc_spec::align::index_in, 2);
-            }
-            rest + 1
-        }
+    let ghost all = raw_group_values(order@);
+    let ghost value = ckc_spec::align::dec_value(group@);
+    let mut i = 0usize;
+    proof {
+        raw_group_values_len(order@);
+        skip_ends(all);
     }
+    while i < order.len()
+        invariant
+            i <= order@.len(),
+            all == raw_group_values(order@),
+            all.len() == order@.len(),
+            value == ckc_spec::align::dec_value(group@),
+            raw_groups_canonical(order@),
+            ckc_spec::align::is_canonical_decimal(group@),
+            ckc_spec::align::index_in(all, value) == i + ckc_spec::align::index_in(
+                all.skip(i as int),
+                value,
+            ),
+        decreases order.len() - i,
+    {
+        proof {
+            raw_group_values_index(order@, i as int);
+            skip_first(all, i as int);
+        }
+        if group_equal(group, order[i].group.as_slice()) {
+            return i;
+        }
+        i += 1;
+    }
+    proof {
+        skip_ends(all);
+    }
+    i
 }
 
 pub open spec fn out_view(s: Seq<ckc_spec::align::ESpan>) -> Seq<ckc_spec::align::OutSpan>
@@ -1887,27 +1995,6 @@ pub open spec fn out_view(s: Seq<ckc_spec::align::ESpan>) -> Seq<ckc_spec::align
     } else {
         seq![s[0]@] + out_view(s.drop_first())
     }
-}
-
-proof fn out_view_drop_first(s: Seq<ckc_spec::align::ESpan>)
-    requires
-        s.len() > 0,
-    ensures
-        out_view(s.drop_first()) == out_view(s).drop_first(),
-{
-    reveal_with_fuel(out_view, 2);
-}
-
-proof fn out_view_prepend(s: Seq<ckc_spec::align::ESpan>, x: ckc_spec::align::ESpan)
-    ensures
-        out_view(s.insert(0, x)) == seq![x@] + out_view(s),
-{
-    insert_zero(s, x);
-    assert(s.insert(0, x) == seq![x] + s);
-    assert(s.insert(0, x).len() > 0);
-    assert(s.insert(0, x)[0] == x);
-    assert_seqs_equal!(s.insert(0, x).drop_first() == s);
-    reveal_with_fuel(out_view, 2);
 }
 
 proof fn out_view_len(s: Seq<ckc_spec::align::ESpan>)
@@ -1921,61 +2008,72 @@ proof fn out_view_len(s: Seq<ckc_spec::align::ESpan>)
     }
 }
 
-fn to_out_spans(mut spans: Vec<ERawSpan>, order: &[ERawSpan]) -> (out: Vec<ckc_spec::align::ESpan>)
+proof fn out_view_push(s: Seq<ckc_spec::align::ESpan>, x: ckc_spec::align::ESpan)
+    ensures
+        out_view(s.push(x)) == out_view(s).push(x@),
+{
+    out_view_map(s);
+    out_view_map(s.push(x));
+    assert_seqs_equal!(out_view(s.push(x)) == out_view(s).push(x@));
+}
+
+fn to_out_spans(spans: &[ERawSpan], order: &[ERawSpan]) -> (out: Vec<ckc_spec::align::ESpan>)
     requires
         raw_groups_canonical(spans@),
         raw_groups_canonical(order@),
     ensures
         out_view(out@) == ckc_spec::align::to_out(raw_view(spans@), raw_group_values(order@)),
-    decreases spans.len(),
 {
-    if spans.len() == 0 {
-        let out = Vec::new();
-        proof {
-            reveal_with_fuel(raw_view, 2);
-            reveal_with_fuel(out_view, 2);
-            reveal_with_fuel(ckc_spec::align::to_out, 2);
-        }
-        out
-    } else {
-        let ghost before = spans@;
-        proof {
-            raw_canonical_drop_first(before);
-            raw_view_drop_first(before);
-        }
-        let first = spans.remove(0);
-        proof {
-            remove_zero(before);
-        }
-        assert(ckc_spec::align::is_canonical_decimal(first.group@));
-        let index = group_index(order, first.group.as_slice());
+    let ghost all = raw_view(spans@);
+    let ghost groups = raw_group_values(order@);
+    let mut out: Vec<ckc_spec::align::ESpan> = Vec::new();
+    let mut i = 0usize;
+    proof {
+        raw_view_len(spans@);
+        skip_ends(all);
+        assert_seqs_equal!(
+            out_view(out@) + ckc_spec::align::to_out(all, groups)
+                == ckc_spec::align::to_out(all, groups)
+        );
+    }
+    while i < spans.len()
+        invariant
+            i <= spans@.len(),
+            all == raw_view(spans@),
+            all.len() == spans@.len(),
+            groups == raw_group_values(order@),
+            raw_groups_canonical(spans@),
+            raw_groups_canonical(order@),
+            ckc_spec::align::to_out(all, groups) == out_view(out@) + ckc_spec::align::to_out(
+                all.skip(i as int),
+                groups,
+            ),
+        decreases spans.len() - i,
+    {
+        let index = group_index(order, spans[i].group.as_slice());
         let span = ckc_spec::align::ESpan {
-            start: first.start as u64,
-            end: first.end as u64,
+            start: spans[i].start as u64,
+            end: spans[i].end as u64,
             index: index as u64,
         };
-        let ghost span_view = span@;
-        let mut out = to_out_spans(spans, order);
-        let ghost out_before = out@;
         proof {
-            out_view_prepend(out_before, span);
+            raw_view_index(spans@, i as int);
+            skip_first(all, i as int);
+            out_view_push(out@, span);
+            assert_seqs_equal!(
+                out_view(out@) + (seq![span@] + ckc_spec::align::to_out(all.skip(i as int + 1), groups))
+                    == out_view(out@).push(span@)
+                    + ckc_spec::align::to_out(all.skip(i as int + 1), groups)
+            );
         }
-        out.insert(0, span);
-        proof {
-            reveal_with_fuel(raw_view, 2);
-            reveal_with_fuel(ckc_spec::align::to_out, 2);
-        }
-        assert(span_view == ckc_spec::align::OutSpan {
-            start: first.start as int,
-            end: first.end as int,
-            index: ckc_spec::align::index_in(
-                raw_group_values(order@),
-                ckc_spec::align::dec_value(first.group@),
-            ),
-        });
-        assert(raw_view(before).drop_first() == raw_view(before.drop_first()));
-        out
+        out.push(span);
+        i += 1;
     }
+    proof {
+        skip_ends(all);
+        assert_seqs_equal!(out_view(out@) + Seq::empty() == out_view(out@));
+    }
+    out
 }
 
 fn out_le(a: &ckc_spec::align::ESpan, b: &ckc_spec::align::ESpan) -> (r: bool)
@@ -1995,90 +2093,105 @@ fn out_le(a: &ckc_spec::align::ESpan, b: &ckc_spec::align::ESpan) -> (r: bool)
     }
 }
 
+proof fn insert_out_at(x: ckc_spec::align::OutSpan, s: Seq<ckc_spec::align::OutSpan>, i: int)
+    requires
+        0 <= i <= s.len(),
+        forall|j: int| 0 <= j < i ==> !ckc_spec::align::out_le(x, #[trigger] s[j]),
+        i == s.len() || ckc_spec::align::out_le(x, s[i]),
+    ensures
+        ckc_spec::align::insert_out(x, s) == s.insert(i, x),
+    decreases i,
+{
+    reveal_with_fuel(ckc_spec::align::insert_out, 2);
+    if i == 0 {
+        assert_seqs_equal!(s.insert(0, x) == seq![x] + s);
+    } else {
+        assert(!ckc_spec::align::out_le(x, s[0]));
+        assert forall|j: int| 0 <= j < i - 1 implies !ckc_spec::align::out_le(
+            x,
+            #[trigger] s.drop_first()[j],
+        ) by {
+            assert(s.drop_first()[j] == s[j + 1]);
+        }
+        insert_out_at(x, s.drop_first(), i - 1);
+        assert_seqs_equal!(s.insert(i, x) == seq![s[0]] + s.drop_first().insert(i - 1, x));
+    }
+}
+
 fn insert_out(x: ckc_spec::align::ESpan, mut s: Vec<ckc_spec::align::ESpan>) -> (out: Vec<
     ckc_spec::align::ESpan,
 >)
     ensures
         out_view(out@) == ckc_spec::align::insert_out(x@, out_view(s@)),
-    decreases s.len(),
 {
-    let ghost before = s@;
-    let ghost x_view = x@;
-    if s.len() == 0 {
-        s.push(x);
-        proof {
-            reveal_with_fuel(out_view, 2);
-            reveal_with_fuel(ckc_spec::align::insert_out, 2);
-        }
-        s
-    } else if out_le(&x, &s[0]) {
-        proof {
-            out_view_prepend(before, x);
-        }
-        s.insert(0, x);
-        proof {
-            reveal_with_fuel(ckc_spec::align::insert_out, 2);
-        }
-        assert(out_view(s@) == seq![x_view] + out_view(before));
-        s
-    } else {
-        proof {
-            out_view_drop_first(before);
-        }
-        let first = s.remove(0);
-        proof {
-            remove_zero(before);
-        }
-        let mut out = insert_out(x, s);
-        let ghost out_before = out@;
-        proof {
-            out_view_prepend(out_before, first);
-        }
-        out.insert(0, first);
-        proof {
-            reveal_with_fuel(out_view, 2);
-            reveal_with_fuel(ckc_spec::align::insert_out, 2);
-        }
-        assert(out_view(before) == seq![before[0]@] + out_view(before.drop_first()));
-        assert(ckc_spec::align::insert_out(x_view, out_view(before)) == seq![before[0]@]
-            + ckc_spec::align::insert_out(x_view, out_view(before.drop_first())));
-        out
+    let ghost all = out_view(s@);
+    let mut i = 0usize;
+    proof {
+        out_view_map(s@);
     }
+    while i < s.len()
+        invariant
+            i <= s@.len(),
+            all.len() == s@.len(),
+            forall|j: int| 0 <= j < s@.len() ==> #[trigger] all[j] == s@[j]@,
+            forall|j: int| 0 <= j < i ==> !ckc_spec::align::out_le(x@, #[trigger] all[j]),
+        ensures
+            i <= s@.len(),
+            i == s@.len() || ckc_spec::align::out_le(x@, all[i as int]),
+        decreases s.len() - i,
+    {
+        if out_le(&x, &s[i]) {
+            break;
+        }
+        i += 1;
+    }
+    proof {
+        insert_out_at(x@, all, i as int);
+        out_view_map(s@.insert(i as int, x));
+        assert_seqs_equal!(out_view(s@.insert(i as int, x)) == all.insert(i as int, x@));
+    }
+    s.insert(i, x);
+    s
 }
 
 fn sort_out(mut s: Vec<ckc_spec::align::ESpan>) -> (out: Vec<ckc_spec::align::ESpan>)
     ensures
         out_view(out@) == ckc_spec::align::sort_out(out_view(s@)),
-    decreases s.len(),
 {
-    if s.len() == 0 {
-        proof {
-            reveal_with_fuel(out_view, 2);
-            reveal_with_fuel(ckc_spec::align::sort_out, 2);
-        }
-        s
-    } else {
-        let ghost before = s@;
-        proof {
-            out_view_drop_first(before);
-        }
-        let first = s.remove(0);
-        proof {
-            remove_zero(before);
-        }
-        let rest = sort_out(s);
-        let out = insert_out(first, rest);
-        proof {
-            reveal_with_fuel(out_view, 2);
-            reveal_with_fuel(ckc_spec::align::sort_out, 2);
-        }
-        assert(out_view(before) == seq![before[0]@] + out_view(before.drop_first()));
-        assert(ckc_spec::align::sort_out(out_view(before)) == ckc_spec::align::insert_out(
-            before[0]@,
-            ckc_spec::align::sort_out(out_view(before.drop_first())),
-        ));
-        out
+    let ghost all = s@;
+    let ghost view = out_view(all);
+    let mut out: Vec<ckc_spec::align::ESpan> = Vec::new();
+    proof {
+        out_view_map(all);
+        skip_ends(view);
+        assert_seqs_equal!(all.take(all.len() as int) == all);
+        assert(out_view(out@) == Seq::<ckc_spec::align::OutSpan>::empty());
     }
+    while s.len() > 0
+        invariant
+            s@.len() <= all.len(),
+            s@ == all.take(s@.len() as int),
+            view.len() == all.len(),
+            forall|j: int| 0 <= j < all.len() ==> #[trigger] view[j] == all[j]@,
+            out_view(out@) == ckc_spec::align::sort_out(view.skip(s@.len() as int)),
+        decreases s.len(),
+    {
+        let ghost k = s@.len() - 1;
+        proof {
+            skip_first(view, k);
+            assert(s@.last() == all[k]);
+        }
+        let x = s.pop().unwrap();
+        proof {
+            assert_seqs_equal!(all.take(k + 1).drop_last() == all.take(k));
+            assert(x@ == view[k]);
+        }
+        out = insert_out(x, out);
+    }
+    proof {
+        skip_ends(view);
+    }
+    out
 }
 
 proof fn out_map_drop_first(s: Seq<ckc_spec::align::ESpan>)
@@ -2129,29 +2242,14 @@ fn model_from_spans(src: Vec<ERawSpan>, ace: Vec<ERawSpan>) -> (model: ckc_spec:
     ensures
         model@ == model_from_raw(raw_view(src@), raw_view(ace@)),
 {
-    let ghost src_before = src@;
-    let ghost ace_before = ace@;
-    let ace_copy = copy_raw_spans(ace.as_slice());
-    let sorted_ace = sort_raw(ace_copy);
-    let seen = Vec::new();
+    let sorted_ace = sort_raw(copy_raw_spans(ace.as_slice()));
+    let order = group_order(sorted_ace.as_slice());
     proof {
-        assert(raw_groups_canonical(seen@));
-        reveal_with_fuel(raw_view, 2);
-    }
-    let order = group_order(sorted_ace, seen);
-    proof {
-        reveal_with_fuel(ckc_spec::align::groups_of, 2);
         raw_group_values_len(order@);
     }
-    assert(raw_group_values(order@) == ckc_spec::align::groups_in_order(
-        ckc_spec::align::sort_raw(raw_view(ace_before)),
-        Set::empty(),
-    ));
     let count = order.len() as u64;
-    let src_out = to_out_spans(src, order.as_slice());
-    let ace_out = to_out_spans(ace, order.as_slice());
-    let src_sorted = sort_out(src_out);
-    let ace_sorted = sort_out(ace_out);
+    let src_sorted = sort_out(to_out_spans(src.as_slice(), order.as_slice()));
+    let ace_sorted = sort_out(to_out_spans(ace.as_slice(), order.as_slice()));
     proof {
         out_view_map(src_sorted@);
         out_view_map(ace_sorted@);
