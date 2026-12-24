@@ -78,13 +78,16 @@ pub(super) fn write_manifest(path: &Path, pairs: &[(PathBuf, PathBuf)]) -> Resul
             .as_bytes(),
     )
 }
+// Ends a hung composition run, never a slow one: CDC's aggregate check takes 105 s on a CI runner,
+// 190 to 265 s on a workstation that other work shares.
+const COMPOSITION_WALL_S: u64 = 900;
 pub(super) fn aggregate(mode: &str, path: &Path, count: usize) -> Result<String> {
     let out = queries::kernel(
         mode,
         &[path],
-        300,
+        COMPOSITION_WALL_S,
         "swipl-timeout",
-        &format!("{mode} exceeded 300s wall clock"),
+        &format!("{mode} exceeded {COMPOSITION_WALL_S}s wall clock"),
     )?;
     if out.rc != 0 {
         return Err(out.relay());
