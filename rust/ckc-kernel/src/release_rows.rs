@@ -1,4 +1,4 @@
-use crate::k4_bytes::{append, concat, copy, eq, less, split, starts_with};
+use crate::k4_bytes::{append, concat, copy, eq, split, starts_with};
 #[cfg(verus_keep_ghost)]
 use ckc_spec::check::byte_pairs;
 use ckc_spec::release::*;
@@ -116,12 +116,19 @@ pub fn partition(
         ) && is_source(m.path));
     let ghost rebuild = |m: Member|
         lookup(ps, gid_of(m.path)) == ascii("reconstructable"@) && is_source(m.path);
+    // The guideline of the last member with its profile + url: the staged list holds a guideline's members
+    // side by side, so each is looked up once a guideline.
+    let mut last: Vec<u8> = Vec::new();
+    let mut profile = lookup_exec(profiles, &last);
+    let mut url = lookup_exec(urls, &last);
     let mut i = 0usize;
     while i < staged.len()
         invariant
             i <= staged.len(),
             ps == byte_pairs(profiles@),
             us == byte_pairs(urls@),
+            profile@ == lookup(ps, last@),
+            url@ == lookup(us, last@),
             keep == (|m: Member|
                 lookup(ps, gid_of(m.path)) != ascii("restricted"@) && !(lookup(ps, gid_of(m.path))
                     == ascii("reconstructable"@) && is_source(m.path))),
@@ -133,7 +140,11 @@ pub fn partition(
     {
         let m = &staged[i];
         let g = gid(&m.path);
-        let profile = lookup_exec(profiles, &g);
+        if !eq(&g, &last) {
+            profile = lookup_exec(profiles, &g);
+            url = lookup_exec(urls, &g);
+            last = g;
+        }
         let restricted = eq(&profile, b"restricted");
         let reconstructable = eq(&profile, b"reconstructable");
         let is_src = source(&m.path);
@@ -164,7 +175,7 @@ pub fn partition(
         }
         if reconstructable && is_src {
             let x = data(m);
-            let u = lookup_exec(urls, &g);
+            let u = copy(&url);
             let ghost before = src@;
             let ghost uv = u@;
             src.push((x, u));
@@ -178,71 +189,6 @@ pub fn partition(
         assert_seqs_equal!(members(staged@).take(i as int) == members(staged@));
     }
     (pay, src)
-}
-
-proof fn insert_at(x: Member, s: Seq<Member>, i: nat)
-    requires
-        i <= s.len(),
-        forall|j: int| 0 <= j < i ==> !ckc_spec::engine::bytes_lt(x.path, s[j].path),
-        i == s.len() || ckc_spec::engine::bytes_lt(x.path, s[i as int].path),
-    ensures
-        insert_member(x, s) == s.take(i as int) + seq![x] + s.skip(i as int),
-    decreases i,
-{
-    reveal_with_fuel(insert_member, 2);
-    if i > 0 {
-        insert_at(x, s.drop_first(), (i - 1) as nat);
-        assert_seqs_equal!(s.take(i as int) == seq![s[0]] + s.drop_first().take(i as int - 1));
-        assert_seqs_equal!(s.skip(i as int) == s.drop_first().skip(i as int - 1));
-    }
-}
-
-pub fn insert(x: EMember, mut out: Vec<EMember>) -> (r: Vec<EMember>)
-    ensures
-        members(r@) == insert_member(x@, members(out@)),
-{
-    let mut i = 0usize;
-    while i < out.len() && !less(&x.path, &out[i].path)
-        invariant
-            i <= out.len(),
-            forall|j: int| 0 <= j < i ==> !ckc_spec::engine::bytes_lt(x@.path, out@[j]@.path),
-        decreases out.len() - i,
-    {
-        i += 1;
-    }
-    let ghost before = out@;
-    out.insert(i, x);
-    proof {
-        insert_at(x@, members(before), i as nat);
-        assert_seqs_equal!(members(out@) == members(before).take(i as int) + seq![x@] + members(before).skip(i as int));
-    }
-    out
-}
-
-pub fn sorted(ms: &Vec<EMember>) -> (r: Vec<EMember>)
-    ensures
-        members(r@) == sort_members(members(ms@)),
-{
-    let mut r = Vec::new();
-    let mut i = ms.len();
-    while i > 0
-        invariant
-            i <= ms.len(),
-            members(r@) == sort_members(members(ms@).skip(i as int)),
-        decreases i,
-    {
-        let x = clone_member(&ms[i - 1]);
-        r = insert(x, r);
-        proof {
-            assert_seqs_equal!(members(ms@).skip(i as int - 1).drop_first() == members(ms@).skip(i as int));
-            reveal_with_fuel(sort_members, 2);
-        }
-        i -= 1;
-    }
-    proof {
-        assert_seqs_equal!(members(ms@).skip(0) == members(ms@));
-    }
-    r
 }
 
 fn decimal(n: u64) -> (r: Vec<u8>)

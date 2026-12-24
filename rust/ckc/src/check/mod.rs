@@ -34,6 +34,7 @@ pub(crate) mod process;
 mod queries;
 mod query_fixtures;
 mod red;
+mod release_parts;
 pub(crate) mod schema;
 use common::*;
 use std::process::ExitCode;

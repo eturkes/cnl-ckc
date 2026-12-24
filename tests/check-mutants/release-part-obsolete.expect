@@ -1,0 +1,1 @@
+ckc: dist: release manifest stale: release-manifest/guidelines/gone.tsv; regenerate: ckc release-manifest

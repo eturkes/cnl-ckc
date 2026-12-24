@@ -1,0 +1,16 @@
+meta	schema	v2
+meta	compiler	5978166f123b51f604ca31ebc2977f525c7f60fc6785cdf6f341e9e284505ad7
+meta	base-lexicon	2996fabfe0cf5a402b9ff7d76e09cb6e2fbedda51e917367c0b9f81fde6266ec
+meta	swipl	10.0.2
+meta	verify	sha256sum -c manifest-sha256.txt tagmanifest-sha256.txt
+meta	replay	compile: ckc compile <guideline-id>
+meta	replay	check: ckc check
+meta	replay	load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl
+meta	generated	release-manifest.tsv
+meta	generated	manifest-sha256.txt
+meta	generated	tagmanifest-sha256.txt
+member	LICENSE	a518c888aba7765db6bb0974a385e00afdd89196342fcc8d8cecd12b5ef84c28	12242
+member	NOTICE	d9ed734ad82b5c34f60d7d95513d3fce86ef5a03620fcfa2f8d835a55eadb361	1401
+member	README-dist.md	185e3de7a86c8693187432323c99c1fe9c3d2057e4751e5d50ae0a3bef7e4141	90380
+member	bagit.txt	1712ecfb074bf29c4188ad3421032509159a09739fd604f8fe57038b4ddefcc9	54
+member	data/guidelines/schema.pl	be70f359fc73fd7f418e59db7097ad3ccc59a18cbd2be4bb72113c954c4caa0d	5059

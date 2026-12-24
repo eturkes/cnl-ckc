@@ -582,7 +582,7 @@ fn artifact_snapshot(tree: &Path, dist: &Path) -> BTreeMap<PathBuf, Artifact> {
     walk(tree, &tree.join("guidelines"), Path::new("repo"), &mut out);
     walk(
         tree,
-        &tree.join("release-manifest.tsv"),
+        &tree.join("release-manifest"),
         Path::new("repo"),
         &mut out,
     );
@@ -596,7 +596,7 @@ fn artifact_snapshot_controls() {
     let dist = scratch.0.join("dist");
     let files = [
         tree.join("guidelines/probe/pl/doc.pl"),
-        tree.join("release-manifest.tsv"),
+        tree.join("release-manifest/shared.tsv"),
         dist.join("artifact.tar.gz"),
     ];
     for path in &files {
@@ -1094,7 +1094,7 @@ fn b06_retired_name_refused_by_every_reader() {
                 vec!["ui", "check", ui_root],
             ] {
                 let before = artifact_snapshot(&tree.tree, &dest);
-                assert!(before.contains_key(Path::new("repo/release-manifest.tsv")));
+                assert!(before.contains_key(Path::new("repo/release-manifest/shared.tsv")));
                 // Only check promises the table section before SWI; other readers run normally.
                 let out = if args[0] == "check" {
                     tree.run(&args)
@@ -2270,7 +2270,12 @@ fn b22_release_has_one_schema_row() {
         let repo = ExportRepo::new(EXPORT_SCHEMA, tables);
         let out = repo.manifest();
         if checks.success(&out, &format!("release tables={tables}")) {
-            let manifest = fs::read_to_string(repo.tree.join("release-manifest.tsv")).unwrap();
+            let parts = ["shared", "guidelines/alpha", "guidelines/beta"];
+            let manifest = parts[..=tables]
+                .iter()
+                .map(|p| repo.tree.join(format!("release-manifest/{p}.tsv")))
+                .map(|p| fs::read_to_string(p).unwrap())
+                .collect::<String>();
             let rows = manifest
                 .lines()
                 .filter(|s| s.starts_with("meta\tschema\t"))
@@ -2327,7 +2332,7 @@ fn b23_export_vocabulary_and_complete_schema_section() {
         if !checks.success(&out, "release before export") {
             continue;
         }
-        git(&repo.tree, &["add", "release-manifest.tsv"]);
+        git(&repo.tree, &["add", "release-manifest"]);
         git(&repo.tree, &["commit", "-q", "-m", "fixture manifest"]);
         let out = repo.build();
         if !checks.success(&out, "dist build") {

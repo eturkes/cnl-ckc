@@ -177,7 +177,7 @@ Run each command in the repository root. The examples call the program
   `docs/REFERENCE.md` describes both commands.
 - `ckc ui serve` starts the reviewer site on the local computer.
   `ckc ui render <directory>` writes the same pages to a directory.
-- `ckc release-manifest` refreshes `release-manifest.tsv`, and
+- `ckc release-manifest` refreshes `release-manifest/`, and
   `ckc dist build` writes the release archive to `dist/`.
 - `just gate` runs every check that CI runs on each push: format, lint,
   verification, tests, dependency audit, secret scan, workflow scan,

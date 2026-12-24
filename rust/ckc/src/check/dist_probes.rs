@@ -1,5 +1,5 @@
 use super::common::*;
-use super::{pipeline_release, process};
+use super::{pipeline_release, process, release_parts};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -168,7 +168,7 @@ pub(super) fn check(scratch: &Path) -> Result {
         }
         commit(&repo, "probe corpus")?;
         let plan = pipeline_release::derive(&repo)?;
-        write(&repo, "release-manifest.tsv", &plan.manifest)?;
+        release_parts::write(&repo, &plan.parts)?;
         commit(&repo, "probe release manifest")?;
         let refusal = match name {
             "tamper" => {

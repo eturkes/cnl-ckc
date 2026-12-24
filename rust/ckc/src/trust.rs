@@ -474,10 +474,12 @@ fn rebaseline(root: &Path) -> Result<(), String> {
     put("spec-manifest.tsv", text)
 }
 
+pub(crate) fn hex(digest: Sha256) -> String {
+    let bytes = digest.finalize();
+    bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    let mut h = Sha256::new();
-    h.update(bytes);
-    h.finalize().iter().map(|b| format!("{:02x}", b)).collect()
+    hex(Sha256::new_with_prefix(bytes))
 }
 
 // spec-manifest.tsv (sha256<TAB>path) must cover exactly: every .rs under

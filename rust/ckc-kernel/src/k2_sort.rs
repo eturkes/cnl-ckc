@@ -23,7 +23,7 @@ pub open spec fn roots_ground(arena: &ETermArena, roots: Seq<usize>) -> bool {
     forall|i: int| 0 <= i < roots.len() ==> ckc_spec::term::ground(arena@[roots[i] as int])
 }
 
-proof fn bytes_order_total(a: Seq<u8>, b: Seq<u8>)
+pub proof fn bytes_order_total(a: Seq<u8>, b: Seq<u8>)
     ensures
         a == b || ckc_spec::engine::bytes_lt(a, b) || ckc_spec::engine::bytes_lt(b, a),
     decreases a.len() + b.len(),

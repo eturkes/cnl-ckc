@@ -268,11 +268,27 @@ fn native(
 fn writer(repo: &Repo) -> TestResult<Run> {
     native(repo, 1, &[], &[], 180)
 }
-fn prepare_manifest(repo: &Repo) -> TestResult<Vec<u8>> {
+// The tracked manifest: every file under `release-manifest/` (contract rsp D3; its cut =
+// `release_parts`).
+fn tracked(repo: &Repo) -> TestResult<BTreeMap<PathBuf, Vec<u8>>> {
+    let mut files = BTreeMap::new();
+    let mut dirs = vec![repo.path.join("release-manifest")];
+    while let Some(dir) = dirs.pop() {
+        for name in names(&dir)? {
+            let path = dir.join(name);
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                files.insert(path.clone(), fs::read(path)?);
+            }
+        }
+    }
+    Ok(files)
+}
+fn prepare_manifest(repo: &Repo) -> TestResult<()> {
     require_ok(writer(repo)?, "release-manifest")?;
-    let data = fs::read(repo.path.join("release-manifest.tsv"))?;
     repo.commit("fixture release manifest")?;
-    Ok(data)
+    Ok(())
 }
 fn process_tmp(repo: &Repo) -> TestResult<PathBuf> {
     let name = repo
@@ -780,11 +796,11 @@ fn input_head_case(path: &Path) -> TestResult<Run> {
     let repo = basic(path)?;
     let head_one = repo.input_head()?;
     require_ok(writer(&repo)?, "release-manifest initial")?;
-    let manifest = fs::read(repo.path.join("release-manifest.tsv"))?;
+    let manifest = tracked(&repo)?;
     repo.commit("fixture release manifest")?;
     let mut carried = require_ok(writer(&repo)?, "release-manifest after commit")?;
     carried.check(
-        fs::read(repo.path.join("release-manifest.tsv"))? == manifest,
+        tracked(&repo)? == manifest,
         "manifest changed after manifest-only commit",
     );
     carried.check(repo.clean()?, "writer dirt after manifest-only commit");
@@ -796,7 +812,7 @@ fn input_head_case(path: &Path) -> TestResult<Run> {
     );
     require_ok(writer(&repo)?, "release-manifest after unrelated commit")?;
     carried.check(
-        fs::read(repo.path.join("release-manifest.tsv"))? == manifest,
+        tracked(&repo)? == manifest,
         "unrelated commit changed manifest",
     );
     let (first, dest, _) = build(&repo, "out-one", &[])?;
@@ -855,12 +871,12 @@ fn input_head_case(path: &Path) -> TestResult<Run> {
 fn writer_case(path: &Path) -> TestResult<Run> {
     let repo = basic(path)?;
     require_ok(writer(&repo)?, "release-manifest first")?;
-    let before = fs::read(repo.path.join("release-manifest.tsv"))?;
+    let before = tracked(&repo)?;
     repo.commit("fixture release manifest")?;
     let mut second = writer(&repo)?;
     if second.rc == 0 {
         second.check(
-            fs::read(repo.path.join("release-manifest.tsv"))? == before,
+            tracked(&repo)? == before,
             "writer changed bytes after commit",
         );
         second.check(repo.clean()?, "writer left worktree dirty");
@@ -1041,7 +1057,8 @@ fn after_manifest(repo: &Repo, scenario: &str) -> TestResult<()> {
             "source drift"
         }
         "manifest_tamper" => {
-            let text = fs::read_to_string(repo.path.join("release-manifest.tsv"))?;
+            let part = "release-manifest/guidelines/g-red.tsv";
+            let text = fs::read_to_string(repo.path.join(part))?;
             let mut changed = 0;
             let mut lines = Vec::new();
             for line in text.lines() {
@@ -1057,7 +1074,7 @@ fn after_manifest(repo: &Repo, scenario: &str) -> TestResult<()> {
             if changed != 1 {
                 return Err(format!("source member rows={changed}").into());
             }
-            repo.write("release-manifest.tsv", format!("{}\n", lines.join("\n")))?;
+            repo.write(part, format!("{}\n", lines.join("\n")))?;
             "tamper release manifest"
         }
         "symlink_member" | "member_precedence" => {
@@ -1126,7 +1143,7 @@ fn after_manifest(repo: &Repo, scenario: &str) -> TestResult<()> {
                 ("NOTICE", b"dirty notice\n"),
                 ("LICENSE", b"dirty license\n"),
                 ("vendor/ape/prolog/ace_to_pl.pl", b"% dirty compiler\n"),
-                ("release-manifest.tsv", b"dirty manifest\n"),
+                ("release-manifest/shared.tsv", b"dirty manifest\n"),
             ] {
                 repo.write(name, bytes)?;
             }
@@ -1221,7 +1238,7 @@ fn validate_bag(
                 "working LICENSE leaked",
             );
             run.check(
-                bag.bytes("release-manifest.tsv") == repo.show("release-manifest.tsv")?,
+                !has(bag.bytes("release-manifest.tsv"), b"dirty manifest"),
                 "working release manifest leaked",
             );
             run.check(
@@ -2027,7 +2044,7 @@ fn check_case(path: &Path, blocked: bool) -> TestResult<Run> {
         repo.commit("blocked distribution corpus")?;
         let written = writer(&repo)?;
         writer_rc = written.rc;
-        writer_ok = writer_rc == 0 && repo.path.join("release-manifest.tsv").is_file();
+        writer_ok = writer_rc == 0 && repo.path.join("release-manifest/shared.tsv").is_file();
         if writer_ok {
             repo.commit("blocked release manifest")?;
         }
@@ -2108,7 +2125,7 @@ fn amended_manifest_case(path: &Path) -> TestResult<Run> {
     repo.commit("fixture release input newline")?;
     require_ok(writer(&repo)?, "release-manifest for amended input")?;
     require_ok(
-        repo.git(&["add", "--", "release-manifest.tsv"])?,
+        repo.git(&["add", "-A", "--", "release-manifest"])?,
         "stage manifest",
     )?;
     require_ok(

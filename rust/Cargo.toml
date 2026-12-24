@@ -23,3 +23,10 @@ opt-level = 3
 # `ckc bench run` hashes its own executable: a debug build (65 MB) takes 12 s unoptimized.
 [profile.dev.package.sha2]
 opt-level = 3
+# The release suites compress their fixtures at level 9 (`release_parts`: 34 MB).
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3

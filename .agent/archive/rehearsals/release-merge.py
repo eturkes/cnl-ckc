@@ -129,7 +129,7 @@ def refresh(repo, env, ckc):
 
 def amend_manifest(repo, env, ckc):
     run([ckc, "release-manifest"], repo, env)
-    git(repo, env, "add", "release-manifest.tsv")
+    git(repo, env, "add", "-A")
     git(repo, env, "commit", "-q", "--amend", "--no-edit")
 
 
@@ -252,7 +252,9 @@ def rehearse(root):
         if p.startswith(f"guidelines/{GID}/ace/"):
             git(repo, env, "checkout", "--theirs" if RULING_C == "line" else "--ours", "--", p)
             rulings.append(f"ACE ruling (scripted stand-in for the user's): {p} keeps the {RULING_C} text.")
-        elif p == "release-manifest.tsv" or p.startswith((f"guidelines/{GID}/pl/", f"guidelines/{GID}/queries/")) \
+        elif p == "release-manifest.tsv":
+            git(repo, env, "rm", "-q", "--", p)  # a line cut before contract rsp: main holds the directory
+        elif p.startswith(("release-manifest/", f"guidelines/{GID}/pl/", f"guidelines/{GID}/queries/")) \
                 or p == MANIFEST:
             git(repo, env, "checkout", "--ours", "--", p)  # regenerated below: neither side's bytes survive
         else:

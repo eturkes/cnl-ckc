@@ -58,5 +58,6 @@ for k in range(1, n):
 run("git", "add", "-A")
 run("git", "-c", "user.name=plant", "-c", "user.email=plant@localhost", "commit", "-q", "-m", f"plant: {n} guidelines")
 run(ckc, "release-manifest")
-run("git", "-c", "user.name=plant", "-c", "user.email=plant@localhost", "commit", "-q", "--amend", "--no-edit", "-a")
+run("git", "add", "-A", "release-manifest")
+run("git", "-c", "user.name=plant", "-c", "user.email=plant@localhost", "commit", "-q", "--amend", "--no-edit")
 print("corpus-scale: ok", n, "guidelines")

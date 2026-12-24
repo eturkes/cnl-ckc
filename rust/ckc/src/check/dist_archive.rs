@@ -1,8 +1,9 @@
 use super::common::*;
 use flate2::{Compression, GzBuilder};
-use std::collections::{BTreeMap, BTreeSet};
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::Path;
 
 fn error(detail: impl AsRef<str>) -> Failure {
@@ -52,20 +53,26 @@ fn record(out: &mut impl Write, name: &[u8], bytes: &[u8], epoch: i64, kind: u8)
     Ok(512 + bytes.len() + pad)
 }
 
-pub(super) fn build(files: &BTreeMap<String, Vec<u8>>, epoch: i64) -> Result<Vec<u8>> {
+// One member's bytes at a time: the bag never stands in memory.
+pub(super) fn build<'a, W: Write>(
+    files: impl Iterator<Item = Result<(&'a str, Cow<'a, [u8]>)>>,
+    epoch: i64,
+    out: W,
+) -> Result<W> {
     let mut out = GzBuilder::new()
         .mtime(0)
         .operating_system(255)
-        .write(Vec::new(), Compression::new(9));
+        .write(out, Compression::new(9));
     let mut total = 0;
-    for (name, data) in files {
+    for file in files {
+        let (name, data) = file?;
         let name = name.as_bytes();
         if name.len() > 100 {
             let mut long = name.to_vec();
             long.push(0);
             total += record(&mut out, b"././@LongLink", &long, 0, b'L')?;
         }
-        total += record(&mut out, &name[..name.len().min(100)], data, epoch, b'0')?;
+        total += record(&mut out, &name[..name.len().min(100)], &data, epoch, b'0')?;
     }
     write(&mut out, &[0; 1024])?;
     total += 1024;
@@ -79,12 +86,25 @@ fn number(field: &[u8]) -> Result<usize> {
         .map_err(|_| error("archive invalid numeric field"))
 }
 
-// Validate the emitted regular-file/LongLink subset before materializing the bag.
-pub(super) fn extract(raw: &[u8], bag: &str, destination: &Path) -> Result<usize> {
-    let mut tar = Vec::new();
-    flate2::read::GzDecoder::new(raw)
-        .read_to_end(&mut tar)
+// Reads `size` bytes, or fewer where the archive ends; a claimed size reserves no memory.
+fn take(tar: &mut impl Read, size: usize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    match tar.take(size as u64).read_to_end(&mut bytes) {
+        Ok(_) => Ok(bytes),
+        Err(e) => Err(error(format!("archive gzip: {e}"))),
+    }
+}
+
+// Validate the emitted regular-file/LongLink subset while the bag materializes, one member at a time.
+// The stream is read to its end, so a broken gzip trailer outranks every defect of the archive in it.
+pub(super) fn extract(raw: impl BufRead, bag: &str, destination: &Path) -> Result<usize> {
+    let mut tar = flate2::bufread::GzDecoder::new(raw);
+    let members = members(&mut tar, bag, destination);
+    std::io::copy(&mut tar, &mut std::io::sink())
         .map_err(|e| error(format!("archive gzip: {e}")))?;
+    members
+}
+fn members(tar: &mut impl Read, bag: &str, destination: &Path) -> Result<usize> {
     let prefix = format!("{bag}/");
     let tags = [
         "bagit.txt",
@@ -95,16 +115,13 @@ pub(super) fn extract(raw: &[u8], bag: &str, destination: &Path) -> Result<usize
         "LICENSE",
         "release-manifest.tsv",
     ];
-    let mut at = 0usize;
     let mut long: Option<String> = None;
     let mut seen = BTreeSet::new();
     loop {
-        let end = at
-            .checked_add(512)
-            .ok_or_else(|| error("archive offset overflow"))?;
-        let h = tar
-            .get(at..end)
-            .ok_or_else(|| error("archive truncated header"))?;
+        let h = take(tar, 512)?;
+        if h.len() < 512 {
+            return Err(error("archive truncated header"));
+        }
         if h.iter().all(|b| *b == 0) {
             if long.is_some() {
                 return Err(error("archive long name without member"));
@@ -120,16 +137,12 @@ pub(super) fn extract(raw: &[u8], bag: &str, destination: &Path) -> Result<usize
             return Err(error("archive header checksum mismatch"));
         }
         let size = number(&h[124..136])?;
-        let body_end = end
-            .checked_add(size)
-            .ok_or_else(|| error("archive offset overflow"))?;
-        let body = tar
-            .get(end..body_end)
-            .ok_or_else(|| error("archive truncated member"))?;
-        at = body_end
-            .checked_add((512 - size % 512) % 512)
-            .ok_or_else(|| error("archive offset overflow"))?;
-        if at > tar.len() {
+        let body = take(tar, size)?;
+        if body.len() < size {
+            return Err(error("archive truncated member"));
+        }
+        let pad = (512 - size % 512) % 512;
+        if take(tar, pad)?.len() < pad {
             return Err(error("archive truncated padding"));
         }
         if h[156] == b'L' {
@@ -169,5 +182,128 @@ pub(super) fn extract(raw: &[u8], bag: &str, destination: &Path) -> Result<usize
             fs::create_dir_all(parent).map_err(|e| error(e.to_string()))?;
         }
         fs::write(target, body).map_err(|e| error(e.to_string()))?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufReader, Cursor};
+    use std::path::PathBuf;
+
+    struct Dir(PathBuf);
+    impl Dir {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("ckc-extract-{name}-{}", std::process::id()));
+            fs::remove_dir_all(&path).ok();
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+    fn gzip(tar: &[u8]) -> Vec<u8> {
+        let mut out = flate2::write::GzEncoder::new(Vec::new(), Compression::new(1));
+        out.write_all(tar).unwrap();
+        out.finish().unwrap()
+    }
+    fn refusal(raw: &[u8]) -> String {
+        let dir = Dir::new("refusal");
+        let e = extract(raw, "bag", &dir.0).unwrap_err();
+        String::from_utf8(e.out).unwrap()
+    }
+
+    // The reader hands out the archive's last byte only once the first member stands on disk.
+    struct Watch {
+        raw: Cursor<Vec<u8>>,
+        first: PathBuf,
+        streamed: bool,
+    }
+    impl Read for Watch {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let half = self.raw.get_ref().len() as u64 / 2;
+            if self.raw.position() < half {
+                self.streamed = self.first.is_file();
+            }
+            let n = buf.len().min(4096);
+            self.raw.read(&mut buf[..n])
+        }
+    }
+    #[test]
+    fn members_reach_the_disk_while_the_archive_is_read() {
+        let mut state = 1u32;
+        let noise: Vec<u8> = (0..1 << 18)
+            .map(|_| {
+                state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                (state >> 16) as u8
+            })
+            .collect();
+        let files = [
+            ("bag/LICENSE", b"text\n".as_slice()),
+            ("bag/NOTICE", &noise),
+        ];
+        let raw = build(
+            files.map(|(n, b)| Ok((n, Cow::Borrowed(b)))).into_iter(),
+            0,
+            Vec::new(),
+        );
+        let dir = Dir::new("stream");
+        let mut watch = Watch {
+            raw: Cursor::new(raw.unwrap()),
+            first: dir.0.join("bag/LICENSE"),
+            streamed: false,
+        };
+        assert!(watch.raw.get_ref().len() > 1 << 17);
+        let members = extract(BufReader::with_capacity(4096, &mut watch), "bag", &dir.0);
+        assert_eq!(members.unwrap(), 2);
+        assert!(watch.streamed);
+        assert_eq!(fs::read(dir.0.join("bag/NOTICE")).unwrap(), noise);
+    }
+    #[test]
+    fn a_broken_stream_outranks_a_broken_archive() {
+        let one = |body: &[u8]| {
+            let mut tar = header(b"bag/NOTICE", body.len(), 0, b'0').unwrap().to_vec();
+            tar.extend_from_slice(body);
+            tar.resize(tar.len().next_multiple_of(512) + 1024, 0);
+            tar
+        };
+        let tar = one(b"text");
+        let raw = gzip(&tar);
+        let dir = Dir::new("whole");
+        assert_eq!(extract(raw.as_slice(), "bag", &dir.0).unwrap(), 1);
+        // the trailer cut off, then its checksum changed, behind a whole archive + behind a broken one
+        let mut bad = tar.clone();
+        bad[0] ^= 1;
+        for tar in [&tar, &bad] {
+            let raw = gzip(tar);
+            let mut sum = raw.clone();
+            let at = sum.len() - 8;
+            sum[at] ^= 1;
+            for raw in [&raw[..raw.len() - 4], &sum] {
+                let text = refusal(raw);
+                assert!(text.starts_with("ckc: dist: archive gzip: "), "{text}");
+            }
+        }
+        assert_eq!(
+            refusal(&gzip(&bad)),
+            "ckc: dist: archive header checksum mismatch\n"
+        );
+        for (keep, what) in [
+            (100, "header"),
+            (514, "member"),
+            (900, "padding"),
+            (1024, "header"),
+        ] {
+            let text = refusal(&gzip(&tar[..keep]));
+            assert_eq!(
+                text,
+                format!("ckc: dist: archive truncated {what}\n"),
+                "{keep}"
+            );
+        }
     }
 }

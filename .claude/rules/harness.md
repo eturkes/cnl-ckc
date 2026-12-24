@@ -22,7 +22,7 @@ paths:
   - schema identifier: `id2_unit`, `imp_acceptance_id2`, `kani_constants`
   - alignment: `align_suite`, `align_probes`, `aln_acceptance`
   - reviewer UI (`ui.md`): `ui_fixtures`, `ui_socket`, `ui_lock`, `ui_commit`, `pdl_acceptance`, `ui_contrast`, `ur_ui`, `sup4_ui`, `rd_disclosure`, `rev_k`, `n22_viewport`, `n23_separators`, `copy_registry`
-  - release: `dist_cases`; scale benchmark (`bench.md`): `bench_fixtures`, `bench_gen`, `bench_run`, `bench_grade`
+  - release: `dist_cases` (the bag), `release_parts` (the tracked manifest's files, the archive's memory; contract `rsp`), kernel test `rsp_tests`; scale benchmark (`bench.md`): `bench_fixtures`, `bench_gen`, `bench_run`, `bench_grade`
   - repository + gate: `trust_battery`, `check_mutants`, `recipes` (`toolchain.md`), `memo` (the run memo + the parts of `ckc check`), `tf_harness`
 - A suite that `grep -rl target/release/ckc rust/ckc/tests tests --include=*.rs` lists (or whose support module it lists) runs the release binary, not the build under test → `just build` first, else it grades the old program. One that `grep -rl '"clone"'` lists clones HEAD → commit first.
 - `check_mutants` = `ckc check` plants whose first violation precedes the SWI-Prolog stage (a row's `.expect` = that violation); the later ones = `just late-mutants` (one full `ckc check` a row); `recorded_commits_are_read_once` counts the git processes of a 500-row ledger over 50 commits. Position + digest re-pins after a corpus or table change = `corpus.md`'s scripts.

@@ -110,3 +110,8 @@ formula-cycle-include-pair	corpus_cycle	1
 formula-cycle-mme-target	corpus_cycle	1
 formula-cycle-dosage-first	corpus_cycle	1
 formula-cycle-time-condition	corpus_cycle	1
+release-part-stale	dist	1
+release-part-missing	dist	1
+release-part-obsolete	dist	1
+release-part-foreign	dist	1
+release-part-link	dist	1

@@ -10,7 +10,7 @@ verus! {
 // Contract mc MC-T3: k2_sort's `sort_unique` yields the canonical answer list — strictly
 // increasing in the standard order (total: k2_sort::term_order_total; irreflexive:
 // k2_term::term_lt_irreflexive; transitive: below) and holding exactly its input's terms.
-proof fn bytes_lt_trans(a: Seq<u8>, b: Seq<u8>, c: Seq<u8>)
+pub proof fn bytes_lt_trans(a: Seq<u8>, b: Seq<u8>, c: Seq<u8>)
     requires
         bytes_lt(a, b),
         bytes_lt(b, c),

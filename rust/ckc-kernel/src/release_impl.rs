@@ -67,7 +67,7 @@ pub fn release_manifest_impl(
     proof {
         vstd::assert_seqs_equal!(ckc_spec::release::members(tags@).take(i as int) == ckc_spec::release::members(tags@));
     }
-    let sorted = crate::release_rows::sorted(&pay);
+    let sorted = crate::release_sort::sorted(&pay);
     let schema = crate::release_rows::schema_rows_exec();
     let mut r = crate::release_rows::meta(&schema, compiler, lexicon);
     let ms = crate::release_rows::rows(&sorted);
@@ -83,7 +83,7 @@ pub fn dist_digest_lines_impl(ms: &Vec<EMember>) -> (r: Vec<u8>)
     ensures
         r@ == digest_lines(members(ms@)),
 {
-    let sorted = crate::release_rows::sorted(ms);
+    let sorted = crate::release_sort::sorted(ms);
     let mut r = Vec::new();
     let mut i = 0usize;
     let ghost f = |m: Member| m.sha + ascii("  "@) + m.path + lf();

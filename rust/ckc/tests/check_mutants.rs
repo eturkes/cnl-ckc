@@ -28,6 +28,7 @@ const EVIDENCE: &str = "guidelines/cdc-2022-opioid/source/box3-extraction.txt";
 const SPEC: &str = ".agent/spec.md";
 const VOCABULARY: &str = "guidelines/cdc-2022-opioid/vocabulary.tsv";
 const DERIVED: &str = "guidelines/cdc-2022-opioid/audit/derived-entities.tsv";
+const PART: &str = "release-manifest/guidelines/cdc-2022-opioid.tsv";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -179,6 +180,19 @@ fn mutate(t: &Path, name: &str) {
             new_file(t, &format!("{G}/temporal.tsv"), &fs::read(t.join(VOCABULARY)).unwrap());
         }
         "fork-entry" => new_file(t, "vendor/000-parity", b"not a vendor directory\n"),
+        // contract rsp D4: the tracked release manifest, one file a guideline
+        "release-part-stale" => append(t, PART, b"label\tcdc2022-opioid-none\tunreviewed\n"),
+        "release-part-missing" => remove(t, PART),
+        "release-part-obsolete" => new_file(
+            t,
+            "release-manifest/guidelines/gone.tsv",
+            b"member\tdata/guidelines/gone/README.md\t0\t1\n",
+        ),
+        "release-part-foreign" => new_file(t, "release-manifest/notes.txt", b"notes\n"),
+        "release-part-link" => {
+            remove(t, PART);
+            symlink("../shared.tsv", t.join(PART)).unwrap();
+        }
         "vendor-license" => replace(t, "vendor/clex/PROVENANCE", b"License: GPL-3.0-or-later\n", b""),
         "pristine-digest" => {
             let row = lines(&fs::read(t.join("vendor/clex/MANIFEST.sha256")).unwrap())[0].clone();
@@ -527,13 +541,15 @@ fn check_mutant_battery() {
         count("derived-entity-"),
     );
     let cy = count("formula-cycle-");
+    let parts = count("release-part-");
     assert_eq!(
-        rows.len() - files - c1 - dq - cy,
+        rows.len() - files - c1 - dq - cy - parts,
         65,
         "tests/check-mutants repository row count"
     );
     assert_eq!(dq, 3, "tests/check-mutants derived-entity plant count");
     assert_eq!(cy, 4, "tests/check-mutants formula-cycle plant count");
+    assert_eq!(parts, 5, "tests/check-mutants release-part plant count");
     let q13 = count("temporal-v3-q13-");
     assert_eq!(files - q13, 21, "tests/check-mutants q12 file-plant count");
     assert_eq!(q13, 14, "tests/check-mutants q13 file-plant count");

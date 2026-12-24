@@ -1,5 +1,5 @@
 use super::common::*;
-use super::process;
+use super::{process, release_parts};
 use ckc_kernel::EMember;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -8,18 +8,37 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-type Staged = BTreeMap<String, Vec<u8>>;
+pub(super) type Files = BTreeMap<String, Vec<u8>>;
 type Rights = Vec<Vec<String>>;
 
+// The members' bytes stay in the private stage: the plan holds what their rows name.
 pub(super) struct ReleasePlan {
     pub head: String,
     pub epoch: i64,
-    pub payload: Staged,
-    pub tags: Staged,
+    stage: Scratch,
+    pub payload: Vec<EMember>,
+    pub tags: Files,
     pub manifest: Vec<u8>,
+    // The tracked files that hold the manifest's rows, one a guideline (`release_parts`).
+    pub parts: Files,
     pub rejected: Vec<String>,
     pub contested: Vec<String>,
     pub shipped: usize,
+}
+impl ReleasePlan {
+    // The bytes of one payload member; its path carries the bag's `data/`.
+    pub fn bytes(&self, m: &EMember) -> Result<Vec<u8>> {
+        let path = String::from_utf8_lossy(&m.path);
+        let staged = self
+            .stage
+            .0
+            .join(path.strip_prefix("data/").unwrap_or(&path));
+        let bytes = fs::read(staged).map_err(|_| error("no-input archive"))?;
+        if bytes.len() as u64 != m.size {
+            return Err(error("no-input archive"));
+        }
+        Ok(bytes)
+    }
 }
 
 pub(super) struct Scratch(pub PathBuf);
@@ -54,36 +73,35 @@ fn error(detail: impl AsRef<str>) -> Failure {
 // since staging copies HEAD's bytes without the codec (schema.pl, answers, traces exempt).
 // Exactly one identifier line per product: a second line (an old one beside the current) is as
 // foreign to a composition as a missing one.
-fn schema_identifiers(staged: &Staged) -> Result {
-    for (path, bytes) in staged {
-        let parts: Vec<&str> = path.split('/').collect();
-        // (identifier lines' prefix, the current form, whether it spans the whole line)
-        let (family, marker, whole): (&[u8], &[u8], bool) = match parts.as_slice() {
-            ["guidelines", _, "pl", f] if f.ends_with(".pl") => (
-                b"guideline_schema_version(",
-                b"guideline_schema_version(2).",
-                true,
-            ),
-            ["guidelines", _, "queries", "pl", f] if f.ends_with(".pl") => {
-                (b"'$guideline_query'(", b"'$guideline_query'(v2,", false)
-            }
-            _ => continue,
-        };
-        let current = |line: &[u8]| {
-            if whole {
-                line == marker
-            } else {
-                line.starts_with(marker)
-            }
-        };
-        let mut lines = bytes
-            .split(|b| *b == b'\n')
-            .filter(|line| line.starts_with(family));
-        if !matches!((lines.next(), lines.next()), (Some(line), None) if current(line)) {
-            return Err(error(format!("schema-identifier {path}")));
+fn schema_identifier(path: &str, bytes: &[u8]) -> Result {
+    let parts: Vec<&str> = path.split('/').collect();
+    // (identifier lines' prefix, the current form, whether it spans the whole line)
+    let (family, marker, whole): (&[u8], &[u8], bool) = match parts.as_slice() {
+        ["guidelines", _, "pl", f] if f.ends_with(".pl") => (
+            b"guideline_schema_version(",
+            b"guideline_schema_version(2).",
+            true,
+        ),
+        ["guidelines", _, "queries", "pl", f] if f.ends_with(".pl") => {
+            (b"'$guideline_query'(", b"'$guideline_query'(v2,", false)
         }
+        _ => return Ok(()),
+    };
+    let current = |line: &[u8]| {
+        if whole {
+            line == marker
+        } else {
+            line.starts_with(marker)
+        }
+    };
+    let mut lines = bytes
+        .split(|b| *b == b'\n')
+        .filter(|line| line.starts_with(family));
+    if matches!((lines.next(), lines.next()), (Some(line), None) if current(line)) {
+        Ok(())
+    } else {
+        Err(error(format!("schema-identifier {path}")))
     }
-    Ok(())
 }
 fn dgit(root: &Path, args: &[&str], detail: &str) -> Result<Vec<u8>> {
     let out = Command::new("git")
@@ -160,12 +178,14 @@ fn date(s: &str) -> bool {
     };
     y > 0 && d > 0 && d <= days
 }
-fn rights(gid: &str, staged: &Staged) -> Result<Rights> {
+fn staged(stage: &Path, gid: &str, path: &str) -> Option<Vec<u8>> {
+    let path = stage.join("guidelines").join(gid).join(path);
+    path.is_file().then(|| fs::read(path).ok()).flatten()
+}
+fn rights(gid: &str, stage: &Path) -> Result<Rights> {
     let bad = |s: &str| error(format!("rights {gid} {s}"));
-    let bytes = staged
-        .get(&format!("guidelines/{gid}/rights.tsv"))
-        .ok_or_else(|| bad("missing"))?;
-    let text = std::str::from_utf8(bytes).map_err(|_| bad("utf8"))?;
+    let bytes = staged(stage, gid, "rights.tsv").ok_or_else(|| bad("missing"))?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| bad("utf8"))?;
     let (head, body) = text.split_once('\n').unwrap_or((text, ""));
     if head != "profile\tstatement\turl\tretrieved\tnote" {
         return Err(bad("header"));
@@ -210,11 +230,10 @@ fn rights(gid: &str, staged: &Staged) -> Result<Rights> {
     }
     Ok(rows)
 }
-fn review_docs(gid: &str, staged: &Staged) -> BTreeMap<String, String> {
+fn review_docs(gid: &str, stage: &Path) -> BTreeMap<String, String> {
     let mut docs = BTreeMap::new();
-    if let Some(text) = staged
-        .get(&format!("guidelines/{gid}/audit/review-manifest.tsv"))
-        .and_then(|b| std::str::from_utf8(b).ok())
+    if let Some(text) =
+        staged(stage, gid, "audit/review-manifest.tsv").and_then(|b| String::from_utf8(b).ok())
     {
         for line in text
             .split('\n')
@@ -228,17 +247,12 @@ fn review_docs(gid: &str, staged: &Staged) -> BTreeMap<String, String> {
     }
     docs
 }
-fn classes(
-    gid: &str,
-    staged: &Staged,
-    docs: &BTreeMap<String, String>,
-) -> BTreeMap<String, String> {
+fn classes(gid: &str, stage: &Path, docs: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut seen = BTreeSet::new();
     let mut approved = BTreeSet::new();
     let mut rejected = BTreeSet::new();
-    if let Some(text) = staged
-        .get(&format!("guidelines/{gid}/audit/adjudication.tsv"))
-        .and_then(|b| std::str::from_utf8(b).ok())
+    if let Some(text) =
+        staged(stage, gid, "audit/adjudication.tsv").and_then(|b| String::from_utf8(b).ok())
     {
         for line in text
             .split('\n')
@@ -414,32 +428,37 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
         }
         gids.insert(parts[1].to_owned());
     }
-    let archive = dgit(
+    let stage = Scratch::new()?;
+    let tar = stage.0.join("archive.tar");
+    let into = format!("--output={}", tar.display());
+    dgit(
         root,
-        &["archive", "--format=tar", "HEAD", "guidelines"],
+        &["archive", "--format=tar", &into, "HEAD", "guidelines"],
         "no-input archive",
     )?;
-    let scratch = Scratch::new()?;
     let (timed, out) = process::walled(
-        Command::new("tar").args(["-x", "-C"]).arg(&scratch.0),
-        Some(&archive),
+        Command::new("tar")
+            .args(["-x", "-f"])
+            .arg(&tar)
+            .arg("-C")
+            .arg(&stage.0),
+        None,
         process::WALL,
     )?;
     if timed || out.rc != 0 {
         return Err(error("no-input archive"));
     }
-    let mut staged = Staged::new();
+    fs::remove_file(&tar).map_err(|_| error("no-input archive"))?;
+    let mut members = Vec::new();
     for (_, path) in &inventory {
-        let archived = scratch.0.join(path);
+        let archived = stage.0.join(path);
         // Archive attributes may omit an otherwise valid tracked member.
         if archived.is_file() {
-            staged.insert(
-                path.clone(),
-                fs::read(&archived).map_err(|_| error("no-input archive"))?,
-            );
+            let bytes = fs::read(&archived).map_err(|_| error("no-input archive"))?;
+            schema_identifier(path, &bytes)?;
+            members.push(member(path, &bytes));
         }
     }
-    schema_identifiers(&staged)?;
     let compiler = head_file(root, "vendor/ape/prolog/ace_to_pl.pl")?;
     let lexicon = head_file(root, "vendor/clex/clex_lexicon.pl")?;
     let reference = head_file(root, "docs/REFERENCE.md")?;
@@ -451,22 +470,24 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
     let schema = schema(reference)?;
     let mut rs = BTreeMap::new();
     for gid in &gids {
-        rs.insert(gid.clone(), rights(gid, &staged)?);
+        rs.insert(gid.clone(), rights(gid, &stage.0)?);
     }
     let mut counts = BTreeMap::new();
     let mut labels = BTreeMap::new();
+    let mut owners = BTreeMap::new();
     let mut shipped = 0;
     for gid in &gids {
-        let docs = review_docs(gid, &staged);
+        let docs = review_docs(gid, &stage.0);
         counts.insert(gid.clone(), docs.len());
         if rs[gid][0][0] != "restricted" {
             shipped += 1;
             // Labels key on the docid alone: a second guideline's document must never
             // replace the first one's verdict (`ckc check` refuses such a corpus too).
-            for (id, class) in classes(gid, &staged, &docs) {
+            for (id, class) in classes(gid, &stage.0, &docs) {
                 if labels.insert(id.clone(), class).is_some() {
                     return Err(error(format!("docid {id} in two guidelines")));
                 }
+                owners.insert(id, gid.clone());
             }
         }
     }
@@ -481,7 +502,7 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
         }
     }
     notice += "\nThe pl/ Prolog files in the payload are outputs that the vendored ACE compiler derived from the ace/ source documents.\n";
-    let tags = Staged::from([
+    let tags = Files::from([
         (
             "bagit.txt".to_owned(),
             b"BagIt-Version: 1.0\nTag-File-Character-Encoding: UTF-8\n".to_vec(),
@@ -491,7 +512,6 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
         ("LICENSE".to_owned(), license),
     ]);
     let tag_members = tags.iter().map(|(p, b)| member(p, b)).collect();
-    let members = staged.iter().map(|(p, b)| member(p, b)).collect();
     let profiles = gids
         .iter()
         .map(|g| (g.as_bytes().to_vec(), rs[g][0][0].as_bytes().to_vec()))
@@ -513,9 +533,10 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
         &label_rows,
         &tag_members,
     );
-    let payload = staged
+    let payload = members
         .into_iter()
-        .filter(|(p, _)| {
+        .filter(|m| {
+            let p = String::from_utf8_lossy(&m.path);
             if p == "guidelines/schema.pl" {
                 return true;
             }
@@ -525,7 +546,10 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
                 && !(profile == "reconstructable"
                     && p.starts_with(&format!("guidelines/{gid}/source/")))
         })
-        .map(|(p, b)| (format!("data/{p}"), b))
+        .map(|mut m| {
+            m.path.splice(..0, *b"data/");
+            m
+        })
         .collect();
     let verdicts = |class: &str| {
         labels
@@ -537,8 +561,10 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
     Ok(ReleasePlan {
         head,
         epoch,
+        stage,
         payload,
         tags,
+        parts: release_parts::cut(&manifest, &owners),
         manifest,
         rejected: verdicts("rejected"),
         contested: verdicts("contested"),
@@ -548,11 +574,7 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
 
 pub(super) fn run() -> Result {
     let plan = derive(Path::new("."))?;
-    let target = Path::new("release-manifest.tsv");
-    if target.is_symlink() {
-        return Err(error("release manifest is a symlink: release-manifest.tsv"));
-    }
-    fs::write(target, &plan.manifest).map_err(|e| error(e.to_string()))?;
+    release_parts::write(Path::new("."), &plan.parts)?;
     println!(
         "ckc: release-manifest {} guidelines {} members",
         plan.shipped,

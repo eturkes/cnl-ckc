@@ -197,7 +197,7 @@ ckc certify <guideline-id>          # emission certification against emit.rs
 ckc ui serve [<port>]               # reviewer interface
 ckc ui render <outdir>              # static page export
 ckc ui check                        # interface self-check
-ckc release-manifest                # refresh release-manifest.tsv
+ckc release-manifest                # refresh release-manifest/
 ckc dist build [<outdir>]           # release archive
 just gate                           # every per-push CI check
 ```
@@ -1985,7 +1985,7 @@ While a document is in progress, a round advances it one increment:
    commit. When
    the commit touches `guidelines/`, the vendored compiler or lexicon,
    `NOTICE`, `LICENSE`, or the `docs/REFERENCE.md` schema section,
-   `release-manifest.tsv` goes stale: run `just amend-manifest` after
+   `release-manifest/` goes stale: run `just amend-manifest` after
    the commit. It regenerates the manifest and amends it into the same
    commit. Update `.agent/queue.md` and the guideline README's
    coverage statement.
@@ -2014,7 +2014,7 @@ expressiveness gap of the language for later work.
 archive:
 
 ```
-ckc release-manifest   # refresh release-manifest.tsv, then commit it
+ckc release-manifest   # refresh release-manifest/, then commit it
 ckc dist build [<dest>]   # default destination: dist/
 ```
 
@@ -2036,10 +2036,18 @@ committed repository license, copied unchanged. The profile in each guideline's
 `rights.tsv` controls what ships. A `redistributable` guideline ships
 whole. A `reconstructable` guideline ships without its `source/` files;
 the manifest lists them as `source` rows with fetch URLs. A `restricted`
-guideline is held back and appears as a document count alone. The
-manifest carries a review label for every shipped document. A rejected
-or contested verdict blocks the build. A document id names one document
-across all guidelines: `ckc check` and the build refuse an id that two
+guideline is held back and appears as a document count alone.
+
+The repository holds the rows of `release-manifest.tsv` in one file for
+each guideline: `release-manifest/guidelines/<id>.tsv` lists the files,
+the sources and the review labels of that guideline.
+`release-manifest/shared.tsv` holds the rows that belong to no
+guideline. A guideline that is held back has no file. A change to one
+guideline therefore changes only its own file and the shared file.
+
+The manifest carries a review label for every shipped document. A
+rejected or contested verdict blocks the build. A document id names one
+document across all guidelines: `ckc check` and the build refuse an id that two
 guidelines share. Each shipped guideline includes
 its decision ledger `audit/adjudication.tsv`, with the name and the
 comment of each reviewer. The decision form states this to every
@@ -2047,8 +2055,10 @@ reviewer.
 
 The build is deterministic: one commit yields byte-identical archives on
 any machine. `ckc check` rebuilds the archive twice, compares the
-bytes, and re-verifies the checksums on every run. A
-stale `release-manifest.tsv` fails the check.
+bytes, and re-verifies the checksums on every run. A file of
+`release-manifest/` that is stale, missing or unknown fails the check.
+The build writes the archive as it reads the files, so its memory does
+not grow with the size of the files.
 
 The reviewer interface runs locally on loopback. Web hosting is out of
 scope.
@@ -2193,7 +2203,7 @@ To release the line:
        If the decided text moves a term that the alignment table of the
        document links, author the alignment again (`ckc align`).
     3. If a compiled product (`pl/`, `queries/`),
-       `audit/review-manifest.tsv` or `release-manifest.tsv` conflicts,
+       `audit/review-manifest.tsv` or `release-manifest/` conflicts,
        keep the side of `main`. Step 4 writes the compiled products and
        the review manifest again, and step 6 writes the release
        manifest again.

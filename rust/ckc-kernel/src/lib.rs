@@ -169,6 +169,9 @@ mod k5_utf8;
 mod kca_tests;
 #[cfg(test)]
 mod kcm_tests;
+#[cfg(test)]
+mod rsp_tests;
+
 mod m6_ante;
 mod m6_arith;
 mod m6_assemble;
@@ -238,6 +241,7 @@ mod mc_term;
 mod ord_map;
 mod release_impl;
 mod release_rows;
+mod release_sort;
 mod resolve_data;
 mod resolve_impl;
 mod resolve_text;

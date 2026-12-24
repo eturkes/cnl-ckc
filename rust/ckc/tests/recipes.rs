@@ -1054,22 +1054,31 @@ fn bump_kani_version_probes_fail_the_recipe() {
     }
 }
 
-// A git fixture repo whose `ckc release-manifest` (CKC_BIN) digests NOTICE.
+// A git fixture repo whose `ckc release-manifest` (CKC_BIN) writes one part a file of `guidelines/` + the
+// digest of NOTICE.
+const SHARED: &str = "release-manifest/shared.tsv";
 fn manifest_repo(s: &Scratch, name: &str, justfile: &str) -> Fixture {
     let fx = Fixture::new(s, name, justfile);
     put(&fx.root.join("NOTICE"), "notice\n");
     put(&fx.root.join("README.md"), "readme\n");
+    put(&fx.root.join("guidelines/a"), "a\n");
     put(
-        &fx.root.join("release-manifest.tsv"),
+        &fx.root.join(SHARED),
         format!("{}  NOTICE\n", hex(b"notice\n")),
     );
+    put(&fx.root.join("release-manifest/guidelines/a.tsv"), "a\n");
     put(
         &fx.root.join(".gitignore"),
         "/toolchain/\n/mock/\n/data/\n/tmp/\n",
     );
     put_exec(
         &fx.mock.join("ckc"),
-        "#!/usr/bin/env bash\n[ \"$1\" = release-manifest ] || exit 64\nsha256sum NOTICE > release-manifest.tsv\n",
+        "#!/usr/bin/env bash
+[ \"$1\" = release-manifest ] || exit 64
+rm -f release-manifest/guidelines/*
+for g in guidelines/*; do cp \"$g\" \"release-manifest/$g.tsv\"; done
+sha256sum NOTICE > release-manifest/shared.tsv
+",
     );
     fx.git(&["init", "-q"]);
     fx.git(&["add", "-A"]);
@@ -1079,19 +1088,22 @@ fn manifest_repo(s: &Scratch, name: &str, justfile: &str) -> Fixture {
 
 // A staged manifest edit whose working file equals HEAD → (staged blob, HEAD).
 fn stage_manifest_edit(fx: &Fixture) -> (String, String) {
-    let path = fx.root.join("release-manifest.tsv");
+    let path = fx.root.join(SHARED);
     let pristine = fs::read(&path).unwrap();
     put(&path, [pristine.as_slice(), b"staged edit\n"].concat());
-    fx.git(&["add", "--", "release-manifest.tsv"]);
+    fx.git(&["add", "--", SHARED]);
     put(&path, &pristine);
+    staged_manifest(fx)
+}
+fn staged_manifest(fx: &Fixture) -> (String, String) {
     (
-        fx.git(&["rev-parse", ":release-manifest.tsv"]),
+        fx.git(&["rev-parse", &format!(":{SHARED}")]),
         fx.git(&["rev-parse", "HEAD"]),
     )
 }
 
 #[test]
-fn amend_manifest_refuses_a_staged_manifest_edit() {
+fn amend_manifest_carries_every_part_and_nothing_else() {
     let s = scratch("amend-manifest");
     let text = justfile();
 
@@ -1102,10 +1114,14 @@ fn amend_manifest_refuses_a_staged_manifest_edit() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("amend-manifest: current"));
     assert_eq!(fx.git(&["rev-parse", "HEAD"]), head);
 
+    // A changed shared file, a new guideline's part, the part of one that left.
     let fx = manifest_repo(&s, "stale", &text);
     let parent = fx.git(&["rev-parse", "HEAD"]);
     put(&fx.root.join("NOTICE"), "notice\nedited\n");
-    fx.git(&["commit", "-q", "-am", "stale"]);
+    put(&fx.root.join("guidelines/b"), "b\n");
+    fs::remove_file(fx.root.join("guidelines/a")).unwrap();
+    fx.git(&["add", "-A"]);
+    fx.git(&["commit", "-q", "-m", "stale"]);
     let stale = fx.git(&["rev-parse", "HEAD"]);
     put(&fx.root.join("README.md"), "readme\nstaged\n");
     fx.git(&["add", "--", "README.md"]);
@@ -1115,41 +1131,52 @@ fn amend_manifest_refuses_a_staged_manifest_edit() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("amend-manifest: amended"));
     assert_eq!(fx.git(&["rev-parse", "HEAD^"]), parent);
     assert_eq!(
-        fx.git(&["diff", "--name-only", stale.trim(), "HEAD"]),
-        "release-manifest.tsv\n"
+        fx.git(&[
+            "diff",
+            "--no-renames",
+            "--name-status",
+            stale.trim(),
+            "HEAD"
+        ]),
+        "D\trelease-manifest/guidelines/a.tsv\nA\trelease-manifest/guidelines/b.tsv\nM\trelease-manifest/shared.tsv\n"
     );
     assert_eq!(fx.git(&["rev-parse", ":README.md"]), readme);
     let out = fx.run("amend-manifest", &[]);
     assert!(String::from_utf8_lossy(&out.stdout).contains("amend-manifest: current"));
 
-    let fx = manifest_repo(&s, "dirty", &text);
-    let head = fx.git(&["rev-parse", "HEAD"]);
-    let path = fx.root.join("release-manifest.tsv");
-    put(
-        &path,
-        [fs::read(&path).unwrap(), b"dirty\n".to_vec()].concat(),
-    );
-    let dirty = fs::read(&path).unwrap();
-    let out = fx.run("amend-manifest", &[]);
-    assert_eq!(out.status.code(), Some(2), "dirty: {}", show(&out));
-    assert_eq!(fs::read(&path).unwrap(), dirty);
-    assert_eq!(fx.git(&["rev-parse", "HEAD"]), head);
+    for (name, path) in [
+        ("dirty", SHARED),
+        ("untracked", "release-manifest/guidelines/mine.tsv"),
+    ] {
+        let fx = manifest_repo(&s, name, &text);
+        let head = fx.git(&["rev-parse", "HEAD"]);
+        let path = fx.root.join(path);
+        put(
+            &path,
+            [fs::read(&path).unwrap_or_default(), b"dirty\n".to_vec()].concat(),
+        );
+        let dirty = fs::read(&path).unwrap();
+        let out = fx.run("amend-manifest", &[]);
+        assert_eq!(out.status.code(), Some(2), "{name}: {}", show(&out));
+        assert_eq!(fs::read(&path).unwrap(), dirty, "{name}");
+        assert_eq!(fx.git(&["rev-parse", "HEAD"]), head, "{name}");
+    }
 
     let fx = manifest_repo(&s, "staged-only", &text);
     let before = stage_manifest_edit(&fx);
     let out = fx.run("amend-manifest", &[]);
     assert_eq!(out.status.code(), Some(2), "staged-only: {}", show(&out));
-    let after = (
-        fx.git(&["rev-parse", ":release-manifest.tsv"]),
-        fx.git(&["rev-parse", "HEAD"]),
+    assert_eq!(
+        staged_manifest(&fx),
+        before,
+        "staged-only: index or HEAD moved"
     );
-    assert_eq!(after, before, "staged-only: index or HEAD moved");
 
     let planted = plant(
         &text,
         &[(
-            "{ git diff --quiet HEAD -- release-manifest.tsv && git diff --quiet --cached -- release-manifest.tsv; }",
-            "git diff --quiet HEAD -- release-manifest.tsv",
+            "before=$(changes)",
+            "before=$(git diff HEAD -- release-manifest)",
         )],
     );
     let fx = manifest_repo(&s, "staged-only-planted", &planted);
@@ -1158,14 +1185,14 @@ fn amend_manifest_refuses_a_staged_manifest_edit() {
     assert_eq!(
         out.status.code(),
         Some(0),
-        "the planted pre-fix guard no longer slips through: {}",
+        "the planted working-file guard no longer slips through: {}",
         show(&out)
     );
-    let after = (
-        fx.git(&["rev-parse", ":release-manifest.tsv"]),
-        fx.git(&["rev-parse", "HEAD"]),
+    assert_ne!(
+        staged_manifest(&fx),
+        before,
+        "planted guard: nothing replaced"
     );
-    assert_ne!(after, before, "planted guard: nothing replaced");
 }
 
 const TOOLS_LOCK: &str = "tool\tversion\tasset\tsha256\turl

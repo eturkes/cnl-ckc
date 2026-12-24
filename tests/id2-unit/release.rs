@@ -73,7 +73,7 @@ fn p1_release_metadata_is_v2_and_inserted_carrier_exports() {
         manifest.rc == 0 && manifest.stderr.is_empty(),
         format!("{manifest:?}"),
     );
-    let rows = read(repo.join("release-manifest.tsv"));
+    let rows = read(repo.join("release-manifest/shared.tsv"));
     c.check(
         "release schema identity",
         rows.lines()
@@ -143,7 +143,7 @@ fn old_product(frame: &str, query: bool) {
         control.rc == 0 && control.stderr.is_empty(),
         format!("{control:?}"),
     );
-    let before = fs::read(repo.join("release-manifest.tsv")).unwrap();
+    let before = fs::read(repo.join("release-manifest/guidelines/fx.tsv")).unwrap();
     commit(&repo, "fixture current manifest");
     let path = if query {
         "guidelines/fx/queries/pl/fx-query.pl"
@@ -183,7 +183,7 @@ fn old_product(frame: &str, query: bool) {
     );
     c.check(
         "manifest unchanged on refusal",
-        fs::read(repo.join("release-manifest.tsv")).unwrap() == before,
+        fs::read(repo.join("release-manifest/guidelines/fx.tsv")).unwrap() == before,
         "byte equality",
     );
     c.check(

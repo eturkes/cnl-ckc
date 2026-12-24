@@ -1183,19 +1183,22 @@ combination +ids:
 
 # `ckc release-manifest` digests HEAD's release inputs (guidelines/, the fork, clex, NOTICE, the
 # REFERENCE schema section) without a commit id, so a commit touching them carries its own manifest.
-# Release manifest: refresh it from HEAD, amend it into HEAD when it changed. CKC_BIN = prebuilt binary.
+# Release manifest (one file a guideline): refresh it from HEAD, amend it into HEAD when it changed. CKC_BIN = prebuilt binary.
 amend-manifest:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ ROOT }}"
-    # `git diff HEAD` reads the working file alone, and the pathspec amend below would
-    # replace a staged manifest edit: the working file and the index must both match HEAD.
-    { git diff --quiet HEAD -- release-manifest.tsv && git diff --quiet --cached -- release-manifest.tsv; } \
-        || { echo "amend-manifest: release-manifest.tsv differs from HEAD (working file or index); commit or restore it first" >&2; exit 2; }
+    # The amend below takes the whole directory, so its working files and the index must match HEAD first:
+    # a staged edit, an untracked file or a dirty one is its author's.
+    changes() { git status --porcelain --untracked-files=all -- release-manifest; }
+    before=$(changes)
+    [ -z "$before" ] || { printf '%s\n' "amend-manifest: release-manifest differs from HEAD (working files or index); commit or restore it first" "$before" >&2; exit 2; }
     bin="${CKC_BIN:-}"
     if [ -z "$bin" ]; then just build >/dev/null; bin="{{ ROOT }}/rust/target/release/ckc"; fi
     "$bin" release-manifest
-    if git diff --quiet -- release-manifest.tsv; then echo "amend-manifest: current"; exit 0; fi
+    after=$(changes)
+    if [ -z "$after" ]; then echo "amend-manifest: current"; exit 0; fi
+    git add -A -- release-manifest
     # The pathspec amends the manifest alone; other staged changes stay staged.
-    git commit --amend --no-edit -q -- release-manifest.tsv
+    git commit --amend --no-edit -q -- release-manifest
     echo "amend-manifest: amended $(git rev-parse --short HEAD)"

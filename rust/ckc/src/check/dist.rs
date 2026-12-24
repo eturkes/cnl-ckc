@@ -1,56 +1,22 @@
 use super::common::*;
-use super::{dist_archive, pipeline_release};
+use super::{dist_archive, pipeline_release, release_parts};
+use ckc_kernel::EMember;
 use pipeline_release::{ReleasePlan, member};
+use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 fn error(detail: impl AsRef<str>) -> Failure {
     violation("dist", detail)
 }
-fn row_map<'a>(text: &'a str, kind: &str) -> BTreeMap<&'a str, &'a str> {
-    text.split('\n')
-        .filter_map(|line| {
-            let mut fields = line.split('\t');
-            (fields.next()? == kind).then_some((fields.next()?, line))
-        })
-        .collect()
-}
-fn drift(committed: &str, derived: &str) -> String {
-    for kind in ["member", "source", "label", "meta"] {
-        let a = row_map(committed, kind);
-        let b = row_map(derived, kind);
-        let mut keys: Vec<_> = a.keys().chain(b.keys()).copied().collect();
-        keys.sort_unstable();
-        for key in keys {
-            if a.get(key).copied().unwrap_or("") != b.get(key).copied().unwrap_or("") {
-                return key.to_owned();
-            }
-        }
-    }
-    "release-manifest.tsv".to_owned()
-}
 fn prepare(root: &Path) -> Result<ReleasePlan> {
     let plan = pipeline_release::derive(root)?;
-    let out = Command::new("git")
-        .current_dir(root)
-        .args(["show", "HEAD:release-manifest.tsv"])
-        .output()
-        .map_err(|_| error("manifest-drift release-manifest.tsv"))?;
-    if !out.status.success() {
-        return Err(error("manifest-drift release-manifest.tsv"));
-    }
-    let committed = std::str::from_utf8(&out.stdout)
-        .map_err(|_| error("manifest-drift release-manifest.tsv"))?;
-    if out.stdout != plan.manifest {
-        return Err(error(format!(
-            "manifest-drift {}",
-            drift(committed, &String::from_utf8_lossy(&plan.manifest))
-        )));
-    }
+    release_parts::committed(root, &plan.parts)?;
     if let Some(id) = plan.rejected.first() {
         return Err(error(format!("rejected-verdict {id}")));
     }
@@ -64,22 +30,19 @@ fn prepare(root: &Path) -> Result<ReleasePlan> {
 static NEXT: AtomicU64 = AtomicU64::new(0);
 struct PendingFile(PathBuf);
 impl PendingFile {
-    fn write(dir: &Path, target: &str, bytes: &[u8]) -> Result<Self> {
+    fn create(dir: &Path, target: &str) -> Result<(Self, File)> {
         let pid = std::process::id();
-        let (path, mut file) = loop {
+        loop {
             let path = dir.join(format!(
                 "{target}.tmp.{pid}.{}",
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(file) => break (path, file),
+                Ok(file) => return Ok((Self(path), file)),
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(error(e.to_string())),
             }
-        };
-        let pending = Self(path);
-        file.write_all(bytes).map_err(|e| error(e.to_string()))?;
-        Ok(pending)
+        }
     }
     fn publish(self, target: &Path) -> Result {
         fs::rename(&self.0, target).map_err(|e| error(e.to_string()))
@@ -90,7 +53,58 @@ impl Drop for PendingFile {
         fs::remove_file(&self.0).ok();
     }
 }
-fn publish(requested: &Path, name: &str, raw: &[u8]) -> Result {
+// The digest + length of the bytes that reached the file.
+struct Counted {
+    file: File,
+    sha: Sha256,
+    bytes: u64,
+}
+impl Write for Counted {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let n = self.file.write(data)?;
+        self.sha.update(&data[..n]);
+        self.bytes += n as u64;
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
+}
+pub(super) fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
+    let (mut a, mut b) = (
+        BufReader::new(File::open(a)?),
+        BufReader::new(File::open(b)?),
+    );
+    loop {
+        let (x, y) = (a.fill_buf()?, b.fill_buf()?);
+        let n = x.len().min(y.len());
+        if n == 0 {
+            return Ok(x.len() == y.len());
+        }
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
+        a.consume(n);
+        b.consume(n);
+    }
+}
+fn regular(path: &Path, what: &str, name: &str) -> Result {
+    if path.is_symlink() {
+        return Err(error(format!("dest {what} path is a symlink: {name}")));
+    }
+    if path.exists() && !path.is_file() {
+        return Err(error(format!(
+            "dest {what} path is not a regular file: {name}"
+        )));
+    }
+    Ok(())
+}
+// `write` streams the archive into a pending file of the destination: its bytes never stand in memory.
+fn publish(
+    requested: &Path,
+    name: &str,
+    write: impl FnOnce(Counted) -> Result<Counted>,
+) -> Result<(String, u64)> {
     // pathlib removes dot/empty components before checking the final symlink.
     let normalized: PathBuf = requested.components().collect();
     let dest = if normalized.as_os_str().is_empty() {
@@ -115,67 +129,75 @@ fn publish(requested: &Path, name: &str, raw: &[u8]) -> Result {
         fs::create_dir_all(dest).map_err(|e| error(e.to_string()))?;
     }
     let archive = dest.join(name);
-    if archive.is_symlink() {
-        return Err(error(format!("dest archive path is a symlink: {name}")));
-    }
-    if archive.exists() {
-        if !archive.is_file() {
-            return Err(error(format!(
-                "dest archive path is not a regular file: {name}"
-            )));
-        }
-        if fs::read(&archive).map_err(|e| error(e.to_string()))? != raw {
-            return Err(error(format!("output-collision {name}")));
-        }
+    regular(&archive, "archive", name)?;
+    let (pending, file) = PendingFile::create(dest, name)?;
+    let done = write(Counted {
+        file,
+        sha: Sha256::new(),
+        bytes: 0,
+    })?;
+    if archive.exists() && !same_bytes(&archive, &pending.0).map_err(|e| error(e.to_string()))? {
+        return Err(error(format!("output-collision {name}")));
     }
     let sidecar_name = format!("{name}.sha256");
     let sidecar = dest.join(&sidecar_name);
-    if sidecar.is_symlink() {
-        return Err(error(format!(
-            "dest sidecar path is a symlink: {sidecar_name}"
-        )));
-    }
-    if sidecar.exists() && !sidecar.is_file() {
-        return Err(error(format!(
-            "dest sidecar path is not a regular file: {sidecar_name}"
-        )));
-    }
-    PendingFile::write(dest, name, raw)?.publish(&archive)?;
-    let digest = format!("{}  {name}\n", crate::trust::sha256_hex(raw));
-    PendingFile::write(dest, &sidecar_name, digest.as_bytes())?.publish(&sidecar)
+    regular(&sidecar, "sidecar", &sidecar_name)?;
+    pending.publish(&archive)?;
+    let digest = crate::trust::hex(done.sha);
+    let (pending, mut file) = PendingFile::create(dest, &sidecar_name)?;
+    file.write_all(format!("{digest}  {name}\n").as_bytes())
+        .map_err(|e| error(e.to_string()))?;
+    pending.publish(&sidecar)?;
+    Ok((digest, done.bytes))
 }
-pub(super) struct Build {
-    pub name: String,
-    pub raw: Vec<u8>,
-    pub shipped: usize,
-    pub members: usize,
+struct Build {
+    name: String,
+    sha256: String,
+    bytes: u64,
+    shipped: usize,
+    members: usize,
 }
-pub(super) fn build(root: &Path, dest: &Path) -> Result<Build> {
+enum Body<'a> {
+    Staged(&'a EMember),
+    Tag(&'a [u8]),
+}
+fn build(root: &Path, dest: &Path) -> Result<Build> {
     let plan = prepare(root)?;
     let bag = format!(
         "cnl-ckc-kb-g{}",
         plan.head.chars().take(12).collect::<String>()
     );
-    let payload_members = plan.payload.iter().map(|(p, b)| member(p, b)).collect();
-    let digest = ckc_kernel::contract::dist_digest_lines(&payload_members);
-    let mut tags = plan.tags;
-    tags.insert("release-manifest.tsv".to_owned(), plan.manifest);
+    let digest = ckc_kernel::contract::dist_digest_lines(&plan.payload);
+    let mut tags = plan.tags.clone();
+    tags.insert("release-manifest.tsv".to_owned(), plan.manifest.clone());
     tags.insert("manifest-sha256.txt".to_owned(), digest);
     let tag_members = tags.iter().map(|(p, b)| member(p, b)).collect();
     let tagmanifest = ckc_kernel::contract::dist_tagmanifest_lines(&tag_members);
     tags.insert("tagmanifest-sha256.txt".to_owned(), tagmanifest);
-    let files: BTreeMap<_, _> = plan
+    let staged = plan
         .payload
-        .into_iter()
+        .iter()
+        .map(|m| (String::from_utf8_lossy(&m.path), Body::Staged(m)));
+    let tags = tags.iter().map(|(p, b)| (p.into(), Body::Tag(b)));
+    let files: BTreeMap<_, _> = staged
         .chain(tags)
-        .map(|(p, b)| (format!("{bag}/{p}"), b))
+        .map(|(p, body)| (format!("{bag}/{p}"), body))
         .collect();
-    let raw = dist_archive::build(&files, plan.epoch)?;
     let name = format!("{bag}.tar.gz");
-    publish(dest, &name, &raw)?;
+    let (sha256, bytes) = publish(dest, &name, |out| {
+        let bodies = files.iter().map(|(name, body)| {
+            let bytes = match body {
+                Body::Staged(m) => Cow::Owned(plan.bytes(m)?),
+                Body::Tag(b) => Cow::Borrowed(*b),
+            };
+            Ok((name.as_str(), bytes))
+        });
+        dist_archive::build(bodies, plan.epoch, out)
+    })?;
     Ok(Build {
         name,
-        raw,
+        sha256,
+        bytes,
         shipped: plan.shipped,
         members: files.len(),
     })
@@ -198,15 +220,9 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         Ok(built) => {
             println!(
                 "dist: ok {} guidelines {} members {} bytes",
-                built.shipped,
-                built.members,
-                built.raw.len()
+                built.shipped, built.members, built.bytes
             );
-            println!(
-                "dist: sha256={} {}",
-                crate::trust::sha256_hex(&built.raw),
-                built.name
-            );
+            println!("dist: sha256={} {}", built.sha256, built.name);
             ExitCode::SUCCESS
         }
         Err(e) => refusal(e),
@@ -233,7 +249,15 @@ mod tests {
         for name in &planted {
             fs::write(dest.join(name), b"leftover").unwrap();
         }
-        publish(&dest, "x.tar.gz", b"archive").unwrap();
+        let archive = |mut out: Counted| out.write_all(b"archive").map(|()| out);
+        let (digest, bytes) = publish(&dest, "x.tar.gz", |out| Ok(archive(out).unwrap())).unwrap();
+        assert_eq!(
+            (digest, bytes),
+            (
+                crate::trust::sha256_hex(b"archive"),
+                b"archive".len() as u64
+            )
+        );
         assert_eq!(fs::read(dest.join("x.tar.gz")).unwrap(), b"archive");
         assert_eq!(
             fs::read(dest.join("x.tar.gz.sha256")).unwrap(),

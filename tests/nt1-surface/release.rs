@@ -231,7 +231,7 @@ fn make_repo(scratch: &Path, profile: &str) -> PathBuf {
     git(&tree, &["add", "-A"]);
     git(&tree, &["commit", "-q", "-m", "numeric fixture corpus"]);
     native(&tree, &["release-manifest"]).require_ok("release-manifest with common schema");
-    git(&tree, &["add", "release-manifest.tsv"]);
+    git(&tree, &["add", "release-manifest"]);
     git(&tree, &["commit", "-q", "-m", "numeric fixture manifest"]);
     tree
 }
