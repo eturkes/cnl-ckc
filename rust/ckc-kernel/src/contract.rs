@@ -892,8 +892,8 @@ pub fn wf_call(
 }
 
 // Contract wfc D10: the commands `model` + `model-check`, three steps over these bindings.
-// `wf_documents` = the manifest's documents past the stages `answer` shares; `wf_open` = the
-// question's custody, then `wf_load`; `wf_report` = one `wf_call` over them alone, as the bytes the
+// `wf_documents` = the manifest's documents past the stages `answer` shares; `wf_start` = them, then
+// the question's custody, then `wf_load`, each document parsed once; `wf_report` = one `wf_call` over them alone, as the bytes the
 // command prints (`meter` = `model-check`'s line over those documents, one a row).
 pub fn wf_documents(
     mpath: &[u8],
@@ -915,23 +915,36 @@ pub fn wf_documents(
     crate::wf_command::documents(mpath, m, pls, pys)
 }
 
-pub fn wf_open(docs: &Vec<Vec<u8>>, query: &Option<ckc_spec::replay::ESrc>) -> (r: Result<
-    crate::wf_warm::EWarm,
-    ckc_spec::replay::EOut,
->)
+pub fn wf_start(
+    mpath: &[u8],
+    m: &ckc_spec::replay::ESrc,
+    pls: Vec<ckc_spec::replay::ESrc>,
+    pys: Vec<ckc_spec::replay::ESrc>,
+    query: &Option<ckc_spec::replay::ESrc>,
+) -> (r: Result<crate::wf_warm::EWarm, ckc_spec::replay::EOut>)
     ensures
-        r matches Ok(k) ==> {
-            &&& ckc_spec::wfm::rejected(crate::wf_command::query_view(*query)) is None
-            &&& k.src() == ckc_spec::model::bytes_seq(docs@)
-            &&& ckc_spec::wfm::knowledge_loads(k.src())
-            &&& ckc_spec::wfm::gated(k.src())
+        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@))
+            ==> match ckc_spec::wfm::documents(
+            mpath@,
+            m@,
+            ckc_spec::replay::srcs(pls@),
+            ckc_spec::replay::srcs(pys@),
+        ) {
+            Result::Err(o) => r matches Err(e) && e@ == o,
+            Result::Ok(docs) => match r {
+                Ok(k) => {
+                    &&& ckc_spec::wfm::rejected(crate::wf_command::query_view(*query)) is None
+                    &&& k.src() == docs
+                    &&& ckc_spec::wfm::knowledge_loads(k.src())
+                    &&& ckc_spec::wfm::gated(k.src())
+                },
+                Err(o) => ckc_spec::wfm::opening_failed(o@, crate::wf_command::query_view(*query)),
+            },
         },
-        r matches Err(o) ==> ckc_spec::wfm::opening_failed(
-            o@,
-            crate::wf_command::query_view(*query),
-        ),
+        ckc_spec::replay::cells_ok(m@, ckc_spec::replay::srcs(pls@), ckc_spec::replay::srcs(pys@))
+            || r is Err,
 {
-    crate::wf_command::open(docs, query)
+    crate::wf_command::start(mpath, m, pls, pys, query)
 }
 
 pub fn wf_report(k: crate::wf_warm::EWarm, ask: &ckc_spec::wfm::EAsk, meter: bool) -> (r: (

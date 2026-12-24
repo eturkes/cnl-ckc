@@ -966,7 +966,7 @@ pub open spec fn roots_work(nodes: Seq<ENode>, roots: Seq<usize>) -> nat
     }
 }
 
-proof fn roots_occurs_concat(nodes: Seq<ENode>, left: Seq<usize>, right: Seq<usize>, x: nat)
+pub proof fn roots_occurs_concat(nodes: Seq<ENode>, left: Seq<usize>, right: Seq<usize>, x: nat)
     ensures
         roots_occurs(nodes, left + right, x) == (roots_occurs(nodes, left, x) || roots_occurs(
             nodes,
@@ -994,7 +994,7 @@ pub proof fn roots_work_concat(nodes: Seq<ENode>, left: Seq<usize>, right: Seq<u
     }
 }
 
-proof fn occurs_all_root_terms(nodes: Seq<ENode>, roots: Seq<usize>, x: nat)
+pub proof fn occurs_all_root_terms(nodes: Seq<ENode>, roots: Seq<usize>, x: nat)
     requires
         roots_valid(nodes, roots),
     ensures

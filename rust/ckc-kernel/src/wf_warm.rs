@@ -226,20 +226,32 @@ fn bound(e: EResource) -> (o: EWfOutcome)
 }
 
 // The admitted documents' own run: what they give every patient.
-fn open_base(docs: &Vec<Vec<u8>>, x: ELoad) -> (r: Result<EWarm, EWfOutcome>)
+fn open_base(docs: &Vec<Vec<u8>>, x: ELoad) -> (r: Result<(EWarm, Vec<Vec<u8>>), EWfOutcome>)
     requires
         loaded(&x, docs@, docs@.len() as int),
     ensures
-        r matches Ok(k) ==> k.src() == bytes_seq(docs@) && knowledge_loads(k.src()),
+        r matches Ok((k, names)) ==> {
+            &&& k.src() == bytes_seq(docs@)
+            &&& knowledge_loads(k.src())
+            &&& named(k.src(), names@)
+        },
         r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
 {
     proof {
         loads(docs@, &x);
+        assert(named(bytes_seq(docs@), x.names@)) by {
+            assert forall|k: int| 0 <= k < docs@.len() implies {
+                &&& decode_doc(#[trigger] bytes_seq(docs@)[k]) is Some
+                &&& x.names@[k]@ == decode_doc(bytes_seq(docs@)[k])->Some_0.docid
+            } by {
+                assert(decode_doc(docs@[k]@) == Some(x.ds@[k]));
+            }
+        }
     }
     let ghost groups = x.code.groups@;
     let ghost ds = x.ds@;
     let ghost known = x.known@;
-    let ELoad { code, flag, count: _, starts: _, known: _, ds: _ } = x;
+    let ELoad { code, flag, count: _, starts: _, names, known: _, ds: _ } = x;
     let ECode { s, groups: gs, ix: _ } = code;
     let mut s = s;
     let ghost s0 = s;
@@ -294,7 +306,7 @@ fn open_base(docs: &Vec<Vec<u8>>, x: ELoad) -> (r: Result<EWarm, EWfOutcome>)
     if let Err(e) = stand(&mut base) {
         return Err(bound(e));
     }
-    Ok(EWarm { base, documents: docs.len() })
+    Ok((EWarm { base, documents: docs.len() }, names))
 }
 
 // The load without the static gate: the kernel's own test seam (contract wfc P6), never a public
@@ -305,7 +317,10 @@ pub(crate) fn load_ungated(docs: &Vec<Vec<u8>>) -> (r: Result<EWarm, EWfOutcome>
         r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
 {
     match load_docs(docs, false) {
-        Ok((x, _)) => open_base(docs, x),
+        Ok((x, _)) => match open_base(docs, x) {
+            Ok((k, _)) => Ok(k),
+            Err(o) => Err(o),
+        },
         Err(o) => Err(o),
     }
 }
@@ -343,6 +358,23 @@ pub fn load(docs: &Vec<Vec<u8>>) -> (r: Result<EWarm, EWfOutcome>)
             &&& k.src() == bytes_seq(docs@)
             &&& knowledge_loads(k.src())
             &&& gated(k.src())
+        },
+        r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
+{
+    match load_named(docs) {
+        Ok((k, _)) => Ok(k),
+        Err(o) => Err(o),
+    }
+}
+
+// The load, beside it the documents' own names.
+pub fn load_named(docs: &Vec<Vec<u8>>) -> (r: Result<(EWarm, Vec<Vec<u8>>), EWfOutcome>)
+    ensures
+        r matches Ok((k, names)) ==> {
+            &&& k.src() == bytes_seq(docs@)
+            &&& knowledge_loads(k.src())
+            &&& gated(k.src())
+            &&& named(k.src(), names@)
         },
         r matches Err(o) ==> load_failed(o, bytes_seq(docs@)),
 {

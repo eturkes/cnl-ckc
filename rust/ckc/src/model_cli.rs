@@ -149,10 +149,9 @@ fn row(line: &str) -> EOut {
 
 // --- the two commands ---
 fn model_run(mpath: &str, query: Option<&str>) -> Result<EOut, EOut> {
-    let (rows, docs) = documents(mpath)?;
+    let Cells { m, rows, pls, pys } = cells(mpath)?;
     let src = query.map(|q| read_src(q.as_bytes()));
-    let k = contract::wf_open(&docs, &src)?;
-    drop(docs);
+    let k = contract::wf_start(mpath.as_bytes(), &m, pls, pys, &src)?;
     let (k, o) = contract::wf_report(k, &EAsk::Admit(src.as_ref().map(again)), false);
     if o.rc != 0 {
         return Err(o);
@@ -170,37 +169,47 @@ fn model_run(mpath: &str, query: Option<&str>) -> Result<EOut, EOut> {
 }
 
 fn check_run(mpath: &str, list: &str) -> Result<EOut, EOut> {
-    let (_, docs) = documents(mpath)?;
+    let Cells { m, pls, pys, .. } = cells(mpath)?;
+    // A list it cannot use: the documents' own refusal comes first.
+    let unusable = |o: EOut| match contract::wf_documents(mpath.as_bytes(), &m, &pls, &pys) {
+        Ok(_) => Err(o),
+        Err(refused) => Err(refused),
+    };
     let file = Some(Path::new(list))
         .filter(|p| p.is_file())
         .map(File::open);
     let given = match file.map(|f| f.and_then(read_list)) {
         Some(Ok(Some(b))) => b,
-        Some(Ok(None)) => return Err(contract::wf_bound(&EResource::Memory)),
+        Some(Ok(None)) => return unusable(contract::wf_bound(&EResource::Memory)),
         _ => {
-            return Err(EOut {
+            return unusable(EOut {
                 rc: 2,
                 out: Vec::new(),
                 err: b"ace_to_pl_error(check_load,unreadable).\n".to_vec(),
             });
         }
     };
-    let k = contract::wf_open(&docs, &None)?;
-    drop(docs);
+    let k = contract::wf_start(mpath.as_bytes(), &m, pls, pys, &None)?;
     let (k, o) = contract::wf_report(k, &EAsk::Model(given), true);
     std::mem::forget(k);
     Ok(o)
 }
 
-// One read of every cell; the documents' texts, one a row.
-fn documents(mpath: &str) -> Result<(Vec<ERow>, Vec<Vec<u8>>), EOut> {
+struct Cells {
+    m: ESrc,
+    rows: Vec<ERow>,
+    pls: Vec<ESrc>,
+    pys: Vec<ESrc>,
+}
+
+// One read of the manifest + of every cell it names.
+fn cells(mpath: &str) -> Result<Cells, EOut> {
     let mp = mpath.as_bytes();
     let m = read_src(mp);
     let rows = contract::v1_manifest(mp, &m)?;
     let pls: Vec<ESrc> = rows.iter().map(|r| read_src(&r.pl)).collect();
     let pys: Vec<ESrc> = rows.iter().map(|r| read_src(&r.payload)).collect();
-    let docs = contract::wf_documents(mp, &m, &pls, &pys)?;
-    Ok((rows, docs))
+    Ok(Cells { m, rows, pls, pys })
 }
 
 fn again(s: &ESrc) -> ESrc {

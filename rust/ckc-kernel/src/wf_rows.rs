@@ -261,11 +261,10 @@ fn meets(s: &mut ETerms, name: &Vec<u8>, Ghost(names): Ghost<Seq<Seq<u8>>>) -> (
     }
 }
 
-pub fn composes(rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ok: bool)
-    requires
-        rows.len() == pls.len(),
+// No path twice.
+fn paths_apart(rows: &Vec<ERow>) -> (ok: bool)
     ensures
-        ok ==> composition(rows@.map_values(|r: ERow| r@), srcs(pls@)) is Ok,
+        ok ==> apart(rows@.map_values(|r: ERow| r@)),
 {
     let ghost models = rows@.map_values(|r: ERow| r@);
     let mut paths = ETerms::new();
@@ -296,6 +295,71 @@ pub fn composes(rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ok: bool)
             != (#[trigger] models[b]).pl by {
             assert(paths_of(models)[a] != paths_of(models)[b]);
         }
+    }
+    true
+}
+
+// The same verdict for documents a load has read, by their names alone: nothing is parsed again.
+pub fn distinct(rows: &Vec<ERow>, names: &Vec<Vec<u8>>, Ghost(pls): Ghost<Seq<Src>>) -> (ok: bool)
+    requires
+        rows.len() == pls.len(),
+        forall|k: int| 0 <= k < pls.len() ==> (#[trigger] pls[k]) is Bytes,
+        crate::wf_load::named(pls.map_values(|s: Src| src_bytes(s)), names@),
+    ensures
+        ok ==> composition(rows@.map_values(|r: ERow| r@), pls) is Ok,
+{
+    let ghost models = rows@.map_values(|r: ERow| r@);
+    let ghost texts = pls.map_values(|s: Src| src_bytes(s));
+    let ghost docs = Seq::new(pls.len(), |k: int| ckc_spec::model::decode_doc(texts[k])->Some_0);
+    if !paths_apart(rows) {
+        return false;
+    }
+    let mut ids = ETerms::new();
+    let mut i = 0usize;
+    proof {
+        assert(ids_of(docs).take(0) =~= Seq::empty());
+    }
+    while i < names.len()
+        invariant
+            i <= names@.len(),
+            names@.len() == docs.len(),
+            forall|k: int| 0 <= k < docs.len() ==> (#[trigger] names@[k])@ == docs[k].docid,
+            met(&ids, ids_of(docs).take(i as int)),
+        decreases names@.len() - i,
+    {
+        if !meets(&mut ids, &names[i], Ghost(ids_of(docs).take(i as int))) {
+            return false;
+        }
+        proof {
+            assert(ids_of(docs).take(i as int).push(names@[i as int]@) =~= ids_of(docs).take(
+                i as int + 1,
+            ));
+        }
+        i += 1;
+    }
+    proof {
+        assert(ids_of(docs).take(i as int) =~= ids_of(docs));
+        assert forall|k: int| 0 <= k < docs.len() implies {
+            &&& (#[trigger] pls[k]) is Bytes
+            &&& accepts(src_bytes(pls[k]))
+            &&& the_v1(src_bytes(pls[k])) == V1File::Doc(docs[k])
+        } by {
+            assert(texts[k] == src_bytes(pls[k]));
+        }
+        composed(models, pls, docs);
+    }
+    true
+}
+
+pub fn composes(rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ok: bool)
+    requires
+        rows.len() == pls.len(),
+    ensures
+        ok ==> composition(rows@.map_values(|r: ERow| r@), srcs(pls@)) is Ok,
+{
+    let ghost models = rows@.map_values(|r: ERow| r@);
+    if !paths_apart(rows) {
+        return false;
     }
     let mut ids = ETerms::new();
     let ghost mut docs: Seq<DocFile> = Seq::empty();

@@ -85,6 +85,31 @@ pub fn documents(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ESrc>) -> (r
         cells_ok(m@, srcs(pls@), srcs(pys@)) || r is Err,
 {
     hide(composition);
+    let rows = match stage(mpath, m, pls, pys) {
+        Err(o) => return Err(o),
+        Ok(rows) => rows,
+    };
+    if let Some(o) = composition_refusal(&rows, pls) {
+        return Err(o);
+    }
+    Ok(texts(pls))
+}
+
+// The manifest's rows past their own stage.
+fn stage(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ESrc>) -> (r: Result<Vec<ERow>, EOut>)
+    ensures
+        cells_ok(m@, srcs(pls@), srcs(pys@)) ==> match r {
+            Ok(rows) => manifest_stage(mpath@, m@, srcs(pls@), srcs(pys@)) == Result::<
+                Seq<MRow>,
+                Out,
+            >::Ok(rows@.map_values(|r: ERow| r@)),
+            Err(o) => manifest_stage(mpath@, m@, srcs(pls@), srcs(pys@)) == Result::<
+                Seq<MRow>,
+                Out,
+            >::Err(o@),
+        },
+        r matches Ok(rows) ==> cells_ok(m@, srcs(pls@), srcs(pys@)) && rows.len() == pls.len(),
+{
     let n = match crate::k2_manifest::v1_manifest_impl(mpath, m) {
         Err(o) => return Err(o),
         Ok(rows) => {
@@ -98,14 +123,7 @@ pub fn documents(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: &Vec<ESrc>) -> (r
     if pls.len() != n || pys.len() != n {
         return Err(crate::wf_out::unsettled_row());
     }
-    let rows = match crate::k2_load::manifest_stage_exec(mpath, m, pls, pys) {
-        Err(o) => return Err(o),
-        Ok(rows) => rows,
-    };
-    if let Some(o) = composition_refusal(&rows, pls) {
-        return Err(o);
-    }
-    Ok(texts(pls))
+    crate::k2_load::manifest_stage_exec(mpath, m, pls, pys)
 }
 
 pub open spec fn query_view(query: Option<ESrc>) -> Option<Src> {
@@ -115,8 +133,245 @@ pub open spec fn query_view(query: Option<ESrc>) -> Option<Src> {
     }
 }
 
+// The same at the payload cells' only reader: their bytes go before the load starts.
+fn last_stage(mpath: &[u8], m: &ESrc, pls: &Vec<ESrc>, pys: Vec<ESrc>) -> (r: Result<
+    Vec<ERow>,
+    EOut,
+>)
+    ensures
+        cells_ok(m@, srcs(pls@), srcs(pys@)) ==> match r {
+            Ok(rows) => manifest_stage(mpath@, m@, srcs(pls@), srcs(pys@)) == Result::<
+                Seq<MRow>,
+                Out,
+            >::Ok(rows@.map_values(|r: ERow| r@)),
+            Err(o) => manifest_stage(mpath@, m@, srcs(pls@), srcs(pys@)) == Result::<
+                Seq<MRow>,
+                Out,
+            >::Err(o@),
+        },
+        r matches Ok(rows) ==> cells_ok(m@, srcs(pls@), srcs(pys@)) && rows.len() == pls.len(),
+{
+    stage(mpath, m, pls, &pys)
+}
+
+// The cells' own bytes, moved, or the cells as they came: one of them is no bytes.
+fn moved(pls: Vec<ESrc>) -> (r: Result<Vec<Vec<u8>>, Vec<ESrc>>)
+    ensures
+        r matches Ok(docs) ==> {
+            &&& docs@.len() == pls@.len()
+            &&& forall|k: int|
+                0 <= k < pls@.len() ==> (#[trigger] pls@[k])@ == Src::Bytes(docs@[k]@)
+        },
+        r matches Err(back) ==> back@ == pls@,
+{
+    let mut i = 0usize;
+    while i < pls.len()
+        invariant
+            i <= pls@.len(),
+            forall|k: int| 0 <= k < i ==> (#[trigger] pls@[k]) is Bytes,
+        decreases pls@.len() - i,
+    {
+        if !matches!(&pls[i], ESrc::Bytes(_)) {
+            return Err(pls);
+        }
+        i += 1;
+    }
+    let ghost all = pls@;
+    let mut left = pls;
+    let mut turned: Vec<Vec<u8>> = Vec::with_capacity(left.len());
+    while left.len() > 0
+        invariant
+            forall|k: int| 0 <= k < all.len() ==> (#[trigger] all[k]) is Bytes,
+            left@ == all.take(left@.len() as int),
+            left@.len() + turned@.len() == all.len(),
+            forall|k: int|
+                0 <= k < turned@.len() ==> all[all.len() - 1 - k]@ == Src::Bytes(
+                    (#[trigger] turned@[k])@,
+                ),
+        decreases left@.len(),
+    {
+        let ghost n = left@.len();
+        if let Some(ESrc::Bytes(b)) = left.pop() {
+            proof {
+                assert(all[n - 1] == all.take(n as int)[n - 1]);
+                assert(left@ =~= all.take(n - 1));
+            }
+            turned.push(b);
+        }
+    }
+    let docs = reversed(turned);
+    proof {
+        assert forall|k: int| 0 <= k < all.len() implies (#[trigger] all[k])@ == Src::Bytes(
+            docs@[k]@,
+        ) by {
+            assert(docs@[k] == turned@[all.len() - 1 - k]);
+        }
+    }
+    Ok(docs)
+}
+
+fn reversed<T>(given: Vec<T>) -> (out: Vec<T>)
+    ensures
+        out@ == given@.reverse(),
+{
+    let ghost all = given@;
+    let mut left = given;
+    let mut out: Vec<T> = Vec::with_capacity(left.len());
+    while left.len() > 0
+        invariant
+            left@.len() + out@.len() == all.len(),
+            left@ == all.take(left@.len() as int),
+            forall|k: int| 0 <= k < out@.len() ==> #[trigger] out@[k] == all[all.len() - 1 - k],
+        decreases left@.len(),
+    {
+        let ghost n = left@.len();
+        if let Some(x) = left.pop() {
+            proof {
+                assert(all[n - 1] == all.take(n as int)[n - 1]);
+                assert(left@ =~= all.take(n - 1));
+            }
+            out.push(x);
+        }
+    }
+    assert(out@ =~= all.reverse());
+    out
+}
+
+// Back: each text a cell.
+fn cells(docs: Vec<Vec<u8>>) -> (pls: Vec<ESrc>)
+    ensures
+        pls@.len() == docs@.len(),
+        forall|k: int| 0 <= k < docs@.len() ==> (#[trigger] pls@[k])@ == Src::Bytes(docs@[k]@),
+{
+    let ghost all = docs@;
+    let mut left = reversed(docs);
+    let mut pls: Vec<ESrc> = Vec::with_capacity(left.len());
+    while left.len() > 0
+        invariant
+            left@.len() + pls@.len() == all.len(),
+            left@ == all.reverse().take(left@.len() as int),
+            forall|k: int| 0 <= k < pls@.len() ==> (#[trigger] pls@[k])@ == Src::Bytes(all[k]@),
+        decreases left@.len(),
+    {
+        let ghost n = left@.len();
+        if let Some(b) = left.pop() {
+            proof {
+                assert(all.reverse()[n - 1] == all.reverse().take(n as int)[n - 1]);
+                assert(left@ =~= all.reverse().take(n - 1));
+            }
+            pls.push(ESrc::Bytes(b));
+        }
+    }
+    pls
+}
+
+// The row of a load that failed.
+fn load_out(o: EWfOutcome, Ghost(docs): Ghost<Seq<Seq<u8>>>) -> (r: EOut)
+    requires
+        load_failed(o, docs),
+    ensures
+        exists|r0: Row| load_row(r0) && r@ == #[trigger] row_out(r0),
+{
+    match o {
+        EWfOutcome::Refused(o) => o,
+        EWfOutcome::Indeterminate(o) => o,
+        _ => {
+            // `documents` decoded every text this load reads.
+            let o = crate::wf_out::unsettled_row();
+            proof {
+                let r = Row::Unsettled;
+                assert(row_out(r) == o@);
+            }
+            o
+        },
+    }
+}
+
+// The whole opening (contract kcm D1): `documents`, then `open`, each document parsed once. The load
+// reads every text; what the manifest's own stages would add is that no path + no name stands
+// twice. Anything else → those stages by their own path, whose refusal comes first.
+pub fn start(mpath: &[u8], m: &ESrc, pls: Vec<ESrc>, pys: Vec<ESrc>, query: &Option<ESrc>) -> (r:
+    Result<EWarm, EOut>)
+    ensures
+        cells_ok(m@, srcs(pls@), srcs(pys@)) ==> match ckc_spec::wfm::documents(
+            mpath@,
+            m@,
+            srcs(pls@),
+            srcs(pys@),
+        ) {
+            Result::Err(o) => r matches Err(e) && e@ == o,
+            Result::Ok(docs) => match r {
+                Ok(k) => {
+                    &&& rejected(query_view(*query)) is None
+                    &&& k.src() == docs
+                    &&& knowledge_loads(k.src())
+                    &&& gated(k.src())
+                },
+                Err(o) => opening_failed(o@, query_view(*query)),
+            },
+        },
+        cells_ok(m@, srcs(pls@), srcs(pys@)) || r is Err,
+{
+    hide(composition);
+    hide(manifest_stage);
+    let rows = match last_stage(mpath, m, &pls, pys) {
+        Err(o) => return Err(o),
+        Ok(rows) => rows,
+    };
+    let ghost given = srcs(pls@);
+    let ghost texts0 = given.map_values(|s: Src| src_bytes(s));
+    if let Some(q) = query {
+        if let Some(o) = crate::wf_warm::custody(q) {
+            return match composition_refusal(&rows, &pls) {
+                Some(e) => Err(e),
+                None => Err(o),
+            };
+        }
+    }
+    let docs = match moved(pls) {
+        Ok(docs) => docs,
+        Err(pls) => {
+            if let Some(e) = composition_refusal(&rows, &pls) {
+                return Err(e);
+            }
+            return open(&texts(&pls), query);
+        },
+    };
+    proof {
+        assert forall|k: int| 0 <= k < given.len() implies (#[trigger] given[k]) is Bytes by {
+            assert(given[k] == pls@[k]@);
+        }
+        assert(bytes_seq(docs@) =~= texts0) by {
+            assert forall|k: int| 0 <= k < docs@.len() implies bytes_seq(docs@)[k] == texts0[k] by {
+                assert(pls@[k]@ == Src::Bytes(docs@[k]@));
+            }
+        }
+    }
+    let r = match crate::wf_warm::load_named(&docs) {
+        Ok((k, names)) => {
+            if crate::wf_rows::distinct(&rows, &names, Ghost(given)) {
+                return Ok(k);
+            }
+            Ok(k)
+        },
+        Err(o) => Err(load_out(o, Ghost(bytes_seq(docs@)))),
+    };
+    let pls = cells(docs);
+    proof {
+        assert(srcs(pls@) =~= given) by {
+            assert forall|k: int| 0 <= k < given.len() implies srcs(pls@)[k] == given[k] by {
+                assert(pls@[k]@ == Src::Bytes(docs@[k]@));
+            }
+        }
+    }
+    match composition_refusal(&rows, &pls) {
+        Some(e) => Err(e),
+        None => r,
+    }
+}
+
 // The question's custody, then the library's load.
-pub fn open(docs: &Vec<Vec<u8>>, query: &Option<ESrc>) -> (r: Result<EWarm, EOut>)
+fn open(docs: &Vec<Vec<u8>>, query: &Option<ESrc>) -> (r: Result<EWarm, EOut>)
     ensures
         r matches Ok(k) ==> {
             &&& rejected(query_view(*query)) is None
@@ -133,17 +388,7 @@ pub fn open(docs: &Vec<Vec<u8>>, query: &Option<ESrc>) -> (r: Result<EWarm, EOut
     }
     match crate::wf_warm::load(docs) {
         Ok(k) => Ok(k),
-        Err(EWfOutcome::Refused(o)) => Err(o),
-        Err(EWfOutcome::Indeterminate(o)) => Err(o),
-        Err(_) => {
-            // `documents` decoded every text this load reads.
-            let o = crate::wf_out::unsettled_row();
-            proof {
-                let r = Row::Unsettled;
-                assert(row_out(r) == o@);
-            }
-            Err(o)
-        },
+        Err(o) => Err(load_out(o, Ghost(bytes_seq(docs@)))),
     }
 }
 

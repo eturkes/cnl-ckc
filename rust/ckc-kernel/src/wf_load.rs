@@ -41,6 +41,7 @@ pub open spec fn doc_ok(x: &EDoc) -> bool {
     &&& arena_ok(&x.arena)
     &&& db_valid(x.arena.nodes@, x.clauses@)
     &&& db_view(x.arena.nodes@, x.clauses@) == doc_db(x.d@)
+    &&& x.docid@ == x.d@.docid
 }
 
 // A text the reader takes for a document decodes to one.
@@ -90,6 +91,9 @@ pub fn read_doc(text: &Vec<u8>) -> (r: Option<EDoc>)
         d = is_doc(text@, &parsed);
     }
     let clauses = crate::k2_bridge::document_db(&mut arena, &parsed, Ghost(d));
+    proof {
+        reveal(parsed_metadata_ok);
+    }
     Some(EDoc { arena, clauses, docid: parsed.docid, d: Ghost(d) })
 }
 
@@ -242,6 +246,7 @@ pub struct ELoad {
     pub flag: Vec<bool>,
     pub count: usize,  // clauses
     pub starts: Vec<usize>,  // per document its first clause: where a refusal of the gate reads it again
+    pub names: Vec<Vec<u8>>,  // per document its own name
     pub known: Ghost<Known>,
     pub ds: Ghost<Seq<DocFile>>,
 }
@@ -253,6 +258,8 @@ pub open spec fn loaded(x: &ELoad, docs: Seq<Vec<u8>>, i: int) -> bool {
     &&& x.count == x.known@.p.len()
     &&& x.ds@.len() == i
     &&& forall|k: int| 0 <= k < i ==> decode_doc(#[trigger] docs[k]@) == Some(x.ds@[k])
+    &&& x.names@.len() == i
+    &&& forall|k: int| 0 <= k < i ==> (#[trigger] x.names@[k])@ == x.ds@[k].docid
 }
 
 // A failure whose row a load + a call can both end in.
@@ -336,6 +343,16 @@ pub proof fn first_undecoded(docs: Seq<Vec<u8>>, i: int)
     assert(b[i] == docs[i]@);
 }
 
+// The documents' own names, one a text.
+pub open spec fn named(docs: Seq<Seq<u8>>, names: Seq<Vec<u8>>) -> bool {
+    &&& names.len() == docs.len()
+    &&& forall|k: int|
+        0 <= k < docs.len() ==> {
+            &&& decode_doc(#[trigger] docs[k]) is Some
+            &&& names[k]@ == decode_doc(docs[k])->Some_0.docid
+        }
+}
+
 // `gate` → beside the clauses their pairs, the static gate's program (contract wfc D7).
 pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs), EWfOutcome>)
     ensures
@@ -352,6 +369,7 @@ pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs),
         flag: Vec::new(),
         count: 0,
         starts: Vec::new(),
+        names: Vec::new(),
         known: Ghost(
             Known {
                 p: Seq::empty(),
@@ -389,6 +407,7 @@ pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs),
         x.starts.push(x.count);
         let ghost p0 = x.known@.p;
         let ghost ds0 = x.ds@;
+        let ghost names0 = x.names@;
         let EDoc { arena, clauses, docid, d } = doc;
         let mut arena = arena;
         let ghost part = db_view(arena.nodes@, clauses@);
@@ -411,6 +430,7 @@ pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs),
                 known_ok(x.code.s.arena.nodes@, x.code.groups@, x.flag@, x.known@),
                 x.known@.p == p0 + part.take(c as int),
                 x.ds@ == ds0,
+                x.names@ == names0,
                 x.count == x.known@.p.len(),
                 gate ==> pairs_ok(&pairs, x.known@.p),
             decreases clauses@.len() - c,
@@ -466,6 +486,15 @@ pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs),
             crate::k2_load::db_of_push(ds0, d@);
         }
         x.ds = Ghost(ds0.push(d@));
+        x.names.push(docid);
+        proof {
+            assert forall|k: int| 0 <= k < i + 1 implies (#[trigger] x.names@[k])@
+                == x.ds@[k].docid by {
+                if k < i {
+                    assert(x.names@[k] == names0[k]);
+                }
+            }
+        }
         i += 1;
     }
     Ok((x, pairs))

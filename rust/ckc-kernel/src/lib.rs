@@ -167,6 +167,8 @@ mod k5_url;
 mod k5_utf8;
 #[cfg(test)]
 mod kca_tests;
+#[cfg(test)]
+mod kcm_tests;
 mod m6_ante;
 mod m6_arith;
 mod m6_assemble;

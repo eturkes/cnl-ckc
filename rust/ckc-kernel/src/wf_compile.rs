@@ -972,6 +972,7 @@ impl ECode {
             ci == q.len(),
             arena_ok(arena),
             clause_valid(arena.nodes@, clause),
+            safe_clause(clause_view(arena.nodes@, clause)),
         ensures
             out matches Ok((r, n, at2)) ==> {
                 &&& final(self).ok()
@@ -1038,18 +1039,9 @@ impl ECode {
         }
         let own = EClause { head, body };
         assert(clause_view(nodes, &own) == c2);
-        match crate::mc_safe::safe_clause_exec(&self.s.arena, &own) {
-            Some(true) => {},
-            _ => {
-                return Err(EStop::Unsettled);
-            },
+        proof {
+            safe_through(c, rm, n as nat);
         }
-        let nv = match crate::mc_safe::clause_bound(&self.s.arena, &own) {
-            Some(n) => n,
-            None => {
-                return Err(EStop::Unsettled);
-            },
-        };
         let key = body_key(&own.body);
         let ghost gs = self.groups@;
         assert(clause_at(nodes, own.body@, head) == c2);
@@ -1070,6 +1062,13 @@ impl ECode {
                 )
             },
             None => {
+                // The renamed clause's own bound: the renaming closes the holes of a pair's numbers.
+                let nv = match crate::mc_safe::clause_bound(&self.s.arena, &own) {
+                    Some(n) => n,
+                    None => {
+                        return Err(EStop::Unsettled);
+                    },
+                };
                 if !self.ix.push(key) {
                     return Err(EStop::Bound(EResource::Work));
                 }

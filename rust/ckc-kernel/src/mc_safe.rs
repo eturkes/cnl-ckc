@@ -113,6 +113,159 @@ pub fn none_flags(n: usize) -> (out: Vec<bool>)
     out
 }
 
+// The variables of the terms at `roots` as flags below n: one walk marks each it meets.
+fn marked(arena: &ETermArena, roots: Vec<usize>, n: usize) -> (out: Vec<bool>)
+    requires
+        crate::k2_term::arena_ok(arena),
+        crate::k2_engine::roots_valid(arena.nodes@, roots@),
+        forall|x: nat| #[trigger]
+            ckc_spec::model::vars_all(crate::k2_engine::root_terms(arena.nodes@, roots@)).contains(
+                x,
+            ) ==> x < n,
+    ensures
+        out@.len() == n,
+        set_of(out@, ckc_spec::model::vars_all(crate::k2_engine::root_terms(arena.nodes@, roots@))),
+{
+    let ghost nodes = arena.nodes@;
+    let ghost vs = ckc_spec::model::vars_all(crate::k2_engine::root_terms(nodes, roots@));
+    let mut out = none_flags(n);
+    let mut open = roots;
+    proof {
+        assert forall|x: nat|
+            (out@.len() == n && x < n && out@[x as int]) || waits(nodes, open@, x)
+                <==> #[trigger] vs.contains(x) by {
+            waits_vars(nodes, open@, x);
+            if x < n {
+                assert(!Set::<nat>::empty().contains(x));
+            }
+        }
+    }
+    while open.len() > 0
+        invariant
+            crate::k2_term::arena_ok(arena),
+            nodes == arena.nodes@,
+            crate::k2_engine::roots_valid(nodes, open@),
+            out@.len() == n,
+            forall|x: nat| #[trigger] vs.contains(x) ==> x < n,
+            forall|x: nat|
+                (x < n && out@[x as int]) || waits(nodes, open@, x) <==> #[trigger] vs.contains(x),
+        decreases crate::k2_engine::roots_work(nodes, open@),
+    {
+        let ghost before = open@;
+        let ghost marks = out@;
+        let at = match open.pop() {
+            Some(r) => r,
+            None => {
+                return out;
+            },
+        };
+        let ghost rest = open@;
+        proof {
+            assert(before =~= rest + seq![at]);
+            assert(crate::k2_term::node_ok(nodes, at as int));
+            crate::k2_engine::roots_work_concat(nodes, rest, seq![at]);
+            reveal_with_fuel(crate::k2_engine::roots_work, 2);
+            reveal_with_fuel(crate::k2_engine::term_size, 2);
+            assert(seq![at].drop_first() =~= Seq::<usize>::empty());
+            assert forall|x: nat|
+                waits(nodes, before, x) == (waits(nodes, rest, x) || ckc_spec::engine::occurs(
+                    x,
+                    nodes[at as int].term@,
+                )) by {
+                crate::k2_engine::roots_occurs_concat(nodes, rest, seq![at], x);
+                reveal_with_fuel(crate::k2_engine::roots_occurs, 2);
+            }
+        }
+        if crate::k2_engine::max_var_root(arena, at).is_none() {
+            proof {
+                assert forall|x: nat|
+                    (x < n && out@[x as int]) || waits(nodes, open@, x) <==> #[trigger] vs.contains(
+                        x,
+                    ) by {
+                    crate::k2_engine::occurs_bound(arena@[at as int], x);
+                }
+            }
+            continue;
+        }
+        match &arena.nodes[at].kind {
+            ENodeKind::Var { key, .. } => {
+                let key = *key;
+                proof {
+                    crate::k2_engine::node_var_model(nodes, at as int, key);
+                    assert(ckc_spec::engine::occurs(key as nat, nodes[at as int].term@));
+                    assert(waits(nodes, before, key as nat));
+                    assert(vs.contains(key as nat));
+                }
+                out.set(key, true);
+                proof {
+                    assert forall|x: nat|
+                        (x < n && out@[x as int]) || waits(nodes, open@, x)
+                            <==> #[trigger] vs.contains(x) by {
+                        assert(ckc_spec::engine::occurs(x, nodes[at as int].term@) == (x == key));
+                    }
+                }
+            },
+            ENodeKind::Comp { name, child_roots, .. } => {
+                let mut kids = child_roots.clone();
+                let ghost kid_roots = kids@;
+                proof {
+                    crate::k2_engine::node_comp_model(nodes, at as int, name@, kid_roots);
+                    assert(crate::k2_engine::root_terms(nodes, kid_roots)
+                        =~= crate::k2_term::child_terms(nodes, kid_roots));
+                    crate::k2_engine::terms_size_root_terms(nodes, kid_roots);
+                    crate::k2_engine::roots_work_concat(nodes, rest, kid_roots);
+                }
+                open.append(&mut kids);
+                proof {
+                    assert(open@ =~= rest + kid_roots);
+                    assert forall|x: nat|
+                        (x < n && out@[x as int]) || waits(nodes, open@, x)
+                            <==> #[trigger] vs.contains(x) by {
+                        crate::k2_engine::occurs_all_root_terms(nodes, kid_roots, x);
+                        crate::k2_engine::roots_occurs_concat(nodes, rest, kid_roots, x);
+                        assert(waits(nodes, open@, x) == waits(nodes, before, x));
+                    }
+                }
+            },
+            _ => {
+                proof {
+                    assert forall|x: nat|
+                        (x < n && out@[x as int]) || waits(nodes, open@, x)
+                            <==> #[trigger] vs.contains(x) by {
+                        assert(!ckc_spec::engine::occurs(x, nodes[at as int].term@));
+                    }
+                }
+            },
+        }
+    }
+    proof {
+        assert forall|x: nat| #[trigger] vs.contains(x) <==> (x < out@.len() && out@[x as int]) by {
+            reveal_with_fuel(crate::k2_engine::roots_occurs, 1);
+            assert(!waits(nodes, open@, x));
+        }
+    }
+    out
+}
+
+// x occurs in a term the walk has still to visit.
+pub open spec fn waits(nodes: Seq<crate::k2_term::ENode>, open: Seq<usize>, x: nat) -> bool {
+    crate::k2_engine::roots_occurs(nodes, open, x)
+}
+
+proof fn waits_vars(nodes: Seq<crate::k2_term::ENode>, open: Seq<usize>, x: nat)
+    requires
+        crate::k2_engine::roots_valid(nodes, open),
+    ensures
+        waits(nodes, open, x) == ckc_spec::model::vars_all(
+            crate::k2_engine::root_terms(nodes, open),
+        ).contains(x),
+{
+    let ts = crate::k2_engine::root_terms(nodes, open);
+    crate::k2_engine::occurs_all_root_terms(nodes, open, x);
+    vars_all_any(ts, x);
+    occurs_all_any(x, ts);
+}
+
 pub fn term_flags(arena: &ETermArena, root: usize, n: usize) -> (out: Vec<bool>)
     requires
         crate::k2_term::root_ok(arena, root),
@@ -121,33 +274,23 @@ pub fn term_flags(arena: &ETermArena, root: usize, n: usize) -> (out: Vec<bool>)
         out@.len() == n,
         set_of(out@, ckc_spec::model::vars(arena@[root as int])),
 {
-    let ghost vs = ckc_spec::model::vars(arena@[root as int]);
-    let mut out: Vec<bool> = Vec::new();
-    let mut x = 0usize;
-    while x < n
-        invariant
-            crate::k2_term::root_ok(arena, root),
-            vs == ckc_spec::model::vars(arena@[root as int]),
-            forall|y: nat| #[trigger] vs.contains(y) ==> y < n,
-            x <= n,
-            out@.len() == x,
-            forall|y: int| 0 <= y < x ==> out@[y] == vs.contains(y as nat),
-        decreases n - x,
-    {
-        proof {
-            vars_occurs(arena@[root as int], x as nat);
-        }
-        out.push(crate::k2_engine::occurs_root(arena, x, root));
-        x += 1;
-    }
+    let mut roots: Vec<usize> = Vec::new();
+    roots.push(root);
     proof {
-        assert forall|y: nat| #[trigger] vs.contains(y) <==> (y < out@.len() && out@[y as int]) by {
-            if vs.contains(y) {
-                assert(y < n);
-            }
+        let ts = crate::k2_engine::root_terms(arena.nodes@, roots@);
+        assert forall|x: nat|
+            #![trigger ckc_spec::model::vars_all(ts).contains(x)]
+            #![trigger ckc_spec::model::vars(arena@[root as int]).contains(x)]
+            ckc_spec::model::vars_all(ts).contains(x) == ckc_spec::model::vars(
+                arena@[root as int],
+            ).contains(x) by {
+            vars_all_any(ts, x);
+            vars_occurs(arena@[root as int], x);
+            assert(ts[0] == arena@[root as int]);
         }
+        assert(ckc_spec::model::vars_all(ts) =~= ckc_spec::model::vars(arena@[root as int]));
     }
-    out
+    marked(arena, roots, n)
 }
 
 // x occurs in one of the terms at roots[from..to].
@@ -217,36 +360,28 @@ fn range_flags(arena: &ETermArena, roots: &Vec<usize>, from: usize, to: usize, n
             ),
         ),
 {
-    let ghost vs = ckc_spec::model::vars_all(
-        crate::k2_engine::root_terms(arena.nodes@, roots@).subrange(from as int, to as int),
+    let ghost ts = crate::k2_engine::root_terms(arena.nodes@, roots@).subrange(
+        from as int,
+        to as int,
     );
-    let mut out: Vec<bool> = Vec::new();
-    let mut x = 0usize;
-    while x < n
+    let mut some: Vec<usize> = Vec::with_capacity(to - from);
+    let mut k = from;
+    while k < to
         invariant
-            crate::k2_term::arena_ok(arena),
-            crate::k2_engine::roots_valid(arena.nodes@, roots@),
-            from <= to <= roots@.len(),
-            vs == ckc_spec::model::vars_all(
-                crate::k2_engine::root_terms(arena.nodes@, roots@).subrange(from as int, to as int),
-            ),
-            forall|y: nat| #[trigger] vs.contains(y) ==> y < n,
-            x <= n,
-            out@.len() == x,
-            forall|y: int| 0 <= y < x ==> out@[y] == vs.contains(y as nat),
-        decreases n - x,
+            from <= k <= to <= roots@.len(),
+            some@ == roots@.subrange(from as int, k as int),
+        decreases to - k,
     {
-        out.push(occ_range(arena, x, roots, from, to));
-        x += 1;
+        some.push(roots[k]);
+        proof {
+            assert(some@ =~= roots@.subrange(from as int, k as int + 1));
+        }
+        k += 1;
     }
     proof {
-        assert forall|y: nat| #[trigger] vs.contains(y) <==> (y < out@.len() && out@[y as int]) by {
-            if vs.contains(y) {
-                assert(y < n);
-            }
-        }
+        assert(crate::k2_engine::root_terms(arena.nodes@, some@) =~= ts);
     }
-    out
+    marked(arena, some, n)
 }
 
 pub fn union_flags(

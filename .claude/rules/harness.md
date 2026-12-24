@@ -16,7 +16,7 @@ paths:
   - emission (fork + kernel `m6`): `s1_compiler`, `s2_compiler`, `nt1_surface`, `da2_acceptance`, `root_exact`, `bf_emission`, `dc_contract`, `imp_acceptance_dc`, `ws_unit`, `ws_controls`, `imp_acceptance_ws`, `pos_property`, `compiler_guards`, `sgw_acceptance`; kernel test `m6_order_tests`
   - certification (kernel `m6`, `m7`): `certify_one`, `c1_codec`, `s1_codec`, `s2_codec`, `cs1_acceptance`, `sup1_acceptance`, `dc_contract`, `rev_k` (variant ordinals)
   - vocabulary table: `c1_surface`, `q13_temporal_properties`, `cs1_surface`, `sup1_surface`
-  - verified statements (kernel `wf_*`, `model_cli.rs`, `model_producer.pl`): `wf_unit`, `wf_gate`, `wf_cli`, `imp_acceptance_model`, `imp_acceptance_ta` (the gate), `sb_oracle`; kernel test `wf_seam` (`cargo test -p ckc-kernel wf_seam`: ~8 min unoptimized)
+  - verified statements (kernel `wf_*`, `model_cli.rs`, `model_producer.pl`): `wf_unit`, `wf_gate`, `wf_cli`, `imp_acceptance_model`, `imp_acceptance_ta` (the gate), `sb_oracle`, `kcm_acceptance` (the opening's order); kernel tests `kcm_tests`, `wf_seam` (`cargo test -p ckc-kernel wf_seam`: ~8 min unoptimized)
   - whole corpus: `imp_characterization`, `consumer_recipe`, `bf_consumers`, `sgw_acceptance`, `check_mutants`, `wf_unit` `p4_cdc`
   - several guidelines together (`check/combination.rs`, `ckc obligations`; contract `cmb`): `combination` (its cases = `tests/combination/<case>/`, a new union failure = one more case + its `union.expect`)
   - schema identifier: `id2_unit`, `imp_acceptance_id2`, `kani_constants`

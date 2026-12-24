@@ -339,6 +339,293 @@ proof fn head_vars_through(c: DocClause, r: Map<nat, Term>, n: nat, x: nat)
     }
 }
 
+// --- safety (contract kcm D2) ---
+// b2 holds the new name of every variable of b below n.
+pub open spec fn named_in(r: Map<nat, Term>, n: nat, b: Set<nat>, b2: Set<nat>) -> bool {
+    forall|x: nat| x < n && #[trigger] b.contains(x) ==> b2.contains(r[x]->Var_0)
+}
+
+// Renamed terms carry new names of the terms' own variables alone.
+proof fn all_through(ts: Seq<Term>, r: Map<nat, Term>, n: nat, y: nat) -> (x: nat)
+    requires
+        renames(r, n),
+        forall|z: nat| #[trigger] vars_all(ts).contains(z) ==> z < n,
+        vars_all(apply_all(ts, r)).contains(y),
+    ensures
+        x < n,
+        vars_all(ts).contains(x),
+        r[x] == Term::Var(y),
+{
+    apply_all_index(ts, r);
+    let us = apply_all(ts, r);
+    crate::mc_safe::vars_all_any(us, y);
+    let q = choose|q: int| 0 <= q < us.len() && #[trigger] occurs(y, us[q]);
+    assert forall|z: nat| #[trigger] occurs(z, ts[q]) implies z < n by {
+        crate::mc_safe::vars_all_any(ts, z);
+        assert(vars_all(ts).contains(z));
+    }
+    occurs_through(ts[q], r, n, y);
+    let x = choose|x: nat| #[trigger] occurs(x, ts[q]) && r[x] == Term::Var(y);
+    crate::mc_safe::vars_all_any(ts, x);
+    x
+}
+
+// ts within b → their new names within b2; and what ts add to b is added to b2.
+proof fn all_named(ts: Seq<Term>, r: Map<nat, Term>, n: nat, b: Set<nat>, b2: Set<nat>)
+    requires
+        renames(r, n),
+        forall|z: nat| #[trigger] vars_all(ts).contains(z) ==> z < n,
+        named_in(r, n, b, b2),
+    ensures
+        vars_all(ts).subset_of(b) ==> vars_all(apply_all(ts, r)).subset_of(b2),
+        named_in(r, n, b.union(vars_all(ts)), b2.union(vars_all(apply_all(ts, r)))),
+{
+    if vars_all(ts).subset_of(b) {
+        assert forall|y: nat| #[trigger] vars_all(apply_all(ts, r)).contains(y) implies b2.contains(
+            y,
+        ) by {
+            let x = all_through(ts, r, n, y);
+            assert(b.contains(x));
+        }
+    }
+    let it = BodyItem::Naf(ts);
+    assert(rename_item(it, r) == BodyItem::Naf(apply_all(ts, r)));
+    assert forall|x: nat| x < n && #[trigger] b.union(vars_all(ts)).contains(x) implies b2.union(
+        vars_all(apply_all(ts, r)),
+    ).contains(r[x]->Var_0) by {
+        if !b.contains(x) {
+            assert(item_vars(it) == vars_all(ts));
+            item_vars_through(it, r, n, x);
+        }
+    }
+}
+
+// One literal: its inputs stay bound, its bindings follow.
+proof fn lit_through(l: Term, r: Map<nat, Term>, n: nat, b: Set<nat>, b2: Set<nat>)
+    requires
+        renames(r, n),
+        forall|z: nat| #[trigger] vars(l).contains(z) ==> z < n,
+        named_in(r, n, b, b2),
+        lit_safe(l, b),
+    ensures
+        lit_safe(apply(l, r), b2),
+        named_in(r, n, b.union(binds(l)), b2.union(binds(apply(l, r)))),
+{
+    let one = seq![l];
+    assert(apply_all(one, r) =~= seq![apply(l, r)]) by {
+        apply_all_index(one, r);
+    }
+    assert forall|t: Term, z: nat| #[trigger]
+        vars_all(seq![t]).contains(z) == vars(t).contains(z) by {
+        crate::mc_safe::vars_all_any(seq![t], z);
+        crate::mc_safe::vars_occurs(t, z);
+        assert(seq![t][0] == t);
+    }
+    assert(vars_all(one) =~= vars(l));
+    assert(vars_all(seq![apply(l, r)]) =~= vars(apply(l, r)));
+    if !builtin(l) {
+        match l {
+            Term::Comp(_, _) => {
+                crate::mc_subst::builtin_apply_iff(l, r);
+            },
+            Term::Var(k) => {
+                assert(occurs(k, l));
+                crate::mc_safe::vars_occurs(l, k);
+                assert(r.contains_key(k));
+            },
+            _ => {},
+        }
+        all_named(one, r, n, b, b2);
+    } else {
+        let args = l->Comp_1;
+        crate::mc_subst::builtin_apply_iff(l, r);
+        apply_all_index(args, r);
+        let (i, o) = (builtin_inputs(l), builtin_outputs(l));
+        apply_all_index(i, r);
+        apply_all_index(o, r);
+        assert(builtin_inputs(apply(l, r)) =~= apply_all(i, r));
+        assert(builtin_outputs(apply(l, r)) =~= apply_all(o, r));
+        assert forall|z: nat| #[trigger] vars_all(i).contains(z) implies z < n by {
+            crate::mc_safe::vars_all_any(i, z);
+            crate::mc_safe::vars_all_any(args, z);
+            let q = choose|q: int| 0 <= q < i.len() && #[trigger] occurs(z, i[q]);
+            assert(occurs(z, args[q]));
+            crate::mc_safe::vars_comp(l, z);
+        }
+        assert forall|z: nat| #[trigger] vars_all(o).contains(z) implies z < n by {
+            crate::mc_safe::vars_all_any(o, z);
+            crate::mc_safe::vars_all_any(args, z);
+            let q = choose|q: int| 0 <= q < o.len() && #[trigger] occurs(z, o[q]);
+            assert(occurs(z, args[q + 4]));
+            crate::mc_safe::vars_comp(l, z);
+        }
+        all_named(i, r, n, b, b2);
+        all_named(o, r, n, b, b2);
+    }
+}
+
+proof fn conj_through(gs: Seq<Term>, r: Map<nat, Term>, n: nat, b: Set<nat>, b2: Set<nat>)
+    requires
+        renames(r, n),
+        forall|z: nat| #[trigger] vars_all(gs).contains(z) ==> z < n,
+        named_in(r, n, b, b2),
+        conj_safe(gs, b),
+    ensures
+        conj_safe(apply_all(gs, r), b2),
+    decreases gs.len(),
+{
+    apply_all_index(gs, r);
+    if gs.len() > 0 {
+        let rest = gs.drop_first();
+        assert forall|z: nat| #[trigger] vars(gs[0]).contains(z) implies z < n by {
+            crate::mc_safe::vars_occurs(gs[0], z);
+            crate::mc_safe::vars_all_any(gs, z);
+            assert(vars_all(gs).contains(z));
+        }
+        assert forall|z: nat| #[trigger] vars_all(rest).contains(z) implies z < n by {
+            assert(rest =~= gs.subrange(1, gs.len() as int));
+            crate::mc_safe::vars_all_sub(gs, 1, gs.len() as int, z);
+        }
+        lit_through(gs[0], r, n, b, b2);
+        conj_through(rest, r, n, b.union(binds(gs[0])), b2.union(binds(apply(gs[0], r))));
+        apply_all_index(rest, r);
+        assert(apply_all(gs, r).drop_first() =~= apply_all(rest, r));
+    }
+}
+
+proof fn items_through(c: DocClause, r: Map<nat, Term>, n: nat, j: nat, b: Set<nat>, b2: Set<nat>)
+    requires
+        renames(r, n),
+        clause_below(c, n),
+        named_in(r, n, b, b2),
+        items_safe(c, j, b),
+    ensures
+        items_safe(rename_clause(c, r), j, b2),
+    decreases c.body.len() - j,
+{
+    let d = rename_clause(c, r);
+    if j < c.body.len() {
+        let it = c.body[j as int];
+        assert(d.body[j as int] == rename_item(it, r));
+        assert forall|z: nat| #[trigger] item_vars(it).contains(z) implies z < n by {}
+        match it {
+            BodyItem::Pos(l) => {
+                assert forall|z: nat| #[trigger] vars(l).contains(z) implies z < n by {
+                    assert(item_vars(it).contains(z));
+                }
+                lit_through(l, r, n, b, b2);
+                items_through(c, r, n, j + 1, b.union(binds(l)), b2.union(binds(apply(l, r))));
+            },
+            BodyItem::Naf(gs) => {
+                assert forall|z: nat| #[trigger] vars_all(gs).contains(z) implies z < n by {
+                    assert(item_vars(it).contains(z));
+                }
+                assert forall|y: nat| #[trigger]
+                    vars_all(apply_all(gs, r)).contains(y) && outside(
+                        d,
+                        j as int,
+                        y,
+                    ) implies b2.contains(y) by {
+                    let x = all_through(gs, r, n, y);
+                    outside_through(c, r, n, j as int, x);
+                    assert(b.contains(x));
+                }
+                conj_through(gs, r, n, b, b2);
+                items_through(c, r, n, j + 1, b, b2);
+            },
+        }
+    }
+}
+
+proof fn binders_through(items: Seq<BodyItem>, r: Map<nat, Term>, n: nat, x: nat)
+    requires
+        renames(r, n),
+        x < n,
+        forall|j: int, z: nat|
+            0 <= j < items.len() && #[trigger] item_vars(items[j]).contains(z) ==> z < n,
+        binders(items).contains(x),
+    ensures
+        binders(items.map_values(|it: BodyItem| rename_item(it, r))).contains(r[x]->Var_0),
+    decreases items.len(),
+{
+    let ren = items.map_values(|it: BodyItem| rename_item(it, r));
+    let rest = items.drop_first();
+    assert(ren.drop_first() =~= rest.map_values(|it: BodyItem| rename_item(it, r)));
+    assert(ren[0] == rename_item(items[0], r));
+    if item_binds(items[0]).contains(x) {
+        let l = items[0]->Pos_0;
+        assert forall|z: nat| #[trigger] vars(l).contains(z) implies z < n by {
+            assert(item_vars(items[0]).contains(z));
+        }
+        binds_through(l, r, n, x);
+    } else {
+        assert forall|j: int, z: nat|
+            0 <= j < rest.len() && #[trigger] item_vars(rest[j]).contains(z) implies z < n by {
+            assert(rest[j] == items[j + 1]);
+        }
+        binders_through(rest, r, n, x);
+    }
+}
+
+proof fn binds_through(l: Term, r: Map<nat, Term>, n: nat, x: nat)
+    requires
+        renames(r, n),
+        x < n,
+        forall|z: nat| #[trigger] vars(l).contains(z) ==> z < n,
+        binds(l).contains(x),
+    ensures
+        binds(apply(l, r)).contains(r[x]->Var_0),
+{
+    let none = Set::<nat>::empty();
+    if builtin(l) {
+        let args = l->Comp_1;
+        let o = builtin_outputs(l);
+        crate::mc_subst::builtin_apply_iff(l, r);
+        apply_all_index(args, r);
+        apply_all_index(o, r);
+        assert(builtin_outputs(apply(l, r)) =~= apply_all(o, r));
+        assert forall|z: nat| #[trigger] vars_all(o).contains(z) implies z < n by {
+            crate::mc_safe::vars_all_any(o, z);
+            crate::mc_safe::vars_all_any(args, z);
+            let q = choose|q: int| 0 <= q < o.len() && #[trigger] occurs(z, o[q]);
+            assert(occurs(z, args[q + 4]));
+            crate::mc_safe::vars_comp(l, z);
+        }
+        assert(named_in(r, n, none, none));
+        all_named(o, r, n, none, none);
+        assert(none.union(vars_all(o)).contains(x));
+    } else {
+        assert(named_in(r, n, none, none));
+        lit_through(l, r, n, none, none);
+        assert(none.union(binds(l)).contains(x));
+    }
+}
+
+// Safety survives the renaming.
+pub proof fn safe_through(c: DocClause, r: Map<nat, Term>, n: nat)
+    requires
+        renames(r, n),
+        clause_below(c, n),
+        safe_clause(c),
+    ensures
+        safe_clause(rename_clause(c, r)),
+{
+    let d = rename_clause(c, r);
+    let none = Set::<nat>::empty();
+    assert(named_in(r, n, none, none));
+    items_through(c, r, n, 0, none, none);
+    assert forall|y: nat| #[trigger] vars(d.head).contains(y) implies binders(d.body).contains(
+        y,
+    ) by {
+        crate::mc_safe::vars_occurs(d.head, y);
+        occurs_through(c.head, r, n, y);
+        let x = choose|x: nat| #[trigger] occurs(x, c.head) && r[x] == Term::Var(y);
+        crate::mc_safe::vars_occurs(c.head, x);
+        assert(binders(c.body).contains(x));
+        binders_through(c.body, r, n, x);
+    }
+}
+
 pub proof fn nonlocal_through(c: DocClause, r: Map<nat, Term>, n: nat, x: nat)
     requires
         renames(r, n),

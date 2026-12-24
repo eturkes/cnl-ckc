@@ -9,8 +9,9 @@ command's median of 3 at 2n must stay <= 2.5 x the median at n. Questions: one a
 answers, a flat proof of n / 256 conjuncts.
 corpus: renamed copies of the CDC guideline (documents + the payloads of `ckc obligations`), every
 content word renamed a copy; the first copy's six questions must give the bytes that copy gives alone,
-each command <= 1.5 x copies x its time over one copy. <work> = a new directory. rc 1 = a bound or a
-byte missed.
+each command <= 1.5 x copies x its time over one copy. `model-check` (contract kcm P4) reads the list
+`ckc v1 model` prints (SWI-Prolog 10.0.2 on PATH), up to 10 copies: a producer's memory bounds it. <work> = a new
+directory. rc 1 = a bound or a byte missed.
 """
 import os
 import pathlib
@@ -170,6 +171,12 @@ def corpus(root, ckc, obligations, work, copies):
         times = [timed(ckc, [mode, work / m], work / f"{m}.{mode}", 1) for m in ("one", "all")]
         judge(mode, *times, bound)
         print("    " + (work / f"all.{mode}").read_text().strip())
+    if copies <= 10:
+        for m in ("one", "all"):
+            print(f"    model {m}: {run(ckc, ['model', work / m], work / f'{m}.list')}")
+        times = [timed(ckc, ["model-check", work / m, work / f"{m}.list"], work / f"{m}.model-check") for m in ("one", "all")]
+        judge("model-check", *times, bound)
+        print("    " + (work / "all.model-check").read_text().strip())
     for q in sorted(p.name for p in (guideline / "queries/pl").glob("*.pl")):
         for mode in ("answer", "trace", "trace-check"):
             times = []
