@@ -11,3 +11,5 @@ mod model;
 mod reader;
 #[path = "../../../tests/sgw/support.rs"]
 mod support;
+#[path = "support/swi_load.rs"]
+mod swi_load;

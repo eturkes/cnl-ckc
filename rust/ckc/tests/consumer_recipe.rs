@@ -8,6 +8,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[path = "support/swi_load.rs"]
+mod swi_load;
+use swi_load::{consult_goal, quote};
+
 const HEADING: &str = "### Loading a whole knowledge base\n";
 const DOSE: &str = "tests/queries/green/dose-arithmetic/tree/guidelines/fx";
 
@@ -139,16 +143,6 @@ fn share(out: &str, id: &str) -> [usize; 4] {
     row.try_into().unwrap()
 }
 
-fn quote(p: &Path) -> String {
-    format!(
-        "'{}'",
-        p.to_str()
-            .unwrap()
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'")
-    )
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Plain,
@@ -176,7 +170,6 @@ fn load(s: &Scratch, mode: Mode, documents: &[PathBuf], extra: &[PathBuf]) -> Ve
 
 // One SWI-Prolog process under a UTF-8 locale (LC_ALL=C adds source-load warnings).
 fn run(s: &Scratch, files: &[PathBuf], goal: &str) -> std::process::Output {
-    let files = files.iter().map(|p| quote(p)).collect::<Vec<_>>().join(",");
     Command::new("timeout")
         .args([
             "--kill-after=5",
@@ -189,7 +182,7 @@ fn run(s: &Scratch, files: &[PathBuf], goal: &str) -> std::process::Output {
             "none",
             "-g",
         ])
-        .arg(format!("consult([{files}]), {goal}"))
+        .arg(consult_goal(&s.0, files, goal))
         .args(["-t", "halt"])
         .current_dir(&s.0)
         .env("LANG", "C.UTF-8")
@@ -241,6 +234,27 @@ fn warning_lines_fail_the_load_gate() {
         "the planted ERROR-only gate no longer passes the warning: {stderr}"
     );
     assert!(quiet(&run(&s, &files[..1], "true")).is_ok(), "schema alone");
+}
+
+// Three corpora in one load. Its file list no longer fits one exec argument (E2BIG, os error 7).
+#[test]
+fn a_tripled_corpus_loads() {
+    let s = Scratch::new("tripled");
+    let mut files = load(&s, Mode::Plain, &corpus(), &[]);
+    for copy in ["second", "third"] {
+        let dir = s.0.join(copy);
+        fs::create_dir(&dir).unwrap();
+        for document in corpus() {
+            let to = dir.join(document.file_name().unwrap());
+            fs::copy(document, &to).unwrap();
+            files.push(to);
+        }
+    }
+    let list: Vec<String> = files.iter().map(|p| quote(p)).collect();
+    let spawned = Command::new("true").arg(list.join(",")).status();
+    let refused = spawned.err().and_then(|e| e.raw_os_error());
+    assert_eq!(refused, Some(7), "the list fits one argument");
+    swipl(&s, &files, "true");
 }
 
 // `enum <goal> <count> undefined <n> <hash>` rows by goal.

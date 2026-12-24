@@ -1,19 +1,13 @@
 use super::model::*;
 use super::support::*;
+use super::swi_load::consult_goal;
 use ckc_kernel::contract;
 use std::fs;
 use std::path::PathBuf;
 
 fn load(s: &Scratch, files: &[PathBuf]) -> Run {
-    let names = files
-        .iter()
-        .map(|p| quoted(p.to_str().unwrap()))
-        .collect::<Vec<_>>()
-        .join(",");
-    swi(
-        &s.0,
-        &format!("consult([{names}]),writeln(loaded({})),halt.", files.len()),
-    )
+    let goal = format!("writeln(loaded({})),halt", files.len());
+    swi(&s.0, &consult_goal(&s.0, files, &goal))
 }
 
 #[test]

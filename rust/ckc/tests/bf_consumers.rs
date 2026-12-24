@@ -1,7 +1,11 @@
 // Contract bf B6: committed corpus + dose world, without tabling.
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+
+#[path = "support/swi_load.rs"]
+mod swi_load;
+use swi_load::{consult_goal, quote};
 
 const DOSE: &str = "tests/queries/green/dose-arithmetic/tree/guidelines/fx";
 
@@ -33,15 +37,6 @@ impl Drop for Scratch {
         fs::remove_dir_all(&self.0).unwrap();
     }
 }
-fn quote(path: &Path) -> String {
-    format!(
-        "'{}'",
-        path.to_str()
-            .unwrap()
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'")
-    )
-}
 fn corpus() -> Vec<PathBuf> {
     let mut docs = Vec::new();
     for guideline in fs::read_dir(root().join("guidelines")).unwrap() {
@@ -67,7 +62,6 @@ fn swi(scratch: &Scratch, goal: &str, seconds: &str) -> Output {
     );
     let mut files = vec![driver, root().join("guidelines/schema.pl")];
     files.extend(corpus());
-    let files = files.iter().map(|p| quote(p)).collect::<Vec<_>>().join(",");
     Command::new("timeout")
         .args([
             "--kill-after=2",
@@ -80,7 +74,7 @@ fn swi(scratch: &Scratch, goal: &str, seconds: &str) -> Output {
             "none",
             "-g",
         ])
-        .arg(format!("consult([{files}]),{goal}"))
+        .arg(consult_goal(&scratch.0, &files, goal))
         .args(["-t", "halt"])
         .current_dir(&scratch.0)
         .stdin(Stdio::null())
