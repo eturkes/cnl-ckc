@@ -223,6 +223,91 @@ fn serve_once_patient_isolation() {
         ],
     );
 }
+// An atom past ASCII keeps the canonical spelling (contract m5u2 R22: quoted, each such character raw),
+// whichever text brings it: the knowledge base, a patient's document, the question alone.
+#[test]
+fn atoms_past_ascii() {
+    let names = [
+        "'\u{a0}'",
+        "'\u{ad}'",
+        "'é'",
+        "'é\\'\\\\\\t\\u007F z'",
+        "'\u{2028}'",
+        "'法'",
+        "'📚'",
+    ];
+    let facts = names.map(|n| format!("guideline_event(actual,{n},see)"));
+    let facts = facts.each_ref().map(String::as_str);
+    let bob = doc("b", &["guideline_event(actual,b,see)"]);
+    let rule = "guideline_property(actual,X,seen,pos) :- guideline_event(actual,X,see)";
+    let events = facts.map(|f| format!("{f}.\n")).concat();
+    let seen = names.map(|n| format!("guideline_property(actual,{n},seen,pos).\n"));
+    let list = [VERSION, &events, &record("k"), &record("w"), &seen.concat()].concat();
+    let rows = names.map(|n| format!("sol([{n}])")).join(",");
+
+    let s = root(&[rule]);
+    s.put("wide", doc("w", &facts));
+    s.put("bob", &bob);
+    let steps = [
+        Request {
+            patients: &["wide"],
+            q: None,
+            want: Some(list.into_bytes()),
+        },
+        ask(&["bob"], SEEN, WH, "solutions([sol([b])])"),
+        ask(&["wide"], SEEN, WH, &format!("solutions([{rows}])")),
+        ask(&["bob"], facts[2], "[]", "no(finite_failure)"),
+        ask(&["wide"], facts[5], "[]", "yes"),
+    ];
+    sequence(&s, &steps);
+
+    let s = root(&[&facts[..], &[rule]].concat());
+    s.put("bob", &bob);
+    let both = format!("solutions([sol([b]),{rows}])");
+    sequence(&s, &[ask(&["bob"], SEEN, WH, &both)]);
+}
+// The command's verdict = the kernel's own spelling + order, over atoms of mixed characters.
+#[test]
+fn atoms_of_any_characters() {
+    let pool =
+        "aZ_9 '\\,\u{7}\n\u{1b}\u{7f}\u{a0}\u{ad}éß\u{301}\u{200b}\u{2028}\u{feff}法📚\u{10ffff}";
+    let pool: Vec<char> = pool.chars().collect();
+    let atom = proptest::collection::vec(proptest::sample::select(pool), 0..6);
+    let atoms = proptest::collection::vec(atom, 60..61);
+    harness::check(4, atoms, |atoms| {
+        let quote = |cs: &Vec<char>| -> String {
+            let inside = cs.iter().map(|c| match c {
+                '\'' | '\\' => format!("\\{c}"),
+                '\u{7}' => "\\a".into(),
+                '\n' => "\\n".into(),
+                '\u{1b}' | '\u{7f}' => format!("\\u{:04X}", *c as u32),
+                c => c.to_string(),
+            });
+            let text: String = inside.collect();
+            // A name, or an atom of symbol characters.
+            let plain = cs.first().is_some_and(char::is_ascii_lowercase)
+                && cs.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_');
+            if !cs.is_empty() && cs.iter().all(|c| *c == '\\') {
+                cs.iter().collect()
+            } else if plain {
+                text
+            } else {
+                format!("'{text}'")
+            }
+        };
+        let facts: std::collections::BTreeSet<String> = atoms
+            .iter()
+            .map(|a| format!("guideline_event(actual,{},see)", quote(a)))
+            .collect();
+        let facts: Vec<&str> = facts.iter().map(String::as_str).collect();
+        let s = Case::new(&[doc("k", &facts)]);
+        let row = s.run(&mut s.command(MODEL));
+        assert_eq!((row.0, row.2.as_str()), (0, ""));
+        let lines = row.1.iter().filter(|b| **b == b'\n').count();
+        assert_eq!(lines, facts.len() + 2);
+        Ok(())
+    });
+}
 #[test]
 fn failed_request_then_recovery() {
     // Direct D11 surface only: an admitted CLI never starts SWI on this loop.

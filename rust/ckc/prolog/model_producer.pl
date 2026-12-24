@@ -11,7 +11,7 @@
 :- use_module(library(apply)).
 :- use_module(library(lists)).
 :- use_module(library(readutil)).
-:- dynamic mine/1, guard/1, negations/1.
+:- dynamic mine/1, guard/1, negations/1, wide/1.
 
 schema(guideline_schema_version, 1).
 schema(guideline_document, 4).
@@ -111,7 +111,16 @@ load_lines(S) :-
     ).
 
 load_document(Path, Owner) :-
-    setup_call_cleanup(open(Path, read, S, [encoding(utf8)]), load_clauses(S, Owner), close(S)).
+    setup_call_cleanup(open(Path, read, S, [encoding(utf8)]),
+                       ( load_clauses(S, Owner), measure(S, Path, Owner) ),
+                       close(S)).
+
+% A text with a character past ASCII, read to its end, has more bytes than characters. Its atoms
+% need `spell`, which costs a call for each term of the output, so an ASCII composition does without.
+measure(S, Path, Owner) :-
+    character_count(S, Characters),
+    size_file(Path, Bytes),
+    ( Characters < Bytes -> assertz(wide(Owner)) ; true ).
 
 load_clauses(S, Owner) :-
     repeat,
@@ -229,6 +238,7 @@ reply(Out, Ask, Docs, Reply) :-
 
 forget :-
     forall(retract(mine(Ref)), erase(Ref)),
+    retractall(wide(request)),
     abolish_all_tables.
 
 report(ckc_model_undefined, undefined).
@@ -258,7 +268,9 @@ holds(G) :-
 question(Query, Sha, Out) :-
     setup_call_cleanup(open(Query, read, S, [encoding(utf8)]),
                        ( read_term(S, '$guideline_query'(_, Id, _, _, _), []),
-                         read_term(S, '$guideline_query_projection'(goal(B), answers(As)), []) ),
+                         read_term(S, '$guideline_query_projection'(goal(B), answers(As)), []),
+                         read_string(S, _, _),
+                         measure(S, Query, request) ),
                        close(S)),
     answer_variables(As, Vs),
     conjuncts(B, Gs, []),
@@ -293,6 +305,27 @@ with_output(S, Goal) :-
     setup_call_cleanup(set_output(S), Goal, set_output(Old)).
 
 write_line(T) :-
-    write_term(T, [quoted(true), ignore_ops(true), numbervars(true), character_escapes(true)]),
+    ( wide(_) -> Spell = [portray_goal(ckc_model:spell)] ; Spell = [] ),
+    write_term(T, [quoted(true), ignore_ops(true), numbervars(true), character_escapes(true)|Spell]),
     write('.'),
     nl.
+
+% The canonical text quotes an atom with a character past ASCII + keeps that character raw, where
+% SWI-Prolog's writer omits the quotes or prints an escape. The other characters: its own escapes.
+spell(Atom, _) :-
+    atom(Atom),
+    atom_codes(Atom, Codes),
+    member(C, Codes),
+    C >= 0x80,
+    !,
+    put_char(''''),
+    forall(member(Code, Codes), spell_code(Code)),
+    put_char('''').
+
+spell_code(0'\\) :- !, write('\\\\').
+spell_code(0'\') :- !, write('\\''').
+spell_code(C) :-
+    nth0(I, [7, 8, 9, 10, 11, 12, 13], C), !,
+    nth0(I, [a, b, t, n, v, f, r], E), write('\\'), write(E).
+spell_code(C) :- ( C < 0x20 ; C =:= 0x7F ), !, format('\\u~|~`0t~16R~4+', [C]).
+spell_code(C) :- put_code(C).
