@@ -1,24 +1,24 @@
 use super::common::*;
 use super::inventories::Guideline;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 // Formula cycle scan (contracts da2 D9 + da3; corpus.md Dose arithmetic): plain leftmost search
 // runs a formula rule's body in written order, and a condition goal whose key (argument 2) is
 // still unbound enumerates every clause head it unifies with. When that search can reach a
 // clause of the rule's own sentence — a shared verb + noun, a fresh-entity rule whose body
 // reads back into the rule, an entity-less time-quantity cardinality — a standard engine
 // searches without end and the native engine spends its bound on each failing branch. The
-// scan walks each formula body as the prototype did: bound = the variables of the goals before
-// the open one; a reached clause of another sentence walks its own body (depth ≤ 7; a repeated
-// clause is allowed, so the search finds every path the bounded walk can). Text-level over
-// canonical v1 lines.
-const DEPTH: usize = 7;
+// scan searches the reached clauses breadth-first from each formula body: bound = the variables of
+// the goals before the open one; a reached clause of another sentence opens its own body. What lies
+// below a clause depends on its head as the goal left it alone, so each such state is opened once:
+// the search ends without a depth bound and names a shortest path. Text-level over canonical v1
+// lines.
 const BUILTINS: [&str; 3] = [
     "guideline_product",
     "guideline_quotient",
     "guideline_satisfies",
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum T {
     V(usize),
     A(String),
@@ -30,41 +30,55 @@ enum Goal {
     Naf,
 }
 struct Clause {
-    doc: String,
+    doc: usize,
     line: usize,
     own: Option<(String, String)>,
     head: T,
     body: Vec<Goal>,
     vars: usize,
 }
+// One compiled document: its path as reported, its id, its text.
+pub(super) struct Source {
+    pub path: String,
+    pub doc: String,
+    pub text: String,
+}
 
 pub(super) fn check(g: &Guideline) -> Result {
+    let sources = g.docids.iter().map(|id| {
+        Ok(Source {
+            path: format!("guidelines/{}/pl/{id}.pl", name(&g.path)),
+            doc: id.clone(),
+            text: corpus_text(&g.pl(id), "formula-cycle")?,
+        })
+    });
+    let formulas = scan(&sources.collect::<Result<Vec<_>>>()?)?;
+    println!(
+        "ckc: formula-cycles ok {} {formulas} formula clauses",
+        name(&g.path)
+    );
+    Ok(())
+}
+
+// The number of formula clauses in a composition none of whose formula conditions reaches its own
+// sentence.
+pub(super) fn scan(sources: &[Source]) -> Result<usize> {
     let mut clauses = Vec::new();
-    for id in &g.docids {
-        let src = corpus_text(&g.pl(id), "formula-cycle")?;
-        for (n, line) in src.split('\n').enumerate() {
+    for (doc, src) in sources.iter().enumerate() {
+        for (n, line) in src.text.split('\n').enumerate() {
             if line.is_empty() || line.starts_with('%') || line.starts_with(":-") {
                 continue;
             }
             // A line the reader cannot parse is the canonical-form checks' to report.
             let Some(c) = clause(line) else { continue };
             clauses.push(Clause {
-                doc: id.clone(),
+                doc,
                 line: n + 1,
                 ..c
             });
         }
     }
-    let mut index: Index = BTreeMap::new();
-    for (i, c) in clauses.iter().enumerate() {
-        if let T::C(f, a) = &c.head {
-            index.entry((f.clone(), a.len())).or_default().push((
-                konst(a.first()),
-                konst(a.get(2)),
-                i,
-            ));
-        }
-    }
+    let mut search = Search::new(&clauses);
     let mut formulas = 0;
     for (i, c) in clauses.iter().enumerate() {
         let formula = c.body.iter().any(|g| {
@@ -75,6 +89,7 @@ pub(super) fn check(g: &Guideline) -> Result {
             continue;
         }
         formulas += 1;
+        let path = &sources[c.doc].path;
         // corpus.md Dose arithmetic: a formula stays out of any rule with a time condition (its
         // converted time quantity counts before its event in written order); kept as a red case.
         if c.body
@@ -84,48 +99,30 @@ pub(super) fn check(g: &Guideline) -> Result {
             return Err(violation(
                 "formula-cycle",
                 format!(
-                    "guidelines/{}/pl/{}.pl:{}: a formula condition holds a time quantity",
-                    name(&g.path),
-                    c.doc,
+                    "{path}:{}: a formula condition holds a time quantity",
                     c.line
                 ),
             ));
         }
-        let mut s = Search {
-            clauses: &clauses,
-            index: &index,
-            store: vec![None; c.vars],
-            trail: vec![],
-            failed: HashSet::new(),
-        };
-        let body: Vec<T> = goals(&c.body);
-        if let Some(path) = s.walk(&body, &[], c.own.as_ref(), &mut vec![i]) {
-            let at = clauses[path[path.len() - 1]].line;
+        let Some(own) = &c.own else { continue };
+        if let Some(steps) = search.cycle(i, own) {
+            let at = clauses[steps[steps.len() - 1]].line;
+            let mut steps: Vec<String> = steps
+                .iter()
+                .map(|k| format!("{}:{}", sources[clauses[*k].doc].doc, clauses[*k].line))
+                .collect();
+            steps.dedup();
             return Err(violation(
                 "formula-cycle",
                 format!(
-                    "guidelines/{}/pl/{}.pl:{}: a formula condition reaches its own sentence (:{at}) through {}",
-                    name(&g.path),
-                    c.doc,
+                    "{path}:{}: a formula condition reaches its own sentence (:{at}) through {}",
                     c.line,
-                    {
-                        let mut steps: Vec<String> = path
-                            .iter()
-                            .skip(1)
-                            .map(|k| format!("{}:{}", clauses[*k].doc, clauses[*k].line))
-                            .collect();
-                        steps.dedup();
-                        steps.join(" → ")
-                    }
+                    steps.join(" → ")
                 ),
             ));
         }
     }
-    println!(
-        "ckc: formula-cycles ok {} {formulas} formula clauses",
-        name(&g.path)
-    );
-    Ok(())
+    Ok(formulas)
 }
 
 // Heads per predicate + arity, each with its argument 1 + 3 when an atom or number.
@@ -137,57 +134,202 @@ fn konst(t: Option<&T>) -> Option<T> {
         _ => None,
     }
 }
-
-fn goals(body: &[Goal]) -> Vec<T> {
-    body.iter()
-        .map(|g| match g {
-            Goal::Plain(t) => t.clone(),
-            Goal::Naf => T::A("\\+".into()),
-        })
-        .collect()
+fn depth(t: &T) -> usize {
+    match t {
+        T::C(_, a) => 1 + a.iter().map(depth).max().unwrap_or(0),
+        _ => 0,
+    }
 }
 
+// A clause as a goal reached it: its head after unification, variables numbered by first
+// occurrence, each marked when a goal before had bound it.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct State {
+    clause: usize,
+    head: T,
+    bound: Vec<bool>,
+}
 struct Search<'a> {
     clauses: &'a [Clause],
-    index: &'a Index,
-    store: Vec<Option<T>>,
-    trail: Vec<usize>,
-    // Failed entries: (clause, its head after unification with variables numbered by first
-    // occurrence + marked when bound by the caller, remaining depth). The walk below an entry
-    // depends on exactly that state, so a recorded failure prunes an identical later entry.
-    failed: HashSet<(usize, String, usize)>,
+    index: Index,
+    // The deepest term of the text: a state's subterm nested deeper is widened to a bound variable,
+    // which only adds paths and keeps the states finite.
+    deepest: usize,
+    // Every state met so far under its number, + the states its body opens once computed.
+    numbers: HashMap<State, usize>,
+    states: Vec<(State, Option<Vec<usize>>)>,
 }
-impl Search<'_> {
-    fn canon(&self, t: &T, bound: &[usize], names: &mut Vec<usize>, out: &mut String) {
+impl<'a> Search<'a> {
+    fn new(clauses: &'a [Clause]) -> Self {
+        let mut index: Index = BTreeMap::new();
+        for (i, c) in clauses.iter().enumerate() {
+            if let T::C(f, a) = &c.head {
+                index.entry((f.clone(), a.len())).or_default().push((
+                    konst(a.first()),
+                    konst(a.get(2)),
+                    i,
+                ));
+            }
+        }
+        let terms = clauses.iter().flat_map(|c| {
+            let body = c.body.iter().filter_map(|g| match g {
+                Goal::Plain(t) => Some(t),
+                Goal::Naf => None,
+            });
+            body.chain([&c.head])
+        });
+        Search {
+            clauses,
+            index,
+            deepest: terms.map(depth).max().unwrap_or(0),
+            numbers: HashMap::new(),
+            states: vec![],
+        }
+    }
+    fn number(&mut self, s: State) -> usize {
+        let states = &mut self.states;
+        *self.numbers.entry(s).or_insert_with_key(|s| {
+            states.push((s.clone(), None));
+            states.len() - 1
+        })
+    }
+    // A shortest chain of reached clauses from clause `i`'s body to one of the sentence `own`.
+    fn cycle(&mut self, i: usize, own: &(String, String)) -> Option<Vec<usize>> {
+        let clauses = self.clauses;
+        let mut open = Store::new(clauses[i].vars);
+        let root = open.state(i, &clauses[i].head, &[], self.deepest);
+        let root = self.number(root);
+        let mut from = HashMap::from([(root, root)]);
+        let mut queue = VecDeque::from([root]);
+        while let Some(at) = queue.pop_front() {
+            if self.states[at].1.is_none() {
+                let next = self.open(&self.states[at].0);
+                let next = next.into_iter().map(|s| self.number(s)).collect();
+                self.states[at].1 = Some(next);
+            }
+            for &to in self.states[at].1.iter().flatten() {
+                let k = self.states[to].0.clause;
+                if clauses[k].own.as_ref() == Some(own) {
+                    let mut path = vec![k];
+                    let mut at = at;
+                    while at != root {
+                        path.push(self.states[at].0.clause);
+                        at = from[&at];
+                    }
+                    path.reverse();
+                    return Some(path);
+                }
+                if !clauses[k].body.is_empty() && !from.contains_key(&to) {
+                    from.insert(to, at);
+                    queue.push_back(to);
+                }
+            }
+        }
+        None
+    }
+    // The clauses that a state's body goals reach, in body + clause order.
+    fn open(&self, s: &State) -> Vec<State> {
+        let c = &self.clauses[s.clause];
+        let mut store = Store::new(c.vars + s.bound.len());
+        store.unify(&c.head, &shift(&s.head, c.vars));
+        let marked = s.bound.iter().enumerate().filter(|(_, b)| **b);
+        let mut bound: Vec<usize> = marked.map(|(v, _)| c.vars + v).collect();
+        let mut out = vec![];
+        for g in &c.body {
+            let Goal::Plain(g) = g else { continue };
+            let g = store.deref(g);
+            let T::C(f, args) = &g else { continue };
+            if !BUILTINS.contains(&f.as_str())
+                && let Some(T::V(k)) = args.get(1).map(|k| store.deref(k))
+                && !bound.contains(&k)
+            {
+                self.reach(&g, &mut store, &bound, &mut out);
+            }
+            store.vars(&g, &mut bound);
+        }
+        out
+    }
+    fn reach(&self, g: &T, store: &mut Store, bound: &[usize], out: &mut Vec<State>) {
+        let T::C(f, a) = g else { return };
+        // Same predicate; a head whose argument 1 or 3 is a constant that clashes with the
+        // goal's constant there cannot unify, so it is skipped before the unifier runs.
+        let (g1, g3) = (
+            konst(a.first().map(|x| store.deref(x)).as_ref()),
+            konst(a.get(2).map(|x| store.deref(x)).as_ref()),
+        );
+        let fits =
+            |want: &Option<T>, have: &Option<T>| want.is_none() || have.is_none() || want == have;
+        for (h1, h3, k) in self.index.get(&(f.clone(), a.len())).into_iter().flatten() {
+            if !fits(&g1, h1) || !fits(&g3, h3) {
+                continue;
+            }
+            let (mark, len) = (store.trail.len(), store.slots.len());
+            // A fresh copy of the head: its variables renumbered after the store's end.
+            let head = shift(&self.clauses[*k].head, len);
+            store.slots.resize(len + self.clauses[*k].vars, None);
+            if store.unify(g, &head) {
+                out.push(store.state(*k, &head, bound, self.deepest));
+            }
+            store.undo(mark);
+            store.slots.truncate(len);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Store {
+    slots: Vec<Option<T>>,
+    trail: Vec<usize>,
+}
+impl Store {
+    fn new(vars: usize) -> Self {
+        Store {
+            slots: vec![None; vars],
+            trail: vec![],
+        }
+    }
+    fn state(&mut self, clause: usize, head: &T, bound: &[usize], deepest: usize) -> State {
+        let (mut names, mut marks) = (vec![], vec![]);
+        let head = self.canon(head, bound, deepest, &mut names, &mut marks);
+        State {
+            clause,
+            head,
+            bound: marks,
+        }
+    }
+    fn canon(
+        &self,
+        t: &T,
+        bound: &[usize],
+        room: usize,
+        names: &mut Vec<Option<usize>>,
+        marks: &mut Vec<bool>,
+    ) -> T {
         match self.deref(t) {
             T::V(v) => {
-                let n = names.iter().position(|x| *x == v).unwrap_or_else(|| {
-                    names.push(v);
+                let known = names.iter().position(|x| *x == Some(v));
+                T::V(known.unwrap_or_else(|| {
+                    names.push(Some(v));
+                    marks.push(bound.contains(&v));
                     names.len() - 1
-                });
-                out.push_str(if bound.contains(&v) { "B" } else { "V" });
-                out.push_str(&n.to_string());
+                }))
             }
-            T::A(a) => {
-                out.push('\'');
-                out.push_str(&a);
+            T::C(_, _) if room == 0 => {
+                names.push(None);
+                marks.push(true);
+                T::V(names.len() - 1)
             }
-            T::N(n) => out.push_str(&n),
             T::C(f, a) => {
-                out.push_str(&f);
-                out.push('(');
-                for x in &a {
-                    self.canon(x, bound, names, out);
-                    out.push(',');
-                }
-                out.push(')');
+                let of = |x: &T| self.canon(x, bound, room - 1, names, marks);
+                T::C(f, a.iter().map(of).collect())
             }
+            t => t,
         }
     }
     fn deref(&self, t: &T) -> T {
         let mut t = t.clone();
         while let T::V(v) = t {
-            match &self.store[v] {
+            match &self.slots[v] {
                 Some(b) => t = b.clone(),
                 None => return T::V(v),
             }
@@ -208,10 +350,6 @@ impl Search<'_> {
             _ => false,
         }
     }
-    fn bind(&mut self, v: usize, t: T) {
-        self.store[v] = Some(t);
-        self.trail.push(v);
-    }
     fn unify(&mut self, a: &T, b: &T) -> bool {
         match (self.deref(a), self.deref(b)) {
             (T::V(x), T::V(y)) if x == y => true,
@@ -219,7 +357,8 @@ impl Search<'_> {
                 if self.occurs(x, &t) {
                     return false;
                 }
-                self.bind(x, t);
+                self.slots[x] = Some(t);
+                self.trail.push(x);
                 true
             }
             (T::C(f, xs), T::C(g, ys)) => {
@@ -229,102 +368,9 @@ impl Search<'_> {
         }
     }
     fn undo(&mut self, mark: usize) {
-        while self.trail.len() > mark {
-            let v = self.trail.pop().unwrap();
-            self.store[v] = None;
+        for v in self.trail.drain(mark..) {
+            self.slots[v] = None;
         }
-    }
-    // A fresh copy of clause k: its variables renumbered after the store's end.
-    fn rename(&mut self, k: usize) -> (T, Vec<T>) {
-        let base = self.store.len();
-        let c = &self.clauses[k];
-        self.store.resize(base + c.vars, None);
-        let shift = |t: &T| shift(t, base);
-        (shift(&c.head), goals(&c.body).iter().map(shift).collect())
-    }
-    fn walk(
-        &mut self,
-        body: &[T],
-        bound: &[usize],
-        own: Option<&(String, String)>,
-        vis: &mut Vec<usize>,
-    ) -> Option<Vec<usize>> {
-        let mut bound = bound.to_vec();
-        for g in body {
-            let g = self.deref(g);
-            let T::C(f, args) = &g else { continue };
-            if f == "\\+" {
-                continue;
-            }
-            if BUILTINS.contains(&f.as_str()) {
-                self.vars(&g, &mut bound);
-                continue;
-            }
-            if let Some(T::V(k)) = args.get(1).map(|k| self.deref(k))
-                && !bound.contains(&k)
-                && let Some(p) = self.reach(&g, own, vis, &bound)
-            {
-                return Some(p);
-            }
-            self.vars(&g, &mut bound);
-        }
-        None
-    }
-    fn reach(
-        &mut self,
-        g: &T,
-        own: Option<&(String, String)>,
-        vis: &mut Vec<usize>,
-        bound: &[usize],
-    ) -> Option<Vec<usize>> {
-        if vis.len() >= DEPTH {
-            return None;
-        }
-        let T::C(f, a) = g else { return None };
-        // Same predicate; a head whose argument 1 or 3 is a constant that clashes with the
-        // goal's constant there cannot unify, so it is skipped before the unifier runs.
-        let (g1, g3) = (
-            konst(a.first().map(|x| self.deref(x)).as_ref()),
-            konst(a.get(2).map(|x| self.deref(x)).as_ref()),
-        );
-        let fits =
-            |want: &Option<T>, have: &Option<T>| want.is_none() || have.is_none() || want == have;
-        let candidates: Vec<usize> = self
-            .index
-            .get(&(f.clone(), a.len()))
-            .map(|v| {
-                v.iter()
-                    .filter(|(h1, h3, _)| fits(&g1, h1) && fits(&g3, h3))
-                    .map(|e| e.2)
-                    .collect()
-            })
-            .unwrap_or_default();
-        for k in candidates {
-            let mark = self.trail.len();
-            let len = self.store.len();
-            let (h, b) = self.rename(k);
-            let ok = self.unify(g, &h);
-            if ok && own.is_some() && self.clauses[k].own.as_ref() == own {
-                vis.push(k);
-                return Some(vis.clone());
-            }
-            if ok && !b.is_empty() {
-                let mut key = String::new();
-                self.canon(&h, bound, &mut Vec::new(), &mut key);
-                let key = (k, key, DEPTH - vis.len());
-                if !self.failed.contains(&key) {
-                    vis.push(k);
-                    if let Some(p) = self.walk(&b, bound, own, vis) {
-                        return Some(p);
-                    }
-                    vis.pop();
-                    self.failed.insert(key);
-                }
-            }
-            self.undo(mark);
-            self.store.truncate(len);
-        }
-        None
     }
 }
 
@@ -364,7 +410,7 @@ fn clause(line: &str) -> Option<Clause> {
     (p.i == p.s.len()).then_some(())?;
     let own = own(&head);
     Some(Clause {
-        doc: String::new(),
+        doc: 0,
         line: 0,
         own,
         head,
@@ -527,5 +573,87 @@ impl P<'_> {
             self.i += 1;
         }
         (self.i > start).then(|| String::from_utf8_lossy(&self.s[start..self.i]).into_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Sentence 1 = a formula rule over q0; clause i reads q(i-1)'s key and opens q(i); the last one
+    // reads the formula's own head back (`closed`) or a predicate without clauses: `edges` steps
+    // from the formula's body to its own sentence.
+    fn chain(edges: usize, closed: bool) -> Source {
+        let id = |s: usize, dep: &str| format!("'$guideline_id'(product,d,{s},ref(1),[{dep}])");
+        let mut text = format!(
+            "guideline_cardinality(actual,{},B,na,geq,1) :- q0(actual,A,B), guideline_product(B,na,2,na,C,na).\n",
+            id(1, "A")
+        );
+        for i in 1..edges {
+            let next = if i + 1 < edges {
+                format!("q{i}(actual,A,_)")
+            } else if closed {
+                "guideline_cardinality(actual,A,_,na,geq,1)".to_owned()
+            } else {
+                "nothing(actual,A,_)".to_owned()
+            };
+            text += &format!("q{}(actual,{},b) :- {next}.\n", i - 1, id(i + 1, "A"));
+        }
+        Source {
+            path: "d.pl".into(),
+            doc: "d".into(),
+            text,
+        }
+    }
+    fn plant(text: &str) -> Source {
+        Source {
+            path: "p.pl".into(),
+            doc: "p".into(),
+            text: text.into(),
+        }
+    }
+    fn line(r: Result<usize>) -> String {
+        match r {
+            Ok(n) => format!("ok {n}"),
+            Err(f) => String::from_utf8(f.out).unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_cycle_of_any_length_is_found() {
+        for edges in [2, 6, 7, 12, 3000] {
+            let steps: Vec<String> = (2..=edges).chain([1]).map(|l| format!("d:{l}")).collect();
+            assert_eq!(
+                line(scan(&[chain(edges, true)])),
+                format!(
+                    "ckc: formula-cycle: d.pl:1: a formula condition reaches its own sentence (:1) through {}\n",
+                    steps.join(" → ")
+                ),
+                "{edges} edges"
+            );
+            assert_eq!(line(scan(&[chain(edges, false)])), "ok 1", "{edges} edges");
+        }
+    }
+    // The clauses that close it stand in another document; alone each document passes.
+    #[test]
+    fn a_cycle_through_another_document_is_found() {
+        let whole = chain(7, true).text;
+        let (a, b): (Vec<&str>, Vec<&str>) = whole.lines().partition(|l| !l.starts_with("q3("));
+        let parts = || [plant(&(a.join("\n") + "\n")), plant(&(b.join("\n") + "\n"))];
+        let [first, second] = parts();
+        assert_eq!(line(scan(&[first])), "ok 1");
+        assert_eq!(line(scan(&[second])), "ok 0");
+        assert!(line(scan(&parts())).contains("reaches its own sentence"));
+    }
+    // A clause whose body hands on a larger term opens a new state each time: the widening ends the
+    // search, and a cycle past the growth is still found.
+    #[test]
+    fn growing_terms_end_the_search() {
+        let grow = "q0(actual,'$guideline_id'(product,p,2,ref(1),[A]),W) :- q0(actual,A,s(W)).\n";
+        let deep = "q0(actual,'$guideline_id'(product,p,3,ref(1),[A]),s(s(s(s(s(s(s(s(_))))))))) :- guideline_cardinality(actual,A,_,na,geq,1).\n";
+        let formula = "guideline_cardinality(actual,'$guideline_id'(product,p,1,ref(1),[A]),B,na,geq,1) :- q0(actual,A,B), guideline_product(B,na,2,na,C,na).\n";
+        assert_eq!(line(scan(&[plant(&format!("{formula}{grow}"))])), "ok 1");
+        let open = line(scan(&[plant(&format!("{formula}{grow}{deep}"))]));
+        assert!(open.contains("reaches its own sentence"), "{open}");
     }
 }
