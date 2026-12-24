@@ -78,6 +78,15 @@ pub fn ui_post_outcome_impl(req: &ckc_spec::ui::ERequest, s: &ckc_spec::ui::EPos
     crate::k5_post::outcome(req, s)
 }
 
+pub fn ui_own_rows_impl(ledger: &ckc_spec::replay::ESrc, ids: &Vec<Vec<u8>>) -> (out: Vec<Vec<u8>>)
+    ensures
+        crate::k5_bytes::views(out@) == crate::k5_bytes::views(ids@).map_values(
+            |id: Seq<u8>| ckc_spec::ui::own_rows(ledger@, id),
+        ),
+{
+    crate::k5_model::own_rows(ledger, ids)
+}
+
 pub fn ui_ledger_candidate_impl(old: &[u8], r: &ckc_spec::ui::ERecord) -> (out: Vec<u8>)
     ensures
         out@ == ckc_spec::ui::ledger_candidate(old@, r@),

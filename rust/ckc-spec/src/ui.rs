@@ -262,11 +262,13 @@ pub open spec fn link(href: Bytes, label: Html) -> Html {
 // K4 owns coverage selection, Bundle digests, ledger grammar/classification;
 // alignment uses the existing character-offset model. Prolog stays exact raw
 // text: renderer acceptance does not strengthen K1 (fixture Prolog can differ).
+// decided = the digest of the document's own_rows, `absent` for none (as PostDocument's).
 pub ghost struct Document {
     pub bundle: Bundle,
     pub ace: Bytes,
     pub pl: Bytes,
     pub alignment: Option<Bytes>,
+    pub decided: Bytes,
 }
 
 pub ghost struct Guideline {
@@ -275,7 +277,6 @@ pub ghost struct Guideline {
     pub coverage: Coverage,
     pub documents: Seq<Document>,
     pub ledger: Src,
-    pub ledger_digest: Bytes,
     pub source_names: Seq<Bytes>,
     pub vocabulary: Option<Bytes>,
 }
@@ -312,6 +313,26 @@ pub open spec fn ledger_data(s: Src) -> Bytes {
 
 pub open spec fn raw_rows(s: Bytes) -> Seq<Bytes> {
     check::split_on(s, 10).filter(|r: Bytes| r.len() > 0 && r[0] != 35)
+}
+
+// A document's decisions as the ledger holds them: its data rows in file order, each with its line
+// end.
+pub open spec fn rows_of(rows: Seq<Bytes>, id: Bytes) -> Bytes
+    decreases rows.len(),
+{
+    if rows.len() == 0 {
+        empty()
+    } else {
+        rows_of(rows.drop_last(), id) + if at(check::tab_fields(rows.last()), 0) == id {
+            rows.last() + newline()
+        } else {
+            empty()
+        }
+    }
+}
+
+pub open spec fn own_rows(ledger: Src, id: Bytes) -> Bytes {
+    rows_of(raw_rows(ledger_data(ledger)), id)
 }
 
 pub open spec fn records(g: Guideline) -> Seq<Record> {
@@ -1872,7 +1893,7 @@ pub open spec fn document_html(
             fixed_bytes(textarea_open_textarea_close()),
             fixed_bytes(input_type_hidden_name_review_sha256_value()) + attr(d.bundle.review)
                 + fixed_bytes(attr_end()),
-            fixed_bytes(input_type_hidden_name_ledger_sha256_value()) + attr(g.ledger_digest)
+            fixed_bytes(input_type_hidden_name_ledger_sha256_value()) + attr(d.decided)
                 + fixed_bytes(attr_end()),
             fixed_bytes(input_type_hidden_name_commit_value()) + attr(commit) + fixed_bytes(
                 attr_end(),
@@ -1955,6 +1976,7 @@ pub ghost struct PostDocument {
     pub docid: Bytes,
     pub render_error: Option<Bytes>,
     pub at_commit: Option<(Bytes, Bytes)>,
+    pub decided: Bytes,
 }
 
 pub ghost struct PostGuideline {
@@ -1985,8 +2007,9 @@ pub ghost struct Response {
     pub set_cookie: Bytes,
 }
 
-// Prepared is not a successful write. Shell must rehash under its lock and
-// compare expected_ledger, then atomically install exactly candidate bytes.
+// Prepared is not a successful write. The shell holds the guideline's lock from before it reads the
+// ledger, rehashes the file, compares expected_ledger (the whole file's digest), then atomically
+// installs exactly the candidate bytes.
 pub ghost enum PostOutcome {
     Read,
     Refused(Response),
@@ -2058,7 +2081,7 @@ pub open spec fn ledger_changed() -> PostOutcome {
         409,
         conflict_cap(),
         ui_verdict_ledger_changed(),
-        another_decision_was_recorded_for_this_cap(),
+        the_decisions_on_this_document_changed_cap(),
     )
 }
 
@@ -2362,7 +2385,7 @@ pub open spec fn prepare_candidate(
                 ui_verdict_subject_changed(),
                 the_document_or_its_source_changed_cap(),
             )
-        } else if f.ledger != g.ledger_digest {
+        } else if f.ledger != d.decided {
             ledger_changed()
         } else if !((snapshot.len() == 0 && f.commit.len() == 0) || d.at_commit == Option::Some(
             (f.commit, f.review),
@@ -2654,6 +2677,7 @@ pub struct EPostDocument {
     pub docid: Vec<u8>,
     pub render_error: Option<Vec<u8>>,
     pub at_commit: Option<(Vec<u8>, Vec<u8>)>,
+    pub decided: Vec<u8>,
 }
 
 impl View for EPostDocument {
@@ -2670,6 +2694,7 @@ impl View for EPostDocument {
                 Some((c, r)) => Some((c@, r@)),
                 None => None,
             },
+            decided: self.decided@,
         }
     }
 }
@@ -3041,7 +3066,7 @@ copy_table! {
     the_server_could_not_complete_the_cap = "The server could not complete the request. Reload the page and try again.";
     conflict_cap = "Conflict";
     ui_verdict_ledger_changed = "ui: verdict: ledger changed";
-    another_decision_was_recorded_for_this_cap = "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state.";
+    the_decisions_on_this_document_changed_cap = "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state.";
     g_2 = "/g/";
     doc_2 = "doc";
     method_not_allowed_cap = "Method not allowed";
@@ -3423,6 +3448,7 @@ pub struct EDocument {
     pub ace: Vec<u8>,
     pub pl: Vec<u8>,
     pub alignment: Option<Vec<u8>>,
+    pub decided: Vec<u8>,
 }
 
 impl View for EDocument {
@@ -3437,6 +3463,7 @@ impl View for EDocument {
                 Some(x) => Some(x@),
                 None => None,
             },
+            decided: self.decided@,
         }
     }
 }
@@ -3447,7 +3474,6 @@ pub struct EGuideline {
     pub coverage: ECoverage,
     pub documents: Vec<EDocument>,
     pub ledger: crate::replay::ESrc,
-    pub ledger_digest: Vec<u8>,
     pub source_names: Vec<Vec<u8>>,
     pub vocabulary: Option<Vec<u8>>,
 }
@@ -3465,7 +3491,6 @@ impl View for EGuideline {
             coverage: self.coverage@,
             documents: self.documents@.map_values(|d: EDocument| d@),
             ledger: self.ledger@,
-            ledger_digest: self.ledger_digest@,
             source_names: self.source_names@.map_values(|x: Vec<u8>| x@),
             vocabulary: match self.vocabulary {
                 Some(x) => Some(x@),

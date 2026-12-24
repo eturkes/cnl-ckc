@@ -5,14 +5,16 @@
 #![cfg(target_os = "linux")]
 
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+#[path = "support/locks.rs"]
+mod locks;
+use locks::waits_on;
+
 const CASE: &str = "tests/ui/red/verdict-ok-append";
-const NEWCOMER_ROW: &[u8] = b"a-10\t788c59c39469ffa05dcea391455133cdd38d6257ba389c3045f07ab2194986e1\t\tapproved\tnewcomer\t2026-08-19T12:00:00Z\tnewcomer row\n";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -57,18 +59,6 @@ fn post_args(case: &Path, tree: &Path) -> Vec<String> {
             }
         })
         .collect()
-}
-
-// Blocked flock waiters: "<id>: -> FLOCK ADVISORY WRITE <pid> <maj>:<min>:<ino> 0 EOF".
-fn waits_on(pid: u32, ino: u64) -> bool {
-    fs::read_to_string("/proc/locks").unwrap().lines().any(|l| {
-        let f: Vec<&str> = l.split_whitespace().collect();
-        f.len() > 6
-            && f[1] == "->"
-            && f[2] == "FLOCK"
-            && f[5] == pid.to_string()
-            && f[6].rsplit(':').next() == Some(ino.to_string().as_str())
-    })
 }
 
 struct Scratch(PathBuf);
@@ -139,17 +129,38 @@ fn locked(path: &Path, create_new: bool) -> File {
     file
 }
 
+// The POST is for a-2: it meets the newcomer's row of the same document (contract pdl: 409, nothing
+// written) or of another one (303, both rows).
 #[test]
 fn queued_post_on_an_orphaned_lock_inode_waits_for_the_newcomer() {
+    for (docid, status) in [("a-2", "409"), ("a-10", "303")] {
+        schedule(docid, status);
+    }
+}
+
+fn schedule(docid: &str, status: &str) {
     let case = root().join(CASE);
-    let scratch = Scratch(root().join(format!("rust/target/ui-lock/{}", std::process::id())));
+    let scratch = Scratch(root().join(format!(
+        "rust/target/ui-lock/{}-{docid}",
+        std::process::id()
+    )));
     let _ = fs::remove_dir_all(&scratch.0);
     let tree = scratch.0.join("tree");
     copy_tree(&case.join("tree"), &tree);
     let audit = tree.join("guidelines/alpha/audit");
     let ledger = audit.join("adjudication.tsv");
     let lock_path = audit.join(".adjudication.lock");
-    let before = fs::read(&ledger).unwrap();
+    let before = fs::read_to_string(&ledger).unwrap();
+    // The newcomer's decision: the document's own row again, later the same year, right after it.
+    let old = before
+        .lines()
+        .find(|l| l.starts_with(&format!("{docid}\t")))
+        .unwrap();
+    let row = old
+        .replace("\t2026-01-0", "\t2026-02-0")
+        .replace("\told", "\tnewcomer");
+    assert_ne!(row, old);
+    let after = before.replace(&format!("{old}\n"), &format!("{old}\n{row}\n"));
     let fixture_files = names(&audit);
 
     // S1: the initial holder locks the lock path (ino1).
@@ -188,16 +199,11 @@ fn queued_post_on_an_orphaned_lock_inode_waits_for_the_newcomer() {
         waits_on(pid, ino2)
     });
     // S7: the newcomer commits its row, then releases in unlink-before-unlock order.
-    OpenOptions::new()
-        .append(true)
-        .open(&ledger)
-        .unwrap()
-        .write_all(NEWCOMER_ROW)
-        .unwrap();
+    fs::write(&ledger, &after).unwrap();
     fs::remove_file(&lock_path).unwrap();
     newcomer.unlock().unwrap();
     drop(newcomer);
-    // S8: A reacquires, sees the newcomer's ledger and refuses.
+    // S8: A reacquires, judges by the newcomer's ledger.
     let deadline = Instant::now() + Duration::from_secs(60);
     let output = loop {
         if let Some(output) = writer.exited() {
@@ -209,17 +215,27 @@ fn queued_post_on_an_orphaned_lock_inode_waits_for_the_newcomer() {
     assert_eq!(output.status.code(), Some(0), "S8: {}", report(&output));
     assert!(output.stderr.is_empty(), "S8: {}", report(&output));
     assert!(
-        output.stdout.starts_with(b"HTTP 409\n"),
+        output
+            .stdout
+            .starts_with(format!("HTTP {status}\n").as_bytes()),
         "S8: {}",
         report(&output)
     );
-    let mut expected = before;
-    expected.extend_from_slice(NEWCOMER_ROW);
-    assert_eq!(
-        fs::read(&ledger).unwrap(),
-        expected,
-        "S8: ledger = fixture + newcomer row"
-    );
+    let now = fs::read_to_string(&ledger).unwrap();
+    if status == "409" {
+        assert_eq!(now, after, "S8: ledger = the newcomer's");
+    } else {
+        let kept: String = now
+            .split_inclusive('\n')
+            .filter(|l| !l.contains("\tnew-b\t"))
+            .collect();
+        assert_eq!(kept, after, "S8: every row of the newcomer's ledger");
+        assert_eq!(
+            now.lines().count(),
+            after.lines().count() + 1,
+            "S8: + A's row"
+        );
+    }
     assert_eq!(
         names(&audit),
         fixture_files,

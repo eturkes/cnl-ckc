@@ -1,6 +1,7 @@
 use super::base64;
 use super::oracle::{CSS, NARROW, PRINT_CSS};
-use super::{dq10, rev_k};
+use super::pdl_forms::{POSTED, posted};
+use super::{dq10, pdl, rev_k};
 use super::support::*;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -24,6 +25,8 @@ const RD_NOTE: &str = "<p>Your name and comment are published with your decision
 const REV_K: &str = ".agent/archive/migrations/rev-k-repin.py";
 // DQ10 adds the superseded-notice wrap rule to the stylesheet; the replay runs its script after REV-K.
 const DQ10: &str = ".agent/archive/migrations/dq10-repin.py";
+// PDL makes a form's ledger digest its document's own; the replay runs its script after DQ10.
+const PDL: &str = ".agent/archive/migrations/pdl-repin.py";
 const PRINT_END: &str =
     ".chip { border: 1px solid #111827; background: none; color: inherit; }\n}\n</style>";
 // Green cases added after the pre-unit archive (DQ10: the spaceless supersession citation). They
@@ -347,9 +350,10 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
                 for (path, expected) in golden {
                     let rel = label.join("golden").join(&path);
                     let want = transformed(&rel, &expected, &new_script);
+                    let want = std::str::from_utf8(&want).unwrap();
                     c.equal(
                         std::str::from_utf8(&output[&path]).unwrap(),
-                        std::str::from_utf8(&want).unwrap(),
+                        &pdl::map(want, true, &fx.tree, path.to_str().unwrap()),
                         &format!("P7 render {}", rel.display()),
                     );
                     if page_file(&rel, &expected) {
@@ -369,11 +373,12 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
                     continue;
                 }
                 let mut args = vec!["ui".to_owned()];
+                let route = f[0].split(' ').nth(2).unwrap_or_default();
                 args.extend(f[0].split(' ').map(|arg| {
                     if arg == "@TREE@" {
                         fx.tree_arg.clone()
                     } else {
-                        arg.into()
+                        posted(arg, &fx.tree, route)
                     }
                 }));
                 let argv: Vec<_> = args.iter().map(String::as_str).collect();
@@ -392,9 +397,10 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
                     continue;
                 }
                 let want = transformed(&rel, &bytes, &new_script);
+                let want = std::str::from_utf8(&want).unwrap();
                 c.equal(
                     std::str::from_utf8(&out.stdout).unwrap(),
-                    std::str::from_utf8(&want).unwrap(),
+                    &pdl::map(want, true, &fx.tree, route),
                     &format!("P7 HTTP {}", rel.display()),
                 );
                 requested += 1;
@@ -440,6 +446,52 @@ fn retired_assertion(path: &Path, line: &str, before: &Files) -> bool {
     true
 }
 
+// A pre-pdl fixture page, response or request row for the document of `route` → the committed one:
+// a digest of one of the case's `ledgers` names the document's rows in it.
+fn repin(text: &str, ledgers: &[&[u8]], route: &str) -> String {
+    let id = route.rsplit('/').next().unwrap().split('.').next().unwrap();
+    let mut out = text.replace(pdl::OLD, pdl::NEW);
+    for mark in [POSTED, pdl::FIELD] {
+        if let Some((head, tail)) = out.split_once(mark)
+            && let Some(ledger) = ledgers.iter().find(|l| tail.starts_with(&pdl::hex(l)))
+        {
+            out = format!("{head}{mark}{}{}", pdl::own(ledger, id), &tail[64..]);
+        }
+    }
+    out
+}
+
+// The PDL generation of a fixture file: request rows + pages alone, fixture inputs stay.
+fn pdl_repinned(path: &Path, bytes: Vec<u8>, before: &Files) -> Vec<u8> {
+    let parts: Vec<_> = path.iter().map(|p| p.to_str().unwrap()).collect();
+    let case: PathBuf = path.iter().take(2).collect();
+    if parts.len() < 3 || ["tree", "worktree", "after"].contains(&parts[2]) {
+        return bytes;
+    }
+    let Ok(text) = String::from_utf8(bytes.clone()) else {
+        return bytes;
+    };
+    let ledgers: Vec<&[u8]> = before
+        .iter()
+        .filter(|(p, _)| p.starts_with(&case) && p.ends_with("adjudication.tsv"))
+        .map(|(_, bytes)| bytes.as_slice())
+        .collect();
+    let route = |row: &str| row.split(' ').nth(2).unwrap_or_default().to_owned();
+    if parts[2] == "case.tsv" {
+        let rows = text.split_inclusive('\n');
+        return rows
+            .map(|row| repin(row, &ledgers, &route(row)))
+            .collect::<String>()
+            .into_bytes();
+    }
+    let rows = String::from_utf8(before[&case.join("case.tsv")].clone()).unwrap();
+    let asked = rows
+        .lines()
+        .find(|row| row.split('\t').nth(3) == Some(parts[2]))
+        .map(route);
+    repin(&text, &ledgers, &asked.unwrap_or_else(|| parts.join("/"))).into_bytes()
+}
+
 fn compare_migration(
     actual: &Files,
     before: &Files,
@@ -466,7 +518,7 @@ fn compare_migration(
                 ),
             );
         } else {
-            let expected = transformed(path, bytes, new_script);
+            let expected = pdl_repinned(path, transformed(path, bytes, new_script), before);
             c.require(
                 actual.get(path).is_some_and(|b| *b == expected),
                 format!("{label} {}: byte delta outside D10", path.display()),
@@ -601,6 +653,19 @@ fn p7_golden_migration_is_complete_bounded_and_idempotent() {
             c.require(
                 out.status.success(),
                 format!("P7 DQ10 migration pass {pass}: rc={:?}", out.status.code()),
+            );
+            let out = command(
+                Path::new("python3"),
+                &base.0,
+                &[
+                    "-I",
+                    root().join(PDL).to_str().unwrap(),
+                    base.0.to_str().unwrap(),
+                ],
+            );
+            c.require(
+                out.status.success(),
+                format!("P7 PDL migration pass {pass}: rc={:?}", out.status.code()),
             );
             let after = files(&ui);
             compare_migration(

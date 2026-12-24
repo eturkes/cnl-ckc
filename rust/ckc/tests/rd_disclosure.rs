@@ -2,6 +2,10 @@
 // CKC_UI_TEST_BIN selects the candidate; CKC_RD_MIGRATION selects the replay script.
 #[path = "../../../tests/frozen-pages/dq10.rs"]
 mod dq10;
+#[path = "../../../tests/frozen-pages/pdl.rs"]
+mod pdl;
+#[path = "../../../tests/frozen-pages/pdl_forms.rs"]
+mod pdl_forms;
 #[path = "../../../tests/frozen-pages/rev_k.rs"]
 mod rev_k;
 use sha2::{Digest, Sha256};
@@ -305,6 +309,13 @@ fn rendered() -> &'static Files {
         for case in cases("green") {
             let fx = Fixture::new(&case);
             for (path, bytes) in fx.render() {
+                let bytes = match std::str::from_utf8(&bytes) {
+                    Ok(page) if document_path(&path) => {
+                        let tree = fx.scratch.0.join(&fx.tree);
+                        pdl::map(page, false, &tree, path.to_str().unwrap()).into_bytes()
+                    }
+                    _ => bytes,
+                };
                 out.insert(case.join("golden").join(path), bytes);
             }
         }
@@ -615,13 +626,15 @@ fn t2_only_document_pages_change_including_session_and_refusal_bodies() {
             if !fields[0].starts_with("request ") {
                 continue;
             }
+            let tree = fx.scratch.0.join(&fx.tree);
+            let route = fields[0].split(' ').nth(2).unwrap_or_default();
             let args = fields[0]
                 .split(' ')
                 .map(|arg| {
                     if arg == "@TREE@" {
                         fx.tree.to_str().unwrap().to_owned()
                     } else {
-                        arg.to_owned()
+                        pdl_forms::posted(arg, &tree, route)
                     }
                 })
                 .collect::<Vec<_>>();
@@ -648,7 +661,7 @@ fn t2_only_document_pages_change_including_session_and_refusal_bodies() {
             assert_eq!(head.lines().next(), expected_head.lines().next(), "{label}");
             absent(body, &label);
             assert!(
-                pre_rev_k(body) == expected_body,
+                pre_rev_k(pdl::map(text(body), false, &tree, route).as_bytes()) == expected_body,
                 "{label}: changed non-document body"
             );
             statuses.insert(head.lines().next().unwrap().to_owned());

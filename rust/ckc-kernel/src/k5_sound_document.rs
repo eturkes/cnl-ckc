@@ -190,7 +190,7 @@ pub open spec fn tail_parts(
         b::f(167),
         b::f(168),
         b::f(169) + u::attr(d.bundle.review) + b::f(11),
-        b::f(170) + u::attr(g.ledger_digest) + b::f(11),
+        b::f(170) + u::attr(d.decided) + b::f(11),
         b::f(239) + u::attr(commit) + b::f(11),
         b::f(171) + u::attr(token) + b::f(11),
         b::f(172),
@@ -446,7 +446,7 @@ proof fn tail_sound(
     hl::roster(g, inputs);
     hl::attribute(b::f(165), name, b::f(166), inputs);
     hl::attribute(b::f(169), d.bundle.review, b::f(11), inputs);
-    hl::attribute(b::f(170), g.ledger_digest, b::f(11), inputs);
+    hl::attribute(b::f(170), d.decided, b::f(11), inputs);
     hl::attribute(b::f(239), commit, b::f(11), inputs);
     hl::attribute(b::f(171), token, b::f(11), inputs);
     h::number(count, inputs, 0);

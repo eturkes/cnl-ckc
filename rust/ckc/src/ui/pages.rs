@@ -501,9 +501,9 @@ mod tests {
                 ace: b"x".to_vec(),
                 pl: Vec::new(),
                 alignment: None,
+                decided: b"absent".to_vec(),
             }],
             ledger: ESrc::Missing,
-            ledger_digest: b"absent".to_vec(),
             source_names: Vec::new(),
             vocabulary: Some(table.to_vec()),
         };

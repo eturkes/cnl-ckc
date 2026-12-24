@@ -136,6 +136,118 @@ pub fn records(g: &EGuideline, ds: &Vec<EDecision>) -> (out: Vec<ERecord>)
     out
 }
 
+// Each document's own_rows, the ledger split once.
+pub fn own_rows(ledger: &ESrc, ids: &Vec<Vec<u8>>) -> (out: Vec<Vec<u8>>)
+    ensures
+        b::views(out@) == b::views(ids@).map_values(|id: Seq<u8>| u::own_rows(ledger@, id)),
+{
+    let data = ledger_data(ledger);
+    let rows = b::raw_rows(&data);
+    let ghost all = b::views(rows@);
+    let mut firsts: Vec<Vec<u8>> = Vec::new();
+    let mut i = 0;
+    while i < rows.len()
+        invariant
+            i <= rows.len(),
+            all == b::views(rows@),
+            b::views(firsts@) == all.take(i as int).map_values(
+                |r: Seq<u8>| u::at(ck::tab_fields(r), 0),
+            ),
+        decreases rows.len() - i,
+    {
+        let fields = b::split(&rows[i], 9);
+        let first = b::at(&fields, 0);
+        let ghost before = b::views(firsts@);
+        firsts.push(first);
+        proof {
+            assert(first@ == u::at(ck::tab_fields(all[i as int]), 0));
+            assert(b::views(firsts@) =~= before.push(first@));
+            assert(b::views(firsts@) =~= all.take(i as int + 1).map_values(
+                |r: Seq<u8>| u::at(ck::tab_fields(r), 0),
+            ));
+        }
+        i += 1;
+    }
+    proof {
+        assert(all.take(i as int) =~= all);
+    }
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    let mut k = 0;
+    while k < ids.len()
+        invariant
+            k <= ids.len(),
+            all == b::views(rows@),
+            all == u::raw_rows(u::ledger_data(ledger@)),
+            b::views(firsts@) == all.map_values(|r: Seq<u8>| u::at(ck::tab_fields(r), 0)),
+            b::views(out@) == b::views(ids@).take(k as int).map_values(
+                |id: Seq<u8>| u::own_rows(ledger@, id),
+            ),
+        decreases ids.len() - k,
+    {
+        let own = rows_of(&rows, &firsts, &ids[k]);
+        let ghost before = b::views(out@);
+        out.push(own);
+        proof {
+            assert(own@ == u::own_rows(ledger@, b::views(ids@)[k as int]));
+            assert(b::views(out@) =~= before.push(own@));
+            assert(b::views(out@) =~= b::views(ids@).take(k as int + 1).map_values(
+                |id: Seq<u8>| u::own_rows(ledger@, id),
+            ));
+        }
+        k += 1;
+    }
+    proof {
+        assert(b::views(ids@).take(k as int) =~= b::views(ids@));
+    }
+    out
+}
+
+// firsts = the first field of each row.
+fn rows_of(rows: &Vec<Vec<u8>>, firsts: &Vec<Vec<u8>>, id: &[u8]) -> (out: Vec<u8>)
+    requires
+        b::views(firsts@) == b::views(rows@).map_values(|r: Seq<u8>| u::at(ck::tab_fields(r), 0)),
+    ensures
+        out@ == u::rows_of(b::views(rows@), id@),
+{
+    let ghost all = b::views(rows@);
+    let lf = b::literal("\n");
+    let mut out: Vec<u8> = Vec::new();
+    let mut i = 0;
+    assert(firsts.len() == b::views(firsts@).len() == rows.len());
+    while i < rows.len()
+        invariant
+            i <= rows.len(),
+            firsts.len() == rows.len(),
+            lf@ == u::newline(),
+            all == b::views(rows@),
+            b::views(firsts@) == all.map_values(|r: Seq<u8>| u::at(ck::tab_fields(r), 0)),
+            out@ == u::rows_of(all.take(i as int), id@),
+        decreases rows.len() - i,
+    {
+        let ghost before = out@;
+        proof {
+            let next = all.take(i as int + 1);
+            assert(next.drop_last() =~= all.take(i as int));
+            assert(next.last() == rows[i as int]@);
+            assert(b::views(firsts@)[i as int] == firsts[i as int]@);
+        }
+        if b::equal(&firsts[i], id) {
+            b::append(&mut out, &rows[i]);
+            b::append(&mut out, &lf);
+            proof {
+                assert(out@ =~= before + (rows[i as int]@ + u::newline()));
+            }
+        } else {
+            assert(out@ =~= before + u::empty());
+        }
+        i += 1;
+    }
+    proof {
+        assert(all.take(i as int) =~= all);
+    }
+    out
+}
+
 pub fn prepare(g: &EGuideline) -> (out: Model)
     ensures
         bound(&out, g@),

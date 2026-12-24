@@ -186,7 +186,7 @@ pub open spec fn form_spec(
         u::fixed_bytes(u::textarea_open_textarea_close()),
         u::fixed_bytes(u::input_type_hidden_name_review_sha256_value()) + u::attr(d.bundle.review)
             + u::fixed_bytes(u::attr_end()),
-        u::fixed_bytes(u::input_type_hidden_name_ledger_sha256_value()) + u::attr(g.ledger_digest)
+        u::fixed_bytes(u::input_type_hidden_name_ledger_sha256_value()) + u::attr(d.decided)
             + u::fixed_bytes(u::attr_end()),
         u::fixed_bytes(u::input_type_hidden_name_commit_value()) + u::attr(commit) + u::fixed_bytes(
             u::attr_end(),
@@ -263,7 +263,7 @@ pub fn form(g: &EGuideline, d: &EDocument, m: &model::Model, token: &[u8], commi
         h::cat(
             h::cat(
                 h::fixed("<input type=\"hidden\" name=\"ledger_sha256\" value=\""),
-                h::attr(&g.ledger_digest),
+                h::attr(&d.decided),
             ),
             h::fixed("\">"),
         ),
@@ -525,7 +525,7 @@ pub proof fn decomposition(
         u::fixed_bytes(u::textarea_open_textarea_close()),
         u::fixed_bytes(u::input_type_hidden_name_review_sha256_value()) + u::attr(d.bundle.review)
             + u::fixed_bytes(u::attr_end()),
-        u::fixed_bytes(u::input_type_hidden_name_ledger_sha256_value()) + u::attr(g.ledger_digest)
+        u::fixed_bytes(u::input_type_hidden_name_ledger_sha256_value()) + u::attr(d.decided)
             + u::fixed_bytes(u::attr_end()),
         u::fixed_bytes(u::input_type_hidden_name_commit_value()) + u::attr(commit) + u::fixed_bytes(
             u::attr_end(),

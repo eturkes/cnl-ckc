@@ -5,9 +5,12 @@
 // CKC_UI_TEST_BIN selects a prebuilt executable (red replay).
 #![cfg(target_os = "linux")]
 
+#[path = "support/locks.rs"]
+mod locks;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -492,6 +495,9 @@ fn serve_get_post_cas_and_cleanup_over_loopback() {
             ("commit", field(body, "commit")),
         ]
     };
+    // A second reviewer has another document of the guideline open meanwhile.
+    let other_path = "/g/alpha/doc/a-2.html";
+    let other = http(port, "GET", other_path, &jar, b"").unwrap();
     let body = form(&hidden(&page.body), "socket reviewer");
     let accepted = http(port, "POST", page_path, &post_headers, body.as_bytes()).unwrap();
     assert_eq!(
@@ -562,6 +568,23 @@ fn serve_get_post_cas_and_cleanup_over_loopback() {
         "socket ledger = CLI ledger"
     );
 
+    // The other page is still good: its document got no decision since (contract pdl).
+    let body_other = form(&hidden(&other.body), "second reviewer");
+    let accepted = http(
+        port,
+        "POST",
+        other_path,
+        &post_headers,
+        body_other.as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(
+        (accepted.status, accepted.header("Location")),
+        (303, other_path)
+    );
+    let both = rows(&fs::read(&ledger).unwrap());
+    assert_eq!(both.len(), rows(&after).len() + 1);
+    assert!(rows(&after).iter().all(|r| both.contains(r)));
     let before_stale = inventory(&guidelines);
     assert_eq!(
         http(port, "POST", page_path, &post_headers, body.as_bytes())
@@ -574,8 +597,8 @@ fn serve_get_post_cas_and_cleanup_over_loopback() {
         "a stale POST writes nothing"
     );
 
-    // Forced CAS: hold the ledger lock, let a POST stage its candidate, commit a
-    // concurrent ledger, release; the POST must refuse and keep those bytes.
+    // Hold the ledger lock until a POST waits for it, record another decision on its document,
+    // release: the POST judges by that ledger, refuses + keeps those bytes.
     let fresh = hidden(&http(port, "GET", page_path, &jar, b"").unwrap().body);
     let audit = guidelines.join("alpha/audit");
     let lock_path = audit.join(".adjudication.lock");
@@ -600,32 +623,28 @@ fn serve_get_post_cas_and_cleanup_over_loopback() {
             http(port, "POST", page_path, &headers, body.as_bytes()).unwrap()
         }
     });
+    let ino = lock.metadata().unwrap().ino();
     let deadline = Instant::now() + Duration::from_secs(120);
-    let candidate = loop {
+    while !locks::waits_on(server.0.id(), ino) {
         assert!(
             !racing.is_finished(),
             "the POST must wait for the held lock"
         );
-        let staged = fs::read_dir(&audit)
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| {
-                p.file_name()
-                    .unwrap()
-                    .to_string_lossy()
-                    .starts_with(".adjudication.tsv.")
-            })
-            .filter_map(|p| fs::read(p).ok())
-            .find(|d| d.ends_with(b"\n") && contains(d, b"\tracing reviewer\t"));
-        if let Some(data) = staged {
-            break data;
-        }
-        assert!(Instant::now() < deadline, "candidate creation: 20 s");
+        assert!(Instant::now() < deadline, "the POST reaches the lock");
         std::thread::sleep(Duration::from_millis(20));
-    };
-    let winning = String::from_utf8(candidate)
-        .unwrap()
-        .replace("\tracing reviewer\t", "\trace winner\t");
+    }
+    let current = fs::read_to_string(&ledger).unwrap();
+    let mine = current
+        .lines()
+        .find(|l| l.contains("\tsocket reviewer\t"))
+        .unwrap();
+    let winning = current.replace(
+        &format!("{mine}\n"),
+        &format!(
+            "{mine}\n{}\n",
+            mine.replace("socket reviewer", "race winner")
+        ),
+    );
     fs::write(audit.join(".winner"), &winning).unwrap();
     fs::rename(audit.join(".winner"), &ledger).unwrap();
     lock.unlock().unwrap();

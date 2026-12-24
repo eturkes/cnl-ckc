@@ -8,6 +8,10 @@ mod id2_live;
 mod legacy;
 #[path = "../../../tests/ur-ui/oracle.rs"]
 mod oracle;
+#[path = "../../../tests/frozen-pages/pdl.rs"]
+mod pdl;
+#[path = "../../../tests/frozen-pages/pdl_forms.rs"]
+mod pdl_forms;
 #[path = "../../../tests/frozen-pages/rev_k.rs"]
 mod rev_k;
 #[path = "../../../tests/ur-ui/support.rs"]

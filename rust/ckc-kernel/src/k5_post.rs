@@ -196,7 +196,7 @@ pub fn candidate(
             ),
         );
     }
-    if !b::equal(&f.ledger, &g.ledger_digest) {
+    if !b::equal(&f.ledger, &d.decided) {
         return response::ledger_changed();
     }
     let unversioned = snapshot.len() == 0 && f.commit.len() == 0;

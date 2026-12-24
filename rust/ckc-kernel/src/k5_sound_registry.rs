@@ -4337,7 +4337,7 @@ pub proof fn literal_192()
 }
 
 pub open spec fn data_193() -> Seq<nat> {
-    ns![65u32,110,111,116,104,101,114,32,100,101,99,105,115,105,111,110,32,119,97,115,32,114,101,99,111,114,100,101,100,32,102,111,114,32,116,104,105,115,32,103,117,105,100,101,108,105,110,101,32,98,101,102,111,114,101,32,116,104,105,115,32,111,110,101,46,32,84,104,101,32,100,101,99,105,115,105,111,110,32,119,97,115,32,110,111,116,32,114,101,99,111,114,100,101,100,46,32,79,112,101,110,32,116,104,101,32,100,111,99,117,109,101,110,116,32,112,97,103,101,32,97,103,97,105,110,32,97,110,100,32,99,104,101,99,107,32,116,104,101,32,99,117,114,114,101,110,116,32,115,116,97,116,101,46].map_values(
+    ns![84u32,104,101,32,100,101,99,105,115,105,111,110,115,32,111,110,32,116,104,105,115,32,100,111,99,117,109,101,110,116,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,105,115,32,112,97,103,101,32,119,97,115,32,108,111,97,100,101,100,46,32,84,104,101,32,100,101,99,105,115,105,111,110,32,119,97,115,32,110,111,116,32,114,101,99,111,114,100,101,100,46,32,79,112,101,110,32,116,104,101,32,100,111,99,117,109,101,110,116,32,112,97,103,101,32,97,103,97,105,110,32,97,110,100,32,99,104,101,99,107,32,116,104,101,32,99,117,114,114,101,110,116,32,115,116,97,116,101,46].map_values(
     |x: u32| x as nat)
 }
 
@@ -4352,15 +4352,15 @@ pub proof fn literal_193()
     l::l193(Seq::empty());
     p::all();
     reveal_strlit(
-        "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state.",
+        "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state.",
     );
     assert(n::codes(
-        "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state."@,
+        "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state."@,
     ) =~= data_193());
     assert(n::clean(data_193(), p::css_codes(), p::marketing_codes(), p::relative_codes()))
         by (compute_only);
     n::clean_bridge(
-        "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state."@,
+        "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state."@,
     );
 }
 

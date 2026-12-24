@@ -5,6 +5,8 @@
 mod dq10;
 #[path = "../../../tests/rev-k/ordinal.rs"]
 mod ordinal;
+#[path = "../../../tests/frozen-pages/pdl.rs"]
+mod pdl;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -175,11 +177,10 @@ fn rendered() -> &'static Pages {
             let mut count = 0;
             for path in files(&target) {
                 if path.extension().is_some_and(|e| e == "html") {
-                    let key = format!(
-                        "fixture/{name}/{}",
-                        path.strip_prefix(&target).unwrap().display()
-                    );
-                    assert!(pages.insert(key, dq10::map(&read(&path), false)).is_none());
+                    let route = path.strip_prefix(&target).unwrap().to_str().unwrap();
+                    let page = pdl::map(&read(&path), false, &tree, route);
+                    let key = format!("fixture/{name}/{route}");
+                    assert!(pages.insert(key, dq10::map(&page, false)).is_none());
                     count += 1;
                 }
             }
@@ -627,10 +628,9 @@ fn line_pages() -> &'static Pages {
                 let s = Scratch::new(label);
                 let tree = s.copy_tree("header-only-ledger");
                 write(&tree.join("guidelines/alpha/pl/a.pl"), pl);
-                (
-                    format!("line/{label}"),
-                    dq10::map(&s.get(&tree, "/g/alpha/doc/a.html"), false),
-                )
+                let route = "/g/alpha/doc/a.html";
+                let page = pdl::map(&s.get(&tree, route), false, &tree, route);
+                (format!("line/{label}"), dq10::map(&page, false))
             })
             .collect()
     })

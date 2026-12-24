@@ -322,13 +322,18 @@ only when every guard passes. The request must
 carry the process token and a loopback `Host` header, and any
 `Origin` header must match it. The subject digest must still match a
 fresh derivation from committed state and the derivation at the posted
-commit. The ledger digest must still match the ledger on disk. A failed
-check returns a refusal and writes nothing. The ledger write itself is a
-compare-and-swap through a same-directory temporary file, a flush, an
-`fsync`, and an atomic rename under an exclusive lock, and the
-verified ledger validator that the gate uses approves the new ledger
-bytes before the rename, so the gate and the interface cannot drift
-apart. Pages carry one fixed script, which
+commit. The decisions on the same document must still be the ones that
+the page was rendered from: the form carries a digest of the ledger rows
+of its document. Decisions on other documents do not conflict, so two
+reviewers can work on two documents of one guideline at the same time. A
+failed check returns a refusal and writes nothing. A decision takes an
+exclusive lock before the interface reads the ledger, and it holds the
+lock until the new ledger is in place. The write goes through a
+same-directory temporary file, a flush, an `fsync`, and an atomic
+rename. The verified ledger validator that the gate uses approves the
+new ledger bytes before the rename, so the gate and the interface cannot
+drift apart. An editor or a checkout does not take the lock. Stop the
+interface before you change a ledger by hand. Pages carry one fixed script, which
 drives the click emphasis on highlights and the line of word readings. The `Content-Security-Policy`
 header names that script by hash, so the browser runs no other
 script, and the page check rejects any other script element. The same
@@ -2071,8 +2076,10 @@ the line:
   `guidelines/<id>/audit/adjudication.tsv` of the clone. A pull request
   of the commit that holds that file against `release/kb-YYYY-MM-DD`
   also works.
-- In `.release/kb-YYYY-MM-DD`, add the rows of the colleague below the
-  rows of the ledger. Keep one header line.
+- In `.release/kb-YYYY-MM-DD`, stop the reviewer interface. Add the
+  rows of the colleague to the ledger, and keep one header line. Sort the
+  rows by document id, then by date: the ledger check refuses a row out
+  of that order.
 - Run `ckc check`. It refuses a row whose commit is not HEAD or an
   ancestor of HEAD, and a row whose digest differs from the review
   digest of its document at that commit.

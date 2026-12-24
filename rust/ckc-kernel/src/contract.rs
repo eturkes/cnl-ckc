@@ -327,6 +327,16 @@ pub fn ui_posted_commit(body: &[u8]) -> (out: Option<Vec<u8>>)
     crate::k5_impl::ui_posted_commit_impl(body)
 }
 
+// The decisions of each named document: what a page's hidden digest + a posted one stand for.
+pub fn ui_own_rows(ledger: &ckc_spec::replay::ESrc, ids: &Vec<Vec<u8>>) -> (out: Vec<Vec<u8>>)
+    ensures
+        out@.map_values(|x: Vec<u8>| x@) == ids@.map_values(|x: Vec<u8>| x@).map_values(
+            |id: Seq<u8>| ckc_spec::ui::own_rows(ledger@, id),
+        ),
+{
+    crate::k5_impl::ui_own_rows_impl(ledger, ids)
+}
+
 pub fn ui_ledger_candidate(old: &[u8], r: &ckc_spec::ui::ERecord) -> (out: Vec<u8>)
     ensures
         out@ == ckc_spec::ui::ledger_candidate(old@, r@),

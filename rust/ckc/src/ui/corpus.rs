@@ -74,7 +74,11 @@ impl Corpus {
                     .join("guidelines")
                     .join(name(&path))
                     .join("audit/adjudication.tsv");
-                if live.is_file() {
+                if live.is_symlink() || (live.exists() && !live.is_file()) {
+                    // The intake refuses it: a directory stands in the snapshot for whatever it is.
+                    fs::remove_file(&committed).ok();
+                    fs::create_dir_all(committed).map_err(|_| ARCHIVE_ERROR)?;
+                } else if live.is_file() {
                     let bytes = fs::read(live).map_err(|_| ARCHIVE_ERROR)?;
                     fs::create_dir_all(committed.parent().ok_or(ARCHIVE_ERROR)?)
                         .map_err(|_| ARCHIVE_ERROR)?;

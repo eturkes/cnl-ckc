@@ -167,7 +167,7 @@ p.reading { display: none; }
 <nav class="crumbs">cnl-ckc reviewer</nav>
 <main id="main">
 <h1>Conflict</h1>
-<p>Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state.</p>
+<p>The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state.</p>
 <!-- ui: verdict: ledger changed -->
 </main>
 <footer class="scope"><p>This page reports what the loaded guideline documents state. It does not give clinical advice.</p></footer>

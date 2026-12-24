@@ -322,14 +322,18 @@ fn payloads(root: &Path, gid: &str, ids: &[String], c: &mut ECoverage) -> Result
     }
     Ok(())
 }
-fn ledger(root: &Path, gid: &str, manifest: &[u8]) -> Result<(ESrc, Vec<u8>)> {
+fn ledger(root: &Path, gid: &str, manifest: &[u8]) -> Result<ESrc> {
     let path = root.join("audit/adjudication.tsv");
-    if !path.is_file() {
-        return Ok((ESrc::Missing, b"absent".to_vec()));
+    if path.is_symlink() || (path.exists() && !path.is_file()) {
+        return Err(format!(
+            "ui: adjudication ledger invalid: {gid} audit/adjudication.tsv is not a regular file"
+        ));
+    }
+    if !path.exists() {
+        return Ok(ESrc::Missing);
     }
     let bytes = fs::read(path)
         .map_err(|_| format!("ui: viewmodel: {gid} missing audit/adjudication.tsv"))?;
-    let hash = digest(&bytes);
     let src = match std::str::from_utf8(&bytes) {
         Ok(_) => ESrc::Bytes(bytes),
         Err(e) => ESrc::Bad(e.valid_up_to()),
@@ -361,7 +365,7 @@ fn ledger(root: &Path, gid: &str, manifest: &[u8]) -> Result<(ESrc, Vec<u8>)> {
             text(&rendered.out).trim()
         ));
     }
-    Ok((src, hash))
+    Ok(src)
 }
 pub(super) fn valid_asset(name: &str) -> bool {
     !name.is_empty()
@@ -474,7 +478,7 @@ fn guideline(root: &Path, gid: &str) -> Result<(EGuideline, Vec<Option<String>>)
     let mut bs = manifest(&raw_manifest, gid, &ids)?;
     inventory(root, gid, &ids, "pl", ".pl", "Prolog")?;
     payloads(root, gid, &ids, &mut c)?;
-    let (ledger, ledger_digest) = ledger(root, gid, &raw_manifest)?;
+    let ledger = ledger(root, gid, &raw_manifest)?;
     let readme = fs::read(root.join("README.md"))
         .ok()
         .map(|b| checked_text(b, gid, "README.md"))
@@ -483,7 +487,9 @@ fn guideline(root: &Path, gid: &str) -> Result<(EGuideline, Vec<Option<String>>)
     let vocabulary = vocabulary(root, gid)?;
     let mut documents = Vec::new();
     let mut errors = Vec::new();
-    for id in ids {
+    let known = ids.iter().map(|id| id.as_bytes().to_vec()).collect();
+    let own = ckc_kernel::contract::ui_own_rows(&ledger, &known);
+    for (id, own) in ids.into_iter().zip(own) {
         let bundle = bs
             .remove(&id)
             .ok_or_else(|| format!("ui: viewmodel: {gid} doc {id} missing review-manifest row"))?;
@@ -503,6 +509,11 @@ fn guideline(root: &Path, gid: &str) -> Result<(EGuideline, Vec<Option<String>>)
             ace: content.ace,
             pl: content.pl,
             alignment: content.alignment,
+            decided: if own.is_empty() {
+                b"absent".to_vec()
+            } else {
+                digest(&own)
+            },
         });
         errors.push(error);
     }
@@ -513,7 +524,6 @@ fn guideline(root: &Path, gid: &str) -> Result<(EGuideline, Vec<Option<String>>)
             coverage: c,
             documents,
             ledger,
-            ledger_digest,
             source_names,
             vocabulary,
         },

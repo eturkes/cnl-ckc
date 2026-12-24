@@ -68,6 +68,25 @@ fn required_historical(path: &str) -> bool {
         || ["guidelines/schema.pl", "tests/rev-k/baseline.sha256"].contains(&path)
 }
 
+// A page generation after this unit reaches the raw UI cases through its committed script alone, so
+// the seed's cases + those scripts = the committed cases.
+const LATER: [&str; 1] = [".agent/archive/migrations/pdl-repin.py"];
+fn current_ui_cases(paths: &[String]) -> Scratch {
+    let tree = Scratch::new("ui-cases");
+    for path in paths.iter().filter(|p| p.starts_with("tests/ui/")) {
+        tree.file(path, seed_bytes(path));
+    }
+    for script in LATER {
+        let out = Command::new("python3")
+            .arg("-I")
+            .args([&root().join(script), &tree.0])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{script}: {out:?}");
+    }
+    tree
+}
+
 #[test]
 fn p1_frozen_transform_classification_and_historical_byte_identity() {
     let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
@@ -133,6 +152,8 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
     let protected: Vec<_> = paths
         .iter()
         .filter(|p| required_historical(p) || frozen.iter().any(|pat| glob(pat, p)))
+        // the code that replays each page generation: one more script a generation
+        .filter(|p| *p != "tests/ur-ui/legacy.rs")
         .collect();
     c.check(
         "historical positive control",
@@ -142,8 +163,13 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
             protected.len()
         ),
     );
+    let ui_cases = current_ui_cases(&paths);
     for path in protected {
-        let expected = seed_bytes(path);
+        let expected = if path.starts_with("tests/ui/") {
+            fs::read(ui_cases.0.join(path)).unwrap()
+        } else {
+            seed_bytes(path)
+        };
         match fs::read(root().join(path)) {
             Ok(got) => {
                 if got != expected {

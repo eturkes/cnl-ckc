@@ -97,7 +97,7 @@ pub fn ledger_changed() -> (out: EPostOutcome)
         &b::literal("Conflict"),
         &b::literal("ui: verdict: ledger changed"),
         &b::literal(
-            "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state.",
+            "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state.",
         ),
     )
 }

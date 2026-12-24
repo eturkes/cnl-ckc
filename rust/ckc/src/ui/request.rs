@@ -241,6 +241,7 @@ fn post_models(
                         docid: d.bundle.docid.clone(),
                         render_error: view.errors[gi][di].as_ref().map(|s| s.as_bytes().to_vec()),
                         at_commit,
+                        decided: d.decided.clone(),
                     }
                 })
                 .collect();
@@ -249,7 +250,10 @@ fn post_models(
                 documents,
                 fresh,
                 ledger: clone_source(&g.ledger),
-                ledger_digest: g.ledger_digest.clone(),
+                ledger_digest: match &g.ledger {
+                    ESrc::Bytes(bytes) => digest(bytes),
+                    _ => b"absent".to_vec(),
+                },
             }
         })
         .collect()
@@ -342,6 +346,13 @@ pub(super) fn respond(root: &Path, req: &ERequest, config: &Config) -> Result<Ou
     if let Some(outcome) = ckc_kernel::contract::ui_gate(req, config.port, &config.session) {
         return gated(outcome);
     }
+    // A decision holds its guideline's lock from before it reads HEAD + the ledger until its row is
+    // installed (contract pdl D5): writers decide one after the other, each on what the last one left.
+    let lock = (req.method == b"POST")
+        .then(|| route(&req.path))
+        .flatten()
+        .filter(|(gid, _)| valid_id(gid))
+        .map(|(gid, _)| LedgerLock::acquire(&root.join("guidelines").join(gid).join("audit")));
     let corpus = match Corpus::committed(root) {
         Ok(corpus) => corpus,
         Err(e) => return server_error(e).map(Outcome::Response),
@@ -373,15 +384,18 @@ pub(super) fn respond(root: &Path, req: &ERequest, config: &Config) -> Result<Ou
             candidate,
             expected_ledger,
             response,
-        } => install(
-            &corpus,
-            req,
-            config,
-            &mut state,
-            &candidate,
-            &expected_ledger,
-            response,
-        ),
+        } => match lock {
+            Some(Err(e)) => server_error(e).map(Outcome::Response),
+            _ => install(
+                &corpus,
+                req,
+                config,
+                &mut state,
+                &candidate,
+                &expected_ledger,
+                response,
+            ),
+        },
     }
 }
 pub(super) fn gated(outcome: EPostOutcome) -> Result<Outcome> {
@@ -491,30 +505,25 @@ fn install(
         candidate.remove = false;
         return Ok(Outcome::Crash);
     }
-    let lock = match LedgerLock::acquire(&audit) {
-        Ok(lock) => lock,
-        Err(e) => return server_error(e).map(Outcome::Response),
-    };
+    // Under the lock only a writer that ignores it (an editor, a checkout) changes the file meanwhile.
     let current = if ledger.exists() {
         fs::read(&ledger).ok().map(|b| digest(&b))
     } else {
         Some(b"absent".to_vec())
     };
     if current.as_deref() != Some(expected) {
-        drop(lock);
-        if let Ok(models) = &mut state.models
-            && let Some(model) = models.iter_mut().find(|m| m.gid == gid.as_bytes())
-        {
-            model.ledger_digest = current.unwrap_or_default();
+        // No form carries an empty digest: the kernel answers with its conflict page.
+        if let Ok(models) = &mut state.models {
+            for document in models.iter_mut().flat_map(|m| &mut m.documents) {
+                document.decided = Vec::new();
+            }
         }
         return kernel_response(req, state).map(Outcome::Response);
     }
     if fs::rename(&candidate.path, &ledger).is_err() {
-        drop(lock);
         return server_error("ui: verdict: ledger write failed".into()).map(Outcome::Response);
     }
     candidate.remove = false;
-    drop(lock);
     Ok(Outcome::Response(response.into()))
 }
 

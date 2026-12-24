@@ -220,7 +220,7 @@ pub proof fn prepare(
             l::l191(Seq::empty());
             l::l225(Seq::empty());
             refusal(409, b::c(191), u::ui_verdict_subject_changed(), b::c(225));
-        } else if f.ledger != g.ledger_digest {
+        } else if f.ledger != d.decided {
             ledger_changed();
         } else if !((snapshot.len() == 0 && f.commit.len() == 0) || d.at_commit == Some(
             (f.commit, f.review),

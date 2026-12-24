@@ -6298,18 +6298,18 @@ pub proof fn l193(inputs: Seq<u::Bytes>)
     ensures
         u::copy_registry().contains(
             u::lit(
-                "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state."@,
+                "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state."@,
             ),
         ),
         u::copy_derived(
             u::lit(
-                "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state."@,
+                "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state."@,
             ),
             inputs,
             u::copy_registry(),
         ),
         u::copy_registry()[193] == u::lit(
-            "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state."@,
+            "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state."@,
         ),
 {
     hide(u::copy_derived);
@@ -6318,13 +6318,13 @@ pub proof fn l193(inputs: Seq<u::Bytes>)
     hide(u::css_text);
     hide(u::script_html);
     assert(u::copy_registry()[193] == u::lit(
-        "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state."@,
+        "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state."@,
     ) && 193 < u::copy_registry().len()) by {
         reveal(u::copy_registry);
     };
     b::literal(
         u::lit(
-            "Another decision was recorded for this guideline before this one. The decision was not recorded. Open the document page again and check the current state."@,
+            "The decisions on this document changed after this page was loaded. The decision was not recorded. Open the document page again and check the current state."@,
         ),
         inputs,
     );
