@@ -1,6 +1,6 @@
 // The reviewer site's entries of `crate::fuzz` (contract fz).
 use super::{intake, request, serve};
-use crate::v1_cli::src_of;
+use crate::v1_cli::review_src;
 use ckc_kernel::{EBundle, EPostDocument, EPostGuideline, EPostOutcome, EPostState, ERequest};
 use ckc_kernel::{ESrc, contract};
 
@@ -59,7 +59,7 @@ pub(crate) fn form(b: &[u8]) {
         commit,
     };
     if let EPostOutcome::Prepared { candidate, .. } = contract::ui_post_outcome(&request, &state) {
-        let (rows, issue) = contract::check_ledger(&src_of(candidate), &vec![b"d".to_vec()]);
+        let (rows, issue) = contract::check_ledger(&review_src(candidate), &vec![b"d".to_vec()]);
         assert!(rows.len() == 1 && issue.is_none(), "prepared ledger");
     }
 }

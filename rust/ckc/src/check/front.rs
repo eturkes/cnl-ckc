@@ -178,6 +178,14 @@ impl Front {
         input: &[u8],
         sample: Sample,
     ) -> std::result::Result<(bool, Output), Fault> {
+        for arg in args {
+            if let Arg::File(path) = arg
+                && let Ok(bytes) = fs::read(path)
+            {
+                seen(&bytes, &show(path)).map_err(Fault::Run)?;
+            }
+        }
+        seen(input, "the ACE text").map_err(Fault::Run)?;
         let mut fault = None;
         let key = || self.key(which, args, input);
         let result = memo::through(self.memo.as_ref(), key, sample, || {
@@ -221,6 +229,14 @@ impl Front {
         }
         Ok(output)
     }
+}
+
+// The compiler would copy such a character into the document, whose own check names no input.
+fn seen(bytes: &[u8], what: &str) -> Result {
+    crate::display::hidden(bytes).map_or(Ok(()), |(at, c)| {
+        let detail = format!("hidden control U+{:04X} at byte {at} of {what}", c as u32);
+        Err(fail("compiler-input", detail))
+    })
 }
 
 impl From<StageFault> for Failure {

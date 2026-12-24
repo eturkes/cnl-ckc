@@ -2,6 +2,7 @@ use super::common::*;
 use super::front::{Arg, Front, Program};
 use super::memo::Sample;
 use super::{inventories, inventories::Guideline, par, pipeline, process, queries, text};
+use crate::v1_cli;
 use std::path::{Path, PathBuf};
 pub(super) fn compile(
     front: &Front,
@@ -53,15 +54,8 @@ pub(super) fn compile(
 }
 pub(super) fn load(path: &Path) -> Result {
     let bytes = read(path, "check-load")?;
-    let utf8 = std::str::from_utf8(&bytes).err().map(|e| e.valid_up_to());
-    let at = match ckc_kernel::contract::v1_check(&bytes) {
-        ckc_kernel::EV1Verdict::Ok => None,
-        ckc_kernel::EV1Verdict::Reject { at } => Some(at),
-    };
-    if let Some(at) = utf8.into_iter().chain(at).min() {
-        let prefix = &bytes[..at];
-        let line = 1 + prefix.iter().filter(|b| **b == b'\n').count();
-        let column = 1 + prefix.iter().rev().take_while(|b| **b != b'\n').count();
+    if let Some(at) = v1_cli::refused_at(&bytes) {
+        let (line, column) = v1_cli::line_col(&bytes, at);
         return Err(Failure {
             rc: 2,
             out: vec![],

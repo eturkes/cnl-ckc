@@ -348,7 +348,7 @@ fn ledger(root: &Path, gid: &str, manifest: &[u8]) -> Result<ESrc> {
     }
     let bytes = fs::read(path)
         .map_err(|_| format!("ui: viewmodel: {gid} missing audit/adjudication.tsv"))?;
-    let src = crate::v1_cli::src_of(bytes);
+    let src = crate::v1_cli::review_src(bytes);
     let (bundles, issue) = ckc_kernel::contract::check_parse_manifest(
         &ESrc::Bytes(manifest.to_vec()),
         b"manifest.tsv",

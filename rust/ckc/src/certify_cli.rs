@@ -14,14 +14,21 @@ use std::process::ExitCode;
 
 fn read_text(path: &Path, role: &str) -> Result<Vec<u8>, String> {
     let bytes = fs::read(path).map_err(|_| format!("unreadable({role})."))?;
-    std::str::from_utf8(&bytes).map_err(|_| format!("invalid_utf8({role})."))?;
+    readable(&bytes, role)?;
     Ok(bytes)
+}
+fn readable(bytes: &[u8], role: &str) -> Result<(), String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| format!("invalid_utf8({role})."))?;
+    match text.contains(crate::display::control) {
+        true => Err(format!("hidden_control({role}).")),
+        false => Ok(()),
+    }
 }
 
 fn optional_ulex(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::read(path) {
         Ok(bytes) => {
-            std::str::from_utf8(&bytes).map_err(|_| "invalid_utf8(ulex).".to_owned())?;
+            readable(&bytes, "ulex")?;
             Ok(Some(bytes))
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -120,12 +127,17 @@ fn why(fault: Fault) -> String {
 // (raw vocabulary.tsv bytes, its sha256 hex): the annotating projection input (c1 D8).
 type Table = (Vec<u8>, Vec<u8>);
 
+// Bytes that are no UTF-8 are the grammar's own refusal.
+fn table_of(raw: Vec<u8>) -> Result<Table, String> {
+    if crate::display::hidden(&raw).is_some() {
+        return Err("hidden_control(vocabulary).".to_owned());
+    }
+    let sha = crate::trust::sha256_hex(&raw).into_bytes();
+    Ok((raw, sha))
+}
 fn optional_table(path: &Path) -> Result<Option<Table>, String> {
     match fs::read(path) {
-        Ok(raw) => {
-            let sha = crate::trust::sha256_hex(&raw).into_bytes();
-            Ok(Some((raw, sha)))
-        }
+        Ok(raw) => table_of(raw).map(Some),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err("unreadable(vocabulary).".to_owned()),
     }
@@ -231,8 +243,7 @@ pub fn run_one(args: &[String]) -> ExitCode {
         let table = match args.get(6) {
             Some(path) => {
                 let raw = fs::read(path).map_err(|_| "unreadable(vocabulary).".to_owned())?;
-                let sha = crate::trust::sha256_hex(&raw).into_bytes();
-                Some((raw, sha))
+                Some(table_of(raw)?)
             }
             None => None,
         };

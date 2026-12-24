@@ -736,6 +736,7 @@ ui_cases! {
     ui_red_temporal_invalid => ("red", "temporal-invalid"),
     ui_red_unknown_ledger_docid => ("red", "unknown-ledger-docid"),
     ui_red_unsupported_control_bidi_readme => ("red", "unsupported-control-bidi-readme"),
+    ui_red_unsupported_control_c1_readme => ("red", "unsupported-control-c1-readme"),
     ui_red_unsupported_control_cr_readme => ("red", "unsupported-control-cr-readme"),
     ui_red_unsupported_control_del_readme => ("red", "unsupported-control-del-readme"),
     ui_red_unsupported_control_isolate_readme => ("red", "unsupported-control-isolate-readme"),

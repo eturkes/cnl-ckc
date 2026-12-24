@@ -15,6 +15,7 @@ paths:
   - engine, codec, traces (kernel `k1`–`k3`, `compare`, `arith`): `v1_suite`, `cli`, `q18_fixed_name_census`, `cix_cli`, `eso_acceptance`, `cs0_acceptance`, `da1_acceptance`, `nt1_acceptance`, `k3_naf_probe`, `kca_acceptance`; kernel tests `cix_tests`, `cix3_tests`, `kca_tests`
   - emission (fork + kernel `m6`): `s1_compiler`, `s2_compiler`, `nt1_surface`, `da2_acceptance`, `root_exact`, `bf_emission`, `dc_contract`, `imp_acceptance_dc`, `ws_unit`, `ws_controls`, `imp_acceptance_ws`, `pos_property`, `compiler_guards`, `sgw_acceptance`; kernel test `m6_order_tests`
   - certification (kernel `m6`, `m7`): `certify_one`, `c1_codec`, `s1_codec`, `s2_codec`, `cs1_acceptance`, `sup1_acceptance`, `dc_contract`, `rev_k` (variant ordinals)
+  - hidden characters in a text any command reads (`display.rs`; contract `dsp`): `display`
   - vocabulary table: `c1_surface`, `q13_temporal_properties`, `cs1_surface`, `sup1_surface`
   - verified statements (kernel `wf_*`, `model_cli.rs`, `model_producer.pl`): `wf_unit`, `wf_gate`, `wf_cli`, `imp_acceptance_model`, `imp_acceptance_ta` (the gate), `sb_oracle`, `kcm_acceptance` (the opening's order); kernel tests `kcm_tests`, `wf_seam` (`cargo test -p ckc-kernel wf_seam`: ~8 min unoptimized)
   - whole corpus: `imp_characterization`, `consumer_recipe`, `bf_consumers`, `sgw_acceptance`, `check_mutants`, `wf_unit` `p4_cdc`

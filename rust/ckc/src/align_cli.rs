@@ -2,8 +2,8 @@
 // R3/R4). Boundary duties, mirroring the legacy loader byte-for-byte where
 // classed: UTF-8 decode of the align file (reject `loader not-utf8`),
 // control scan (reject `loader control U+XXXX`, first offender, >=4 upper
-// hex digits; permitted controls = TAB/LF; banned = other C0, DEL,
-// U+202A-202E, U+2066-2069), then hand code points to the kernel and print
+// hex digits; permitted controls = TAB/LF; banned = other C0, DEL + the
+// characters of `display`), then hand code points to the kernel and print
 // its verdict verbatim. src/ace text files are read verbatim (no control
 // scan — parser-lane semantics). rc: 0 ok, 1 kernel/loader reject, 2 io.
 use std::process::ExitCode;
@@ -11,10 +11,7 @@ use std::process::ExitCode;
 fn control_class(text: &[char]) -> Option<u32> {
     for c in text {
         let cp = *c as u32;
-        let bad = (cp < 32 && cp != 9 && cp != 10)
-            || cp == 127
-            || (cp > 8233 && cp < 8239)
-            || (cp > 8293 && cp < 8298);
+        let bad = (cp < 32 && cp != 9 && cp != 10) || cp == 127 || crate::display::control(*c);
         if bad {
             return Some(cp);
         }

@@ -434,7 +434,6 @@ fn p5c_admitted_citations_compile_to_canonical_documents() {
         ("greek", "νόμος"),
         ("han", "法律"),
         ("capital-accent", "É"),
-        ("c1-control", "Act\u{85}one"),
         ("line-separator", "Act\u{2028}one"),
         ("paragraph-separator", "Act\u{2029}one"),
         ("soft-hyphen", "Act\u{ad}one"),

@@ -756,7 +756,7 @@ fn reference_table(bytes: &[u8]) -> Result<usize, String> {
 fn reference_ui_table(bytes: &[u8]) -> Result<usize, String> {
     let raw =
         std::str::from_utf8(bytes).map_err(|_| "file not UTF-8: vocabulary.tsv".to_owned())?;
-    if let Some(c) = raw.chars().find(|c| matches!(u32::from(*c), 0x00..=0x08 | 0x0b..=0x1f | 0x7f | 0x202a..=0x202e | 0x2066..=0x2069)) {
+    if let Some(c) = raw.chars().find(|c| matches!(u32::from(*c), 0x00..=0x08 | 0x0b..=0x1f | 0x7f..=0x9f | 0x202a..=0x202e | 0x2066..=0x2069)) {
         return Err(format!("unsupported control U+{:04X} in vocabulary.tsv", u32::from(c)));
     }
     reference_table(bytes).map_err(|why| format!("vocabulary.tsv: {why}"))
@@ -2170,7 +2170,8 @@ fn b21_ui_intake_refusals() {
         fx.check_table(&mut checks, &format!("UI invalid table {bytes:?}"), bytes);
     }
     for point in [
-        0x7e, 0x7f, 0x80, 0x9f, 0x2029, 0x202a, 0x202e, 0x202f, 0x2065, 0x2066, 0x2069, 0x206a,
+        0x7e, 0x7f, 0x80, 0x9f, 0xa0, 0x2029, 0x202a, 0x202e, 0x202f, 0x2065, 0x2066, 0x2069,
+        0x206a,
     ] {
         let c = char::from_u32(point).unwrap();
         let bytes = format!("{HEADER}unit\tx{c}y\thour\n");

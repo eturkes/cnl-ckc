@@ -72,6 +72,10 @@ fn vocabulary_table(g: &Guideline) -> Result {
         return Ok(());
     };
     let bytes = corpus(path, "vocabulary")?;
+    // Bytes that are no UTF-8 are the grammar's own refusal.
+    if let Ok(text) = std::str::from_utf8(&bytes) {
+        visible(text, path, "vocabulary")?;
+    }
     let rel = format!("guidelines/{}/vocabulary.tsv", name(&g.path));
     coverage::meter(&coverage::verdict(ckc_kernel::contract::check_vocabulary(
         rel.as_bytes(),

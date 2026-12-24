@@ -11,6 +11,7 @@ mod bench;
 mod certify_cases_cli;
 mod certify_cli;
 mod check;
+mod display;
 #[doc(hidden)]
 pub mod fuzz;
 mod model_cli;

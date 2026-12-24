@@ -103,6 +103,7 @@ temporal-v3-q13-approximation-lemma-control	corpus_vocabulary	1
 temporal-v3-q13-range-lemma-empty	corpus_vocabulary	1
 vocabulary-comment-row	corpus_vocabulary	1
 vocabulary-comment-precedence	corpus_vocabulary	1
+vocabulary-hidden-control	corpus_vocabulary	1
 vocabulary-retired-alone	corpus_vocabulary	2
 vocabulary-retired-beside	corpus_vocabulary	2
 derived-entity-unruled	corpus_derived	1

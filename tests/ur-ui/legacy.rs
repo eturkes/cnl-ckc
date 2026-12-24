@@ -29,9 +29,12 @@ const DQ10: &str = ".agent/archive/migrations/dq10-repin.py";
 const PDL: &str = ".agent/archive/migrations/pdl-repin.py";
 const PRINT_END: &str =
     ".chip { border: 1px solid #111827; background: none; color: inherit; }\n}\n</style>";
-// Green cases added after the pre-unit archive (DQ10: the spaceless supersession citation). They
-// have no legacy form, so P7 leaves them out; their goldens are ui_fixtures' byte pins.
-const POST_UNIT: [&str; 1] = ["green/superseded-spaceless-citation"];
+// Cases added after the pre-unit archive (DQ10: the spaceless supersession citation; dsp: a C1 control).
+// They have no legacy form, so P7 leaves them out; their goldens are ui_fixtures' byte pins.
+const POST_UNIT: [&str; 2] = [
+    "green/superseded-spaceless-citation",
+    "red/unsupported-control-c1-readme",
+];
 
 fn baseline() -> Scratch {
     let scratch = Scratch::new("pre-unit");

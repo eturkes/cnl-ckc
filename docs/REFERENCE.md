@@ -373,6 +373,14 @@ invocation argument and never infers it from content. Authored
 questions reject in document compiles; the separate question mode below
 compiles one question into a query projection over the same vocabulary.
 
+Every text of the knowledge base is valid UTF-8. It holds no C1 control
+character (U+0080 to U+009F) and no bidirectional control character
+(U+202A to U+202E and U+2066 to U+2069), because a terminal or a page
+can show such a text differently from its bytes. `ckc` refuses an ACE
+text, a vocabulary table, a document, a question, a manifest, an answers
+file or a trace file that holds one. A program that calls the library reads its files itself, so
+it must make both checks on each file.
+
 Sentences project onto a closed reserved vocabulary. Source words —
 nouns, verbs, adjectives, prepositions — stay opaque data atoms and
 never become predicate functors. The schema is therefore language- and
@@ -862,8 +870,8 @@ passage identifier, not a lemma. The value of both kinds holds the
 effective date as eight digits YYYYMMDD (a proleptic Gregorian date),
 one space, the URL of the superseding source (`https://` and at least
 one more byte, no space: write a space in a URL as `%20`), one space and
-the citation of the source (text without control characters and without
-a space at either end). A document has at most one `supersession` row,
+the citation of the source (text without control characters, the
+bidirectional ones included, and without a space at either end). A document has at most one `supersession` row,
 and a passage at most one `superseded` row. The section "Superseded
 statements" below uses them.
 

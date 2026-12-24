@@ -44,8 +44,7 @@ pub(super) fn checked_text(bytes: Vec<u8>, gid: &str, rel: &str) -> Result<Vec<u
     if let Some(cp) = decoded.chars().map(u32::from).find(|&c| {
         (c < 32 && c != 9 && c != 10)
             || c == 127
-            || (0x202a..=0x202e).contains(&c)
-            || (0x2066..=0x2069).contains(&c)
+            || char::from_u32(c).is_some_and(crate::display::control)
     }) {
         return Err(format!(
             "ui: viewmodel: {gid} unsupported control U+{cp:04X} in {rel}"

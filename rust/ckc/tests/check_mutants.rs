@@ -176,6 +176,11 @@ fn mutate(t: &Path, name: &str) {
         // is refused alone and beside the table.
         "vocabulary-comment-row" => append(t, VOCABULARY, b"# note\n"),
         "vocabulary-comment-precedence" => append(t, VOCABULARY, b"#unit\tday\tweek\n"),
+        // contract dsp: a terminal obeys the character, and every refusal names it by its number.
+        "vocabulary-hidden-control" => {
+            let row = "superseded\ts99-99\t20240101 https://a.example/ Act\u{9b}2J\n";
+            append(t, VOCABULARY, row.as_bytes())
+        }
         "vocabulary-retired-alone" => {
             fs::rename(t.join(VOCABULARY), t.join(G).join("temporal.tsv")).unwrap();
         }
@@ -554,7 +559,7 @@ fn check_mutant_battery() {
     let q13 = count("temporal-v3-q13-");
     assert_eq!(files - q13, 21, "tests/check-mutants q12 file-plant count");
     assert_eq!(q13, 14, "tests/check-mutants q13 file-plant count");
-    assert_eq!(c1, 4, "tests/check-mutants c1 plant count");
+    assert_eq!(c1, 5, "tests/check-mutants c1 + dsp plant count");
     // Each worker clones HEAD once, then per row: mutate → check → reset + clean
     // back to HEAD (a fresh checkout per row costs ~10× the check itself).
     let next = AtomicUsize::new(0);

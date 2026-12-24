@@ -91,8 +91,16 @@ pub(super) fn corpus(path: &Path, category: &str) -> Result<Vec<u8>> {
     read(path, category)
 }
 pub(super) fn utf8(bytes: Vec<u8>, path: &Path, category: &str) -> Result<String> {
-    String::from_utf8(bytes)
-        .map_err(|_| violation(category, format!("invalid_utf8 {}", show(path))))
+    let text = String::from_utf8(bytes)
+        .map_err(|_| violation(category, format!("invalid_utf8 {}", show(path))))?;
+    visible(&text, path, category).map(|()| text)
+}
+pub(super) fn visible(text: &str, path: &Path, category: &str) -> Result {
+    let hidden = text.chars().find(|c| crate::display::control(*c));
+    hidden.map_or(Ok(()), |c| {
+        let detail = format!("hidden control U+{:04X} in {}", c as u32, show(path));
+        Err(violation(category, detail))
+    })
 }
 pub(super) fn text(path: &Path, category: &str) -> Result<String> {
     utf8(read(path, category)?, path, category)

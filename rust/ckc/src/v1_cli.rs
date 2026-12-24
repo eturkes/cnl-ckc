@@ -1,5 +1,6 @@
 // ckc v1 <check|render> <pl>: K1 shell seam (contract m5u2 R9/R10/R19).
-// Shell owns io + UTF-8 validation; the verified kernel owns acceptance.
+// Shell owns io + the text's encoding (UTF-8 without a hidden control: `display`); the verified
+// kernel owns acceptance.
 // Reject envelope = one stderr line, stdout empty, rc2 (R9); render rc0
 // echoes the input bytes exactly — check + echo, never a formatter (R19).
 use ckc_kernel::{EOut, ESrc};
@@ -13,10 +14,18 @@ fn reject(line: u64, col: u64) -> ExitCode {
     ExitCode::from(2)
 }
 
-// 1-based line + byte column of offset `at` = min(first invalid UTF-8
-// byte, kernel first-divergence offset); R9 keeps the position outside the
-// theorems, pinned by fixtures.
-fn line_col(bytes: &[u8], at: usize) -> (u64, u64) {
+// The first offset the text is refused at: the shell's + the kernel's own, whichever comes first.
+pub(crate) fn refused_at(bytes: &[u8]) -> Option<usize> {
+    let kernel = match ckc_kernel::contract::v1_check(bytes) {
+        ckc_kernel::EV1Verdict::Ok => None,
+        ckc_kernel::EV1Verdict::Reject { at } => Some(at),
+    };
+    crate::display::fault(bytes).into_iter().chain(kernel).min()
+}
+
+// 1-based line + byte column of the offset `at`; R9 keeps the position outside the theorems,
+// pinned by fixtures.
+pub(crate) fn line_col(bytes: &[u8], at: usize) -> (u64, u64) {
     let line = 1 + bytes[..at].iter().filter(|&&b| b == 0x0A).count() as u64;
     let col = 1 + bytes[..at].iter().rev().take_while(|&&b| b != 0x0A).count() as u64;
     (line, col)
@@ -34,12 +43,7 @@ fn run_file(mode: &str, path: &str) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let utf8_at = std::str::from_utf8(&bytes).err().map(|e| e.valid_up_to());
-    let kernel_at = match ckc_kernel::contract::v1_check(&bytes) {
-        ckc_kernel::EV1Verdict::Ok => None,
-        ckc_kernel::EV1Verdict::Reject { at } => Some(at),
-    };
-    match utf8_at.into_iter().chain(kernel_at).min() {
+    match refused_at(&bytes) {
         Some(at) => {
             let (l, c) = line_col(&bytes, at);
             reject(l, c)
@@ -50,8 +54,15 @@ fn run_file(mode: &str, path: &str) -> ExitCode {
 }
 
 // One shell read = one ESrc (R24a): a path that is not a regular file or
-// fails to read is Missing (R18); the first invalid UTF-8 byte is Bad.
+// fails to read is Missing (R18); a text `display` refuses is Bad at that byte.
 pub(crate) fn src_of(b: Vec<u8>) -> ESrc {
+    match crate::display::fault(&b) {
+        Some(at) => ESrc::Bad(at),
+        None => ESrc::Bytes(b),
+    }
+}
+// A review file: a reviewer's own words, whose law is the kernel's alone.
+pub(crate) fn review_src(b: Vec<u8>) -> ESrc {
     match std::str::from_utf8(&b) {
         Err(e) => ESrc::Bad(e.valid_up_to()),
         Ok(_) => ESrc::Bytes(b),
@@ -62,7 +73,17 @@ pub(crate) fn read_src(path: &[u8]) -> ESrc {
     if !std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false) {
         return ESrc::Missing;
     }
-    std::fs::read(p).map_or(ESrc::Missing, src_of)
+    let Ok(bytes) = std::fs::read(p) else {
+        return ESrc::Missing;
+    };
+    // The kernel's refusal of a Bad text names its place alone, or calls it no UTF-8.
+    if let Some((at, c)) = crate::display::hidden(&bytes) {
+        eprintln!(
+            "ckc: hidden control U+{:04X} at byte {at} of {p:?}",
+            c as u32
+        );
+    }
+    src_of(bytes)
 }
 
 // R19: rc 0 promises the exact stdout bytes, so a lost product is rc 2.
