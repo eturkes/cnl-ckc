@@ -148,9 +148,8 @@ Discovery-completeness is established in three auditable layers:
    ASA 44; AASM 42; rest ≤31). `uncertain` = normalized-substring
    match only. Gaps stay unadjudicated candidates (out of project
    scope) — a future ruling would settle eligibility, version + access
-   per gap via the off-index mechanism; shipped rows stay untouched. Regeneration:
-   `.scratch/m1u3b/gapcheck/build_gaps.py` (cache-only replay
-   byte-identical; gaps in `gapcheck/gaps.tsv`).
+   per gap via the off-index mechanism; shipped rows stay untouched. The
+   list = `.agent/archive/compendium-gaps.tsv`.
 
 ## Row formats
 
@@ -178,23 +177,13 @@ Organizations — `| org | abbrev | class | CPGs | index URL | enum sources | sw
   superseded editions, or derivatives, and the sweep report carries that
   reconciliation.
 
-  A manifest reconciles an index, so each row belongs to the sweep whose
-  index surfaced it. An entry one org indexes and another org issues takes
-  its row under the ISSUER, carries `indexed-by=<indexing org>` in notes,
-  and counts in the INDEXING org's manifest — review, input, or
-  endorsement is not issuance, so the indexer stays out of the org cell.
-  The marker names every index that carried the row, joined with ` + `,
-  which is what lets an artifact its issuers and a third org all index
-  count once in each of their manifests; naming exactly the issuers is
-  already the default, so the marker is then omitted.
-  A row no org index carried — a layer-3 cross-check find, or a current
-  artifact an index has yet to add — reads `off-index(<why>)` in notes and
-  belongs to no manifest at all, since there is no index to reconcile it
-  against. A co-issued artifact that BOTH issuers' indexes carry counts in
-  both manifests against the one row the table holds: each index did offer
-  that entry, so each sweep must account for it, and a silent sweep would
-  instead read as a collapse. Both reports emit the row identically and
-  the merge deduplicates it. `<method>` names the
+  A co-issued row counts for each of its issuers. Which index carried a row
+  = its provenance, kept apart from the counts: the issuers' own indexes are
+  the default; `indexed-by=<org>[ + <org>...]` in notes names every index that
+  did when they are not exactly the issuers (review, input, or endorsement is
+  not issuance, so an indexer stays out of the org cell); `off-index(<why>)` =
+  none did (a layer-3 cross-check find, a current artifact an index has yet to
+  add). `<method>` names the
   enumeration route: `static-list`, `pdf-index`, `per-topic-pages`,
   `paginated(<n> pages)`, `search-api(<endpoint>)`, `reader-proxy`, joined
   with `+` when a route needs more than one.
@@ -238,6 +227,23 @@ Guidelines — `| org | title (year) | URL | access | status | notes |`
   `indexed-by=<org>[ + <org>...]` naming the indexes that surfaced the row
   when they are not its issuers, and `off-index(<why>)` when none did. The
   two provenance markers answer one question, so a row carries at most one.
+
+## Harvest
+
+One report a sweep, UTF-8, one record a line, cells joined by tabs, `#` lines
+skipped: `org` + the 7 cells of an organization that has a row | `new-org` +
+the 7 cells of one that has none | `row` + the 6 cells of a guideline. A dated
+`swept` cell ends at `; <n> index entries`: the merge writes the counts.
+
+- `ckc compendium probe <evidence.tsv> <report>` → `ckc compendium apply
+  <evidence.tsv> <report>` classify each artifact's access; without a report =
+  the table's rows (all, or the named organizations') = the refresh of a
+  harvested table, where a vanished artifact (404, 410) turns its row
+  `provisional`.
+- `ckc compendium merge <report>…` rewrites both tables. A dated sweep is
+  total: each row that its index alone carried goes, the report's rows come in;
+  a `queued | in-progress | done` row + an `off-index` row stay. A refusal
+  prints every problem + writes nothing; `ckc check`'s own law holds after.
 
 ## Enumeration sources
 

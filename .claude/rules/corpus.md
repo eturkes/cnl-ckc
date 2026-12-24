@@ -8,7 +8,7 @@ paths:
 
 # Corpus authoring law
 
-Protocol = docs/REFERENCE.md § Operating; supported ACE constructs = the `ace_to_pl.pl` header. Compendium + harvest technique: read `.agent/archive/harvest-technique.md` before compendium edits, queue promotion, or fetch/access work.
+Protocol = docs/REFERENCE.md § Operating; supported ACE constructs = the `ace_to_pl.pl` header. Compendium: its tables change through `ckc compendium merge|probe|apply` alone (`.agent/compendium.md` § Harvest; suite `compendium`); harvest technique: read `.agent/archive/harvest-technique.md` before a sweep, queue promotion, or fetch/access work.
 
 ## Round roles (corpus loop)
 

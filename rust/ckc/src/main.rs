@@ -15,7 +15,7 @@ mod trust;
 mod ui;
 mod v1_cli;
 
-const USAGE: &str = "usage: ckc trust-audit [--write] [workspace-root] | ckc align-check <align.tsv> <src.txt> <ace.txt> | ckc v1 <check|render|aggregate-check|recursion-check|combination-check|answer|trace|trace-check|model|model-check> … | ckc check [repo-root] | ckc check guideline <guideline-id> | ckc check combination <guideline-id>… | ckc certify <guideline-id> | ckc certify --cases <tsv> | ckc certify-one <doc|query|walks> <id> <ace> <ulex|-> <dump> <pl> [<vocabulary>] | ckc compile <guideline-id> | ckc queries <guideline-id> | ckc obligations <guideline-id> <dir> | ckc align <guideline-id> <docid> | ckc review-manifest <guideline-id> | ckc derive-review-manifest <guideline-dir> | ckc ledger-validate <ledger-path> <manifest-path> <label> | ckc release-manifest | ckc dist build [<dest>] | ckc ui <serve|render|check|request|copy-check> … | ckc bench <gen|run|cold|grade> …";
+const USAGE: &str = "usage: ckc trust-audit [--write] [workspace-root] | ckc align-check <align.tsv> <src.txt> <ace.txt> | ckc v1 <check|render|aggregate-check|recursion-check|combination-check|answer|trace|trace-check|model|model-check> … | ckc check [repo-root] | ckc check guideline <guideline-id> | ckc check combination <guideline-id>… | ckc certify <guideline-id> | ckc certify --cases <tsv> | ckc certify-one <doc|query|walks> <id> <ace> <ulex|-> <dump> <pl> [<vocabulary>] | ckc compile <guideline-id> | ckc queries <guideline-id> | ckc obligations <guideline-id> <dir> | ckc align <guideline-id> <docid> | ckc review-manifest <guideline-id> | ckc derive-review-manifest <guideline-dir> | ckc ledger-validate <ledger-path> <manifest-path> <label> | ckc release-manifest | ckc dist build [<dest>] | ckc ui <serve|render|check|request|copy-check> … | ckc compendium <merge|probe|apply> … | ckc bench <gen|run|cold|grade> …";
 
 // A command's product on stdout: the caller maps a failed write or flush to rc 2
 // (`ckc: stdout: <why>`), because the exit flush drops its error and a lost product
@@ -46,6 +46,7 @@ fn main() -> ExitCode {
         Some("ui") => ui::run(&args[2..]),
         Some("bench") => bench::run(&args[2..]),
         Some("dist") => check::dist::run(&args[2..]),
+        Some("compendium") => check::compendium::merge::run(&args[2..]),
         Some("certify") if args.len() == 3 => certify_cli::run(&args[2]),
         Some("certify") if args.len() == 4 && args[2] == "--cases" => {
             certify_cases_cli::run(&args[3])

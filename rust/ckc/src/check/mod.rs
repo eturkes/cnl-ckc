@@ -2,7 +2,7 @@ mod agent_law;
 mod agent_spec;
 mod census;
 mod common;
-mod compendium;
+pub(crate) mod compendium;
 pub(crate) mod dist;
 mod dist_archive;
 mod dist_check;

@@ -219,6 +219,18 @@ fn mutate(t: &Path, name: &str) {
             b"-> 67 eligible + 3 excluded",
             b"-> 68 eligible + 3 excluded",
         ),
+        "compendium-source-owner" => replace(
+            t,
+            ".agent/compendium.md",
+            b"| PubMed PMID 41505372; Immunize.org ACIP index |",
+            b"| PubMed PMID 41505372; NCBI Bookshelf NBK1 |",
+        ),
+        "compendium-source-id" => replace(
+            t,
+            ".agent/compendium.md",
+            b"| PubMed PMID 41505372; Immunize.org ACIP index |",
+            b"| PubMed; Immunize.org ACIP index |",
+        ),
         "agent-law-ignore" => replace(t, ".gitignore", b"/CLAUDE.local.md\n", b""),
         "agent-law-import" => replace(
             t,
@@ -533,7 +545,7 @@ fn check_mutant_battery() {
     let parts = count("release-part-");
     assert_eq!(
         rows.len() - files - c1 - dq - cy - parts,
-        65,
+        67,
         "tests/check-mutants repository row count"
     );
     assert_eq!(dq, 3, "tests/check-mutants derived-entity plant count");
