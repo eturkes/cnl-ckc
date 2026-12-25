@@ -6,9 +6,10 @@ use crate::check::front::{Arg, BuildFault, Fault, Front, Program, StageFault};
 use crate::check::memo::{Memo, Sample, composition_key};
 use crate::check::par;
 use crate::check::process::Scratch;
+use crate::v1_cli::emit;
 use ckc_kernel::{EOut, ESrc};
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -202,15 +203,6 @@ fn certify(
 fn reject(id: &str, why: &str) -> ExitCode {
     eprintln!("ckc: certify: {id}: {why}");
     ExitCode::from(1)
-}
-
-fn emit(output: EOut) -> ExitCode {
-    if std::io::stdout().write_all(&output.out).is_err()
-        || std::io::stderr().write_all(&output.err).is_err()
-    {
-        return ExitCode::from(1);
-    }
-    ExitCode::from(output.rc)
 }
 
 pub(crate) fn name_ok(id: &str) -> bool {

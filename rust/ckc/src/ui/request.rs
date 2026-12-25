@@ -731,9 +731,7 @@ pub(super) fn execute(args: &Arguments) -> Result<u8> {
             }
             bytes.push(b'\n');
             bytes.extend_from_slice(&response.body);
-            std::io::stdout()
-                .write_all(&bytes)
-                .map_err(|e| format!("ui: response: {e}"))?;
+            crate::say(&bytes);
             Ok(0)
         }
     }

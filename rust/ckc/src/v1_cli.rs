@@ -3,7 +3,7 @@
 // kernel owns acceptance.
 // Reject envelope = one stderr line, stdout empty, rc2 (R9); render rc0
 // echoes the input bytes exactly — check + echo, never a formatter (R19).
-use ckc_kernel::{EOut, ESrc};
+use ckc_kernel::{EOut, ERow, ESrc, contract};
 use std::ffi::OsStr;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -16,7 +16,7 @@ fn reject(line: u64, col: u64) -> ExitCode {
 
 // The first offset the text is refused at: the shell's + the kernel's own, whichever comes first.
 pub(crate) fn refused_at(bytes: &[u8]) -> Option<usize> {
-    let kernel = match ckc_kernel::contract::v1_check(bytes) {
+    let kernel = match contract::v1_check(bytes) {
         ckc_kernel::EV1Verdict::Ok => None,
         ckc_kernel::EV1Verdict::Reject { at } => Some(at),
     };
@@ -48,8 +48,12 @@ fn run_file(mode: &str, path: &str) -> ExitCode {
             let (l, c) = line_col(&bytes, at);
             reject(l, c)
         }
-        None if mode == "render" => deliver(&bytes, ExitCode::SUCCESS),
-        None => ExitCode::SUCCESS,
+        None => {
+            if mode == "render" {
+                crate::say(&bytes);
+            }
+            ExitCode::SUCCESS
+        }
     }
 }
 
@@ -92,23 +96,26 @@ pub(crate) fn read_src(path: &[u8]) -> ESrc {
     src_of(bytes)
 }
 
-// R19: rc 0 promises the exact stdout bytes, so a lost product is rc 2.
-fn deliver(out: &[u8], rc: ExitCode) -> ExitCode {
-    match crate::stdout_all(out) {
-        Ok(()) => rc,
-        Err(e) => {
-            std::io::stderr()
-                .write_all(format!("ckc: stdout: {e}\n").as_bytes())
-                .ok();
-            ExitCode::from(2)
-        }
-    }
+// A composition as read: the manifest + one source per cell of its rows (R24), the precondition of
+// the kernel's composition modes.
+pub(crate) struct Cells {
+    pub m: ESrc,
+    pub rows: Vec<ERow>,
+    pub pls: Vec<ESrc>,
+    pub pys: Vec<ESrc>,
+}
+pub(crate) fn cells(mpath: &str, payload: fn(&[u8]) -> ESrc) -> Result<Cells, EOut> {
+    let m = read_src(mpath.as_bytes());
+    let rows = contract::v1_manifest(mpath.as_bytes(), &m)?;
+    let pls = rows.iter().map(|r| read_src(&r.pl)).collect();
+    let pys = rows.iter().map(|r| payload(&r.payload)).collect();
+    Ok(Cells { m, rows, pls, pys })
 }
 
-fn emit(o: EOut) -> ExitCode {
-    let rc = deliver(&o.out, ExitCode::from(o.rc));
+pub(crate) fn emit(o: EOut) -> ExitCode {
+    crate::say(&o.out);
     std::io::stderr().write_all(&o.err).ok();
-    rc
+    ExitCode::from(o.rc)
 }
 
 pub(crate) fn sha_of(s: &ESrc) -> String {
@@ -120,71 +127,56 @@ pub(crate) fn sha_of(s: &ESrc) -> String {
 
 // Trace modes (K3): the kernel names the clause lines to hash, the shell
 // hashes them (R3) and hands the digests back with the query/answers digests.
-fn run_trace(mpath: &str, query: &str, answers: &str, trace: Option<&str>) -> ExitCode {
+fn run_trace(mpath: &str, query: &str, answers: &str, trace: Option<&str>) -> Result<EOut, EOut> {
     let mp = mpath.as_bytes();
-    let m = read_src(mp);
-    let rows = match ckc_kernel::contract::v1_manifest(mp, &m) {
-        Ok(rows) => rows,
-        Err(o) => return emit(o),
-    };
-    let pls: Vec<ESrc> = rows.iter().map(|r| read_src(&r.pl)).collect();
-    let pys: Vec<ESrc> = rows.iter().map(|r| read_unparsed(&r.payload)).collect();
+    let Cells { m, pls, pys, .. } = cells(mpath, read_unparsed)?;
     let qs = read_src(query.as_bytes());
     let qsha = sha_of(&qs);
     let ans = read_src(answers.as_bytes());
     let asha = sha_of(&ans);
-    let run =
-        match ckc_kernel::contract::v1_trace_open(mp, &m, &pls, &pys, &qs, qsha.as_bytes(), &ans) {
-            Ok(run) => run,
-            Err(o) => return emit(o),
-        };
-    let digests: Vec<Vec<u8>> = ckc_kernel::contract::v1_trace_lines(&run)
+    let run = contract::v1_trace_open(mp, &m, &pls, &pys, &qs, qsha.as_bytes(), &ans)?;
+    let digests: Vec<Vec<u8>> = contract::v1_trace_lines(&run)
         .iter()
         .map(|l| crate::trust::sha256_hex(l).into_bytes())
         .collect();
-    emit(match trace {
-        None => ckc_kernel::contract::v1_trace(run, asha.as_bytes(), &digests),
+    Ok(match trace {
+        None => contract::v1_trace(run, asha.as_bytes(), &digests),
         Some(t) => {
             let ts = read_src(t.as_bytes());
-            ckc_kernel::contract::v1_trace_check(run, asha.as_bytes(), &ts, &digests)
+            contract::v1_trace_check(run, asha.as_bytes(), &ts, &digests)
         }
     })
 }
 
 // Composition modes: the kernel owns every verdict byte; the shell reads
 // the manifest, one ESrc per manifest cell, and the query (R24).
-fn run_mode(mode: &str, mpath: &str, query: Option<&str>) -> ExitCode {
+fn run_mode(mode: &str, mpath: &str, query: Option<&str>) -> Result<EOut, EOut> {
     let mp = mpath.as_bytes();
-    let m = read_src(mp);
-    let rows = match ckc_kernel::contract::v1_manifest(mp, &m) {
-        Ok(rows) => rows,
-        Err(o) => return emit(o),
-    };
-    let pls: Vec<ESrc> = rows.iter().map(|r| read_src(&r.pl)).collect();
     let aggregate = mode == "aggregate-check";
     let payload = if aggregate { read_src } else { read_unparsed };
-    let pys: Vec<ESrc> = rows.iter().map(|r| payload(&r.payload)).collect();
-    emit(match query {
+    let Cells { m, pls, pys, .. } = cells(mpath, payload)?;
+    Ok(match query {
         Some(q) => {
             let qs = read_src(q.as_bytes());
             let qsha = sha_of(&qs);
-            ckc_kernel::contract::v1_answer(mp, &m, &pls, &pys, &qs, qsha.as_bytes())
+            contract::v1_answer(mp, &m, &pls, &pys, &qs, qsha.as_bytes())
         }
-        None if aggregate => ckc_kernel::contract::v1_aggregate_check(mp, &m, &pls, &pys),
-        None => ckc_kernel::contract::v1_recursion_check(mp, &m, &pls, &pys),
+        None if aggregate => contract::v1_aggregate_check(mp, &m, &pls, &pys),
+        None => contract::v1_recursion_check(mp, &m, &pls, &pys),
     })
 }
 
 pub fn run(args: &[String]) -> ExitCode {
+    let done = |ended: Result<EOut, EOut>| emit(ended.unwrap_or_else(|refused| refused));
     match args {
         [mode, path] if mode == "check" || mode == "render" => run_file(mode, path),
         [mode, m] if mode == "aggregate-check" || mode == "recursion-check" => {
-            run_mode(mode, m, None)
+            done(run_mode(mode, m, None))
         }
         [mode, m] if mode == "combination-check" => crate::check::combination::run(m),
-        [mode, m, q] if mode == "answer" => run_mode(mode, m, Some(q)),
-        [mode, m, q, a] if mode == "trace" => run_trace(m, q, a, None),
-        [mode, m, q, a, t] if mode == "trace-check" => run_trace(m, q, a, Some(t)),
+        [mode, m, q] if mode == "answer" => done(run_mode(mode, m, Some(q))),
+        [mode, m, q, a] if mode == "trace" => done(run_trace(m, q, a, None)),
+        [mode, m, q, a, t] if mode == "trace-check" => done(run_trace(m, q, a, Some(t))),
         [mode, m] if mode == "model" => crate::model_cli::model(m, None),
         [mode, m, q] if mode == "model" => crate::model_cli::model(m, Some(q)),
         [mode, m, list] if mode == "model-check" => crate::model_cli::check(m, list),

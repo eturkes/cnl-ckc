@@ -63,7 +63,7 @@ fn p9_duplicate_escape(rust: &Path) {
 
 type Plant = (&'static str, fn(&Path), &'static str);
 
-const PLANTS: [Plant; 24] = [
+const PLANTS: [Plant; 25] = [
     (
         "p1",
         |r| {
@@ -300,6 +300,12 @@ const PLANTS: [Plant; 24] = [
             )
         },
         r"^ckc: trust-audit: ckc-kernel/src/contract\.rs: binding v1_answer has no precondition left$",
+    ),
+    // A file of any kind beside the specification's sources.
+    (
+        "p25",
+        |r| fs::write(r.join("ckc-spec/src/appendix.txt"), "appendix 1\n").unwrap(),
+        r"^ckc: trust-audit: trusted file missing from spec-manifest: ckc-spec/src/appendix\.txt$",
     ),
 ];
 const METER: &str = r"^ckc: trust spec=\d+ shell=\d+ assumes=\d+ deps=ok$";

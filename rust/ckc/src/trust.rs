@@ -6,7 +6,7 @@
 // stdout meter rc0. This file's own token-table lines are themselves
 // escape-allowlisted (self-scan).
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -106,7 +106,7 @@ pub fn run(root: &str) -> ExitCode {
     check_bindings(&root, &mut v);
     check_deps(&root, &mut v);
     let spec_lines = check_manifest(&root, &mut v);
-    let shell_files = count_rs(&root.join("ckc").join("src"));
+    let shell_files = walk_rs(&root.join("ckc").join("src")).len();
 
     if v.is_empty() {
         println!(
@@ -146,23 +146,51 @@ fn count_token(line: &str, token: &str, word_bounded: bool) -> usize {
     n
 }
 
-fn walk_rs(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+// Every file below `dir`, in path order.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            walk_rs(&p, out);
-        } else if p.extension().is_some_and(|e| e == "rs") {
-            out.push(p);
+    let below = |p: PathBuf| match p.is_dir() {
+        true => walk(&p),
+        false => vec![p],
+    };
+    entries.into_iter().flat_map(below).collect()
+}
+fn walk_rs(dir: &Path) -> Vec<PathBuf> {
+    let mut files = walk(dir);
+    files.retain(|p| p.extension().is_some_and(|e| e == "rs"));
+    files
+}
+// `path` as the tables spell it: relative to the workspace.
+fn relative(root: &Path, path: &Path) -> String {
+    let path = path.strip_prefix(root).unwrap_or(path);
+    path.to_string_lossy().into_owned()
+}
+// The trusted surface the manifest must name: every file of the specification, the kernel's
+// bindings, the pinned rest.
+fn trusted(root: &Path) -> Vec<String> {
+    let spec = walk(&root.join("ckc-spec").join("src"));
+    let spec = spec.iter().map(|f| relative(root, f));
+    let rest = TRUSTED_KERNEL_FILES.iter().chain(&TRUSTED_EXTRA);
+    spec.chain(rest.map(|f| f.to_string())).collect()
+}
+// The (name, version) of each package a Cargo.lock names, in its order.
+fn packages(lock: &str) -> Vec<(&str, &str)> {
+    let mut name = None;
+    let mut found = Vec::new();
+    for line in lock.lines().map(str::trim) {
+        if let Some(n) = line.strip_prefix("name = \"") {
+            name = n.strip_suffix('"');
+        } else if let Some(v) = line.strip_prefix("version = \"")
+            && let (Some(n), Some(v)) = (name.take(), v.strip_suffix('"'))
+        {
+            found.push((n, v));
         }
     }
-}
-
-fn count_rs(dir: &Path) -> usize {
-    let mut files = Vec::new();
-    walk_rs(dir, &mut files);
-    files.len()
+    found
 }
 
 // Multiset of (relative path, token, trimmed line) -> occurrence count over
@@ -170,14 +198,8 @@ fn count_rs(dir: &Path) -> usize {
 fn escapes(root: &Path, v: &mut Vec<String>) -> BTreeMap<(String, String, String), usize> {
     let mut found: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     for m in MEMBERS {
-        let mut files = Vec::new();
-        walk_rs(&root.join(m).join("src"), &mut files);
-        for f in files {
-            let rel = f
-                .strip_prefix(root)
-                .unwrap_or(&f)
-                .to_string_lossy()
-                .to_string();
+        for f in walk_rs(&root.join(m).join("src")) {
+            let rel = relative(root, &f);
             let Ok(text) = fs::read_to_string(&f) else {
                 v.push(format!("unreadable source file: {}", rel));
                 continue;
@@ -346,25 +368,14 @@ fn check_bindings(root: &Path, v: &mut Vec<String>) {
 }
 
 fn check_deps(root: &Path, v: &mut Vec<String>) {
-    let mut locked: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let own = |(name, version): (&str, &str)| (name.to_string(), version.to_string());
+    let mut locked: BTreeSet<(String, String)> = BTreeSet::new();
     match fs::read_to_string(root.join("Cargo.lock")) {
-        Ok(text) => {
-            let mut name: Option<String> = None;
-            for line in text.lines() {
-                let line = line.trim();
-                if let Some(n) = line.strip_prefix("name = \"") {
-                    name = n.strip_suffix('"').map(|s| s.to_string());
-                } else if let Some(ver) = line.strip_prefix("version = \"")
-                    && let (Some(n), Some(w)) = (name.take(), ver.strip_suffix('"'))
-                {
-                    *locked.entry((n, w.to_string())).or_insert(0) += 1;
-                }
-            }
-        }
+        Ok(text) => locked.extend(packages(&text).into_iter().map(own)),
         Err(_) => v.push("missing Cargo.lock".to_string()),
     }
 
-    let mut allowed: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut allowed: BTreeSet<(String, String)> = BTreeSet::new();
     match fs::read_to_string(root.join("trust").join("deps-allowlist.tsv")) {
         Ok(text) => {
             for (i, line) in text.lines().enumerate() {
@@ -372,10 +383,8 @@ fn check_deps(root: &Path, v: &mut Vec<String>) {
                     continue;
                 }
                 let parts: Vec<&str> = line.split('\t').collect();
-                if parts.len() == 2 {
-                    *allowed
-                        .entry((parts[0].to_string(), parts[1].to_string()))
-                        .or_insert(0) += 1;
+                if let [name, version] = parts[..] {
+                    allowed.insert(own((name, version)));
                 } else {
                     v.push(format!("deps-allowlist malformed row {}", i + 1));
                 }
@@ -384,15 +393,11 @@ fn check_deps(root: &Path, v: &mut Vec<String>) {
         Err(_) => v.push("missing trust/deps-allowlist.tsv".to_string()),
     }
 
-    for k in locked.keys() {
-        if !allowed.contains_key(k) {
-            v.push(format!("dep not allowlisted: {} {}", k.0, k.1));
-        }
+    for (name, version) in locked.difference(&allowed) {
+        v.push(format!("dep not allowlisted: {name} {version}"));
     }
-    for k in allowed.keys() {
-        if !locked.contains_key(k) {
-            v.push(format!("stale deps-allowlist row: {} {}", k.0, k.1));
-        }
+    for (name, version) in allowed.difference(&locked) {
+        v.push(format!("stale deps-allowlist row: {name} {version}"));
     }
 }
 
@@ -420,18 +425,7 @@ fn rebaseline(root: &Path) -> Result<(), String> {
     };
     fs::create_dir_all(&trust).map_err(|e| format!("create trust/: {}", e))?;
     let lock = fs::read_to_string(root.join("Cargo.lock")).map_err(|_| "missing Cargo.lock")?;
-    let mut deps: Vec<(&str, &str)> = Vec::new();
-    let mut name: Option<&str> = None;
-    for line in lock.lines() {
-        let line = line.trim();
-        if let Some(n) = line.strip_prefix("name = \"") {
-            name = n.strip_suffix('"');
-        } else if let Some(ver) = line.strip_prefix("version = \"")
-            && let (Some(n), Some(w)) = (name.take(), ver.strip_suffix('"'))
-        {
-            deps.push((n, w));
-        }
-    }
+    let mut deps = packages(&lock);
     deps.sort();
     let mut text = String::from("name\tversion\n");
     for (n, w) in deps {
@@ -451,22 +445,8 @@ fn rebaseline(root: &Path) -> Result<(), String> {
     }
     put("escape-allowlist.tsv", text)?;
 
-    let mut spec_files = Vec::new();
-    walk_rs(&root.join("ckc-spec").join("src"), &mut spec_files);
-    let mut paths: Vec<String> = spec_files
-        .iter()
-        .map(|f| {
-            f.strip_prefix(root)
-                .unwrap_or(f)
-                .to_string_lossy()
-                .to_string()
-        })
-        .collect();
-    paths.sort();
-    paths.extend(TRUSTED_KERNEL_FILES.iter().map(|f| f.to_string()));
-    paths.extend(TRUSTED_EXTRA.iter().map(|f| f.to_string()));
     let mut text = String::from("sha256\tpath\n");
-    for path in paths {
+    for path in trusted(root) {
         let bytes =
             fs::read(root.join(&path)).map_err(|_| format!("trusted file unreadable: {}", path))?;
         text += &format!("{}\t{}\n", sha256_hex(&bytes), path);
@@ -482,27 +462,10 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     hex(Sha256::new_with_prefix(bytes))
 }
 
-// spec-manifest.tsv (sha256<TAB>path) must cover exactly: every .rs under
-// ckc-spec/src + TRUSTED_KERNEL_FILES + TRUSTED_EXTRA, each digest matching
-// current bytes. Returns trusted-surface line count (spec + kernel bindings).
+// spec-manifest.tsv (sha256<TAB>path) must cover exactly the `trusted` files, each digest matching
+// current bytes. Returns the trusted surface's line count (spec + kernel bindings).
 fn check_manifest(root: &Path, v: &mut Vec<String>) -> usize {
-    let mut required: Vec<String> = Vec::new();
-    let mut spec_files = Vec::new();
-    walk_rs(&root.join("ckc-spec").join("src"), &mut spec_files);
-    for f in &spec_files {
-        required.push(
-            f.strip_prefix(root)
-                .unwrap_or(f)
-                .to_string_lossy()
-                .to_string(),
-        );
-    }
-    for f in TRUSTED_KERNEL_FILES {
-        required.push(f.to_string());
-    }
-    for f in TRUSTED_EXTRA {
-        required.push(f.to_string());
-    }
+    let mut required = trusted(root);
     required.sort();
 
     let mut listed: BTreeMap<String, String> = BTreeMap::new();
@@ -551,16 +514,8 @@ fn check_manifest(root: &Path, v: &mut Vec<String>) -> usize {
         }
     }
 
-    let mut lines = 0;
-    for f in &spec_files {
-        if let Ok(text) = fs::read_to_string(f) {
-            lines += text.lines().count();
-        }
-    }
-    for f in TRUSTED_KERNEL_FILES {
-        if let Ok(text) = fs::read_to_string(root.join(f)) {
-            lines += text.lines().count();
-        }
-    }
-    lines
+    let spec = walk_rs(&root.join("ckc-spec").join("src"));
+    let kernel = TRUSTED_KERNEL_FILES.map(|f| root.join(f));
+    let read = |f: &PathBuf| fs::read_to_string(f).map_or(0, |text| text.lines().count());
+    spec.iter().chain(&kernel).map(read).sum()
 }

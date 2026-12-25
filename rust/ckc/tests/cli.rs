@@ -1,6 +1,7 @@
 // Shell-tier fixture test: the `ckc v1` envelope over one committed document
 // (contract m5u2 R9/R19). Kernel acceptance = Verus theorems; this pins the
 // shell's io + envelope bytes (rc, stdout, stderr).
+// CKC_QLF_TEST_BIN = another program for the stage tests.
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -202,15 +203,18 @@ fn compile_refuses_a_symlinked_schema_file() {
     assert_eq!(kept, b"keep\n");
 }
 
-// A command's product is its stdout: a write or flush error must fail the
-// command (R19: rc0 → stdout = the exact bytes). /dev/full answers every write
-// with ENOSPC, the full-disk case (Rust's stdout swallows EBADF alone).
-fn ckc_full_stdout(args: &[&str]) -> Output {
+// A command's product is its stdout: a lost byte must fail the command (R19: rc 0 → stdout = the
+// exact bytes). /dev/full answers every write with ENOSPC, the full-disk case; a descriptor opened
+// for reading alone answers EBADF, which Rust's own stdout reports as success.
+fn ckc_onto(stdout: std::fs::File, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_ckc"))
         .args(args)
-        .stdout(std::fs::File::create("/dev/full").unwrap())
+        .stdout(stdout)
         .output()
         .unwrap()
+}
+fn ckc_full_stdout(args: &[&str]) -> Output {
+    ckc_onto(std::fs::File::create("/dev/full").unwrap(), args)
 }
 
 fn assert_stdout_failure(out: &Output) {
@@ -261,6 +265,80 @@ fn derive_review_manifest_fails_when_stdout_rejects_its_rows() {
     ]));
 }
 
+// One command per kind of product: a line (`println!`), kernel bytes (`EOut`), an echo, a verdict.
+#[test]
+fn every_kind_of_product_fails_when_its_bytes_are_lost() {
+    let doc = doc_path();
+    let doc = doc.to_str().unwrap();
+    let dir = std::env::temp_dir().join(format!("ckc-cli-lost-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let put = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let align = put("align", "0\tace\t0\ta\n0\tsrc\t0\ts\n");
+    let (src, ace, empty) = (put("src", "s"), put("ace", "a"), put("empty", ""));
+    let rows: [&[&str]; 6] = [
+        &["--help"],
+        &["align-check", &align, &src, &ace],
+        &["align-check", &src, &src, &ace],
+        &["v1", "render", doc],
+        &["v1", "recursion-check", &empty],
+        &["v1", "model-check", &empty, &empty],
+    ];
+    for args in rows {
+        let control = ckc(args);
+        assert!(
+            !control.stdout.is_empty(),
+            "{args:?}: a control without a product"
+        );
+        assert!(matches!(control.status.code(), Some(0 | 1)), "{args:?}");
+        for (kind, stdout) in [
+            ("full", std::fs::File::create("/dev/full")),
+            ("read-only", std::fs::File::open("/dev/null")),
+        ] {
+            let out = ckc_onto(stdout.unwrap(), args);
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(2), "{args:?} {kind}: {err}");
+            assert_eq!(err.lines().count(), 1, "{args:?} {kind}: {err}");
+            assert!(err.starts_with("ckc: stdout: "), "{args:?} {kind}: {err}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// `trust-audit [--write] [workspace-root]`: a further operand is a malformed call, refused before the
+// writer touches a pin; without one the workspace is `rust`, so the command runs where every other
+// command does, in the repository root.
+#[test]
+fn trust_audit_takes_one_workspace_and_defaults_to_the_repositorys() {
+    let here = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ckc"))
+            .args(args)
+            .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .output()
+            .unwrap()
+    };
+    let named = here(&["trust-audit", "rust"]);
+    assert!(named.stdout.starts_with(b"ckc: trust spec="), "{named:?}");
+    assert_eq!(here(&["trust-audit"]), named);
+    let nowhere = std::env::temp_dir().join(format!("ckc-cli-nowhere-{}", std::process::id()));
+    let nowhere = nowhere.to_str().unwrap();
+    for args in [
+        &["trust-audit", nowhere, "stray"][..],
+        &["trust-audit", nowhere, "--write"],
+        &["trust-audit", "--write", nowhere, "stray"],
+    ] {
+        let out = here(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            out.stderr.starts_with(b"usage: ckc trust-audit "),
+            "{args:?}: {out:?}"
+        );
+    }
+}
+
 #[test]
 fn non_utf8_argument_is_a_usage_refusal() {
     use std::os::unix::ffi::OsStrExt;
@@ -305,7 +383,7 @@ fn certify_runs_the_selected_swipl_under_its_version_guard() {
     let called = dir.join("called");
     let sentinel = |path: PathBuf, label: &str, version: &str| {
         let script = format!(
-            "#!/bin/sh\necho {label} >> {}\n[ \"$1\" = --version ] && {{ echo 'SWI-Prolog version {version} for x86_64-linux'; exit 0; }}\nexit 23\n",
+            "#!/bin/sh\necho {label} >> '{}'\n[ \"$1\" = --version ] && {{ echo 'SWI-Prolog version {version} for x86_64-linux'; exit 0; }}\nexit 23\n",
             called.display()
         );
         std::fs::write(&path, script).unwrap();

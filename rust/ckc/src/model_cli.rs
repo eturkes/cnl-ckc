@@ -6,7 +6,7 @@
 // main holds it only around one short step at a time: a spawn, a wait for a killed leader, a name it
 // makes in the scratch.
 use crate::check::process::{kill_group, locate_swipl, version_guard};
-use crate::v1_cli::{read_src, read_unparsed, sha_of};
+use crate::v1_cli::{Cells, cells, read_src, read_unparsed, sha_of};
 use ckc_kernel::contract;
 use ckc_kernel::{EAsk, EOut, EProducerKind, EResource, ERow, ESrc};
 use std::ffi::OsStr;
@@ -149,7 +149,7 @@ fn row(line: &str) -> EOut {
 
 // --- the two commands ---
 fn model_run(mpath: &str, query: Option<&str>) -> Result<EOut, EOut> {
-    let Cells { m, rows, pls, pys } = cells(mpath)?;
+    let Cells { m, rows, pls, pys } = cells(mpath, read_unparsed)?;
     let src = query.map(|q| read_src(q.as_bytes()));
     let k = contract::wf_start(mpath.as_bytes(), &m, pls, pys, &src)?;
     let (k, o) = contract::wf_report(k, &EAsk::Admit(src.as_ref().map(again)), false);
@@ -169,7 +169,7 @@ fn model_run(mpath: &str, query: Option<&str>) -> Result<EOut, EOut> {
 }
 
 fn check_run(mpath: &str, list: &str) -> Result<EOut, EOut> {
-    let Cells { m, pls, pys, .. } = cells(mpath)?;
+    let Cells { m, pls, pys, .. } = cells(mpath, read_unparsed)?;
     // A list it cannot use: the documents' own refusal comes first.
     let unusable = |o: EOut| match contract::wf_documents(mpath.as_bytes(), &m, &pls, &pys) {
         Ok(_) => Err(o),
@@ -193,23 +193,6 @@ fn check_run(mpath: &str, list: &str) -> Result<EOut, EOut> {
     let (k, o) = contract::wf_report(k, &EAsk::Model(given), true);
     std::mem::forget(k);
     Ok(o)
-}
-
-struct Cells {
-    m: ESrc,
-    rows: Vec<ERow>,
-    pls: Vec<ESrc>,
-    pys: Vec<ESrc>,
-}
-
-// One read of the manifest + of every cell it names.
-fn cells(mpath: &str) -> Result<Cells, EOut> {
-    let mp = mpath.as_bytes();
-    let m = read_src(mp);
-    let rows = contract::v1_manifest(mp, &m)?;
-    let pls: Vec<ESrc> = rows.iter().map(|r| read_src(&r.pl)).collect();
-    let pys: Vec<ESrc> = rows.iter().map(|r| read_unparsed(&r.payload)).collect();
-    Ok(Cells { m, rows, pls, pys })
 }
 
 fn again(s: &ESrc) -> ESrc {
@@ -248,10 +231,7 @@ fn produce(rows: &[ERow], ask: Option<(&str, &str)>) -> Result<Vec<u8>, EOut> {
     let scratch = make_scratch().ok_or_else(|| row("ckc: scratch: cannot create"))?;
     stage(&scratch, rows, ask).map_err(|_| row("ckc: scratch: cannot write"))?;
     let missing = || contract::wf_producer(&EProducerKind::Missing);
-    // Absolute: both runs start in the scratch.
-    let swipl = locate_swipl()
-        .and_then(|p| std::path::absolute(p).ok())
-        .ok_or_else(missing)?;
+    let swipl = locate_swipl().ok_or_else(missing)?;
     let mut probe = Command::new(&swipl);
     let probe = supervise(probe.arg("--version").current_dir(&scratch)).map_err(|()| missing())?;
     if probe.status.is_none_or(|s| s.code() != Some(0)) || !version_guard(&probe.out) {
