@@ -267,6 +267,10 @@ fn an_organization_enters_once() {
             SWEEP.replace("; 5 index entries", ""),
             "a dated sweep without `; <n> index entries`: Agency One",
         ),
+        (
+            SWEEP.replace("; 5 index", "; unknown index"),
+            "a dated sweep without `; <n> index entries`: Agency One",
+        ),
         ("org|Agency One|A1".into(), "report.tsv:1: not a record"),
     ] {
         world.report("report.tsv", &[&record]);
@@ -404,6 +408,7 @@ https://r.jina.ai/*) say 200 "Warning: Target URL returned error 403" ;;
     gated) say 200 "Sign in to view the full text" ;;
     cookie) say 200 "<p>page" "https://a1.example/action/cookieAbsent" ;;
     flaky) n=$(grep -c '^start.*flaky' "$PWD/log"); if [ "$n" -lt 3 ]; then say 503 busy; else say 200 text; fi ;;
+    cut) printf '<ht'; printf '\n200\ttext/html\t%s' "$url" >&2; echo "end $(date +%s%N) $url" >> "$PWD/log"; exit 28 ;;
     down) echo "curl: (28) timed out" >&2; printf '\n000\t\t%s' "$url" >&2; echo "end $(date +%s%N) $url" >> "$PWD/log"; exit 28 ;;
     esac ;;
 esac
@@ -425,6 +430,9 @@ fn evidence_moves_the_access_of_a_row() {
     records.push(format!(
         "row|Agency Two|down (2024)|https://a2.example/down|{pending}"
     ));
+    records.push(format!(
+        "row|Agency Two|cut (2024)|https://a3.example/cut|{pending}"
+    ));
     records.push(
         "row|Agency Two|out (2024)|https://a2.example/out|unverified|excluded(retired)|-".into(),
     );
@@ -436,7 +444,7 @@ fn evidence_moves_the_access_of_a_row() {
     );
     let said = world.accepted(&["probe", "evidence.tsv", "report.tsv"]);
     assert!(
-        said.contains("ckc: probe ok 7 urls: challenge=1 error=1 gated=1 open=4"),
+        said.contains("ckc: probe ok 8 urls: challenge=1 error=2 gated=1 open=4"),
         "{said}"
     );
     let unread: Vec<&str> = said.lines().filter(|l| !l.contains("probe ok")).collect();
@@ -447,6 +455,7 @@ fn evidence_moves_the_access_of_a_row() {
             "ckc: probe: gated(sign in to view) https://a1.example/gated",
             "ckc: probe: challenge(cookie page) https://a1.example/cookie",
             "ckc: probe: error(28) https://a2.example/down",
+            "ckc: probe: error(28) https://a3.example/cut",
         ]
     );
     let evidence = world.read("evidence.tsv");
@@ -463,6 +472,8 @@ fn evidence_moves_the_access_of_a_row() {
         ("cookie", "challenge(cookie page)"),
         ("flaky", "open"),
         ("down", "error(28)"),
+        // Status 200, then a body that broke off.
+        ("cut", "error(28)"),
         ("long", "open"),
     ] {
         assert_eq!(verdict(name), want, "{evidence}");
@@ -533,6 +544,10 @@ fn evidence_moves_the_access_of_a_row() {
         ),
         (
             "down",
+            "unverified|provisional(access unverified: error(28))",
+        ),
+        (
+            "cut",
             "unverified|provisional(access unverified: error(28))",
         ),
         ("out", "unverified|excluded(retired)"),

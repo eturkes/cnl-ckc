@@ -74,19 +74,21 @@ fn starts(s: &str, words: &str) -> bool {
     s.strip_prefix(words)
         .is_some_and(|rest| !rest.starts_with(char::is_alphabetic))
 }
-// A bibliographic source names its record, so that the claim is checkable from the file alone.
-fn has_id(s: &str) -> bool {
+// A bibliographic source names its record in its own owner's catalogue, so that the claim is checkable
+// from the file alone: another catalogue's number under its label is no second source.
+fn has_id(owner: &str, s: &str) -> bool {
     let digits = |mark: &str, least: usize| {
         s.match_indices(mark).any(|(i, _)| {
             let rest = &s[i + mark.len()..];
             rest.bytes().take_while(u8::is_ascii_digit).count() >= least
         })
     };
-    digits("PMID ", 1)
-        || digits("PMC", 1)
-        || digits("NBK", 1)
-        || digits("10.", 4)
-        || s.strip_prefix("GovInfo ").is_some_and(|id| !id.is_empty())
+    match owner {
+        "NLM" => digits("PMID ", 1) || digits("PMC", 1) || digits("NBK", 1),
+        "Crossref" => digits("10.", 4),
+        "GPO" => s.strip_prefix("GovInfo ").is_some_and(|id| !id.is_empty()),
+        _ => true,
+    }
 }
 
 pub(super) fn check(org: &str, cpgs: &str, cell: &str) -> Result {
@@ -106,7 +108,7 @@ pub(super) fn check(org: &str, cpgs: &str, cell: &str) -> Result {
         let Some((label, owner)) = OWNERS.iter().find(|(label, _)| starts(source, label)) else {
             return refuse(format!("no known owner for source `{source}`: {org}"));
         };
-        if ["NLM", "Crossref", "GPO"].contains(owner) && !has_id(source) {
+        if !has_id(owner, source) {
             return refuse(format!("{label} source without an identifier: {org}"));
         }
         if !KEEPERS
@@ -210,6 +212,18 @@ mod tests {
                 "DOI source without an identifier",
             ),
             (ada, "yes", "DOI 10.1001/x; JAMA", ""),
+            (
+                ada,
+                "yes",
+                "PubMed PMID 1; DOI PMID 1",
+                "DOI source without an identifier",
+            ),
+            (
+                ada,
+                "yes",
+                "PubMed 10.1001/x; JAMA",
+                "PubMed source without an identifier",
+            ),
             (
                 ada,
                 "yes",

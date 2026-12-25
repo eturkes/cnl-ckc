@@ -107,7 +107,7 @@ impl Merge {
                 };
                 if let Some(other) = owner.insert(org.clone(), &report.name) {
                     refuse(&format!("the organization has a record in {other} too"));
-                } else if dated(sweep) && !sweep.contains(ENTRIES) {
+                } else if dated(sweep) && after_entries(sweep).is_none() {
                     refuse("a dated sweep without `; <n> index entries`");
                 } else {
                     match (place.get(org), new) {

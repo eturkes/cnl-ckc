@@ -106,11 +106,17 @@ fn swept(s: &str) -> bool {
             .all(|c| decimal(*c).is_some())
         && !c[11..].contains(&'\n')
 }
-// A swept org's manifest `… <n> index entries -> <e> eligible + <x> excluded` → (e, x).
+// A swept org's manifest `…; <n> index entries -> <e> eligible + <x> excluded` → what follows the
+// entries (a report's cell ends there), then (e, x).
 const ENTRIES: &str = " index entries";
+fn after_entries(s: &str) -> Option<&str> {
+    let (sweep, rest) = s.rsplit_once(ENTRIES)?;
+    let (_, n) = sweep.rsplit_once("; ")?;
+    n.parse::<usize>().ok().map(|_| rest)
+}
 fn manifest(s: &str) -> Option<(usize, usize)> {
-    let (_, rest) = s.rsplit_once(ENTRIES)?;
-    let (e, rest) = rest.strip_prefix(" -> ")?.split_once(" eligible + ")?;
+    let counts = after_entries(s)?.strip_prefix(" -> ")?;
+    let (e, rest) = counts.split_once(" eligible + ")?;
     let x = rest.strip_suffix(" excluded")?;
     Some((e.parse().ok()?, x.parse().ok()?))
 }
@@ -254,6 +260,9 @@ impl Tables {
             sources::check(org, cpgs, source)?;
             if let Some(counts) = manifest(sweep) {
                 sweeps.insert(org.as_str(), counts);
+            } else if sweep.contains(ENTRIES) {
+                // A manifest that no count can be read from would go unchecked.
+                return refuse(format!("bad sweep manifest `{sweep}` for: {org}"));
             }
             if cpgs != "no" && ["pending", "-"].contains(&sweep.as_str()) {
                 remaining += 1;
@@ -507,6 +516,9 @@ mod tests {
         let counts = "2026-08-07 a; 9 index entries -> 12 eligible + 3 excluded";
         assert_eq!(manifest(counts), Some((12, 3)));
         assert_eq!(manifest("2026-08-07 a; 9 index entries"), None);
+        assert_eq!(after_entries("2026-08-07 a; 9 index entries"), Some(""));
+        assert_eq!(manifest(&counts.replace('9', "unknown")), None);
+        assert_eq!(after_entries("2026-08-07 a 9 index entries"), None);
     }
 
     const ORGS: &str = "A-one|a|federal|yes|-|GIN; Medscape|2026-08-07 a; 2 index entries -> 2 eligible + 1 excluded
@@ -583,6 +595,14 @@ A-one|Old (2001)|https://a.example/3|unverified|excluded(retired)|-";
             ),
             ("Alpha (2021)", "Alpha (2019)", "guideline order"),
             ("+ 1 excluded", "+ 2 excluded", "rows 2 + 1"),
+            ("; 2 index", "; unknown index", "bad sweep manifest"),
+            ("; 2 index", " 2 index", "bad sweep manifest"),
+            (" -> 2 eligible + 1 excluded", "", "bad sweep manifest"),
+            (
+                "; 2 index entries -> 2 eligible + 1 excluded",
+                "",
+                "compendium ok",
+            ),
         ] {
             let said = law(&[(old, new)]);
             assert!(said.contains(want), "{new}: {said}");

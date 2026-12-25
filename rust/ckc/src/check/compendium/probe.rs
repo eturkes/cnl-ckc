@@ -98,11 +98,14 @@ fn fetch(url: &str, agent: &str, seconds: &str) -> Result<Answer> {
     if let (Some(Err(e)), _) | (_, Some(Err(e))) = (read, told) {
         return Err(fail("probe", format!("curl: {e}")));
     }
+    // A status line whose body broke off is no answer, unless the prefix that decides came whole.
+    let exit = status.code().unwrap_or(-1);
+    let answered = exit == 0 || body.len() as u64 == BODY;
     let mut cells = report.lines().last().unwrap_or("").split('\t');
-    let code = cells.next().and_then(|c| c.parse().ok()).filter(|c| *c > 0);
+    let code = cells.next().and_then(|c| c.parse().ok());
     let mut cell = || strip(cells.next().unwrap_or("")).to_owned();
     Ok(Answer {
-        http: code.ok_or(status.code().unwrap_or(-1)),
+        http: code.filter(|c| *c > 0 && answered).ok_or(exit),
         kind: cell(),
         url: cell(),
         body,
@@ -174,9 +177,14 @@ impl Host {
         answer
     }
 }
-fn host(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.split(['/', '?', '#']).next().unwrap_or("")
+// One server = one queue: its name has no case, + the scheme's own port adds nothing to it.
+fn host(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("https", url));
+    let name = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let name = name.to_ascii_lowercase();
+    let plain = scheme.eq_ignore_ascii_case("http");
+    let port = if plain { ":80" } else { ":443" };
+    name.strip_suffix(port).unwrap_or(&name).to_owned()
 }
 // A refusal that can be the transport's: the proxy is asked before the row carries it.
 fn refused(verdict: &str) -> bool {
@@ -234,7 +242,7 @@ pub(super) fn probe(out: &str, of: &[String]) -> Result {
         }
     };
     let mut urls: Vec<&str> = vec![];
-    let mut hosts: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    let mut hosts: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for r in rows.iter().filter(|r| !r[4].starts_with("excluded(")) {
         if !urls.contains(&r[2].as_str()) {
             hosts.entry(host(&r[2])).or_default().push(urls.len());
@@ -363,6 +371,20 @@ pub(super) fn apply(evidence: &str, report: Option<&str>) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_server_has_one_name() {
+        for url in [
+            "https://A.Example/1",
+            "https://a.example:443?q",
+            "http://a.example:80/2",
+            "a.example#x",
+        ] {
+            assert_eq!(host(url), "a.example", "{url}");
+        }
+        assert_eq!(host("http://a.example:443/1"), "a.example:443");
+        assert_eq!(host("https://a.example:8080/1"), "a.example:8080");
+    }
 
     #[test]
     fn a_verdict_reads_the_answer_not_the_status() {
