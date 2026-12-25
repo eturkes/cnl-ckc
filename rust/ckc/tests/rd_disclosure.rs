@@ -10,6 +10,8 @@ mod pdl;
 mod pdl_forms;
 #[path = "../../../tests/frozen-pages/rev_k.rs"]
 mod rev_k;
+#[path = "../../../tests/frozen-pages/vbd_port.rs"]
+mod vbd_port;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -170,6 +172,7 @@ fn baseline() -> &'static Files {
             "fixture archive: {}",
             text(&out.stderr)
         );
+        vbd_port::port(&root(), &work.0);
         files(&work.0.join("tests/ui"))
     })
 }

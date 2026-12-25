@@ -12,10 +12,28 @@ fn hex(bytes: &[u8]) -> Vec<u8> {
 fn display(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
+// What a decision on a document covers (contract vbd), from the files' bytes; no table = no rows.
+pub(crate) fn bundle(id: &[u8], ace: &[u8], row: &[u8], payload: &[u8], table: &[u8]) -> EBundle {
+    let words = ckc_kernel::contract::check_word_rows(table, id, ace);
+    let mut b = EBundle {
+        docid: id.to_vec(),
+        ace: hex(ace),
+        cov: hex(row),
+        pay: hex(payload),
+        voc: hex(&words),
+        review: vec![],
+    };
+    b.review = hex(&ckc_kernel::contract::check_bundle_block(&b));
+    b
+}
 pub(super) fn derive(g: &inventories::Guideline, c: &ECoverage) -> Result<Vec<EBundle>> {
+    let table = match &g.vocabulary {
+        Some(path) => corpus(path, "adjudication")?,
+        None => vec![],
+    };
     let mut bundles = Vec::new();
     for id in &g.docids {
-        let ace = hex(&corpus(&g.ace(id), "adjudication")?);
+        let ace = corpus(&g.ace(id), "adjudication")?;
         let (row, payload) = ckc_kernel::contract::check_payload(c, id.as_bytes());
         let row = row.ok_or_else(|| {
             violation(
@@ -29,25 +47,7 @@ pub(super) fn derive(g: &inventories::Guideline, c: &ECoverage) -> Result<Vec<EB
                 format!("docid without region payload: {id}"),
             )
         })?;
-        let pl = corpus(&g.pl(id), "adjudication")?;
-        if std::str::from_utf8(&pl).is_err() {
-            return Err(violation(
-                "adjudication",
-                format!("compiled document encoding: {id}"),
-            ));
-        }
-        let input = ckc_kernel::contract::check_semantic_input(&pl, id.as_bytes())
-            .map_err(|d| violation("adjudication", display(&d)))?;
-        let mut b = EBundle {
-            docid: id.as_bytes().to_vec(),
-            ace,
-            cov: hex(&row),
-            pay: hex(&payload),
-            cl: hex(&input),
-            review: vec![],
-        };
-        b.review = hex(&ckc_kernel::contract::check_bundle_block(&b));
-        bundles.push(b);
+        bundles.push(bundle(id.as_bytes(), &ace, &row, &payload, &table));
     }
     Ok(bundles)
 }
@@ -141,7 +141,7 @@ fn historical(gid: &str, commit: &str) -> Result<Digests> {
     }
     let path = scratch.0.join("guidelines").join(gid);
     // A commit before the `inexpressible` class pinned the older coverage header; its
-    // classes are a subset of today's grammar and bundle v2 hashes rows only.
+    // classes are a subset of today's grammar and the bundle hashes rows only.
     let ledger = path.join("coverage.tsv");
     if let Ok(bytes) = std::fs::read(&ledger)
         && let Some(rest) = bytes.strip_prefix(PRE_INEXPRESSIBLE_HEADER)

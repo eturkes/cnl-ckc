@@ -95,11 +95,9 @@ pub fn rows(lines: &Vec<Vec<u8>>) -> (r: (Vec<EBundle>, Option<Vec<u8>>))
             reveal_byteslit(b"region_payload_sha256");
             reveal_strlit("region_payload_sha256");
             assert(b"region_payload_sha256"@ == ckc_spec::v1text::ascii("region_payload_sha256"@));
-            reveal_byteslit(b"semantic_clause_sha256");
-            reveal_strlit("semantic_clause_sha256");
-            assert(b"semantic_clause_sha256"@ == ckc_spec::v1text::ascii(
-                "semantic_clause_sha256"@,
-            ));
+            reveal_byteslit(b"word_rows_sha256");
+            reveal_strlit("word_rows_sha256");
+            assert(b"word_rows_sha256"@ == ckc_spec::v1text::ascii("word_rows_sha256"@));
             reveal_byteslit(b"review_sha256");
             reveal_strlit("review_sha256");
             assert(b"review_sha256"@ == ckc_spec::v1text::ascii("review_sha256"@));
@@ -136,7 +134,7 @@ pub fn rows(lines: &Vec<Vec<u8>>) -> (r: (Vec<EBundle>, Option<Vec<u8>>))
             return error(out, detail(i, b"region_payload_sha256"));
         }
         if !hex(&fs[4], 64) {
-            return error(out, detail(i, b"semantic_clause_sha256"));
+            return error(out, detail(i, b"word_rows_sha256"));
         }
         if !hex(&fs[5], 64) {
             return error(out, detail(i, b"review_sha256"));
@@ -146,7 +144,7 @@ pub fn rows(lines: &Vec<Vec<u8>>) -> (r: (Vec<EBundle>, Option<Vec<u8>>))
             ace: copy(&fs[1]),
             cov: copy(&fs[2]),
             pay: copy(&fs[3]),
-            cl: copy(&fs[4]),
+            voc: copy(&fs[4]),
             review: copy(&fs[5]),
         };
         let id = copy(&fs[0]);
@@ -170,14 +168,14 @@ pub fn first_header() -> (h: Vec<u8>)
         h@ == manifest_header_1(),
 {
     let h = copy(
-        b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n",
+        b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n",
     );
     proof {
         reveal_byteslit(
-            b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n",
+            b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n",
         );
         reveal_strlit(
-            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n",
+            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n",
         );
         reveal(ckc_spec::v1text::ascii);
         assert(h@ == manifest_header_1());
@@ -190,14 +188,14 @@ pub fn second_header() -> (h: Vec<u8>)
         h@ == manifest_header_2(),
 {
     let h = copy(
-        b"# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
+        b"# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
     );
     proof {
         reveal_byteslit(
-            b"# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
+            b"# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
         );
         reveal_strlit(
-            "# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
+            "# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
         );
         reveal(ckc_spec::v1text::ascii);
         assert(h@ == manifest_header_2());

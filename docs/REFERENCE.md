@@ -74,10 +74,15 @@ base:
   "machine-verified against the committed specification under a
   pinned verifier TCB", nothing stronger: git, the file system, subprocesses, the clock, the loopback socket and HTTP request plumbing, archive assembly, the process and legal validators (fork-notice policy, compendium format, rights profiles), the pinned dependencies and SWI-Prolog stay trusted software under fixture gates. The proof shows that the kernel meets the specification; whether the specification states the right thing, and whether an ACE document states its passage correctly, stays a human judgment. The trace theorem certifies each negation leaf by the finite failure of the negated goal exactly as it was called. The trace prover cuts a negation call that is not safe, so such a call never becomes a leaf.
 - **Review is recorded, not asserted.** A reviewer decision names the
-  exact bytes it judged. Each ledger row pins a bundle digest over the
+  exact text it judged. Each ledger row pins a bundle digest over the
   document's ACE text, its coverage row, its source region payload, and
-  its compiled clauses. The reviewer interface reads committed files
-  only, so what a reviewer approves is what the repository holds.
+  its rows of the guideline's word table (`vocabulary.tsv`). These are
+  the rows for the words that the ACE text spells, and the row that
+  names the document as superseded. The compiled clauses are not part of
+  the digest: `ckc certify` ties them to the ACE text. A new compiler
+  version or schema revision therefore leaves a decision current. The
+  reviewer interface reads committed files only, so what a reviewer
+  approves is what the repository holds.
   "Reviewer interface" below states the workflow.
 - **The compiler base is closed and named.** One vendored fork performs
   the ACE compilation, and a human must read only its upstream parser.
@@ -352,8 +357,13 @@ header forbids other sites to show the pages inside a frame, and it
 lets the form send a decision to the interface only.
 
 Reviewer names are self-asserted and are not verified. A decision is
-current when the document still matches the version it was recorded
-against, and outdated otherwise. A document whose current version
+current while the document still matches the version it was recorded
+against, and outdated otherwise. The version consists of the ACE text,
+the passage with its coverage row, and the meanings that the word table
+gives to the words of the ACE text. A regular plural or verb form counts
+as the word of the table; an irregular form does not. For a superseded
+document, the version also includes its superseding source. The compiled
+Prolog that the page shows is not part of it. A document whose current version
 carries both an approved and a rejected decision reads contested.
 
 ## Compiled Prolog schema
@@ -1936,9 +1946,9 @@ adversarial review go to `reviewer` teammates. The round roles are in
 `.claude/rules/corpus.md`.
 
 Reviewer verdicts live in each guideline's `audit/adjudication.tsv`,
-pinned to content digests in `audit/review-manifest.tsv`. When compiled
-content changes, regenerate the manifest with
-`ckc review-manifest <id>`. Commit the round
+pinned to content digests in `audit/review-manifest.tsv`. When an ACE
+document, its passage, its coverage row or the word table changes,
+regenerate the manifest with `ckc review-manifest <id>`. Commit the round
 before you open the reviewer interface, because the interface reads
 committed files and shows nothing else. Commit the ledger and
 the manifest together after each review batch; git history is the
@@ -2068,7 +2078,9 @@ the sources and the review labels of that guideline.
 guideline. A guideline that is held back has no file. A change to one
 guideline therefore changes only its own file and the shared file.
 
-The manifest carries a review label for every shipped document. A
+The manifest carries a review label for every shipped document. A label
+states the decisions about the ACE text and its passage; `ckc certify`
+checks the compiled Prolog against the ACE text. A
 rejected or contested verdict blocks the build. A document id names one
 document across all guidelines: `ckc check` and the build refuse an id that two
 guidelines share. Each shipped guideline includes
@@ -2241,8 +2253,9 @@ To release the line:
     7. Run `ckc certify <id>` and `ckc check`. Both must pass.
 
     The decisions of the line stay in the ledger unchanged. A decision
-    binds the compiled clauses of the commit that the reviewer saw, so
-    it reads outdated on `main` when the merge changes those clauses.
+    stays current on `main` when the merge recompiles its document. It
+    reads outdated when the ACE text, the passage or a word-table row of
+    the document on `main` is another one.
     `.agent/archive/rehearsals/release-merge.py` rehearses the schema and
     custody parts of this step in a disposable clone. It does not replay
     every conflict that a real line tip can hold.

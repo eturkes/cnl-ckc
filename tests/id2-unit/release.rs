@@ -32,8 +32,8 @@ pub(super) fn fixture_repo(s: &Scratch) -> PathBuf {
     ] {
         write(repo.join(path), body);
     }
-    let mut bundle = String::from("bundle v2 doc-a\n");
-    let values: Vec<_> = ["ace", "coverage", "payload", "clauses"]
+    let mut bundle = String::from("bundle v3 doc-a\n");
+    let values: Vec<_> = ["ace", "coverage", "payload", "words"]
         .iter()
         .map(|k| {
             let h = sha(format!("{k}:fx:doc-a"));
@@ -44,7 +44,7 @@ pub(super) fn fixture_repo(s: &Scratch) -> PathBuf {
     write(
         repo.join("guidelines/fx/audit/review-manifest.tsv"),
         format!(
-            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\ndoc-a\t{}\t{}\n",
+            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\ndoc-a\t{}\t{}\n",
             values.join("\t"),
             sha(bundle)
         ),

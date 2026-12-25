@@ -1,7 +1,7 @@
 use super::base64;
 use super::oracle::{CSS, NARROW, PRINT_CSS};
 use super::pdl_forms::{POSTED, posted};
-use super::{dq10, frm, ldg, pdl, rev_k};
+use super::{dq10, frm, ldg, pdl, rev_k, vbd_port};
 use super::support::*;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -93,6 +93,7 @@ fn baseline() -> Scratch {
     }
     assert_eq!(carriers, 26, "frozen document + rendered-code block census");
     assert_eq!(pages, 12, "frozen compiled-code line-count census");
+    vbd_port::port(&root(), &scratch.0);
     scratch
 }
 

@@ -992,7 +992,7 @@ member	data/guidelines/cdc-2022-opioid/audit/derived-entities.tsv	81eb00e5904967
 member	data/guidelines/cdc-2022-opioid/audit/lexicon-rejects.tsv	f4d37d1f4baa1bff8dfddf45b007eef7509a1db2d1dc06afad87170e90bc9761	26
 member	data/guidelines/cdc-2022-opioid/audit/lexicon-shadow.tsv	d84a2941c1e0cfa174099a0f782c62a2645245d5b1609d4c4d7480fed1655834	3293
 member	data/guidelines/cdc-2022-opioid/audit/projection-notes.tsv	44d3b54f36df2a56945d2a2bc447b7784e742d3bd53db7410ed6266a1e1ba4c1	244288
-member	data/guidelines/cdc-2022-opioid/audit/review-manifest.tsv	e8f80eda9db8d99a912de23e4be83c610b19fa35fedaf7fcb01c4e7c55d1bc62	172423
+member	data/guidelines/cdc-2022-opioid/audit/review-manifest.tsv	2d17ed57b892e1b889ef688e14907d972491ca89742218b883e43ec3eb2eeb76	172417
 member	data/guidelines/cdc-2022-opioid/coverage.tsv	cdbcaf48beaa2e5bd75d559b6306314d8a38bcbb4bee1191e557a09e4ddfe2f7	114745
 member	data/guidelines/cdc-2022-opioid/lexicon.ulex	85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e	157993
 member	data/guidelines/cdc-2022-opioid/pl/cdc2022-opioid-rec01-imp01.pl	7171b4af9dcf37072174718c88e94b0566b7dc8a29ad9edef74e003d17bf119c	16353

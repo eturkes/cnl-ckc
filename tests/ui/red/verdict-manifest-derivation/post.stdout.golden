@@ -168,7 +168,7 @@ p.reading { display: none; }
 <main id="main">
 <h1>Server error</h1>
 <p>The server could not complete the request. Reload the page and try again.</p>
-<!-- ui: verdict: manifest derivation failed: ckc: adjudication: compiled document lacks final newline: a_10 -->
+<!-- ui: verdict: manifest derivation failed: ckc: guideline: unsupported ace entry: notes.txt -->
 </main>
 <footer class="scope"><p>This page reports what the loaded guideline documents state. It does not give clinical advice.</p></footer>
 </body>

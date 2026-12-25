@@ -87,14 +87,14 @@ impl Tree {
         let ace = digest(ace);
         let cov = digest(&COVERAGE[COVERAGE.find("R1\t").unwrap()..]);
         let pay = digest(src);
-        let cl = digest(clauses);
+        let words = digest("");
         let bundle = digest(&format!(
-            "bundle v2 doc\nace {ace}\ncoverage {cov}\npayload {pay}\nclauses {cl}\n"
+            "bundle v3 doc\nace {ace}\ncoverage {cov}\npayload {pay}\nwords {words}\n"
         ));
         self.write("guidelines/probe/audit/review-manifest.tsv", &format!(
-            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n\
-             # bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n\
-             doc\t{ace}\t{cov}\t{pay}\t{cl}\t{bundle}\n"));
+            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n\
+             # bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n\
+             doc\t{ace}\t{cov}\t{pay}\t{words}\t{bundle}\n"));
     }
 
     fn run(&self, stack: &str, args: &[&str]) -> Output {

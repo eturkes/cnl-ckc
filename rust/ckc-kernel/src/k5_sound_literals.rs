@@ -4452,18 +4452,18 @@ pub proof fn l149(inputs: Seq<u::Bytes>)
     ensures
         u::copy_registry().contains(
             u::lit(
-                "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+                "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
             ),
         ),
         u::copy_derived(
             u::lit(
-                "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+                "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
             ),
             inputs,
             u::copy_registry(),
         ),
         u::copy_registry()[149] == u::lit(
-            "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+            "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
         ),
 {
     hide(u::copy_derived);
@@ -4472,13 +4472,13 @@ pub proof fn l149(inputs: Seq<u::Bytes>)
     hide(u::css_text);
     hide(u::script_html);
     assert(u::copy_registry()[149] == u::lit(
-        "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+        "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
     ) && 149 < u::copy_registry().len()) by {
         reveal(u::copy_registry);
     };
     b::literal(
         u::lit(
-            "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+            "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
         ),
         inputs,
     );
@@ -4488,42 +4488,42 @@ pub proof fn f149(inputs: Seq<u::Bytes>)
     ensures
         h::fragment(
             u::fixed(
-                "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+                "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
             ),
             inputs,
             0,
             0,
         ),
         u::copy_registry()[149] == u::lit(
-            "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+            "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
         ),
 {
     hide(u::copy_registry);
     hide(u::copy_derived);
     l149(inputs);
     reveal_strlit(
-        "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>",
+        "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>",
     );
     is_ascii_chars_encode_utf8(
-        "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+        "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
     );
     assert(u::lit(
-        "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+        "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
     )
-        =~= bs![60u8,112,62,84,104,101,32,100,111,99,117,109,101,110,116,32,111,114,32,105,116,115,32,115,111,117,114,99,101,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,101,32,108,97,115,116,32,100,101,99,105,115,105,111,110,46,32,78,111,32,114,101,99,111,114,100,101,100,32,100,101,99,105,115,105,111,110,32,97,112,112,108,105,101,115,32,116,111,32,116,104,101,32,118,101,114,115,105,111,110,32,115,104,111,119,110,32,104,101,114,101,46,60,47,112,62]);
+        =~= bs![60u8,112,62,84,104,101,32,100,111,99,117,109,101,110,116,44,32,105,116,115,32,115,111,117,114,99,101,32,111,114,32,116,104,101,32,109,101,97,110,105,110,103,32,111,102,32,111,110,101,32,111,102,32,105,116,115,32,119,111,114,100,115,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,101,32,108,97,115,116,32,100,101,99,105,115,105,111,110,46,32,78,111,32,114,101,99,111,114,100,101,100,32,100,101,99,105,115,105,111,110,32,97,112,112,108,105,101,115,32,116,111,32,116,104,101,32,118,101,114,115,105,111,110,32,115,104,111,119,110,32,104,101,114,101,46,60,47,112,62]);
     assert(cx::scan(
-        bs![60u8,112,62,84,104,101,32,100,111,99,117,109,101,110,116,32,111,114,32,105,116,115,32,115,111,117,114,99,101,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,101,32,108,97,115,116,32,100,101,99,105,115,105,111,110,46,32,78,111,32,114,101,99,111,114,100,101,100,32,100,101,99,105,115,105,111,110,32,97,112,112,108,105,101,115,32,116,111,32,116,104,101,32,118,101,114,115,105,111,110,32,115,104,111,119,110,32,104,101,114,101,46,60,47,112,62],
+        bs![60u8,112,62,84,104,101,32,100,111,99,117,109,101,110,116,44,32,105,116,115,32,115,111,117,114,99,101,32,111,114,32,116,104,101,32,109,101,97,110,105,110,103,32,111,102,32,111,110,101,32,111,102,32,105,116,115,32,119,111,114,100,115,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,101,32,108,97,115,116,32,100,101,99,105,115,105,111,110,46,32,78,111,32,114,101,99,111,114,100,101,100,32,100,101,99,105,115,105,111,110,32,97,112,112,108,105,101,115,32,116,111,32,116,104,101,32,118,101,114,115,105,111,110,32,115,104,111,119,110,32,104,101,114,101,46,60,47,112,62],
         0,
     ) == 0) by (compute_only);
     cx::exact(
         u::lit(
-            "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+            "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
         ),
         0,
     );
     h::fixed(
         u::lit(
-            "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+            "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
         ),
         inputs,
         0,
@@ -6973,18 +6973,18 @@ pub proof fn l225(inputs: Seq<u::Bytes>)
     ensures
         u::copy_registry().contains(
             u::lit(
-                "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
+                "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
             ),
         ),
         u::copy_derived(
             u::lit(
-                "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
+                "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
             ),
             inputs,
             u::copy_registry(),
         ),
         u::copy_registry()[225] == u::lit(
-            "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
+            "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
         ),
 {
     hide(u::copy_derived);
@@ -6993,13 +6993,13 @@ pub proof fn l225(inputs: Seq<u::Bytes>)
     hide(u::css_text);
     hide(u::script_html);
     assert(u::copy_registry()[225] == u::lit(
-        "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
+        "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
     ) && 225 < u::copy_registry().len()) by {
         reveal(u::copy_registry);
     };
     b::literal(
         u::lit(
-            "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
+            "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
         ),
         inputs,
     );

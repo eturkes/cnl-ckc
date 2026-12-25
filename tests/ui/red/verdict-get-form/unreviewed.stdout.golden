@@ -194,7 +194,7 @@ p.reading { display: none; }
 <datalist id="reviewer-names"><option value="R&quot;&lt;script&gt;&amp;&#x27;漢"></option><option value="stale-reviewer"></option></datalist>
 <label for="comment">Comment (optional)</label>
 <textarea id="comment" name="comment"></textarea>
-<input type="hidden" name="review_sha256" value="a130faac3e9cffba5d99800f9cde805b24d748cfed3f6de42c3d09a19c16551e">
+<input type="hidden" name="review_sha256" value="b590d2496bfcdf9fe74e870bae9f25a59709325b29be6d672b02f290073e8ab2">
 <input type="hidden" name="ledger_sha256" value="absent">
 <input type="hidden" name="commit" value="">
 <input type="hidden" name="csrf" value="">

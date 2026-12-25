@@ -959,96 +959,33 @@ pub open spec fn payload(c: Coverage, d: Seq<u8>) -> Option<Seq<u8>> {
     }
 }
 
-// --- review bundle (v2) ---
-// Retained clause-line stream: every line except `%` comments and `:- `
-// directives; exactly one `guideline_document(` record, dropped.
-pub open spec fn retained(lines: Seq<Seq<u8>>) -> Seq<u8>
-    decreases lines.len(),
-{
-    if lines.len() == 0 {
-        Seq::empty()
-    } else {
-        let l = lines[0];
-        (if starts(l, ascii("guideline_document("@)) || starts(l, ascii("%"@)) || starts(
-            l,
-            ascii(":- "@),
-        ) {
-            Seq::<u8>::empty()
-        } else {
-            l + seq![0x0Au8]
-        }) + retained(lines.drop_first())
-    }
-}
-
-pub open spec fn record_count(lines: Seq<Seq<u8>>) -> nat {
-    lines.filter(|l: Seq<u8>| starts(l, ascii("guideline_document("@))).len()
-}
-
-// First line that is neither a comment, a directive, nor dot-terminated
-// (legacy loop order): it names the class of the first violation.
-pub open spec fn first_undotted(lines: Seq<Seq<u8>>) -> Option<Seq<u8>>
-    decreases lines.len(),
-{
-    if lines.len() == 0 {
-        Option::None
-    } else if starts(lines[0], ascii("%"@)) || starts(lines[0], ascii(":- "@)) || ends(
-        lines[0],
-        seq![0x2Eu8],
-    ) {
-        first_undotted(lines.drop_first())
-    } else {
-        Option::Some(lines[0])
-    }
-}
-
-// The bytes the shell hashes for `semantic_clause_sha256`.
-pub open spec fn semantic_input(pl: Seq<u8>, docid: Seq<u8>) -> Result<Seq<u8>, Seq<u8>> {
-    if !(pl.len() > 0 && pl.last() == 0x0A) {
-        Result::Err(ascii("compiled document lacks final newline: "@) + docid)
-    } else {
-        let lines = body_lines(pl);
-        if first_undotted(lines) is Some {
-            Result::Err(
-                (if starts(first_undotted(lines).unwrap(), ascii("guideline_document("@)) {
-                    ascii("noncanonical document record in: "@)
-                } else {
-                    ascii("noncanonical clause line in: "@)
-                }) + docid,
-            )
-        } else if record_count(lines) != 1 {
-            Result::Err(
-                ascii("document record count "@) + nat_bytes(record_count(lines)) + ascii(" for: "@)
-                    + docid,
-            )
-        } else {
-            Result::Ok(retained(lines))
-        }
-    }
-}
-
+// --- review bundle (v3; contract vbd) ---
+// What a review decision covers: the ACE, its coverage row, its passage + the
+// document's own rows of the guideline's word table (`vocabulary::word_rows`).
+// No component reads a compiled file: certification ties the clauses to the ACE.
 // The bytes the shell hashes for `review_sha256`.
 pub open spec fn bundle_block(
     docid: Seq<u8>,
     ace: Seq<u8>,
     cov: Seq<u8>,
     pay: Seq<u8>,
-    cl: Seq<u8>,
+    voc: Seq<u8>,
 ) -> Seq<u8> {
-    ascii("bundle v2 "@) + docid + seq![0x0Au8] + ascii("ace "@) + ace + seq![0x0Au8] + ascii(
+    ascii("bundle v3 "@) + docid + seq![0x0Au8] + ascii("ace "@) + ace + seq![0x0Au8] + ascii(
         "coverage "@,
-    ) + cov + seq![0x0Au8] + ascii("payload "@) + pay + seq![0x0Au8] + ascii("clauses "@) + cl
+    ) + cov + seq![0x0Au8] + ascii("payload "@) + pay + seq![0x0Au8] + ascii("words "@) + voc
         + seq![0x0Au8]
 }
 
 pub open spec fn manifest_header_1() -> Seq<u8> {
     ascii(
-        "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n"@,
+        "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n"@,
     )
 }
 
 pub open spec fn manifest_header_2() -> Seq<u8> {
     ascii(
-        "# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n"@,
+        "# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n"@,
     )
 }
 
@@ -1061,13 +998,13 @@ pub ghost struct Bundle {
     pub ace: Seq<u8>,
     pub cov: Seq<u8>,
     pub pay: Seq<u8>,
-    pub cl: Seq<u8>,
+    pub voc: Seq<u8>,
     pub review: Seq<u8>,
 }
 
 pub open spec fn manifest_row(b: Bundle) -> Seq<u8> {
     b.docid + seq![0x09u8] + b.ace + seq![0x09u8] + b.cov + seq![0x09u8] + b.pay + seq![0x09u8]
-        + b.cl + seq![0x09u8] + b.review + seq![0x0Au8]
+        + b.voc + seq![0x09u8] + b.review + seq![0x0Au8]
 }
 
 pub open spec fn print_manifest(bs: Seq<Bundle>) -> Seq<u8> {
@@ -1116,7 +1053,7 @@ pub open spec fn parse_rows_of(
         } else if !hex64(fs[3]) {
             (acc, Option::Some(manifest_row_detail(n, "region_payload_sha256"@)))
         } else if !hex64(fs[4]) {
-            (acc, Option::Some(manifest_row_detail(n, "semantic_clause_sha256"@)))
+            (acc, Option::Some(manifest_row_detail(n, "word_rows_sha256"@)))
         } else if !hex64(fs[5]) {
             (acc, Option::Some(manifest_row_detail(n, "review_sha256"@)))
         } else {
@@ -1131,7 +1068,7 @@ pub open spec fn parse_rows_of(
                         ace: fs[1],
                         cov: fs[2],
                         pay: fs[3],
-                        cl: fs[4],
+                        voc: fs[4],
                         review: fs[5],
                     },
                 ),
@@ -1868,7 +1805,7 @@ pub struct EBundle {
     pub ace: Vec<u8>,
     pub cov: Vec<u8>,
     pub pay: Vec<u8>,
-    pub cl: Vec<u8>,
+    pub voc: Vec<u8>,
     pub review: Vec<u8>,
 }
 
@@ -1881,7 +1818,7 @@ impl View for EBundle {
             ace: self.ace@,
             cov: self.cov@,
             pay: self.pay@,
-            cl: self.cl@,
+            voc: self.voc@,
             review: self.review@,
         }
     }

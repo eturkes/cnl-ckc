@@ -8,6 +8,8 @@ mod driver;
 mod frm;
 #[path = "support/prop.rs"]
 mod prop;
+#[path = "../../../tests/frozen-pages/vbd.rs"]
+mod vbd;
 
 use driver::{Case, NOW, Server, cli, expect};
 use sha2::{Digest, Sha256};
@@ -42,11 +44,11 @@ fn subject(doc: &str) -> String {
         .unwrap()
         .split('\t')
         .collect();
-    let [_, ace, cov, pay, cl, review] = fields[..] else {
+    let [_, ace, cov, pay, words, review] = fields[..] else {
         panic!("manifest row")
     };
     let hash = sha(&format!(
-        "bundle v2 {doc}\nace {ace}\ncoverage {cov}\npayload {pay}\nclauses {cl}\n"
+        "bundle v3 {doc}\nace {ace}\ncoverage {cov}\npayload {pay}\nwords {words}\n"
     ));
     assert_eq!(hash, review);
     hash
@@ -401,10 +403,11 @@ fn p7_fixture_page_changes_only_the_hidden_value() {
     let page = raw.split_once("\n\n").unwrap().1;
     let value = field(page, "ledger_sha256");
     assert_eq!(value, digest(&ledger, "contested"));
-    let baseline = page.replace(
+    let pinned = sha(&vbd::back(&ledger));
+    let baseline = vbd::back(&page.replace(
         &format!("name=\"ledger_sha256\" value=\"{value}\""),
-        &format!("name=\"ledger_sha256\" value=\"{}\"", sha(&ledger)),
-    );
+        &format!("name=\"ledger_sha256\" value=\"{pinned}\""),
+    ));
     assert_eq!(
         sha(&baseline),
         "f5a3ba4ba04c5d48faa9957627017db83aea1d3a208a231fa996d3c49b24a015"
@@ -431,7 +434,7 @@ fn p7_origin_and_subject_precede_ledger() {
     let changed = cli(&mut case.post(B, &body));
     expect(&changed, 409);
     assert_eq!(
-        sha(&frm::map(&changed, false)),
+        sha(&vbd::back(&frm::map(&changed, false))),
         "6b459205407c8636395ea59bd76c871a814920491c2bf3f69cfd76f1d59fe077"
     );
     ledger_eq(&case, &stale);

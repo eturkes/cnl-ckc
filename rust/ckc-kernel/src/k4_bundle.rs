@@ -9,9 +9,9 @@ verus! {
 
 pub fn bundle(b: &EBundle) -> (r: Vec<u8>)
     ensures
-        r@ == bundle_block(b@.docid, b@.ace, b@.cov, b@.pay, b@.cl),
+        r@ == bundle_block(b@.docid, b@.ace, b@.cov, b@.pay, b@.voc),
 {
-    let mut r = copy(b"bundle v2 ");
+    let mut r = copy(b"bundle v3 ");
     append(&mut r, &b.docid);
     append(&mut r, b"\nace ");
     append(&mut r, &b.ace);
@@ -19,20 +19,20 @@ pub fn bundle(b: &EBundle) -> (r: Vec<u8>)
     append(&mut r, &b.cov);
     append(&mut r, b"\npayload ");
     append(&mut r, &b.pay);
-    append(&mut r, b"\nclauses ");
-    append(&mut r, &b.cl);
+    append(&mut r, b"\nwords ");
+    append(&mut r, &b.voc);
     r.push(0x0a);
     proof {
-        reveal_byteslit(b"bundle v2 ");
-        reveal_strlit("bundle v2 ");
+        reveal_byteslit(b"bundle v3 ");
+        reveal_strlit("bundle v3 ");
         reveal_byteslit(b"\nace ");
         reveal_strlit("ace ");
         reveal_byteslit(b"\ncoverage ");
         reveal_strlit("coverage ");
         reveal_byteslit(b"\npayload ");
         reveal_strlit("payload ");
-        reveal_byteslit(b"\nclauses ");
-        reveal_strlit("clauses ");
+        reveal_byteslit(b"\nwords ");
+        reveal_strlit("words ");
         reveal(ascii);
     }
     r
@@ -50,7 +50,7 @@ pub fn row(b: &EBundle) -> (r: Vec<u8>)
     r.push(0x09);
     append(&mut r, &b.pay);
     r.push(0x09);
-    append(&mut r, &b.cl);
+    append(&mut r, &b.voc);
     r.push(0x09);
     append(&mut r, &b.review);
     r.push(0x0a);
@@ -62,19 +62,19 @@ pub fn header() -> (r: Vec<u8>)
         r@ == manifest_header(),
 {
     let h: &[u8] =
-        b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n";
+        b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n";
     proof {
         reveal_byteslit(
-            b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
+            b"# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
         );
         reveal_strlit(
-            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
+            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
         );
         reveal_strlit(
-            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n",
+            "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n",
         );
         reveal_strlit(
-            "# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
+            "# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n",
         );
         reveal(manifest_header);
         reveal(manifest_header_1);

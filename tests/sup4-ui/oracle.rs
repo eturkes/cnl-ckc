@@ -16,7 +16,7 @@ pub const NEW_COPY: [&str; 7] = [
     EXPLANATION,
     THEAD,
 ];
-pub const STALE: &str = "<section class=\"stale\">\n<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>\n</section>\n";
+pub const STALE: &str = "<section class=\"stale\">\n<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>\n</section>\n";
 
 pub fn escape(raw: &str, attribute: bool) -> String {
     let mut out = String::new();

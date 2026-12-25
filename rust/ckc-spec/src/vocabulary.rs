@@ -1,4 +1,6 @@
 use crate::check::*;
+#[cfg(verus_keep_ghost)]
+use crate::ui::{join, lower, token_byte, token_end, verb_forms};
 use crate::v1text::*;
 use vstd::prelude::*;
 use vstd::utf8::*;
@@ -129,6 +131,46 @@ pub open spec fn row_count(t: Vocabulary) -> nat {
         + t.approximations.len() + t.ranges.len() + t.strengths.len() + t.evidences.len()
         + t.preferences.len() + t.alternatives.len() + t.qualifiers.len() + t.scopes.len()
         + t.exclusions.len() + t.supersessions.len() + t.superseded.len()
+}
+
+// --- The rows that a review decision on a document covers (contract vbd) ---
+// A row is the document's own when it names the document as superseded, or when
+// the ACE spells its word (a spacing or window row: the preposition + the frame
+// noun). An ACE spells a word where a regular form of it (`ui::verb_forms`), in
+// any case, stands on its own: no word of the pages (`ui::token_end`) runs
+// across its ends. So the rows hold each one that a page explains or that typed
+// a clause by a regular spelling; they can hold more. Their order counts nowhere.
+pub open spec fn stands(s: Seq<u8>, i: int, j: int) -> bool {
+    (i == 0 || !token_byte(s[i - 1]) && !(i > 1 && s[i - 1] == 0x2D && token_byte(s[i - 2])))
+        && token_end(s, j as nat) == j
+}
+
+pub open spec fn spelled(low: Seq<u8>, form: Seq<u8>) -> bool {
+    exists|i: int|
+        0 <= i <= low.len() - form.len() && #[trigger] low.subrange(i, i + form.len()) == form
+            && stands(low, i, i + form.len())
+}
+
+pub open spec fn spells(low: Seq<u8>, w: Seq<u8>) -> bool {
+    exists|k: int|
+        0 <= k < verb_forms(lower(w)).len() && spelled(low, #[trigger] verb_forms(lower(w))[k])
+}
+
+pub open spec fn own_row(line: Seq<u8>, docid: Seq<u8>, low: Seq<u8>) -> bool {
+    let f = tab_fields(line);
+    f.len() == 3 && !starts(line, ascii("#"@)) && (if f[0] == ascii("supersession"@) {
+        f[1] == docid
+    } else {
+        f[0] != ascii("superseded"@) && spells(low, f[1]) && (f[0] == ascii("spacing"@) || f[0]
+            == ascii("window"@) ==> spells(low, f[2]))
+    })
+}
+
+pub open spec fn word_rows(table: Seq<u8>, docid: Seq<u8>, ace: Seq<u8>) -> Seq<u8> {
+    join(
+        sort_bytes(body_lines(table).filter(|l: Seq<u8>| own_row(l, docid, lower(ace)))),
+        seq![0x0Au8],
+    )
 }
 
 pub open spec fn empty_table() -> Vocabulary {

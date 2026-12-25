@@ -68,16 +68,21 @@ fn required_historical(path: &str) -> bool {
         || ["guidelines/schema.pl", "tests/rev-k/baseline.sha256"].contains(&path)
 }
 
-// A page generation after this unit reaches the raw UI cases through its committed script alone, so
+// A page generation after this unit reaches the raw page cases through its committed script alone, so
 // the seed's cases + those scripts = the committed cases.
-const LATER: [&str; 3] = [
+const CASES: [&str; 3] = ["tests/ui/", "tests/ur-ui/", "tests/sup4-ui/"];
+fn page_case(path: &str) -> bool {
+    CASES.iter().any(|p| path.starts_with(p))
+}
+const LATER: [&str; 4] = [
     ".agent/archive/migrations/pdl-repin.py",
     ".agent/archive/migrations/frm-repin.py",
     ".agent/archive/migrations/ldg-repin.py",
+    ".agent/archive/migrations/vbd-repin.py",
 ];
 fn current_ui_cases(paths: &[String]) -> Scratch {
     let tree = Scratch::new("ui-cases");
-    for path in paths.iter().filter(|p| p.starts_with("tests/ui/")) {
+    for path in paths.iter().filter(|p| page_case(p)) {
         tree.file(path, seed_bytes(path));
     }
     for script in LATER {
@@ -157,7 +162,14 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
         .iter()
         .filter(|p| required_historical(p) || frozen.iter().any(|pat| glob(pat, p)))
         // code that names the live page generation: one more script or value a generation
-        .filter(|p| !["tests/ur-ui/legacy.rs", "tests/sup4-ui/cases.rs"].contains(&p.as_str()))
+        .filter(|p| {
+            ![
+                "tests/ur-ui/legacy.rs",
+                "tests/sup4-ui/cases.rs",
+                "tests/sup4-ui/oracle.rs",
+            ]
+            .contains(&p.as_str())
+        })
         .collect();
     c.check(
         "historical positive control",
@@ -169,7 +181,7 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
     );
     let ui_cases = current_ui_cases(&paths);
     for path in protected {
-        let expected = if path.starts_with("tests/ui/") {
+        let expected = if page_case(path) {
             fs::read(ui_cases.0.join(path)).unwrap()
         } else {
             seed_bytes(path)

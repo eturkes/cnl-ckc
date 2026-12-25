@@ -38,8 +38,11 @@ record, and each release states who reviewed it.
   compiler program itself.
 - **Review against exact versions.** The reviewer site shows each ACE
   document beside its original passage and its compiled Prolog. A
-  decision binds to the precise version judged; a later change marks
-  it outdated, and no decision is ever deleted.
+  decision binds to the exact passage and ACE text that the reviewer
+  judged, with the meanings that the guideline's word table gives to its
+  words. A later change of these marks the decision outdated, and no
+  decision is ever deleted. The Prolog is not part of a decision,
+  because the certification above ties it to the ACE text.
 - **A named trusted base.** The formal specification
   (`rust/ckc-spec/` with the kernel bindings; `ckc trust-audit` counts
   about 20,000 lines) states what the program must do. An AI model

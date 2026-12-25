@@ -29,8 +29,8 @@ const GIT_ENV: [(&str, &str); 10] = [
     ("LC_ALL", "C.UTF-8"),
 ];
 const RIGHTS: &str = "profile\tstatement\turl\tretrieved\tnote\n";
-const REVIEW_1: &str = "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>semantic_clause_sha256<TAB>review_sha256\n";
-const REVIEW_2: &str = "# bundle v2; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n";
+const REVIEW_1: &str = "# format: docid<TAB>ace_sha256<TAB>coverage_row_sha256<TAB>region_payload_sha256<TAB>word_rows_sha256<TAB>review_sha256\n";
+const REVIEW_2: &str = "# bundle v3; review_sha256 = sha256 of the labeled component-digest block; regenerate: ckc review-manifest <id>; do not edit.\n";
 const LEDGER: &str = "# format: docid<TAB>review_sha256<TAB>ace_commit<TAB>verdict<TAB>reviewer<TAB>date<TAB>comment\n";
 const SCHEMA: &str = "## Compiled Prolog schema (v1)\n\nFixture schema bytes stay verbatim.\n\n### Load\n\nRun `swipl -q -s data/guidelines/g-red/pl/doc-a.pl`.\n\n";
 const NOTICE: &str = "Fixture KB notice.\nFirst-party fixture text.\n";
@@ -343,8 +343,8 @@ fn has(bytes: &[u8], needle: &[u8]) -> bool {
 
 fn review_record(gid: &str, docid: &str) -> TestResult<Vec<String>> {
     let mut values = Vec::new();
-    let mut block = format!("bundle v2 {docid}\n");
-    for name in ["ace", "coverage", "payload", "clauses"] {
+    let mut block = format!("bundle v3 {docid}\n");
+    for name in ["ace", "coverage", "payload", "words"] {
         let value = digest(format!("{name}:{gid}:{docid}").as_bytes())?;
         block.push_str(&format!("{name} {value}\n"));
         values.push(value);

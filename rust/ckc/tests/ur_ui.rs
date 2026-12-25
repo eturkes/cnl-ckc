@@ -20,6 +20,8 @@ mod pdl_forms;
 mod rev_k;
 #[path = "../../../tests/ur-ui/support.rs"]
 mod support;
+#[path = "../../../tests/frozen-pages/vbd_port.rs"]
+mod vbd_port;
 
 use oracle::{Mark, Row};
 use sha2::{Digest, Sha256};

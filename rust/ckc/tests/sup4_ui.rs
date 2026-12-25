@@ -10,3 +10,5 @@ mod oracle;
 mod rev_k;
 #[path = "../../../tests/sup4-ui/support.rs"]
 mod support;
+#[path = "../../../tests/frozen-pages/vbd.rs"]
+mod vbd;

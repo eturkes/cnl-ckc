@@ -192,7 +192,7 @@ pub fn candidate(
             &b::literal("Conflict"),
             &b::literal("ui: verdict: subject changed"),
             &b::literal(
-                "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.",
+                "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.",
             ),
         );
     }
@@ -210,7 +210,7 @@ pub fn candidate(
             &b::literal("Conflict"),
             &b::literal("ui: verdict: commit does not hold the reviewed bundle"),
             &b::literal(
-                "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.",
+                "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.",
             ),
         );
     }

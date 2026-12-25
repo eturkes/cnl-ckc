@@ -458,7 +458,7 @@ fn document(id: &str, serial: usize) -> EDocument {
             ace: digest(1),
             cov: digest(2),
             pay: digest(3),
-            cl: digest(4),
+            voc: digest(4),
             review: digest(5),
         },
         ace: format!("Word{serial} <extra> & detail.").into_bytes(),

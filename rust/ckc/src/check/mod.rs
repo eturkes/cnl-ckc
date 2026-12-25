@@ -36,6 +36,7 @@ mod query_fixtures;
 mod red;
 mod release_parts;
 pub(crate) mod schema;
+pub(crate) use adjudication::bundle;
 use common::*;
 use std::process::ExitCode;
 

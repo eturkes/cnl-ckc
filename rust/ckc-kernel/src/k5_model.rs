@@ -77,7 +77,7 @@ pub fn bundles(g: &EGuideline) -> (out: Vec<EBundle>)
                 ace: slice_to_vec(&d.ace),
                 cov: slice_to_vec(&d.cov),
                 pay: slice_to_vec(&d.pay),
-                cl: slice_to_vec(&d.cl),
+                voc: slice_to_vec(&d.voc),
                 review: slice_to_vec(&d.review),
             },
         );

@@ -3290,7 +3290,7 @@ pub proof fn literal_148()
 }
 
 pub open spec fn data_149() -> Seq<nat> {
-    ns![60u32,112,62,84,104,101,32,100,111,99,117,109,101,110,116,32,111,114,32,105,116,115,32,115,111,117,114,99,101,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,101,32,108,97,115,116,32,100,101,99,105,115,105,111,110,46,32,78,111,32,114,101,99,111,114,100,101,100,32,100,101,99,105,115,105,111,110,32,97,112,112,108,105,101,115,32,116,111,32,116,104,101,32,118,101,114,115,105,111,110,32,115,104,111,119,110,32,104,101,114,101,46,60,47,112,62].map_values(
+    ns![60u32,112,62,84,104,101,32,100,111,99,117,109,101,110,116,44,32,105,116,115,32,115,111,117,114,99,101,32,111,114,32,116,104,101,32,109,101,97,110,105,110,103,32,111,102,32,111,110,101,32,111,102,32,105,116,115,32,119,111,114,100,115,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,101,32,108,97,115,116,32,100,101,99,105,115,105,111,110,46,32,78,111,32,114,101,99,111,114,100,101,100,32,100,101,99,105,115,105,111,110,32,97,112,112,108,105,101,115,32,116,111,32,116,104,101,32,118,101,114,115,105,111,110,32,115,104,111,119,110,32,104,101,114,101,46,60,47,112,62].map_values(
     |x: u32| x as nat)
 }
 
@@ -3305,15 +3305,15 @@ pub proof fn literal_149()
     l::l149(Seq::empty());
     p::all();
     reveal_strlit(
-        "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>",
+        "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>",
     );
     assert(n::codes(
-        "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+        "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
     ) =~= data_149());
     assert(n::clean(data_149(), p::css_codes(), p::marketing_codes(), p::relative_codes()))
         by (compute_only);
     n::clean_bridge(
-        "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
+        "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>"@,
     );
 }
 
@@ -5058,7 +5058,7 @@ pub proof fn literal_224()
 }
 
 pub open spec fn data_225() -> Seq<nat> {
-    ns![84u32,104,101,32,100,111,99,117,109,101,110,116,32,111,114,32,105,116,115,32,115,111,117,114,99,101,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,105,115,32,112,97,103,101,32,119,97,115,32,108,111,97,100,101,100,46,32,84,104,101,32,100,101,99,105,115,105,111,110,32,119,97,115,32,110,111,116,32,114,101,99,111,114,100,101,100,46,32,79,112,101,110,32,116,104,101,32,100,111,99,117,109,101,110,116,32,112,97,103,101,32,97,103,97,105,110,32,97,110,100,32,99,104,101,99,107,32,116,104,101,32,99,117,114,114,101,110,116,32,118,101,114,115,105,111,110,46].map_values(
+    ns![84u32,104,101,32,100,111,99,117,109,101,110,116,44,32,105,116,115,32,115,111,117,114,99,101,32,111,114,32,116,104,101,32,109,101,97,110,105,110,103,32,111,102,32,111,110,101,32,111,102,32,105,116,115,32,119,111,114,100,115,32,99,104,97,110,103,101,100,32,97,102,116,101,114,32,116,104,105,115,32,112,97,103,101,32,119,97,115,32,108,111,97,100,101,100,46,32,84,104,101,32,100,101,99,105,115,105,111,110,32,119,97,115,32,110,111,116,32,114,101,99,111,114,100,101,100,46,32,79,112,101,110,32,116,104,101,32,100,111,99,117,109,101,110,116,32,112,97,103,101,32,97,103,97,105,110,32,97,110,100,32,99,104,101,99,107,32,116,104,101,32,99,117,114,114,101,110,116,32,118,101,114,115,105,111,110,46].map_values(
     |x: u32| x as nat)
 }
 
@@ -5073,15 +5073,15 @@ pub proof fn literal_225()
     l::l225(Seq::empty());
     p::all();
     reveal_strlit(
-        "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.",
+        "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.",
     );
     assert(n::codes(
-        "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
+        "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
     ) =~= data_225());
     assert(n::clean(data_225(), p::css_codes(), p::marketing_codes(), p::relative_codes()))
         by (compute_only);
     n::clean_bridge(
-        "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
+        "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version."@,
     );
 }
 

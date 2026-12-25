@@ -3028,7 +3028,7 @@ copy_table! {
     next_document_cap = "Next document";
     all_decision_records_cap = "All decision records";
     section_open_2 = "<section class=\"stale\">";
-    p_open_the_document_or_its_source = "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>";
+    p_open_the_document_or_its_source = "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>";
     p_open_label_open_input_open_highlighting_label_close_try = "<p class=\"hl-note\"><label><input type=\"checkbox\" class=\"hl-toggle\" checked> Highlighting</label> Try hovering and clicking on highlighted terms for different levels of emphasis.</p>";
     h3_open_original_passage_h3_close = "<h3>Original passage</h3>";
     pre_open = "<pre class=\"prose\">";
@@ -3104,7 +3104,7 @@ copy_table! {
     ui_verdict_manifest_derivation_failed = "ui: verdict: manifest derivation failed: ";
     ui_verdict_manifest_derivation_failed_docid = "ui: verdict: manifest derivation failed: docid row missing";
     ui_verdict_subject_changed = "ui: verdict: subject changed";
-    the_document_or_its_source_changed_cap = "The document or its source changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.";
+    the_document_or_its_source_changed_cap = "The document, its source or the meaning of one of its words changed after this page was loaded. The decision was not recorded. Open the document page again and check the current version.";
     ui_adjudication_ledger_invalid = "ui: adjudication ledger invalid: ";
     decision_recorded_cap = "Decision recorded";
     p_open_the_decision_was_recorded_p_close = "<p>The decision was recorded.</p>";

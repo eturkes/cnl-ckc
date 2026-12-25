@@ -25,8 +25,8 @@ The caller amends release-manifest.tsv after committing the migrated release inp
 
 Predicted churn: R9 offsets past the insertion point +2 lines per indicator; UI
 compiled-line counts likewise; a document read as answers has term_count(N+2k); raw-pl
-custody hashes rebound. Question records, answer artifacts + review bundle v2 digests stay
-unchanged. Two fresh base copies must give one scope sha256; rerunning must change no bytes.
+custody hashes rebound. Question records, answer artifacts + review digests (no compiled bytes:
+contract vbd) stay unchanged. Two fresh base copies must give one scope sha256; rerunning must change no bytes.
 
 --semantic (a revision that changes clause bytes too, nt1): Phase B records each corpus
 command's drift instead of requiring Phase A identity, the --recompile query cases regenerate,
@@ -171,25 +171,6 @@ def kani_identifier(src):
     return src
 
 
-def retained(pl):
-    """check.rs `retained`: the clause lines a review bundle hashes (no comment, directive or record)."""
-    return b"".join(line + b"\n" for line in pl.split(b"\n")[:-1]
-                    if not line.startswith((b"guideline_document(", b"%", b":- ")))
-
-
-def review_revise(blob, docs):
-    """id2: the version line sits in the retained stream ⇒ each row's clause + review digests move."""
-    rows = []
-    for line in blob.split(b"\n"):
-        f = line.split(b"\t")
-        if not line.startswith(b"#") and len(f) == 6 and f[0] in docs:
-            cl = sha(retained(docs[f[0]]))
-            block = b"bundle v2 %s\nace %s\ncoverage %s\npayload %s\nclauses %s\n" % (f[0], f[1], f[2], f[3], cl)
-            f = f[:4] + [cl, sha(block)]
-        rows.append(b"\t".join(f))
-    return b"\n".join(rows)
-
-
 def doc_revise(blob):
     """Keep line-1 defects; require the complete canonical declaration prefix."""
     offsets = [0]
@@ -329,15 +310,6 @@ def phase_a(root):
     def cur(p):
         return out.get(p, data[p])
 
-    if IDENTIFIER:
-        for p in data:
-            if p.endswith("/audit/review-manifest.tsv"):
-                pl = p[: -len("audit/review-manifest.tsv")] + "pl/"
-                docs = {q[len(pl):-3].encode(): cur(q) for q in data if q.startswith(pl) and q.endswith(".pl")}
-                new = review_revise(cur(p), docs)
-                if new != data[p]:
-                    out[p] = new
-
     # A certify mutant's swap-lines operands index lines of its target document: a
     # migrated target gains the added lines after the anchor, so operands past it shift.
     certify = "tests/certify/cases.tsv"
@@ -476,8 +448,6 @@ def phase_b(root, ckc):
             shutil.copytree(source / "tree", bare)
             for guideline in sorted((bare / "guidelines").iterdir()):
                 if (guideline / "audit/review-manifest.tsv").is_file():
-                    # Review bundles exclude the table; preserve a red table's defect.
-                    (guideline / "vocabulary.tsv").unlink(missing_ok=True)
                     rc, _, se = run([str(ckc), "review-manifest", guideline.name], bare)
                     assert rc == 0, (case, se)
                     manifest = (guideline / "audit/review-manifest.tsv").read_bytes()

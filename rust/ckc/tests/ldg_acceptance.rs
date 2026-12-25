@@ -8,12 +8,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "../../../tests/frozen-pages/vbd.rs"]
+mod vbd;
+
 const CASE: &str = "ui/red/verdict-ok-create";
 const PAGE: &str = "/g/alpha/doc/a-10.html";
 const LEDGER: &str = "guidelines/alpha/audit/adjudication.tsv";
 const MANIFEST: &str = "guidelines/alpha/audit/review-manifest.tsv";
 const HEADER: &str = "# format: docid<TAB>review_sha256<TAB>ace_commit<TAB>verdict<TAB>reviewer<TAB>date<TAB>comment\n";
-const REVIEW: &str = "788c59c39469ffa05dcea391455133cdd38d6257ba389c3045f07ab2194986e1";
+const REVIEW: &str = "16f8dba24498ea8cff493a6aa962b1d40a5ec84cae5cc060e6fad9e1016db070";
 const NOW: &str = "2026-08-19T12:34:56Z";
 const GENERIC: &str = "The submitted form was not valid. Go back to the document page, reload it, and submit the decision again.";
 const NAME: &str = "The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again.";
@@ -466,10 +469,10 @@ fn p5_verdict_transcript_except_the_13_named_changes() {
                     answer
                 }
             };
-            pre.update(format!(
+            pre.update(vbd::back(&format!(
                 "{name}\t{argv}\t{rc}\0{}\0{original}\0",
                 fixture(&case, err)
-            ));
+            )));
         }
     }
     assert_eq!(counts, [109, 7, 5, 1]);
@@ -505,7 +508,7 @@ fn p5_every_ledger_fixture_keeps_its_verdict() {
             "",
         );
         assert_eq!(out, fixture(&case, expected), "{name}");
-        pre.update(format!("{name}\t{rc}\0{out}\0"));
+        pre.update(vbd::back(&format!("{name}\t{rc}\0{out}\0")));
     }
     assert_eq!(
         hex(&pre.finalize()),

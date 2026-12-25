@@ -46,8 +46,7 @@ coverage-census-count	check_coverage	1
 coverage-evidence-symlink	check_coverage	1
 lexicon-stale-ruling	check_lexicon	1
 ledger-date	check_adjudication	1
-semantic-undotted-clause	check_adjudication	1
-semantic-undotted-record	check_adjudication	1
+manifest-word-rows	check_adjudication	1
 projection-region-join	check_corpus	1
 census-unknown-region	check_census_map	1
 ledger-bad-digest	check_adjudication	1

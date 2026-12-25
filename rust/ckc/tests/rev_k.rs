@@ -7,6 +7,8 @@ mod dq10;
 mod ordinal;
 #[path = "../../../tests/frozen-pages/pdl.rs"]
 mod pdl;
+#[path = "../../../tests/frozen-pages/vbd.rs"]
+mod vbd;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -178,7 +180,7 @@ fn rendered() -> &'static Pages {
             for path in files(&target) {
                 if path.extension().is_some_and(|e| e == "html") {
                     let route = path.strip_prefix(&target).unwrap().to_str().unwrap();
-                    let page = pdl::map(&read(&path), false, &tree, route);
+                    let page = vbd::back(&pdl::map(&read(&path), false, &tree, route));
                     let key = format!("fixture/{name}/{route}");
                     assert!(pages.insert(key, dq10::map(&page, false)).is_none());
                     count += 1;
@@ -507,7 +509,7 @@ fn tally_tree(s: &Scratch, tally: Tally, pl: &str) -> PathBuf {
         ));
         let components: Vec<_> = digest_fields.split('\t').take(4).collect();
         let block = format!(
-            "bundle v2 {id}\nace {}\ncoverage {}\npayload {}\nclauses {}\n",
+            "bundle v3 {id}\nace {}\ncoverage {}\npayload {}\nwords {}\n",
             components[0], components[1], components[2], components[3]
         );
         manifest.push_str(&format!(
@@ -629,7 +631,7 @@ fn line_pages() -> &'static Pages {
                 let tree = s.copy_tree("header-only-ledger");
                 write(&tree.join("guidelines/alpha/pl/a.pl"), pl);
                 let route = "/g/alpha/doc/a.html";
-                let page = pdl::map(&s.get(&tree, route), false, &tree, route);
+                let page = vbd::back(&pdl::map(&s.get(&tree, route), false, &tree, route));
                 (format!("line/{label}"), dq10::map(&page, false))
             })
             .collect()

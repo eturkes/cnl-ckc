@@ -332,8 +332,7 @@ fn readme(
             _ => format!("- {gid} (redistributable): {n} documents.\n"),
         };
     }
-    text +=
-        "\n## Review status\n\nEach shipped document has a label row in release-manifest.tsv.\n\n";
+    text += "\n## Review status\n\nEach shipped document has a label row in release-manifest.tsv. A label states what reviewers decided about the ACE document and its source passage. The replay command `certify` checks the Prolog of each document against its ACE.\n\n";
     for class in ["approved", "rejected", "contested", "stale", "unreviewed"] {
         text += &format!(
             "- {class}: {} documents.\n",
@@ -346,7 +345,7 @@ fn readme(
             text += &rights_line(gid, row, "Source: ", ".");
         }
     }
-    text += "\n## Replay\n\nRun `compile` and `check` in the source repository at the commit that this archive names. Run `load` in the root directory of this archive.\n\n- compile: ckc compile <guideline-id>\n- check: ckc check\n- load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n\n";
+    text += "\n## Replay\n\nRun `compile`, `check` and `certify` in the source repository at the commit that this archive names. Run `load` in the root directory of this archive.\n\n- compile: ckc compile <guideline-id>\n- check: ckc check\n- certify: ckc certify <guideline-id>\n- load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n\n";
     text + schema
 }
 pub(super) fn member(path: &str, bytes: &[u8]) -> EMember {

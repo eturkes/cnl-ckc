@@ -108,8 +108,8 @@ mod k4_render;
 mod k4_rows;
 mod k4_scalar;
 mod k4_search;
-mod k4_semantic;
 mod k4_set;
+mod k4_word_rows;
 mod k4_words;
 mod k5_bytes;
 mod k5_chrome;
@@ -256,6 +256,8 @@ mod resolve_text;
 mod v1_impl;
 mod v1_read;
 mod v1_term_impl;
+#[cfg(test)]
+mod vbd_tests;
 mod wf_abs;
 mod wf_ask;
 mod wf_chains;

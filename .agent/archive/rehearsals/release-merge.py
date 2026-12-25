@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Release-merge rehearsal (contract `mrg`): a schema-1 release line merged into the schema-2 main
-inside a disposable clone, by the merge runbook of docs/REFERENCE.md § Releasing (step 14), then
-the D5 asserts on the real merge + one planted wrong resolution per assert.
+"""Release-merge rehearsal (contracts `mrg` + `vbd`): a release line merged into main inside a
+disposable clone, by the merge runbook of docs/REFERENCE.md § Releasing (step 14), then the asserts
+on the real merge + one planted wrong resolution per assert.
 
-Usage: python3 -I .agent/archive/rehearsals/release-merge.py <repo-root>
+Usage: python3 -I .agent/archive/rehearsals/release-merge.py <repo-root> [<cut>]
 rc 0 = every assert holds on the merge and fires on its plant; rc 1 = a named assert failed (or a
 plant slipped through); rc 2 = usage or setup failure (a step exited nonzero, a conflict outside
 the runbook's classes).
 
-Scope: a schema + custody rehearsal over frozen refs, not a replay of the real line tip (its
-publication + tooling commits stay out). L0 = the cut e4c26978 (identifier 1), built by the
-line's own schema-1 `ckc` (the L0 source tree via `git archive`, cached under
-.scratch/mrg/l0-<sha>/); M0 = the repo root's HEAD (identifier 2, clean tree) + its release
-build. The line gains a ledger batch (document A approved at the line commit the reviewer
-viewed) and a correction round (documents B + D corrected; C corrected differently from main's
-own edit of C); main gains its edit of C. Heavy steps (both compiles, certify, check) run once;
+Scope: a custody rehearsal, not a replay of the real line tip (its publication + tooling commits
+stay out). M0 = the repo root's HEAD (clean tree) + its release build; the cut = M0, or a named
+ancestor that already holds review bundle v3, whose own `ckc` then works the line (its source tree
+via `git archive`, cached under .scratch/mrg/l0-<sha>/). The line gains a ledger batch (documents A
++ B approved at the line commit the reviewer viewed) and a correction round (documents B + D
+corrected; C corrected differently from main's own edit of C); main gains its edit of C. After the
+merge A's decision is current + B's outdated. Heavy steps (both compiles, certify, check) run once;
 each plant reruns the cheap asserts on a clone of the merge.
 """
 import hashlib
@@ -24,8 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-USAGE = "usage: release-merge.py <repo-root>"
-L0 = "e4c26978"
+USAGE = "usage: release-merge.py <repo-root> [<cut>]"
 GID = "cdc-2022-opioid"
 A = "cdc2022-opioid-rec01"
 B, C, D = "cdc2022-opioid-rec11-imp07", "cdc2022-opioid-s53-12", "cdc2022-opioid-rec05-imp14"
@@ -38,6 +37,7 @@ PLANTS = {  # plant → the assert it must trip
     "overturned-ruling": "conflict-ruling",
     "product-at-1": "identifiers-2",
     "rewritten-ledger-row": "ledger-immutable",
+    "decision-over-products": "decision-by-text",
     "one-parent-merge": "two-parents",
     "moved-line-ref": "line-unchanged",
 }
@@ -77,9 +77,9 @@ def environment(root):
     return env
 
 
-def line_binary(root, env):
-    """The line's own compiler: L0's source tree built once per L0 commit."""
-    sha = git(root, env, "rev-parse", f"{L0}^{{commit}}")
+def line_binary(root, env, cut):
+    """The line's own compiler: the cut's source tree built once per commit."""
+    sha = git(root, env, "rev-parse", f"{cut}^{{commit}}")
     cache = root / ".scratch/mrg" / f"l0-{sha}"
     binary = cache / "tree/rust/target/release/ckc"
     if not (cache / "built").is_file():
@@ -177,14 +177,18 @@ def asserts(repo, env, line_ckc, refs, scratch):
     recorded = f"{ace(C)} keeps the {RULING_C} text." in git(repo, env, "log", "-1", "--format=%B", head)
     if (repo / ace(C)).read_text(encoding="utf-8") != ruled or not recorded:
         failed.append("conflict-ruling")
-    row = refs["ledger_row"]
+    rows = refs["ledger_rows"]
     ledger = (repo / LEDGER).read_text(encoding="utf-8") if (repo / LEDGER).is_file() else ""
-    viewed = row.split("\t")[2]
-    attests = review_digest(show(repo, env, viewed, MANIFEST), A) == row.split("\t")[1]
+    viewed = rows[0].split("\t")[2]
+    digests = [r.split("\t")[1] for r in rows]
+    at = lambda text: [review_digest(text, doc) for doc in (A, B)]
+    attests = at(show(repo, env, viewed, MANIFEST)) == digests
     ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", viewed, head], cwd=repo, env=env).returncode == 0
-    stale = review_digest((repo / MANIFEST).read_text(encoding="utf-8"), A) != row.split("\t")[1]
-    if ledger != show(repo, env, refs["line"], LEDGER) or row not in ledger.splitlines() or not (attests and ancestor and stale):
+    if ledger != show(repo, env, refs["line"], LEDGER) or not set(rows) <= set(ledger.splitlines()) or not (attests and ancestor):
         failed.append("ledger-immutable")
+    now = at((repo / MANIFEST).read_text(encoding="utf-8"))
+    if now[0] != digests[0] or now[1] == digests[1]:
+        failed.append("decision-by-text")
     return failed
 
 
@@ -200,6 +204,10 @@ def plant(repo, env, name, refs):
     elif name == "rewritten-ledger-row":
         p = repo / LEDGER
         p.write_text(p.read_text(encoding="utf-8").replace("\trehearsal\t", "\trewritten\t", 1), encoding="utf-8")
+    elif name == "decision-over-products":  # a digest of A that a recompilation moves
+        p = repo / MANIFEST
+        old = review_digest(p.read_text(encoding="utf-8"), A)
+        p.write_text(p.read_text(encoding="utf-8").replace(old, hashlib.sha256(old.encode()).hexdigest()), encoding="utf-8")
     elif name == "moved-line-ref":
         git(repo, env, "update-ref", "refs/heads/line", refs["main"])
         return
@@ -212,10 +220,12 @@ def plant(repo, env, name, refs):
     git(repo, env, "commit", "-q", "-a", "--amend", "--no-edit")  # the merge keeps both parents
 
 
-def rehearse(root):
+def rehearse(root, cut):
     env = environment(root)
-    main_ckc, line_ckc = main_binary(root, env), line_binary(root, env)  # a refusal leaves nothing behind
     m0 = git(root, env, "rev-parse", "HEAD")
+    main_ckc = main_binary(root, env)  # a refusal leaves nothing behind
+    line_ckc = main_ckc if cut == "HEAD" else line_binary(root, env, cut)
+    l0 = git(root, env, "rev-parse", f"{cut}^{{commit}}")
     scratch = root / ".scratch/mrg" / f"run-{os.getpid()}"
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
@@ -225,10 +235,13 @@ def rehearse(root):
     git(repo, env, "config", "user.email", "rehearsal@localhost")
     refs = {}
     # The line: a ledger batch, then a correction round, each with the line's binary.
-    git(repo, env, "checkout", "-q", "-b", "line", L0)
+    git(repo, env, "checkout", "-q", "-b", "line", l0)
     viewed = git(repo, env, "rev-parse", "HEAD")
-    refs["ledger_row"] = f"{A}\t{review_digest((repo / MANIFEST).read_text(encoding='utf-8'), A)}\t{viewed}\tapproved\trehearsal\t2026-11-01T00:00:00Z\t"
-    (repo / LEDGER).write_text(HEADER + refs["ledger_row"] + "\n", encoding="utf-8")
+    if "# bundle v3;" not in (reviewed := (repo / MANIFEST).read_text(encoding="utf-8")):
+        raise Setup(f"the cut {l0[:12]} predates review bundle v3")
+    refs["ledger_rows"] = [f"{doc}\t{review_digest(reviewed, doc)}\t{viewed}\tapproved\trehearsal\t2026-11-01T00:00:00Z\t"
+                           for doc in (A, B)]
+    (repo / LEDGER).write_text(HEADER + "".join(r + "\n" for r in refs["ledger_rows"]), encoding="utf-8")
     git(repo, env, "add", LEDGER)
     git(repo, env, "commit", "-q", "-m", "line: ledger batch")
     amend_manifest(repo, env, line_ckc)
@@ -253,8 +266,6 @@ def rehearse(root):
         if p.startswith(f"guidelines/{GID}/ace/"):
             git(repo, env, "checkout", "--theirs" if RULING_C == "line" else "--ours", "--", p)
             rulings.append(f"ACE ruling (scripted stand-in for the user's): {p} keeps the {RULING_C} text.")
-        elif p == "release-manifest.tsv":
-            git(repo, env, "rm", "-q", "--", p)  # a line cut before contract rsp: main holds the directory
         elif p.startswith(("release-manifest/", f"guidelines/{GID}/pl/", f"guidelines/{GID}/queries/")) \
                 or p == MANIFEST:
             git(repo, env, "checkout", "--ours", "--", p)  # regenerated below: neither side's bytes survive
@@ -292,11 +303,11 @@ def rehearse(root):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         print(USAGE, file=sys.stderr)
         return 2
     try:
-        rc, report = rehearse(Path(sys.argv[1]).resolve())
+        rc, report = rehearse(Path(sys.argv[1]).resolve(), *(sys.argv[2:] or ["HEAD"]))
     except Setup as e:
         print(f"release-merge: setup: {e}", file=sys.stderr)
         return 2

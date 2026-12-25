@@ -760,7 +760,7 @@ pub fn leading(
         body.push(h::fixed("<section class=\"stale\">"));
         body.push(
             h::fixed(
-                "<p>The document or its source changed after the last decision. No recorded decision applies to the version shown here.</p>",
+                "<p>The document, its source or the meaning of one of its words changed after the last decision. No recorded decision applies to the version shown here.</p>",
             ),
         );
         body.push(h::fixed("</section>"));

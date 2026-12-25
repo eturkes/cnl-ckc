@@ -613,7 +613,7 @@ mod tests {
                     ace: Vec::new(),
                     cov: Vec::new(),
                     pay: Vec::new(),
-                    cl: Vec::new(),
+                    voc: Vec::new(),
                     review: Vec::new(),
                 },
                 ace: b"x".to_vec(),

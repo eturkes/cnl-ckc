@@ -195,7 +195,7 @@ pub(super) fn manifest(
                 ace: f[1].as_bytes().to_vec(),
                 cov: f[2].as_bytes().to_vec(),
                 pay: f[3].as_bytes().to_vec(),
-                cl: f[4].as_bytes().to_vec(),
+                voc: f[4].as_bytes().to_vec(),
                 review: f[5].as_bytes().to_vec(),
             },
         );

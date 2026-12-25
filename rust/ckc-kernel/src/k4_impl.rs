@@ -48,16 +48,16 @@ pub fn check_payload_impl(c: &ckc_spec::check::ECoverage, docid: &[u8]) -> (r: (
     crate::k4_payload::select(c, docid)
 }
 
-pub fn check_semantic_input_impl(pl: &[u8], docid: &[u8]) -> (r: Result<Vec<u8>, Vec<u8>>)
+pub fn check_word_rows_impl(table: &[u8], docid: &[u8], ace: &[u8]) -> (r: Vec<u8>)
     ensures
-        ckc_spec::check::bytes_result(r) == ckc_spec::check::semantic_input(pl@, docid@),
+        r@ == ckc_spec::vocabulary::word_rows(table@, docid@, ace@),
 {
-    crate::k4_semantic::semantic(pl, docid)
+    crate::k4_word_rows::word_rows(table, docid, ace)
 }
 
 pub fn check_bundle_block_impl(b: &ckc_spec::check::EBundle) -> (r: Vec<u8>)
     ensures
-        r@ == ckc_spec::check::bundle_block(b@.docid, b@.ace, b@.cov, b@.pay, b@.cl),
+        r@ == ckc_spec::check::bundle_block(b@.docid, b@.ace, b@.cov, b@.pay, b@.voc),
 {
     crate::k4_bundle::bundle(b)
 }

@@ -208,7 +208,7 @@ fn state() -> EPostState {
         ace: vec![],
         cov: vec![],
         pay: vec![],
-        cl: vec![],
+        voc: vec![],
         review: DIGEST.into(),
     };
     let doc = EPostDocument {

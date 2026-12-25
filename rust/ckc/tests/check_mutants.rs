@@ -362,10 +362,13 @@ fn mutate(t: &Path, name: &str) {
         }
         "ledger-commit-absent" => ledger(t, &[b'f'; 40], LEDGER_DATE, None),
         "ledger-bundle-mismatch" => {
-            // Current digest, recorded commit = one whose s26-07 bundle (clauses) differs.
-            let row = b"cdc2022-opioid-s26-07\t76f2750e20462707ff56a4374132c7df935a68c3ad8602103b76558a332ca4f2\ta1bcb8cd328cd54d04aa3597bd05dfaa57719341\tapproved\tparity\t2026-09-14T00:00:00Z\t\n";
+            // Today's digest beside a commit that held another ACE text of the document.
+            let manifest = fs::read(t.join(MANIFEST)).unwrap();
+            let own = lines(&manifest).into_iter();
+            let own = own.map(|r| fields(&r)).find(|f| f[0] == b"cdc2022-opioid-s26-07").unwrap();
+            let row = [b"cdc2022-opioid-s26-07\t", own[5].as_slice(), b"\ta1bcb8cd328cd54d04aa3597bd05dfaa57719341\tapproved\tparity\t2026-09-14T00:00:00Z\t\n"].concat();
             let header = b"# format: docid<TAB>review_sha256<TAB>ace_commit<TAB>verdict<TAB>reviewer<TAB>date<TAB>comment\n";
-            new_file(t, LEDGER, &[header.as_slice(), row].concat());
+            new_file(t, LEDGER, &[header.as_slice(), &row].concat());
         }
         "ledger-date" => ledger(t, b"", b"2026-02-30T00:00:00Z", None),
         "ledger-bad-digest" => ledger(t, b"", LEDGER_DATE, Some(&[b'g'; 64])),
@@ -406,21 +409,13 @@ fn mutate(t: &Path, name: &str) {
             SHADOW,
             b"noun_sg(parity-shadow,parity-shadow,neutr)\tnoun_mass(parity-shadow,parity-shadow,neutr)\tparity\n",
         ),
-        "semantic-undotted-clause" => replace(
+        // The table's meaning of a word that documents spell: their review digests move.
+        "manifest-word-rows" => replace(
             t,
-            DOC,
-            b"guideline_schema_version(2).\n",
-            b"guideline_schema_version(2)\n",
+            VOCABULARY,
+            b"qualifier\ttypically\tusuality\n",
+            b"qualifier\ttypically\tfocus\n",
         ),
-        "semantic-undotted-record" => {
-            let rows: Vec<Vec<u8>> = lines(&fs::read(t.join(DOC)).unwrap())
-                .into_iter()
-                .filter(|r| r.starts_with(b"guideline_document("))
-                .collect();
-            assert_eq!(rows.len(), 1, "document record");
-            let row = &rows[0];
-            replace(t, DOC, row, &[&row[..row.len() - 2], b"\n"].concat());
-        }
         "projection-region-join" => set_field(t, PROJECTION, 1, b"B3-01"),
         "census-unknown-region" => set_field(t, CENSUS, 1, b"PARITY-MISSING"),
         "manifest-missing" => remove(t, MANIFEST),
@@ -550,7 +545,7 @@ fn check_mutant_battery() {
     let parts = count("release-part-");
     assert_eq!(
         rows.len() - files - c1 - dq - cy - parts,
-        67,
+        66,
         "tests/check-mutants repository row count"
     );
     assert_eq!(dq, 3, "tests/check-mutants derived-entity plant count");

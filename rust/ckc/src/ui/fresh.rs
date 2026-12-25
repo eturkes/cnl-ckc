@@ -103,13 +103,16 @@ pub(super) fn derive(root: &Path) -> Result<Vec<EBundle>> {
                     .trim()
                     .to_owned()
             })?;
+    let table = root.join("vocabulary.tsv");
+    let table = if table.is_symlink() || table.exists() {
+        regular(&table, "adjudication")?
+    } else {
+        vec![]
+    };
     let mut bundles = Vec::new();
     for id in ids {
         let docid = text(&id);
-        let ace = digest(&regular(
-            &ace_dir.join(format!("{docid}.ace")),
-            "adjudication",
-        )?);
+        let ace = regular(&ace_dir.join(format!("{docid}.ace")), "adjudication")?;
         let (row, payload) = ckc_kernel::contract::check_payload(&coverage, &id);
         let row = row.ok_or_else(|| {
             fail(
@@ -123,25 +126,7 @@ pub(super) fn derive(root: &Path) -> Result<Vec<EBundle>> {
                 format!("docid without region payload: {docid}"),
             )
         })?;
-        let pl = regular(&root.join("pl").join(format!("{docid}.pl")), "adjudication")?;
-        if std::str::from_utf8(&pl).is_err() {
-            return Err(fail(
-                "adjudication",
-                format!("compiled document encoding: {docid}"),
-            ));
-        }
-        let semantic = ckc_kernel::contract::check_semantic_input(&pl, &id)
-            .map_err(|e| fail("adjudication", text(&e)))?;
-        let mut bundle = EBundle {
-            docid: id,
-            ace,
-            cov: digest(&row),
-            pay: digest(&payload),
-            cl: digest(&semantic),
-            review: Vec::new(),
-        };
-        bundle.review = digest(&ckc_kernel::contract::check_bundle_block(&bundle));
-        bundles.push(bundle);
+        bundles.push(crate::check::bundle(&id, &ace, &row, &payload, &table));
     }
     Ok(bundles)
 }
