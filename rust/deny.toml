@@ -1,4 +1,4 @@
-# cargo-deny 0.20.2 policy (gate `just deny`; CI weekly `advisories` job).
+# cargo-deny 0.22.3 policy (gate `just deny`; CI weekly `advisories` job).
 # Graph = the vendored, --locked closure; deps-allowlist.tsv + trust-audit
 # already pin the package SET, so this file owns licenses + advisories + sources.
 [graph]

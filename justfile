@@ -505,7 +505,8 @@ bump-kani version:
         awk '/^\[\[package\]\]/ {n = v = ""} /^name = / {n = $3} /^version = / {v = $3}
             /^checksum = / {s = $3; gsub(/"/, "", n); gsub(/"/, "", v); gsub(/"/, "", s); print "vendor_crate\t" n "\t" v "\t" s}' "$src/Cargo.lock"
     } > "$w/kani.lock"
-    awk -F'\t' '!/^#/ && ($2 == "" || $NF == "")' "$w/kani.lock" | grep -q . && fail "empty field in generated lock"
+    empty=$(awk -F'\t' '!/^#/ && ($2 == "" || $NF == "")' "$w/kani.lock")
+    [ -z "$empty" ] || fail "empty field in generated lock: $empty"
     mv "$w/kani.lock" "$L"
     echo "bump-kani: $tag commit=${commit:0:10} $channel"
 
