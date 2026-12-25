@@ -81,7 +81,7 @@ fn checked(
         .collect::<Vec<_>>()
         .join(",");
     let goal = format!(
-        "consult([{paths}]), {before_check} catch((({},write('ok'),nl)), E, ((E=error(schema_identifier(expected(2)),C),var(C))->write('error(schema_identifier(expected(2)),_).'),nl;(write_term(E,[quoted(true),ignore_ops(true)]),nl,halt(32)))),halt(0)",
+        "consult([{paths}]), {before_check} catch((({},write('ok'),nl)), E, (E=@=error(schema_identifier(expected(2)),_)->write('error(schema_identifier(expected(2)),_).'),nl;(write_term(E,[quoted(true),ignore_ops(true)]),nl,halt(32)))),halt(0)",
         r.check
     );
     run(

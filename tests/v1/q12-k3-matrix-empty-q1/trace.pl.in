@@ -1,2 +1,0 @@
-% query traced against the loaded composition by ckc queries; do not edit.
-'$guideline_traces'(v1,query,query_sha256(f4abbd210c784a0b1f9cc632ff27b5ac769ee1f9395df6a7b06ae424f069fc19),answers_sha256('076d32ddc28a9c14c328a40d176b3c11674aaa452deabbfdab3f2cfda7c195f2'),result(no(finite_failure))).

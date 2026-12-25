@@ -4,7 +4,7 @@ use super::support::sha;
 use super::{binding_first, singletons};
 use std::collections::BTreeMap;
 
-pub const KEY: &str = "fx";
+pub use super::base::KEY;
 pub const DATE: u32 = 20221229;
 pub const URL: &str = "https://example.org/replacement";
 pub const CITATION: &str = "Replacement guidance";

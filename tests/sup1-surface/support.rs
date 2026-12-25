@@ -1,3 +1,6 @@
+#[path = "../../rust/ckc/tests/support/copy_tree.rs"]
+mod copy_tree;
+pub use copy_tree::copy_tree;
 use super::base::{ULEX, quote};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -27,18 +30,6 @@ pub fn sha(bytes: impl AsRef<[u8]>) -> String {
 pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) {
     fs::create_dir_all(path.as_ref().parent().unwrap()).unwrap();
     fs::write(path, bytes).unwrap();
-}
-pub fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for e in fs::read_dir(from).unwrap() {
-        let e = e.unwrap();
-        assert!(!e.file_type().unwrap().is_symlink());
-        if e.file_type().unwrap().is_dir() {
-            copy_tree(&e.path(), &to.join(e.file_name()));
-        } else {
-            fs::copy(e.path(), to.join(e.file_name())).unwrap();
-        }
-    }
 }
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 pub struct Scratch(pub PathBuf);
@@ -241,10 +232,13 @@ pub fn compiler() -> Arc<Compiler> {
             fs::remove_dir_all(&stage).unwrap();
         }
         fs::create_dir_all(&stage).unwrap();
-        let version = command(Path::new("swipl"), &stage, &["--version"], b"");
+        // Held from its first byte: a failed build leaves no directory either.
+        let made = Compiler { stage };
+        let stage = &made.stage;
+        let version = command(Path::new("swipl"), stage, &["--version"], b"");
         version.require_ok("SWI pin");
         assert!(version.stdout.contains("version 11.0.4 "));
-        copy_tree(&root().join("vendor/ape"), &stage);
+        copy_tree(&root().join("vendor/ape"), stage);
         fs::copy(
             root().join("vendor/clex/clex_lexicon.pl"),
             stage.join("prolog/lexicon/clex_lexicon.pl"),
@@ -256,7 +250,7 @@ pub fn compiler() -> Arc<Compiler> {
         );
         let got = command(
             Path::new("swipl"),
-            &stage,
+            stage,
             &[
                 "-O", "-f", "none", "-F", "none", "-g", &goal, "-t", "halt(9)",
             ],
@@ -274,14 +268,14 @@ pub fn compiler() -> Arc<Compiler> {
         );
         command(
             Path::new("swipl"),
-            &stage,
+            stage,
             &[
                 "-q", "-f", "none", "-F", "none", "-g", &goal, "-t", "halt(9)",
             ],
             b"",
         )
         .require_ok("Clex stage");
-        Compiler { stage }
+        made
     });
     *weak = Arc::downgrade(&made);
     made

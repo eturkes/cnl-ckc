@@ -5,6 +5,9 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+// The suite that holds this module: its fixture directory, its question's id, its two variables.
+use super::{AREA, BIN, QUESTION, REPORT_ALL};
+
 pub const INDICATORS: [(&str, usize); 23] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
@@ -39,7 +42,7 @@ pub fn root() -> PathBuf {
         .unwrap()
 }
 pub fn fixture(name: &str) -> String {
-    fs::read_to_string(root().join("tests/da1").join(name)).unwrap()
+    fs::read_to_string(root().join("tests").join(AREA).join(name)).unwrap()
 }
 pub fn sha(bytes: impl AsRef<[u8]>) -> String {
     use sha2::Digest;
@@ -122,7 +125,7 @@ pub fn query_text(id: &str, ace: &str, table: Option<&str>, goal: &str, answers:
     )
 }
 pub fn query(goal: &str, answers: &str) -> String {
-    query_text("arithmetic", "Is there a result?\n", None, goal, answers)
+    query_text(QUESTION, "Is there a result?\n", None, goal, answers)
 }
 pub fn conjunction(goals: &[String]) -> String {
     match goals {
@@ -133,13 +136,13 @@ pub fn conjunction(goals: &[String]) -> String {
 }
 pub fn answers(q: &str, result: &str) -> String {
     format!(
-        "% arithmetic answered against the loaded composition by ckc queries; do not edit.\n'$guideline_answers'(v1,arithmetic,query_sha256({}),result({result})).\n",
+        "% {QUESTION} answered against the loaded composition by ckc queries; do not edit.\n'$guideline_answers'(v1,{QUESTION},query_sha256({}),result({result})).\n",
         atom(&sha(q))
     )
 }
 pub fn traces(q: &str, a: &str, result: &str) -> String {
     format!(
-        "% arithmetic traced against the loaded composition by ckc queries; do not edit.\n'$guideline_traces'(v1,arithmetic,query_sha256({}),answers_sha256({}),result({result})).\n",
+        "% {QUESTION} traced against the loaded composition by ckc queries; do not edit.\n'$guideline_traces'(v1,{QUESTION},query_sha256({}),answers_sha256({}),result({result})).\n",
         atom(&sha(q)),
         atom(&sha(a))
     )
@@ -232,7 +235,7 @@ pub fn execute(command: &mut Command) -> Out {
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("DA1 subprocess exceeded 30 s: {command:?}");
+            panic!("{AREA} subprocess exceeded 30 s: {command:?}");
         }
         std::thread::sleep(Duration::from_millis(1));
     };
@@ -252,7 +255,7 @@ pub struct Cases {
 impl Cases {
     pub fn new(row: &'static str) -> Self {
         let dir = root().join(format!(
-            "rust/target/da1/{}-{}-{row}",
+            "rust/target/{AREA}/{}-{}-{row}",
             std::process::id(),
             SERIAL.fetch_add(1, Ordering::Relaxed)
         ));
@@ -269,9 +272,9 @@ impl Cases {
         fs::write(self.dir.join(name), text).unwrap();
     }
     pub fn run(&self, args: &[&str]) -> Out {
-        let program = std::env::var_os("CKC_DA1_TEST_BIN")
+        let program = std::env::var_os(BIN)
             .map(PathBuf::from)
-            .unwrap_or_else(|| root().join("rust/target/release/ckc"));
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ckc")));
         execute(Command::new(program).args(args).current_dir(&self.dir))
     }
     pub fn compare(&mut self, label: &str, got: Out, want: Out) {
@@ -279,8 +282,8 @@ impl Cases {
         if got != want {
             self.failed += 1;
             let detail = format!("{label}: got {}; want {}", got.summary(), want.summary());
-            if std::env::var_os("CKC_DA1_REPORT_ALL").is_some() {
-                eprintln!("DA1FAIL {} {detail}", self.row);
+            if std::env::var_os(REPORT_ALL).is_some() {
+                eprintln!("FAIL {AREA} {} {detail}", self.row);
             }
             if self.details.len() < 12 {
                 self.details.push(detail);
@@ -341,7 +344,7 @@ impl Cases {
     }
     pub fn finish(self) {
         println!(
-            "DA1 {} checks={} passed={} failures={}",
+            "{AREA} {} checks={} passed={} failures={}",
             self.row,
             self.total,
             self.total - self.failed,
@@ -350,7 +353,7 @@ impl Cases {
         assert_eq!(
             self.failed,
             0,
-            "DA1 {}: {} failures; first {} below (all {} checks executed)\n{}",
+            "{AREA} {}: {} failures; first {} below (all {} checks executed)\n{}",
             self.row,
             self.failed,
             self.details.len(),
@@ -405,7 +408,7 @@ pub fn chain(c: &mut Cases, label: &str, q: &str, result: &str, trace_result: &s
         ],
         if demo {
             Out::ok(format!(
-                "ckc: trace-check ok arithmetic nodes={}\n",
+                "ckc: trace-check ok {QUESTION} nodes={}\n",
                 trace_result.matches("clause(").count()
             ))
         } else {

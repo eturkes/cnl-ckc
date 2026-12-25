@@ -1,5 +1,8 @@
 // Shipped CLI characterization before the patient-engine, reachability + witness units.
 // Expectations = base 9129d719 observations; CKC_IMP_TEST_BIN selects a replay binary.
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
+use copy_tree::copy_tree;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
@@ -147,19 +150,6 @@ fn k1_cdc_and_dose_world_keep_recursion_reports() {
     pinned("K1b dose", &out, &fixture("recursion-dose.stdout"));
 }
 
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let kind = entry.file_type().unwrap();
-        assert!(!kind.is_symlink());
-        if kind.is_dir() {
-            copy_tree(&entry.path(), &to.join(entry.file_name()));
-        } else {
-            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
-        }
-    }
-}
 fn quote(path: &Path) -> String {
     format!(
         "'{}'",

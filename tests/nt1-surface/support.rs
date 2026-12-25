@@ -1,3 +1,6 @@
+#[path = "../../rust/ckc/tests/support/copy_tree.rs"]
+mod copy_tree;
+pub use copy_tree::copy_tree;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
@@ -28,19 +31,6 @@ pub fn write(path: &Path, bytes: impl AsRef<[u8]>) {
 }
 pub fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-}
-pub fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        assert!(!entry.file_type().unwrap().is_symlink());
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).unwrap();
-        }
-    }
 }
 static NEXT: AtomicU64 = AtomicU64::new(0);
 pub struct Scratch(pub PathBuf);

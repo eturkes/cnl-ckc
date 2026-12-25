@@ -17,19 +17,15 @@ pub fn fixtures() -> PathBuf {
 pub fn fixture(name: &str) -> String {
     fs::read_to_string(fixtures().join(name)).unwrap()
 }
-pub fn refused(out: &Output, docs: &[&str]) {
-    assert!(
-        matches!(out.status.code(), Some(1 | 2)),
-        "semantic refusal required; got {out:?}"
-    );
+// Refused by the named stage: a refusal of an earlier one (an unreadable file, plain left recursion) names
+// the planted document too + says nothing about the analysis under test.
+pub fn refused(out: &Output, kind: &str, docs: &[&str]) {
     let diagnostic = String::from_utf8_lossy(&out.stderr);
+    let head = format!("ace_to_pl_error(proof,{kind}(");
+    let named = |l: &str| l.starts_with(&head) && docs.iter().any(|id| l.contains(id));
     assert!(
-        !diagnostic.contains("check_load") && !diagnostic.contains("usage:"),
-        "fixture/dispatch error: {diagnostic}"
-    );
-    assert!(
-        docs.iter().any(|id| diagnostic.contains(id)),
-        "refusal must name a planted document: {diagnostic}"
+        out.status.code() == Some(1) && diagnostic.lines().any(named),
+        "{kind} over {docs:?} required; got {out:?}"
     );
 }
 
@@ -80,7 +76,7 @@ fn negative_loop(name: &str) {
         let body = loop_body(name, &id, op);
         let path = install(&s, &id, &body);
         let out = analysis(&s, &[path]);
-        refused(&out, &[&id]);
+        refused(&out, "negative_cycle", &[&id]);
     }
 }
 #[test]
@@ -125,7 +121,7 @@ fn d4_l5_cross_guideline_negative_cycle_is_found_only_when_composed() {
     }
     for docs in [vec![a.clone(), b.clone()], vec![b, a]] {
         let out = analysis(&s, &docs);
-        refused(&out, &["alpha", "beta"]);
+        refused(&out, "negative_cycle", &["alpha", "beta"]);
     }
 }
 
@@ -232,7 +228,7 @@ guideline_entity(actual,'$guideline_id'(product,dogs,1,ref(2),[A]),cat,countable
     }
     for docs in [vec![a.clone(), b.clone()], vec![b, a]] {
         let out = analysis(&s, &docs);
-        refused(&out, &["cats", "dogs"]);
+        refused(&out, "growth_cycle", &["cats", "dogs"]);
     }
 }
 #[test]
@@ -246,5 +242,6 @@ guideline_cardinality(actual,'$guideline_id'(product,arithmetic,1,ref(1),[]),na,
 guideline_cardinality(actual,'$guideline_id'(product,arithmetic,1,ref(1),[]),na,exactly,A) :- guideline_cardinality(actual,'$guideline_id'(product,arithmetic,1,ref(1),[]),na,exactly,B), guideline_product(exactly,B,exactly,2,exactly,A).\n";
     let path = install(&s, "arithmetic", body);
     let out = analysis(&s, &[path]);
-    refused(&out, &["arithmetic"]);
+    // The earlier recursion law refuses this shape before the analysis reads it.
+    refused(&out, "left_recursive", &["arithmetic"]);
 }

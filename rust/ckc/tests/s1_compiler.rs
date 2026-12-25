@@ -1,4 +1,8 @@
 // S1 D1–D7/P2–P3 + S2 D1/P9: diff-blind compiler + vocabulary probes; CKC_S1_TEST_BIN selects red replay.
+#[path = "support/compile_run.rs"]
+mod compile_run;
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
 #[path = "support/head.rs"]
 mod head;
 #[path = "../../../tests/id2-live/adapter.rs"]
@@ -12,12 +16,11 @@ mod reorder;
 #[path = "support/review_manifest.rs"]
 mod review_manifest;
 
-use sha2::{Digest, Sha256};
+use compile_run::{Checks, Compiler, Observed, command, difference, git, sha, write};
+use copy_tree::copy_tree;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
@@ -26,10 +29,6 @@ const QUALIFIER_DECLARATIONS: &str =
     ":- multifile(guideline_qualifier/4).\n:- discontiguous(guideline_qualifier/4).\n";
 const TABLE_PATH: &str = "guidelines/cdc-2022-opioid/vocabulary.tsv";
 const ALIAS_TABLE_PATH: &str = "guidelines/alpha/vocabulary.tsv";
-const GIT_ENV: [(&str, &str); 2] = [
-    ("GIT_CONFIG_GLOBAL", "/dev/null"),
-    ("GIT_CONFIG_SYSTEM", "/dev/null"),
-];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -48,32 +47,6 @@ fn program() -> PathBuf {
         .unwrap_or_else(|| root().join("rust/target/release/ckc"))
 }
 
-fn sha(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-fn write(path: &Path, bytes: impl AsRef<[u8]>) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, bytes).unwrap();
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        assert!(!entry.file_type().unwrap().is_symlink());
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).unwrap();
-        }
-    }
-}
-
 struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {
@@ -88,172 +61,6 @@ impl Drop for Scratch {
         if let Err(e) = fs::remove_dir_all(&self.0) {
             eprintln!("S1 cleanup {}: {e}", self.0.display());
         }
-    }
-}
-
-#[derive(Debug)]
-struct Observed {
-    rc: Option<i32>,
-    stdout: String,
-    stderr: String,
-}
-impl From<Output> for Observed {
-    fn from(out: Output) -> Self {
-        Self {
-            rc: out.status.code(),
-            stdout: String::from_utf8(out.stdout).unwrap(),
-            stderr: String::from_utf8(out.stderr).unwrap(),
-        }
-    }
-}
-impl Observed {
-    fn ok(&self) -> bool {
-        self.rc == Some(0) && self.stderr.is_empty()
-    }
-    fn violation(&self) -> &str {
-        if self.stderr.is_empty() {
-            self.stdout.lines().last().unwrap_or("")
-        } else {
-            self.stderr.trim_end_matches('\n')
-        }
-    }
-    fn describe(&self) -> String {
-        format!("rc={:?}, diagnostic={:?}", self.rc, self.violation())
-    }
-    fn compiler_reject(&self, class: &str, detail: Option<&str>) -> bool {
-        let rc = if class == "unsupported" { 1 } else { 2 };
-        self.rc == Some(rc)
-            && self.stdout.is_empty()
-            && self.stderr.lines().count() == 1
-            && self
-                .stderr
-                .starts_with(&format!("ace_to_pl_error({class},"))
-            && self.stderr.ends_with(").\n")
-            && detail.is_none_or(|d| self.stderr == format!("ace_to_pl_error({class},{d}).\n"))
-    }
-}
-
-fn command(bin: &Path, cwd: &Path, args: &[String], input: &[u8]) -> Observed {
-    let mut child = Command::new("timeout")
-        .args(["--kill-after=2", "60"])
-        .arg(bin)
-        .args(args)
-        .current_dir(cwd)
-        .envs(GIT_ENV)
-        .env("LC_ALL", "C.UTF-8")
-        .env("GIT_CEILING_DIRECTORIES", cwd)
-        .env("TMPDIR", cwd)
-        .env("CKC_JOBS", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    child.wait_with_output().unwrap().into()
-}
-
-fn git(cwd: &Path, args: &[&str]) -> String {
-    let out = command(
-        Path::new("git"),
-        cwd,
-        &args.iter().map(|s| (*s).into()).collect::<Vec<_>>(),
-        b"",
-    );
-    assert_eq!(out.rc, Some(0), "git {args:?}: {}", out.describe());
-    out.stdout
-}
-
-struct Compiler {
-    stage: PathBuf,
-}
-impl Compiler {
-    fn new(scratch: &Path) -> Self {
-        let version = command(Path::new("swipl"), scratch, &["--version".into()], b"");
-        assert!(
-            version.ok() && version.stdout.contains("version 11.0.4 "),
-            "SWI pin: {}",
-            version.describe()
-        );
-        let stage = scratch.join("ape");
-        copy_tree(&root().join("vendor/ape"), &stage);
-        fs::copy(
-            root().join("vendor/clex/clex_lexicon.pl"),
-            stage.join("prolog/lexicon/clex_lexicon.pl"),
-        )
-        .unwrap();
-        let parser = stage
-            .join("prolog/parser")
-            .to_str()
-            .unwrap()
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'");
-        let goal = format!("working_directory(_, '{parser}'), [fit_to_plp], halt.");
-        let out = command(
-            Path::new("swipl"),
-            scratch,
-            &[
-                "-O".into(),
-                "-f".into(),
-                "none".into(),
-                "-F".into(),
-                "none".into(),
-                "-g".into(),
-                goal,
-                "-t".into(),
-                "halt".into(),
-            ],
-            b"",
-        );
-        assert_eq!(out.rc, Some(0), "compiler stage: {}", out.describe());
-        Self { stage }
-    }
-    fn compile(
-        &self,
-        cwd: &Path,
-        id: &str,
-        mode: &str,
-        ace: &str,
-        table: Option<&str>,
-    ) -> Observed {
-        fs::create_dir_all(cwd).unwrap();
-        let table_arg = table.map_or_else(
-            || "-".into(),
-            |t| {
-                let path = cwd.join("vocabulary.tsv");
-                write(&path, t);
-                path.to_str().unwrap().to_string()
-            },
-        );
-        let mut args: Vec<String> = ["-q", "-f", "none", "-F", "none", "-s"]
-            .iter()
-            .map(|s| (*s).into())
-            .collect();
-        args.push(
-            self.stage
-                .join("prolog/ace_to_pl.pl")
-                .to_str()
-                .unwrap()
-                .into(),
-        );
-        args.extend(
-            ["-g", "main", "-t", "halt(9)", "--"]
-                .iter()
-                .map(|s| (*s).to_string()),
-        );
-        if mode == "query" {
-            args.push("question".into());
-        }
-        args.extend([
-            self.stage.to_str().unwrap().into(),
-            id.into(),
-            table_arg,
-            fixture().join("lexicon.ulex").to_str().unwrap().into(),
-        ]);
-        if mode == "proof" {
-            args.push("proof".into());
-        }
-        command(Path::new("swipl"), cwd, &args, ace.as_bytes())
     }
 }
 
@@ -710,60 +517,6 @@ fn results() -> &'static Results {
     })
 }
 
-struct Checks {
-    row: &'static str,
-    count: usize,
-    failures: Vec<String>,
-}
-impl Checks {
-    fn new(row: &'static str) -> Self {
-        Self {
-            row,
-            count: 0,
-            failures: Vec::new(),
-        }
-    }
-    fn require(&mut self, ok: bool, detail: impl Into<String>) {
-        self.count += 1;
-        if !ok {
-            self.failures.push(detail.into());
-        }
-    }
-    fn finish(self) {
-        eprintln!(
-            "{}: {} assertions, {} failures",
-            self.row,
-            self.count,
-            self.failures.len()
-        );
-        assert!(
-            self.failures.is_empty(),
-            "{} first failure: {}\n{}",
-            self.row,
-            self.failures.first().map_or("-", String::as_str),
-            self.failures.join("\n")
-        );
-    }
-}
-
-fn difference(expected: &str, actual: &str) -> String {
-    let e: Vec<_> = expected.lines().collect();
-    let a: Vec<_> = actual.lines().collect();
-    let i = e
-        .iter()
-        .zip(&a)
-        .position(|(e, a)| e != a)
-        .unwrap_or(e.len().min(a.len()));
-    format!(
-        "line {} expected {:?}, got {:?}; bytes {} vs {}",
-        i + 1,
-        e.get(i),
-        a.get(i),
-        expected.len(),
-        actual.len()
-    )
-}
-
 fn baseline(c: &Case) -> String {
     fs::read_to_string(fixture().join(format!("c1/{}.pl.in", c.id))).unwrap()
 }
@@ -821,7 +574,7 @@ fn compiler_row(row: &'static str) {
             }
         } else {
             checks.require(
-                actual.compiler_reject("unsupported", Some(&c.expect)),
+                actual.reject("unsupported", Some(&c.expect)),
                 format!(
                     "{} expected ace_to_pl_error(unsupported,{}).; {}",
                     c.id,
@@ -850,7 +603,7 @@ fn table_row(row: &'static str) {
         );
         let compiled = &results.table_compiler[&t.id];
         checks.require(
-            compiled.compiler_reject("vocabulary_load", None),
+            compiled.reject("vocabulary_load", None),
             format!(
                 "{} compiler expected vocabulary_load rc 2; {}",
                 t.id,
@@ -898,6 +651,11 @@ fn table_row(row: &'static str) {
 fn e00_reference_baselines_and_oracle_properties() {
     let cases = cases();
     assert_eq!(cases.len(), 88, "contract probe census");
+    // A row that no test reads would leave its predicate ungraded.
+    let read = |row: &str| include_str!("s1_compiler.rs").contains(&format!("_row(\"{row}\""));
+    for c in &cases {
+        assert!(read(&c.row), "{}: row {} has no test", c.id, c.row);
+    }
     assert_eq!(table_cases().len(), 43, "table plant census");
     assert_eq!(aliases().len(), 1852, "generated alias/value domain census");
     let sums = fs::read_to_string(fixture().join("c1/SHA256SUMS")).unwrap();

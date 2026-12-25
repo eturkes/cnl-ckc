@@ -1,10 +1,13 @@
 // Acceptance oracle = spec Decisions Witness selection.
 // CKC_IMP_WS_ID2_TEST_BIN selects a prebuilt ckc; the compiler comes from this tree.
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
 #[path = "support/imp_ws_id2.rs"]
 mod support;
 
+use copy_tree::copy_tree;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use support::*;
 
 const FIXTURES: &str = "tests/imp-acceptance/ws";
@@ -16,19 +19,6 @@ fn swi() -> PathBuf {
     std::env::var_os("SWIPL")
         .map(PathBuf::from)
         .unwrap_or_else(|| "swipl".into())
-}
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for e in fs::read_dir(from).unwrap() {
-        let e = e.unwrap();
-        let kind = e.file_type().unwrap();
-        assert!(!kind.is_symlink(), "source symlink: {}", e.path().display());
-        if kind.is_dir() {
-            copy_tree(&e.path(), &to.join(e.file_name()));
-        } else {
-            fs::copy(e.path(), to.join(e.file_name())).unwrap();
-        }
-    }
 }
 struct Compiler {
     stage: PathBuf,

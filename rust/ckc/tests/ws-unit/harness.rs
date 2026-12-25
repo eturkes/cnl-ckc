@@ -1,4 +1,7 @@
+#[path = "../support/copy_tree.rs"]
+mod copy_tree;
 use super::oracle::{self, Q, Term, Walk};
+use copy_tree::copy_tree;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
@@ -118,23 +121,6 @@ fn swi() -> PathBuf {
     std::env::var_os("SWIPL")
         .map(PathBuf::from)
         .unwrap_or_else(|| "swipl".into())
-}
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let kind = entry.file_type().unwrap();
-        assert!(
-            !kind.is_symlink(),
-            "stage source symlink: {}",
-            entry.path().display()
-        );
-        if kind.is_dir() {
-            copy_tree(&entry.path(), &to.join(entry.file_name()));
-        } else {
-            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
-        }
-    }
 }
 pub struct Compiler {
     _scratch: Scratch,

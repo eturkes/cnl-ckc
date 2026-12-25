@@ -284,38 +284,45 @@ fn p1_named_intentional_negatives_preserve_their_defects() {
     c.finish();
 }
 
-fn runnable_names() -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    for base in [root().join("rust/ckc/tests"), root().join("tests")] {
-        for path in files(&base)
-            .into_iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "rs"))
-        {
-            let body = read(path);
-            let mut test = false;
-            let mut ignored = false;
-            for line in body.lines() {
-                let line = line.trim();
-                if line.starts_with("#[test]") {
-                    test = true;
-                }
-                if line.starts_with("#[ignore") {
-                    ignored = true;
-                }
-                if let Some(tail) = line.strip_prefix("fn ") {
-                    if test
-                        && !ignored
-                        && let Some((name, _)) = tail.split_once('(')
-                    {
-                        names.insert(name.to_owned());
-                    }
-                    test = false;
-                    ignored = false;
-                }
+// `binary::module::…::name` names a test that a plain run starts: the suite's file, each module at the
+// file its `#[path]` gives, the test there without `#[ignore]`.
+fn runnable(representative: &str) -> bool {
+    let mut parts: Vec<&str> = representative.split("::").collect();
+    let name = parts.pop().unwrap_or_default();
+    if parts.is_empty() {
+        return false;
+    }
+    let suite = parts.remove(0);
+    let mut path = root().join(format!("rust/ckc/tests/{suite}.rs"));
+    for module in parts {
+        let Ok(body) = fs::read_to_string(&path) else {
+            return false;
+        };
+        let lines: Vec<&str> = body.lines().map(str::trim).collect();
+        let own = format!("mod {module};");
+        let Some(at) = lines.iter().position(|l| l.trim_start_matches("pub ") == own) else {
+            return false;
+        };
+        let given = at.checked_sub(1).and_then(|i| {
+            let path = lines[i].strip_prefix("#[path = \"")?;
+            path.strip_suffix("\"]")
+        });
+        let Some(given) = given else { return false };
+        path = path.parent().unwrap().join(given);
+    }
+    let body = fs::read_to_string(&path).unwrap_or_default();
+    let (mut test, mut ignored) = (false, false);
+    for line in body.lines().map(str::trim) {
+        test |= line.starts_with("#[test]");
+        ignored |= line.starts_with("#[ignore");
+        if let Some(tail) = line.strip_prefix("fn ") {
+            if test && !ignored && tail.split('(').next() == Some(name) {
+                return true;
             }
+            (test, ignored) = (false, false);
         }
     }
-    names
+    false
 }
 #[test]
 fn p3_dispositions_equal_the_seventy_retired_ids_and_name_live_tests() {
@@ -354,7 +361,16 @@ fn p3_dispositions_equal_the_seventy_retired_ids_and_name_live_tests() {
         rows.next() == Some("family\tid\tdisposition\trepresentative"),
         "family, id, disposition, representative",
     );
-    let names = runnable_names();
+    // The reader's own controls: a wrong suite, module or name of a live test is none.
+    let live = "id2_unit::readers::p2a_aggregate_identifier_refusal_and_manifest_order";
+    let parts: Vec<&str> = live.split("::").collect();
+    c.check("live representative", runnable(live), live);
+    for (i, _) in parts.iter().enumerate() {
+        let mut other = parts.clone();
+        other[i] = "no_such";
+        let other = other.join("::");
+        c.check("dead representative", !runnable(&other), other);
+    }
     let mut keys = BTreeSet::new();
     for row in rows {
         let f: Vec<_> = row.split('\t').collect();
@@ -368,14 +384,11 @@ fn p3_dispositions_equal_the_seventy_retired_ids_and_name_live_tests() {
             format!("{} / {}", f[0], f[1]),
         );
         match f[2] {
-            "re-derived" => {
-                let name = f[3].rsplit("::").next().unwrap();
-                c.check(
-                    "representative runnable test exists",
-                    names.contains(name),
-                    f[3],
-                );
-            }
+            "re-derived" => c.check(
+                "representative runnable test exists",
+                runnable(f[3]),
+                f[3],
+            ),
             "obsolete" => c.check("obsolete law reason", !f[3].trim().is_empty(), f[3]),
             other => c.check("known disposition", false, other),
         }

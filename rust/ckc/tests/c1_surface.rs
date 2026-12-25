@@ -1,10 +1,13 @@
 // C1 D2–D6/D9–D10 + S1 D1/D10 + S2 D1/P9: contract-derived probes; CKC_C1_TEST_BIN selects red replay.
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
 #[path = "support/head.rs"]
 mod head;
 #[path = "../../../tests/id2-live/adapter.rs"]
 mod id2_live;
 #[path = "support/nt_projection.rs"]
 mod nt_projection;
+use copy_tree::copy_tree;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -87,19 +90,6 @@ fn sha(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        assert!(!entry.file_type().unwrap().is_symlink());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &to.join(entry.file_name()));
-        } else {
-            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
-        }
-    }
 }
 
 fn remove(path: &Path) {
@@ -263,7 +253,11 @@ impl CheckTree {
     fn at(dir: PathBuf) -> Self {
         remove(&dir);
         fs::create_dir_all(&dir).unwrap();
-        Self::build(None, dir)
+        // The pool removes a tree it holds; one whose clone fails goes here.
+        let held = Scratch(dir.clone());
+        let built = Self::build(None, dir);
+        std::mem::forget(held);
+        built
     }
     fn build(scratch: Option<Scratch>, dir: PathBuf) -> Self {
         let (tree, _) = head::clone_head(&root(), &program(), &dir, "tree");
@@ -1260,8 +1254,10 @@ fn compiler_stage() -> Arc<Stage> {
         let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         let dir = base.join(format!("stage-{}-{generation}", std::process::id()));
         remove(&dir);
-        let stage = dir.join("ape");
-        copy_tree(&root().join("vendor/ape"), &stage);
+        // Held from its first byte: a failed build leaves no directory either.
+        let held = Stage(dir.join("ape"));
+        let stage = &held.0;
+        copy_tree(&root().join("vendor/ape"), stage);
         fs::copy(
             root().join("vendor/clex/clex_lexicon.pl"),
             stage.join("prolog/lexicon/clex_lexicon.pl"),
@@ -1290,7 +1286,7 @@ fn compiler_stage() -> Arc<Stage> {
             &[],
         );
         assert!(out.status.success(), "compiler stage: {}", observed(&out));
-        Stage(stage)
+        held
     })
 }
 

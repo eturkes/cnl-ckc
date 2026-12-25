@@ -1,12 +1,15 @@
 // Q13 D1 + c1 D4: generated adjective/preposition aliases + comment rows against an
 // independent row oracle (one vocabulary.tsv law, every kind legal).
 // CKC_UI_TEST_BIN selects the unfixed binary; the UI intake shares the table contract.
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
 #[path = "support/review_manifest.rs"]
 mod review_manifest;
 
+use copy_tree::copy_tree;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 fn root() -> PathBuf {
@@ -14,19 +17,6 @@ fn root() -> PathBuf {
         .join("../..")
         .canonicalize()
         .unwrap()
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).unwrap();
-        }
-    }
 }
 
 struct Scratch(PathBuf);

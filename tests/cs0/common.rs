@@ -105,9 +105,10 @@ pub struct Cases {
 }
 impl Cases {
     pub fn new(row: &'static str) -> Self {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/cs0");
+        // Ignored build space: a run beside this one can ask git for a clean tree.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/cs0");
         let dir = root.join(format!(
-            ".run-{}-{}-{row}",
+            "{}-{}-{row}",
             std::process::id(),
             SERIAL.fetch_add(1, Ordering::Relaxed)
         ));

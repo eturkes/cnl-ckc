@@ -123,6 +123,13 @@ fn certify(root: &Path, locale: &str) -> (Option<i32>, String, String) {
 fn certify_refuses_a_fork_payload_that_differs() {
     let dir = std::env::temp_dir().join(format!("ckc-ws-d8-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
+    struct Held<'a>(&'a Path);
+    impl Drop for Held<'_> {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0);
+        }
+    }
+    let _held = Held(&dir);
     let root = certify_root(&dir);
     let positive = certify(&root, "C.UTF-8");
     let c_locale = certify(&root, "C");
@@ -139,7 +146,6 @@ fn certify_refuses_a_fork_payload_that_differs() {
     )
     .unwrap();
     let red = certify(&root, "C.UTF-8");
-    std::fs::remove_dir_all(&dir).unwrap();
     let ok = (
         Some(0),
         "ckc: certify ok ws 1 documents 0 queries\n".to_owned(),

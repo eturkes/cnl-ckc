@@ -1,5 +1,8 @@
 // Contract bf B3/B4/B7: seed DRS-order products + an independent scheduler oracle.
 // CKC_BF_TEST_BIN / CKC_BF_COMPILER select prebuilt artifacts for red/mutant replay.
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
+use copy_tree::copy_tree;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -60,19 +63,6 @@ fn quote(path: &Path) -> String {
             .replace('\\', "\\\\")
             .replace('\'', "\\'")
     )
-}
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let kind = entry.file_type().unwrap();
-        assert!(!kind.is_symlink());
-        if kind.is_dir() {
-            copy_tree(&entry.path(), &to.join(entry.file_name()));
-        } else {
-            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
-        }
-    }
 }
 fn run(program: &Path, cwd: &Path, args: &[String], stdin: &str) -> Output {
     let mut child = Command::new("timeout")

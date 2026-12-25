@@ -2,7 +2,6 @@
 // integer, `[]`, atom, compound; interleaved predicates, redo, a waiting operator goal, witness
 // facts first): `ckc v1 answer|trace|aggregate-check` = the pins of the pre-index binary, byte for byte.
 // CKC_CIX_TEST_BIN selects a prebuilt executable.
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -125,113 +124,35 @@ fn run(row: &Row, binary: &Path) {
     );
 }
 
-fn queries(case: &str, names: &[&str]) {
-    let selected: Vec<_> = rows()
-        .into_iter()
-        .filter(|r| {
-            r.case == case
-                && names
-                    .iter()
-                    .any(|name| r.query.strip_suffix(".pl") == Some(name))
-        })
-        .collect();
-    assert_eq!(selected.len(), names.len() * 2);
-    let binary = program();
-    for row in selected {
-        run(&row, &binary);
-    }
-}
-
+// The pins on disk name the rows: a row repeated or dropped leaves its pin without a run.
 #[test]
-fn a01_variable_heads_join_every_class() {
-    queries("classes", &["atom_absent", "comp_absent", "arity_absent"]);
-}
-
-#[test]
-fn a02_integer_heads_remain_candidates() {
-    queries("classes", &["int", "negative", "zero", "int_absent"]);
-}
-
-#[test]
-fn a03_nil_heads_remain_candidates() {
-    queries("classes", &["nil"]);
-}
-
-#[test]
-fn a04_atom_heads_match_by_name() {
-    queries("classes", &["alpha", "beta", "atom_absent"]);
-}
-
-#[test]
-fn a05_compound_names_and_arities() {
-    queries(
-        "classes",
-        &["f1", "f1_child", "f2", "g1", "comp_absent", "arity_absent"],
-    );
-}
-
-#[test]
-fn a06_interleaved_predicates_keep_original_positions() {
-    queries("classes", &["variable", "bound_later"]);
-}
-
-#[test]
-fn a07_goal_classes_and_late_binding() {
-    queries(
-        "classes",
-        &[
-            "variable",
-            "int",
-            "nil",
-            "alpha",
-            "f1",
-            "f2",
-            "comp_absent",
-            "bound_later",
-        ],
-    );
-}
-
-#[test]
-fn a08_class_wild_merge_keeps_solutions_and_first_proofs() {
-    queries("classes", &["variable", "alpha", "f1"]);
-}
-
-#[test]
-fn a09_redo_after_rigid_and_occurs_clashes() {
-    queries("redo", &["occurs", "child_clash", "finite_failure"]);
-}
-
-#[test]
-fn a10_negation_and_waiting_operator_goals() {
-    queries("selection", &["body", "question"]);
-    queries("bounds", &["wh", "yesno"]);
-}
-
-#[test]
-fn a11_witness_prefix_classes_order_and_reuse() {
-    let selected: Vec<_> = rows()
-        .into_iter()
-        .filter(|r| r.mode == "aggregate-check")
-        .collect();
-    assert_eq!(selected.len(), 3);
-    let binary = program();
-    for row in selected {
-        run(&row, &binary);
-    }
-}
-
-#[test]
-fn a12_all_streams_and_return_codes() {
+fn every_pin_has_one_row_and_every_row_gives_it() {
     let rows = rows();
-    let mut counts = BTreeMap::new();
-    for row in &rows {
-        *counts.entry(row.mode.as_str()).or_insert(0) += 1;
+    let mut named: Vec<_> = rows
+        .iter()
+        .map(|r| (r.case.clone(), r.pin.clone()))
+        .collect();
+    named.sort();
+    let mut pins = Vec::new();
+    for case in fs::read_dir(fixtures()).unwrap().map(|e| e.unwrap()) {
+        let dir = case.path().join("expect");
+        if dir.is_dir() {
+            for pin in fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name()) {
+                if let Some(pin) = pin.to_str().unwrap().strip_suffix(".rc") {
+                    pins.push((case.file_name().into_string().unwrap(), pin.to_owned()));
+                }
+            }
+        }
     }
-    assert_eq!(
-        counts,
-        BTreeMap::from([("aggregate-check", 3), ("answer", 24), ("trace", 23)])
-    );
+    pins.sort();
+    assert_eq!(named, pins);
+    // A pin says which command + question gave it.
+    for row in &rows {
+        let query = row.query.strip_suffix(".pl");
+        let pin = query.map_or("aggregate".into(), |q| format!("{q}.{}", row.mode));
+        assert_eq!(row.pin, pin, "{row:?}");
+        assert!(query.is_some() || row.mode == "aggregate-check", "{row:?}");
+    }
     let binary = program();
     for row in rows {
         run(&row, &binary);

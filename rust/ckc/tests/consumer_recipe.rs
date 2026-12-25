@@ -542,10 +542,12 @@ fn dose_questions_answer_under_the_recipe_and_open_goals_diverge_without_it() {
     assert_eq!(out.matches(" same\n").count(), 2, "{out}");
     // Firing: plain left-to-right search answers the targeted questions (binding-first bodies,
     // contract bf) but does not exhaust every should box of the same composition.
-    let goal = "bounded_all(20, plain, guideline_operator(actual, _, should))";
+    let goal = "bounded(1, control, true), \
+                bounded_all(20, plain, guideline_operator(actual, _, should))";
     let out = swipl(&s, &load(&s, Mode::Plain, &corpus(), &[world]), goal);
+    let search = out.strip_prefix("bounded control yes\n");
     assert!(
-        unfinished(&out, "plain"),
+        search.is_some_and(|out| unfinished(out, "plain")),
         "plain search exhausted every should box: the recipe text may be stale\n{out}"
     );
 }

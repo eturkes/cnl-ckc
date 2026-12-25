@@ -30,7 +30,7 @@ fn terms() -> Vec<String> {
         "'a\\\\b'",
         "99999999999999999999999999999999999999999999999999",
     ];
-    (0..30)
+    (0..40)
         .map(|i| {
             let mut t = leaves[i % leaves.len()].to_owned();
             for level in 0..i / leaves.len() {
@@ -112,7 +112,7 @@ fn p1_unit_arbitrary_terms_in_heads_bodies_naf_and_raw_queries() {
             );
         }
     }
-    assert_eq!(c.total, 900);
+    assert_eq!(c.total, 1200);
     c.finish();
 }
 #[test]

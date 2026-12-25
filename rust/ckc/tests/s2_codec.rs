@@ -1,6 +1,7 @@
 // S2 D1/D3/D5/D6, P1/P4/P5; oracle = contract + spec at 37b5dbd6.
 // Clauses, proof trees and offsets are hand-modeled, never S2 output snapshots.
 // CKC_S2_TEST_BIN selects a prebuilt executable for seed-red replay.
+// CKC_S2_REPORT_ALL = report every failed case, not the first.
 #[path = "../../../tests/bf/reorder.rs"]
 mod reorder;
 use std::fs;

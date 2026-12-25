@@ -1,5 +1,8 @@
 // pos-property D3/P6: compiler observations + an independent finite-domain lookup oracle.
 // CKC_POS_PROPERTY_COMPILER selects a compiler copy for red replay.
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
+use copy_tree::copy_tree;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
@@ -41,21 +44,6 @@ fn digest_atom(bytes: &[u8]) -> String {
         hex
     } else {
         format!("'{hex}'")
-    }
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let kind = entry.file_type().unwrap();
-        assert!(!kind.is_symlink());
-        let target = to.join(entry.file_name());
-        if kind.is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).unwrap();
-        }
     }
 }
 

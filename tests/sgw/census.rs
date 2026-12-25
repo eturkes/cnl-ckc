@@ -152,11 +152,16 @@ fn p2_committed_emission_surfaces_obey_the_spelling_law() {
     let mut paths = corpus();
     let mut fixture_count = 0;
     let mut green_count = 0;
+    // The compiler's own output in a fixture tree = <tree>/guidelines/<id>/pl/<docid>.pl; the one tree of
+    // hand-written reader input keeps its spelling (contract sgw P6).
+    let written = "tests/queries/red/trace-naf-inference-cut/";
+    let product = |path: &str| {
+        let below = path.split_once("/tree/guidelines/").map(|(_, below)| below);
+        let parts: Vec<&str> = below.unwrap_or_default().split('/').collect();
+        matches!(parts[..], [_, "pl", doc] if doc.ends_with(".pl")) && !path.starts_with(written)
+    };
     for path in tracked("tests") {
-        let fixture = path.contains("/tree/guidelines/")
-            && path.contains("/pl/")
-            && !path.contains("/queries/")
-            && path.ends_with(".pl");
+        let fixture = product(&path);
         let green = path.starts_with("tests/green/")
             && path.ends_with(".expect")
             && !path.ends_with(".proof.expect");
@@ -166,8 +171,9 @@ fn p2_committed_emission_surfaces_obey_the_spelling_law() {
             paths.push(path);
         }
     }
+    let holds = |prefix: &str| paths.iter().any(|p| p.starts_with(prefix));
     assert!(
-        fixture_count > 0 && green_count > 0,
+        green_count > 0 && holds("tests/ui/") && holds("tests/queries/green/dose-arithmetic/"),
         "fixture + green positive populations"
     );
     let planted_line = |l: &&str| l.contains(" :- ") && l.contains("(actual,A,") && l.contains(",_,");

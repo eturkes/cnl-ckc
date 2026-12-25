@@ -88,6 +88,17 @@ fn align_probe_suite() {
         .filter(|l| !l.starts_with('#'))
         .map(|l| l.split('\t').collect())
         .collect();
+    // One row a case directory: a repeated row leaves another case without a run.
+    let mut named: Vec<_> = rows.iter().map(|r| r[0].to_owned()).collect();
+    named.sort();
+    let mut cases: Vec<_> = fs::read_dir(&suite)
+        .unwrap()
+        .map(|e| e.unwrap())
+        .filter(|e| e.path().join("expected.rc").is_file())
+        .map(|e| e.file_name().into_string().unwrap())
+        .collect();
+    cases.sort();
+    assert_eq!(named, cases);
     let mut failures = Vec::new();
     for row in &rows {
         let (id, kind, gid, docid) = (row[0], row[1], row[2], row[3]);

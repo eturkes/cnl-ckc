@@ -209,13 +209,12 @@ fn p3_shrinking_stops_at_the_committed_iteration_bound() {
 
 // The law (harness.md): suites build no runner config of their own, because each of these reads
 // PROPTEST_* (the proptest macro re-applies them over any config it is given).
-const BYPASS: [&str; 7] = [
+const BYPASS: [&str; 6] = [
     "proptest!",
     "Config::default",
     "Config::with_",
     "ProptestConfig",
-    "TestRunner::default",
-    "TestRunner::deterministic",
+    "TestRunner::",
     "contextualize_config",
 ];
 
@@ -240,8 +239,19 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn suites_run_properties_through_the_harness() {
-    // Firing: planted suite text holding every bypass.
-    assert_eq!(bypasses(&BYPASS.join("\n")), BYPASS);
+    // Firing: planted suite text, each spelling alone.
+    for plant in [
+        "proptest! { #[test] fn p(n in 0..9u8) {} }",
+        "let config = Config::default();",
+        "let config = Config::with_cases(9);",
+        "#![proptest_config(ProptestConfig { cases: 9 })]",
+        "let mut runner = TestRunner::default();",
+        "let mut runner = TestRunner::deterministic();",
+        "let mut runner = TestRunner::new(Default::default());",
+        "let config = contextualize_config(config);",
+    ] {
+        assert!(!bypasses(plant).is_empty(), "{plant}");
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     rs_files(&root.join("rust/ckc/tests"), &mut files);
@@ -264,6 +274,27 @@ fn headless(text: &str) -> bool {
     !text.starts_with("// ")
 }
 
+// The variables a suite reads, each named in that comment; `CKC_TOOLCHAIN` = the project's own.
+fn unnamed(text: &str) -> Vec<String> {
+    let first: String = text
+        .lines()
+        .take_while(|l| l.starts_with("//"))
+        .flat_map(|l| [l, "\n"])
+        .collect();
+    let code: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut out = Vec::new();
+    for read in ["env::var(\"CKC_", "env::var_os(\"CKC_"] {
+        for (at, _) in code.match_indices(read) {
+            let name = &code[at + read.len() - 4..];
+            let name = &name[..name.find('"').unwrap()];
+            if name != "CKC_TOOLCHAIN" && !first.contains(name) {
+                out.push(name.to_owned());
+            }
+        }
+    }
+    out
+}
+
 // The fast gate picks suites from that map, so a suite missing there runs in the full gate alone.
 fn no_area(map: &str, suite: &str) -> bool {
     let areas = map
@@ -284,15 +315,20 @@ fn every_suite_opens_with_its_contract_and_has_its_area() {
     assert_eq!(["cli", "recipes"].map(|s| no_area(plant, s)), [false, true]);
     let krate = Path::new(env!("CARGO_MANIFEST_DIR"));
     let map = fs::read_to_string(krate.join("../../.claude/rules/harness.md")).unwrap();
+    let read = "std::env::var_os(\n    \"CKC_X_BIN\")";
+    assert_eq!(unnamed(&format!("// Contract x.\n{read}")), ["CKC_X_BIN"]);
+    assert!(unnamed(&format!("// CKC_X_BIN = a program.\n{read}")).is_empty());
     let mut suites = 0;
-    let (mut bare, mut homeless) = (Vec::new(), Vec::new());
+    let (mut bare, mut homeless, mut silent) = (Vec::new(), Vec::new(), Vec::new());
     for entry in fs::read_dir(krate.join("tests")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "rs") {
             suites += 1;
-            if headless(&fs::read_to_string(&path).unwrap()) {
+            let text = fs::read_to_string(&path).unwrap();
+            if headless(&text) {
                 bare.push(path.clone());
             }
+            silent.extend(unnamed(&text).into_iter().map(|n| (path.clone(), n)));
             if no_area(&map, path.file_stem().unwrap().to_str().unwrap()) {
                 homeless.push(path);
             }
@@ -301,6 +337,39 @@ fn every_suite_opens_with_its_contract_and_has_its_area() {
     assert!(suites > 50, "the scan reached {suites} suites");
     assert!(bare.is_empty(), "no contract comment: {bare:?}");
     assert!(homeless.is_empty(), "no area in harness.md: {homeless:?}");
+    assert!(silent.is_empty(), "read, not named: {silent:?}");
+}
+
+// The manual tier (`.claude/rules/harness.md`): these tests + no others run on request alone. One more
+// takes its `.agent/deferred.md` row + its line here.
+const MANUAL: [(&str, usize); 2] = [
+    ("rust/ckc-kernel/src/cix3_tests.rs", 5),
+    ("tests/id2-unit/migration.rs", 3),
+];
+fn ignored(text: &str) -> usize {
+    let marks = |l: &&str| l.trim_start().starts_with("#[ignore");
+    text.lines().filter(marks).count()
+}
+
+#[test]
+fn only_the_manual_tier_is_ignored() {
+    assert_eq!(ignored("#[test]\n    #[ignore = \"x\"]\nfn f() {}\n"), 1);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for dir in ["rust/ckc", "rust/ckc-spec", "rust/ckc-kernel", "tests"] {
+        rs_files(&root.join(dir), &mut files);
+    }
+    let mut found: Vec<(String, usize)> = files
+        .iter()
+        .filter_map(|f| {
+            let n = ignored(&fs::read_to_string(f).ok()?);
+            let name = f.strip_prefix(&root).ok()?.to_str()?.to_owned();
+            (n > 0).then_some((name, n))
+        })
+        .collect();
+    found.sort();
+    let want: Vec<(String, usize)> = MANUAL.iter().map(|(f, n)| (f.to_string(), *n)).collect();
+    assert_eq!(found, want);
 }
 
 // `.claude/rules/rust.md` Lint: an `allow` stands in its crate's header, where the whole posture

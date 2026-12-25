@@ -1,5 +1,5 @@
 // DC P1–P6: CLI contract tests; oracle inputs = ACE scenes + APE DRS, never implementation.
-#[path = "../../../tests/dc-contract/base.rs"]
+#[path = "../../../tests/cs1-surface/model.rs"]
 mod base;
 #[path = "../../../tests/bf/reorder.rs"]
 mod binding_first;

@@ -229,6 +229,25 @@ fn v1_suite() {
     assert_eq!(census("q17-"), (3, 0), "tests/v1 q17 row census");
     assert_eq!(census("q18-"), (39, 0), "tests/v1 q18 row census");
     assert_eq!(census("eso-"), (30, 89), "tests/v1 ESO row census");
+    // The pins on disk name the rows: a row repeated or dropped leaves its pin without a run.
+    let mut named: Vec<_> = rows
+        .iter()
+        .map(|r| (r.case.clone(), r.probe.clone()))
+        .collect();
+    named.sort();
+    let mut pins = Vec::new();
+    for case in fs::read_dir(&suite).unwrap().map(|e| e.unwrap()) {
+        if case.path().is_dir() {
+            for pin in fs::read_dir(case.path().join("expect")).unwrap() {
+                let pin = pin.unwrap().file_name().into_string().unwrap();
+                if let Some(probe) = pin.strip_suffix(".stdout") {
+                    pins.push((case.file_name().into_string().unwrap(), probe.to_owned()));
+                }
+            }
+        }
+    }
+    pins.sort();
+    assert_eq!(named, pins);
     let mut cases: Vec<&str> = rows.iter().map(|r| r.case.as_str()).collect();
     cases.dedup();
     for case in &cases {

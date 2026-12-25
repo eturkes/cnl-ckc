@@ -45,13 +45,13 @@ fn concat(src: &str, opener: &str, nth: usize) -> Vec<u8> {
     out
 }
 
-// The 64-hex byte-string literals of `const QUERY_SHA256`, then the one after `&answers,`.
+// The byte-string literals of `const QUERY_SHA256`, then the one after `&answers,`.
 fn digest_literals(src: &str, after: &str, count: usize) -> Vec<String> {
     src[src.find(after).unwrap()..]
         .split("b\"")
         .skip(1)
         .take(count)
-        .map(|s| s[..64].to_owned())
+        .map(|s| s[..s.find('"').unwrap()].to_owned())
         .collect()
 }
 

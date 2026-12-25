@@ -398,19 +398,17 @@ fn a_space_limit_is_a_report_then_recovery() {
     assert_eq!(out.status.code(), Some(1));
     assert_eq!((out.stdout, out.stderr), (Vec::new(), memory.into()));
     let mut server = Server::within(&s, limits);
-    let mut ask = |patient: &str, want: &str| {
-        writeln!(
-            server.child.0.stdin.as_mut().unwrap(),
-            "serve.out\t\t\t{patient}"
-        )
-        .unwrap();
+    // Each request names its own file, so an answer that was not written shows.
+    let mut ask = |out: &str, patient: &str, want: &str| {
+        let stdin = server.child.0.stdin.as_mut().unwrap();
+        writeln!(stdin, "{out}\t\t\t{patient}").unwrap();
         server.reply(want);
     };
-    ask("small", "ok\n");
-    let small = fs::read(s.path("serve.out")).unwrap();
-    ask("large", memory);
-    ask("small", "ok\n");
-    assert_eq!(fs::read(s.path("serve.out")).unwrap(), small);
+    ask("first.out", "small", "ok\n");
+    ask("failed.out", "large", memory);
+    ask("next.out", "small", "ok\n");
+    let small = fs::read(s.path("first.out")).unwrap();
+    assert_eq!(fs::read(s.path("next.out")).unwrap(), small);
     assert!(small.ends_with(b"guideline_pp(actual,x0,with,y0).\n"));
     server.finish();
 }

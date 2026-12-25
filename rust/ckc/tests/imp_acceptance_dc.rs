@@ -2,10 +2,13 @@
 // Condition scope + Supersession at d3eca5fb. Implementation stays unread.
 // CKC_IMP_DEONTIC_TEST_BIN = a prebuilt CLI. O1 (analysis surface) + O2 (full
 // repository check) live in the tester report; tests use the existing diagnostic CLI.
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
 #[path = "../../../tests/singletons/anonymize.rs"]
 mod singletons;
 #[path = "support/imp_deontic.rs"]
 mod support;
+pub use copy_tree::copy_tree;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -18,18 +21,6 @@ pub fn fixtures() -> PathBuf {
 }
 pub fn fixture(name: &str) -> String {
     fs::read_to_string(fixtures().join(name)).unwrap()
-}
-pub fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        assert!(!entry.file_type().unwrap().is_symlink());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &to.join(entry.file_name()));
-        } else {
-            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
-        }
-    }
 }
 pub fn swipl(cwd: &Path, goal: &str) -> Output {
     let program = std::env::var_os("SWIPL")

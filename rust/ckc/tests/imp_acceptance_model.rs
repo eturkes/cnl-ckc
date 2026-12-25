@@ -1,5 +1,6 @@
 // Intent + Decisions Patient answers acceptance; implementation source stays unread.
 // A1–A3 + A5–A8; every outcome's exact bytes = contract wfc's suite C, `wf_cli.rs`.
+// CKC_IMP_MODEL_TEST_BIN = another program.
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -8,6 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
+
+#[path = "support/swi_load.rs"]
+mod swi_load;
+use swi_load::{consult_goal, quote};
 
 const DOSE: &str = "tests/queries/green/dose-arithmetic/tree/guidelines/fx";
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -31,15 +36,6 @@ fn swipl() -> PathBuf {
     std::env::var_os("SWIPL")
         .map(PathBuf::from)
         .unwrap_or_else(|| "swipl".into())
-}
-fn quote(path: &Path) -> String {
-    format!(
-        "'{}'",
-        path.to_str()
-            .unwrap()
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'")
-    )
 }
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -151,12 +147,11 @@ fn swi(s: &Scratch, files: &[PathBuf], goal: &str) -> Output {
         let bytes = quiet("SWI pin", out);
         assert!(String::from_utf8_lossy(&bytes).starts_with("swi(11,0,4,"));
     });
-    let files = files.iter().map(|p| quote(p)).collect::<Vec<_>>().join(",");
     let mut args = ["-q", "-f", "none", "-F", "none", "-g"]
         .map(str::to_owned)
         .to_vec();
     args.extend([
-        format!("consult([{files}]),(({goal})->halt(0);halt(1))"),
+        consult_goal(&s.0, files, &format!("({goal})->halt(0);halt(1)")),
         "-t".into(),
         "halt(9)".into(),
     ]);
@@ -182,6 +177,12 @@ fn blocks() -> Vec<String> {
 fn recipe() -> String {
     let all = blocks();
     all[..all.len() - 1].concat()
+}
+// A goal run the way a consumer runs a question: after the recipe's identifier check.
+fn checked(goal: &str) -> String {
+    let all = blocks();
+    let check = all.last().unwrap().trim_end().strip_suffix('.').unwrap();
+    format!("{check},{goal}")
 }
 fn table() -> String {
     let mut all = blocks();
@@ -352,7 +353,7 @@ fn patient_oracle(s: &Scratch, world: &str, docs: &[PathBuf]) -> Oracle {
         ));
     }
     let start = Instant::now();
-    let model = quiet("recipe model", swi(s, &files, &goal));
+    let model = quiet("recipe model", swi(s, &files, &checked(&goal)));
     assert!(
         !model.is_empty(),
         "oracle positive control: model has facts"
@@ -502,27 +503,25 @@ fn a2_dose_exact_committed_answers() {
     dose_question("q-mme-exact");
 }
 
-fn refusal(out: &Output, docs: &[PathBuf]) -> Result<(), String> {
-    if out.status.success() || !out.stdout.is_empty() {
-        return Err(format!(
-            "refusal must be nonzero with empty stdout: {}",
-            summary(out)
-        ));
-    }
-    let diagnostic = String::from_utf8_lossy(&out.stderr);
-    let names_clause = docs
+// A refusal of the composition (REFERENCE § Verified statements): rc 1, no list, one line of the intended
+// `kind` that names every document of the fault. A file that cannot be read = rc 2.
+fn refusal(out: &Output, kind: &str, docs: &[PathBuf]) -> Result<(), String> {
+    let said = String::from_utf8_lossy(&out.stderr);
+    let named = docs
         .iter()
-        .any(|doc| diagnostic.contains(doc.file_stem().unwrap().to_str().unwrap()));
-    if names_clause {
+        .all(|doc| said.contains(doc.file_stem().unwrap().to_str().unwrap()));
+    let intended = out.status.code() == Some(1)
+        && out.stdout.is_empty()
+        && said.lines().count() == 1
+        && said.starts_with(&format!("ace_to_pl_error(proof,{kind}("))
+        && named;
+    if intended {
         Ok(())
     } else {
-        Err(format!(
-            "refusal must identify the offending clause: {}",
-            summary(out)
-        ))
+        Err(format!("no refusal {kind} of {docs:?}: {}", summary(out)))
     }
 }
-fn rejection_case(name: &str) {
+fn rejection_case(name: &str, kind: &str) {
     let _serial = serial();
     let s = Scratch::new(&format!("a3-{name}"));
     let doc = document(
@@ -539,26 +538,35 @@ fn rejection_case(name: &str) {
             paths.push(s.file("untrusted-model", b"\0garbage\n"));
         }
         let out = native(&s, &format!("A3 {name} {mode}"), mode, &paths);
-        if let Err(why) = refusal(&out, &docs) {
+        if let Err(why) = refusal(&out, kind, &docs) {
             failures.push(format!("{mode}: {why}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 macro_rules! refusal_test {
-    ($test:ident, $fixture:literal) => {
+    ($test:ident, $fixture:literal, $kind:expr) => {
         #[test]
         fn $test() {
-            rejection_case($fixture);
+            rejection_case($fixture, $kind);
         }
     };
 }
-refusal_test!(a3_unsafe_naf_outer_variable, "unsafe-naf");
-refusal_test!(a3_unsafe_head_variable, "unsafe-head");
-refusal_test!(a3_unsafe_builtin_input, "unsafe-builtin");
-refusal_test!(a3_foreign_head_constructor, "foreign-head");
-refusal_test!(a3_skolem_growth_cycle, "growth-skolem");
-refusal_test!(a3_arithmetic_growth_cycle, "growth-arithmetic");
+const SAFETY: &str = "admission(safety,clause";
+refusal_test!(a3_unsafe_naf_outer_variable, "unsafe-naf", SAFETY);
+refusal_test!(a3_unsafe_head_variable, "unsafe-head", SAFETY);
+refusal_test!(a3_unsafe_builtin_input, "unsafe-builtin", SAFETY);
+refusal_test!(
+    a3_foreign_head_constructor,
+    "foreign-head",
+    "admission(shape,clause"
+);
+refusal_test!(a3_skolem_growth_cycle, "growth-skolem", "growth_cycle");
+refusal_test!(
+    a3_arithmetic_growth_cycle,
+    "growth-arithmetic",
+    "growth_cycle"
+);
 
 fn negative_cycle(s: &Scratch) -> Vec<PathBuf> {
     ["negative-left", "negative-right"]
@@ -579,7 +587,7 @@ fn a6_model_requires_typed_analysis_of_the_whole_composition() {
     let docs = negative_cycle(&s);
     let m = manifest(&s, "composition.tsv", &docs);
     let out = native(&s, "A3/A6 negative cycle model", "model", &[m]);
-    refusal(&out, &docs).unwrap();
+    refusal(&out, "negative_cycle", &docs).unwrap();
 }
 #[test]
 fn a6_question_slice_cannot_bypass_whole_program_admission() {
@@ -594,7 +602,7 @@ fn a6_question_slice_cannot_bypass_whole_program_admission() {
         "model",
         &[m, q],
     );
-    refusal(&out, &docs).unwrap();
+    refusal(&out, "negative_cycle", &docs).unwrap();
 }
 #[test]
 fn a6_model_check_admission_precedes_an_empty_or_malformed_list() {
@@ -611,7 +619,7 @@ fn a6_model_check_admission_precedes_an_empty_or_malformed_list() {
             "model-check",
             &[m.clone(), model],
         );
-        if let Err(why) = refusal(&out, &docs) {
+        if let Err(why) = refusal(&out, "negative_cycle", &docs) {
             failures.push(format!("{name}: {why}"));
         }
     }
@@ -805,7 +813,11 @@ fn a7_generated_stratified_models_equal_an_independent_reduct_oracle() {
             let files = [driver(&s), s.file("recipe.pl", recipe()), doc.clone()];
             let swi_model = quiet(
                 "generated recipe oracle",
-                swi(&s, &files, &format!("imp_model([{}])", indicators())),
+                swi(
+                    &s,
+                    &files,
+                    &checked(&format!("imp_model([{}])", indicators())),
+                ),
             );
             assert_eq!(
                 hash(&swi_model),
@@ -873,7 +885,11 @@ fn a8_naf_checks_a_whole_correlated_conjunction_with_existential_locals() {
         let files = [driver(&s), s.file("recipe.pl", recipe()), doc.clone()];
         let oracle = quiet(
             "correlated NAF oracle",
-            swi(&s, &files, &format!("imp_model([{}])", indicators())),
+            swi(
+                &s,
+                &files,
+                &checked(&format!("imp_model([{}])", indicators())),
+            ),
         );
         assert_eq!(hash(&oracle), hash(&expected), "correlation mask {mask}");
         let m = manifest(&s, "composition.tsv", &[doc]);

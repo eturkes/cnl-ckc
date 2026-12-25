@@ -1,3 +1,6 @@
+#[path = "../../rust/ckc/tests/support/copy_tree.rs"]
+mod copy_tree;
+use copy_tree::copy_tree;
 use super::model::*;
 use super::support::*;
 use std::collections::BTreeSet;
@@ -5,19 +8,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        assert!(!entry.file_type().unwrap().is_symlink());
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).unwrap();
-        }
-    }
-}
 struct Compiler {
     work: Cases,
     stage: PathBuf,

@@ -71,7 +71,7 @@ fn composition(dir: &Dir, plant: &[&str]) {
     dir.write("manifest.tsv", "doc.pl\tpayload.pl\n");
 }
 
-const COMMANDS: [&[&str]; 9] = [
+const COMMANDS: [&[&str]; 10] = [
     &["check", "doc.pl"],
     &["render", "doc.pl"],
     &["answer", "manifest.tsv", "query.pl"],
@@ -87,6 +87,7 @@ const COMMANDS: [&[&str]; 9] = [
     &["recursion-check", "manifest.tsv"],
     &["model", "manifest.tsv"],
     &["model-check", "manifest.tsv", "list"],
+    &["combination-check", "manifest.tsv"],
 ];
 
 #[test]
@@ -109,11 +110,6 @@ fn p1_no_command_reads_or_prints_a_hidden_character() {
         let named = err.contains("noncanonical") || err.contains("hidden control U+009B at byte ");
         assert!(named, "{}: {err}", args[0]);
     }
-    let out = dir.ckc(&["v1", "combination-check", "manifest.tsv"]);
-    let err = String::from_utf8(out.stderr).unwrap() + &String::from_utf8(out.stdout).unwrap();
-    assert_eq!(out.status.code(), Some(2), "{err}");
-    assert!(!err.contains(hidden), "{err:?}");
-
     // A comment line spells the ACE sentence of its clauses.
     composition(&dir, &[]);
     let text = case("doc.pl.in").replace("% S1: No identity.", "% S1: No \u{202e}identity.");
@@ -157,10 +153,9 @@ fn p1_one_planted_file_is_enough() {
         "payload.pl",
         planted("guideline_entity(actual,patient,patient,countable).\n"),
     );
-    refused(
-        &dir.ckc(&["v1", "aggregate-check", "manifest.tsv"]),
-        "payload",
-    );
+    for command in ["aggregate-check", "combination-check"] {
+        refused(&dir.ckc(&["v1", command, "manifest.tsv"]), command);
+    }
     // The other commands ask only that a payload is readable (REFERENCE): no word about one they use.
     dir.write("answers.pl", &answers);
     for (args, want) in [
