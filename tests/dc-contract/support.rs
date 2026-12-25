@@ -205,7 +205,7 @@ pub fn compiler() -> Arc<Compiler> {
         let stage = work.0.join("ape");
         let ver = command(Path::new("swipl"), &work.0, &["--version"], "");
         ver.require_ok("SWI pin");
-        assert!(ver.stdout.contains("version 10.0.2 "));
+        assert!(ver.stdout.contains("version 11.0.4 "));
         copy_tree(&root().join("vendor/ape"), &stage);
         fs::copy(
             root().join("vendor/clex/clex_lexicon.pl"),

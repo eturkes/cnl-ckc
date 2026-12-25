@@ -39,10 +39,10 @@ fn version() -> Result<String, String> {
     let text = String::from_utf8(out.stdout).map_err(|e| e.to_string())?;
     if !out.status.success()
         || !out.stderr.is_empty()
-        || !text.starts_with("SWI-Prolog version 10.0.2 ")
+        || !text.starts_with("SWI-Prolog version 11.0.4 ")
     {
         return Err(format!(
-            "independent oracle requires SWI-Prolog 10.0.2: {text}"
+            "independent oracle requires SWI-Prolog 11.0.4: {text}"
         ));
     }
     Ok(text.trim().to_owned())
@@ -120,7 +120,7 @@ fn check_run(
         || receipt.get("undefined").map(String::as_str) != Some("0")
         || receipt
             .get("swipl_version")
-            .is_none_or(|v| !v.starts_with("SWI-Prolog version 10.0.2 "))
+            .is_none_or(|v| !v.starts_with("SWI-Prolog version 11.0.4 "))
         || receipt
             .get("swipl_executable_sha256")
             .is_none_or(|v| v.len() != 64)

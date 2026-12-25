@@ -1,4 +1,4 @@
-// Contract sb2 D1 + D2 (P2): `ckc bench run` + `cold` over a small knowledge base, SWI-Prolog 10.0.2.
+// Contract sb2 D1 + D2 (P2): `ckc bench run` + `cold` over a small knowledge base, SWI-Prolog 11.0.4.
 // The shipped command `ckc v1 model` is the oracle of every answer; the composition's identity + the
 // order of calls are written out here.
 use sha2::{Digest, Sha256};

@@ -258,7 +258,7 @@ fn p3_compile_names_the_input() {
     }
     let home = dir.0.join("home");
     let fake = format!(
-        "#!/bin/sh\ncase $1 in\n--version) echo 'SWI-Prolog version 10.0.2 for fake' ;;\n--dump*) echo 'PLBASE=\"{}\";' ;;\nesac\n",
+        "#!/bin/sh\ncase $1 in\n--version) echo 'SWI-Prolog version 11.0.4 for fake' ;;\n--dump*) echo 'PLBASE=\"{}\";' ;;\nesac\n",
         home.display()
     );
     dir.write("swipl", fake);

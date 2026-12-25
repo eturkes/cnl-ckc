@@ -146,6 +146,46 @@ fn p2_generated_formula_emission_and_certification() {
     checks.finish("P2 formula scenes: middle gaps + Z/A1 + certification");
 }
 
+// A lexicon entry names any character by its escape. The canonical text spells a zero code `\u0000`
+// (v1text), SWI-Prolog 11's writer `\0\` → the compiler + the DRS driver spell it themselves.
+#[test]
+fn p2_a_word_with_a_zero_code_certifies() {
+    let compiler = Compiler::new();
+    let s = Scratch::new("zero-code");
+    let mut checks = Checks::default();
+    let ace = "A zorb sleeps.\n";
+    s.file("input.ace", ace);
+    let words = [
+        r"\u0000",
+        r"z\u0000orb",
+        r"z\u0000\u0000",
+        r"\u0000z\\0\\ \'\n\u0007\u007F",
+        // The control: the text of the writer's escape, without the character.
+        r"z\\0\\orb",
+    ];
+    for word in words {
+        let ulex = s.file("lexicon.ulex", format!("noun_sg('zorb','{word}',neutr).\n"));
+        let printed = format!("'{}'", word.replace(r"\u0007", r"\a"));
+        let doc = compiler.compile(&s.0, "zero", ace, Some(&ulex), None, "doc");
+        doc.require("document");
+        let proof = compiler.compile(&s.0, "zero", ace, Some(&ulex), None, "proof");
+        proof.require("proof");
+        let dump = compiler.dump(&s.0, ace, &ulex);
+        dump.require("DRS");
+        for (out, what) in [(&doc, "document"), (&proof, "proof"), (&dump, "DRS")] {
+            let text = String::from_utf8_lossy(&out.out);
+            checks.require(text.contains(&printed), format!("{what} of {word}: {text}"));
+        }
+        s.file("zero.pl", &doc.out);
+        s.file("input.dump", &dump.out);
+        let args = ["certify-one", "doc", "zero", "input.ace", "lexicon.ulex", "input.dump"];
+        let certified = native(&s.0, &[&args[..], &["zero.pl"]].concat());
+        checks.require(certified.clean(), format!("certify {word}: {}", certified.description()));
+        checks.require(certified.out == proof.out, format!("certified proof of {word}"));
+    }
+    checks.finish("P2 a word with a zero code");
+}
+
 #[test]
 fn p2_sharing_and_swi_singletons_numbering_plants() {
     let s = Scratch::new("plants");

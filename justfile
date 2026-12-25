@@ -297,14 +297,14 @@ tools:
     fi
     echo "tools: ok rustc=$tc verus=$(lock verus_release) $(awk -F'\t' 'NR>1{printf "%s=%s ", $1, $2}' "{{ ROOT }}/rust/tools.lock")"
 
-# The swipl shim shadows any system copy; CI's corpus jobs run the digest-pinned swipl:10.0.2 container,
+# The swipl shim shadows any system copy; CI's corpus jobs run the digest-pinned swipl:11.0.4 container,
 # its rust job this recipe. Shims: swipl → this prefix, python3 → uv cpython 3.15 where uv supplies it
 # (scratch + archived migration scripts only); .pin = tarball sha256. 10.0 names the xpce package set GUI.
-# SWI-Prolog 10.0.2: digest-verified source build into the toolchain dir (idempotent).
+# SWI-Prolog 11.0.4: digest-verified source build into the toolchain dir (idempotent).
 swipl:
     #!/usr/bin/env bash
     set -euo pipefail
-    T="{{ TOOLCHAIN }}"; v=10.0.2; sha=e42cc098f7b8a6051c4f79a99b55162d467098aba60f69649bdc7583f0734b57
+    T="{{ TOOLCHAIN }}"; v=11.0.4; sha=d25db049f58846c5c3faed19501c0c004d13c568ac5b6e1798357efac6690bb6
     P="$T/swipl-$v"; tgz="$T/dl/swipl-$v.tar.gz"; mkdir -p "$T/dl" "$T/bin"
     if [ ! -x "$P/bin/swipl" ] || [ "$(cat "$P/.pin" 2>/dev/null)" != "$sha" ]; then
         printf '%s  %s\n' "$sha" "$tgz" | sha256sum -c --quiet >/dev/null 2>&1 \
@@ -313,9 +313,6 @@ swipl:
         b=$(mktemp -d "$T/swipl-build.XXXXXX"); trap 'rm -rf "$b"' EXIT
         tar -xzf "$tgz" -C "$b"
         step() { log=$1; shift; "$@" > "$b/$log" 2>&1 || { tail -n 30 "$b/$log" >&2; exit 1; }; }
-        # 10.0.2's ssl package does not compile against OpenSSL 4: a host whose default that is builds
-        # with the OpenSSL 3 beside it (Arch: package openssl-3); the path is absent elsewhere.
-        export PKG_CONFIG_PATH="/usr/lib/openssl-3/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
         step cmake.log cmake -S "$b/swipl-$v" -B "$b/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$P" -DINSTALL_DOCUMENTATION=OFF \
             -DSWIPL_PACKAGES_JAVA=OFF -DSWIPL_PACKAGES_GUI=OFF -DSWIPL_PACKAGES_ODBC=OFF
@@ -606,7 +603,7 @@ build:
     cd "{{ ROOT }}/rust" && cargo build --release --locked --offline -q
     @echo "gate: build ok"
 
-# The swipl:10.0.2 image (Debian glibc 2.36) cannot load the runner's glibc-2.43 build.
+# The swipl:11.0.4 image (Debian glibc 2.41) cannot load the runner's glibc-2.43 build.
 # Static musl ckc = the binary of the CI container jobs.
 # Panic locations name the vendored crates by absolute path; remapping the checkout path keeps
 # it out of the binary, and the pinned toolchain's rust-lld links it (the host `cc` adds its

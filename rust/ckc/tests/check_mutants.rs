@@ -625,7 +625,7 @@ fn colleague_ledger_rows_join_the_line() {
     let swipl = scratch.0.join("swipl");
     fs::write(
         &swipl,
-        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 10.0.2 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
+        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
     )
     .unwrap();
     fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();
@@ -892,7 +892,7 @@ fn old_identifier_products_stop_check_at_the_release_stage() {
     let swipl = scratch.0.join("swipl");
     fs::write(
         &swipl,
-        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 10.0.2 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
+        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
     )
     .unwrap();
     fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();
@@ -1017,7 +1017,7 @@ fn check_scratch_leftover() {
     let swipl = scratch.0.join("swipl");
     fs::write(
         &swipl,
-        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 10.0.2 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
+        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
     )
     .unwrap();
     fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();

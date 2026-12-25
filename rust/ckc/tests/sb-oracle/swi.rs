@@ -74,7 +74,7 @@ fn pinned_runtime() {
         );
         assert_eq!(
             String::from_utf8(output.stdout).unwrap().trim(),
-            "swi(10,0,2,[])"
+            "swi(11,0,4,[])"
         );
     });
 }

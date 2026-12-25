@@ -243,7 +243,7 @@ pub fn compiler() -> Arc<Compiler> {
         fs::create_dir_all(&stage).unwrap();
         let version = command(Path::new("swipl"), &stage, &["--version"], b"");
         version.require_ok("SWI pin");
-        assert!(version.stdout.contains("version 10.0.2 "));
+        assert!(version.stdout.contains("version 11.0.4 "));
         copy_tree(&root().join("vendor/ape"), &stage);
         fs::copy(
             root().join("vendor/clex/clex_lexicon.pl"),

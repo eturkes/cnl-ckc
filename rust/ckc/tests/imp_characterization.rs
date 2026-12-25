@@ -168,7 +168,7 @@ fn quote(path: &Path) -> String {
 }
 fn stage(s: &Scratch) -> PathBuf {
     let version = run(&swipl(), &s.0, &["--version".into()], b"");
-    assert!(String::from_utf8_lossy(quiet("SWI pin", &version)).contains("version 10.0.2 "));
+    assert!(String::from_utf8_lossy(quiet("SWI pin", &version)).contains("version 11.0.4 "));
     let stage = s.0.join("ape");
     copy_tree(&root().join("vendor/ape"), &stage);
     fs::copy(

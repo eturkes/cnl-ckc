@@ -229,7 +229,7 @@ fn settings(out: &mut String, c: &Config) -> Result<(), String> {
         ("format", "sb1-run-manifest-1"),
         ("swi_stack_limit", "32g"),
         ("swi_table_space", "32g"),
-        ("swi_version", "10.0.2"),
+        ("swi_version", "11.0.4"),
         (
             "oracle",
             "independent-consumer-recipe+tnot;isolation-group-union-at-G100;whole=union-at-G10",

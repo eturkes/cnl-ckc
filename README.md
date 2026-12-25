@@ -20,7 +20,7 @@ record, and each release states who reviewed it.
   ordinary Prolog clauses over a small, fixed vocabulary. Modality
   ("should", "must") and negation are recorded as data, not buried in
   code, and a standard Prolog engine can load the result; the project
-  tests SWI-Prolog 10.0.2. The file `guidelines/schema.pl` defines the
+  tests SWI-Prolog 11.0.4. The file `guidelines/schema.pl` defines the
   numeric comparisons of the conditions. Load it with the documents.
 - **Checked compilation.** For every sentence, the compiler makes
   sample facts that satisfy the conditions of the sentence. Before it
@@ -132,7 +132,8 @@ program, its formal specification, and its proofs.
   SWI-Prolog, load it as "Loading a whole knowledge base" in
   `docs/REFERENCE.md` states. Without the tables of that section,
   SWI-Prolog does not finish a broad question. With the tables alone, it
-  can list a wrong statement.
+  can stop with an error, and a release before 11.0.2 can list a wrong
+  statement.
 - A computable form of this guideline for electronic health records
   also exists: the "2022 CDC Clinical Practice Guideline for
   Prescribing Opioids Implementation Guide"
@@ -145,7 +146,7 @@ program, its formal specification, and its proofs.
 The project supports Linux on x86-64.
 
 1. Install Git, curl, tar, unzip, and a C linker (`cc`).
-2. Install SWI-Prolog 10.0.2. The project pins that exact version.
+2. Install SWI-Prolog 11.0.4. The project pins that exact version.
    `docs/REFERENCE.md` states the build recipe.
 3. Install `just`. Use your package manager, or the release that
    `rust/tools.lock` records.

@@ -1,4 +1,4 @@
-% The untrusted producer of "ckc v1 model" (contract wfc D11) for SWI-Prolog 10.0.2: it lists the
+% The untrusted producer of "ckc v1 model" (contract wfc D11) for SWI-Prolog 11.0.4: it lists the
 % statements of a composition, or answers one question over them. ckc's verified kernel compares
 % every byte with its own result, so a defect here can lose an answer, never forge one.
 %   swipl <flags> -s model_producer.pl -g ckc_model_main -t 'halt(9)' -- once <paths> <output> [<question> <sha256>]
@@ -100,7 +100,8 @@ load_paths(Paths) :-
                        ( read_line_to_string(S, Schema),
                          load_files(user:Schema, [silent(true)]),
                          load_lines(S) ),
-                       close(S)).
+                       close(S)),
+    ( zero_code -> assertz(wide(base)) ; true ).
 
 load_lines(S) :-
     repeat,
@@ -117,11 +118,19 @@ load_document(Path, Owner) :-
                        close(S)).
 
 % A text with a character past ASCII, read to its end, has more bytes than characters. Its atoms
-% need `spell`, which costs a call for each term of the output, so an ASCII composition does without.
+% need `spell`, and so does one with a zero code. That costs a call for each term of the output, so
+% every other composition does without.
 measure(S, Path, Owner) :-
     character_count(S, Characters),
     size_file(Path, Bytes),
-    ( Characters < Bytes -> assertz(wide(Owner)) ; true ).
+    ( ( Characters < Bytes ; Owner == request, zero_code(Path) ) -> assertz(wide(Owner)) ; true ).
+
+% A request's few texts are searched; for the knowledge base one walk over the atoms costs less.
+zero_code(Path) :-
+    read_file_to_string(Path, Text, [encoding(octet)]),
+    sub_string(Text, _, _, _, "\\u0000").
+
+zero_code :- current_atom(A), sub_string(A, _, _, _, "\u0000"), !.
 
 load_clauses(S, Owner) :-
     repeat,
@@ -181,8 +190,8 @@ key(I, K) :-
     ).
 
 % --- negation ---
-% tnot/1 = the well-founded reading of \+ over tabled goals: \+ itself reads a table that is still
-% open when a call reaches its own negation, although no fact depends on its own negation.
+% tnot/1 = the well-founded reading of \+ over tabled goals: \+ itself is an error over a table that is
+% still open when a call reaches its own negation, although no fact depends on its own negation.
 conjuncts(G, L, T) :- nonvar(G), G = (A, B), !, conjuncts(A, L, M), conjuncts(B, M, T).
 conjuncts(G, [G|T], T).
 
@@ -312,12 +321,13 @@ write_line(T) :-
     nl.
 
 % The canonical text quotes an atom with a character past ASCII + keeps that character raw, where
-% SWI-Prolog's writer omits the quotes or prints an escape. The other characters: its own escapes.
+% SWI-Prolog's writer omits the quotes or prints an escape; a zero code is \u0000 there, \0\ in its
+% writer. The other characters: its own escapes.
 spell(Atom, _) :-
     atom(Atom),
     atom_codes(Atom, Codes),
     member(C, Codes),
-    C >= 0x80,
+    ( C >= 0x80 ; C =:= 0 ),
     !,
     put_char(''''),
     forall(member(Code, Codes), spell_code(Code)),

@@ -383,7 +383,7 @@ fn a_second_guideline_leaves_the_first_ones_expectations_alone() {
 
 // A goal that meets its own pattern inside a negation while no statement depends on its own
 // negation (`recursion-check` passes the composition): the third block reads the finished table;
-// the documents' own `\+` lists a statement that does not hold.
+// SWI-Prolog stops the documents' own `\+` with an error (before 11.0.2: a wrong statement).
 #[test]
 fn a_negation_waits_for_the_table_it_reads() {
     let s = Scratch::new("call-loop");
@@ -403,22 +403,20 @@ fn a_negation_waits_for_the_table_it_reads() {
         let text = blocks.iter().map(|&b| all[b].as_str()).collect::<String>();
         let mut files = vec![s.file(name, &text), root().join("guidelines/schema.pl")];
         files.extend(docs.iter().cloned());
-        swipl(
+        run(
             &s,
             &files,
             "forall(guideline_property(actual, X, seen, pos), (arg(2, X, D), writeln(D)))",
         )
     };
-    assert_eq!(seen("recipe.pl", &[0, 1, 2, 3]), "loop-patient\n");
-    let mut wrong = seen("without-the-third.pl", &[0, 1, 3])
-        .lines()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    wrong.sort();
-    assert_eq!(
-        wrong,
-        ["loop-kb", "loop-patient"],
-        "plain \\+ is right here: the text is stale"
+    let out = seen("recipe.pl", &[0, 1, 2, 3]);
+    quiet(&out).unwrap();
+    assert_eq!(out.stdout, b"loop-patient\n");
+    let out = seen("without-the-third.pl", &[0, 1, 3]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && stderr.contains("prunes a call to an incomplete table"),
+        "plain \\+ does not stop here: the text is stale: {out:?}"
     );
 }
 

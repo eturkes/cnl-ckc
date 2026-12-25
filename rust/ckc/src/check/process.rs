@@ -249,7 +249,7 @@ pub(crate) fn locate_swipl() -> Option<PathBuf> {
 fn swipl_value() -> std::ffi::OsString {
     std::env::var_os("SWIPL").unwrap_or_else(|| "swipl".into())
 }
-// The 10.0.2 guard: the probe's first three whitespace-separated stdout words.
+// The 11.0.4 guard: the probe's first three whitespace-separated stdout words.
 pub(crate) fn version_guard(stdout: &[u8]) -> bool {
     let text = String::from_utf8_lossy(stdout);
     let words: Vec<&str> = text
@@ -257,7 +257,7 @@ pub(crate) fn version_guard(stdout: &[u8]) -> bool {
         .filter(|s| !s.is_empty())
         .take(3)
         .collect();
-    words == ["SWI-Prolog", "version", "10.0.2"]
+    words == ["SWI-Prolog", "version", "11.0.4"]
 }
 pub(super) fn swipl() -> Result<PathBuf> {
     let path = locate_swipl().ok_or_else(|| {
@@ -282,7 +282,7 @@ pub(super) fn swipl() -> Result<PathBuf> {
         return Err(fail(
             "swipl-version",
             format!(
-                "expected 10.0.2, found: {}",
+                "expected 11.0.4, found: {}",
                 super::text::strip(&String::from_utf8_lossy(&out.stdout))
             ),
         ));

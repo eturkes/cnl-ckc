@@ -158,7 +158,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.setup.outputs.corpus) }}
     container:
-      image: docker.io/library/swipl:10.0.2@sha256:83f308504932364dd1b0a33d927f69ce0df35dfcdaf377308166f8cc41425913
+      image: docker.io/library/swipl:11.0.4@sha256:6a57368c70ee23e7db8a272d23c490401fa35b679b0c248b04813a5922524b8b
     steps:
       - name: Install job tooling
         run: |
@@ -179,7 +179,7 @@ jobs:
           set -eu
           out=$(swipl --version)
           printf '%s\n' "$out"
-          printf '%s\n' "$out" | grep -Fq "SWI-Prolog version 10.0.2 "
+          printf '%s\n' "$out" | grep -Fq "SWI-Prolog version 11.0.4 "
 
       - name: Verify SWI-Prolog crypto SHA-256
         run: |

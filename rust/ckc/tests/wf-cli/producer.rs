@@ -96,14 +96,14 @@ fn failed_probe_before_producer() {
         "emit(1, version); sys.exit(23)",
         "os.kill(os.getpid(), signal.SIGTERM)",
         "emit(1, b'other ' + version); sys.exit(0)",
-        "emit(1,b'SWI-Prolog version 10.0.20'); sys.exit(0)",
-        "emit(1,b'SWI-Prolog edition 10.0.2'); sys.exit(0)",
+        "emit(1,b'SWI-Prolog version 11.0.40'); sys.exit(0)",
+        "emit(1,b'SWI-Prolog edition 11.0.4'); sys.exit(0)",
         "emit(1,b'SWI-Prolog version 9.2.9'); sys.exit(0)",
     ] {
         standin(body, "sys.exit(23)", producer("version"));
     }
     standin(
-        "emit(1,b'  SWI-Prolog\\tversion 10.0.2 platform'); sys.exit(0)",
+        "emit(1,b'  SWI-Prolog\\tversion 11.0.4 platform'); sys.exit(0)",
         "sys.exit(23)",
         producer("exit(23)"),
     );

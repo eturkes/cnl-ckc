@@ -159,7 +159,7 @@ impl Compiler {
         )
         .unwrap();
         for goal in [
-            "current_prolog_flag(version_data,swi(10,0,2,_)),halt(0)".to_owned(),
+            "current_prolog_flag(version_data,swi(11,0,4,_)),halt(0)".to_owned(),
             format!(
                 "working_directory(_,{}),[fit_to_plp],halt(0)",
                 quoted(&stage.join("prolog/parser"))

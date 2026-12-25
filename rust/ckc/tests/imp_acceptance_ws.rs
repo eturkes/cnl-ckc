@@ -53,7 +53,7 @@ impl Compiler {
             "SWI pin",
         );
         assert_eq!(version.rc, 0, "SWI pin: {}", version.summary());
-        assert!(version.stdout.contains("version 10.0.2 "));
+        assert!(version.stdout.contains("version 11.0.4 "));
         let stage = s.0.join("ape");
         copy_tree(&root().join("vendor/ape"), &stage);
         fs::copy(

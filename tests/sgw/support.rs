@@ -222,9 +222,9 @@ impl Compiler {
         let scratch = Scratch::new("compiler");
         let version = swi(
             &scratch.0,
-            "current_prolog_flag(version_data,swi(10,0,2,[])),halt.",
+            "current_prolog_flag(version_data,swi(11,0,4,[])),halt.",
         );
-        version.require("SWI 10.0.2 pin");
+        version.require("SWI 11.0.4 pin");
         copy_tree(&root().join("vendor/ape"), &scratch.0);
         fs::copy(
             root().join("vendor/clex/clex_lexicon.pl"),

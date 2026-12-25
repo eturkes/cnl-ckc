@@ -642,7 +642,8 @@ write_body([Lit|Lits]) :-
    an atom bare when it opens with a lowercase letter (é, Greek, Han) and
    escapes some code points (U+0085, U+00A0, U+00AD, U+2028), so the portray
    hook prints every such atom; a supersession citation (sup1 D1) is the first
-   carrier of free UTF-8 text. */
+   carrier of free UTF-8 text. It prints an atom with a zero code too: \u0000
+   here, \0\ in SWI-Prolog 11's writer. */
 write_canonical_part(Term) :-
     setup_call_cleanup(
         nb_setval(v1_r22_atoms, true),
@@ -661,7 +662,7 @@ user:portray(Atom) :-
     atom(Atom),
     atom_codes(Atom, Codes),
     member(C, Codes),
-    C >= 0x80,
+    ( C >= 0x80 ; C =:= 0 ),
     !,
     put_char(''''),
     forall(member(Code, Codes), r22_put(Code)),

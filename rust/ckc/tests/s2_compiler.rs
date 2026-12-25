@@ -165,7 +165,7 @@ impl Compiler {
     fn new(scratch: &Path) -> Self {
         let version = command(Path::new("swipl"), scratch, &["--version".into()], b"");
         assert!(
-            version.ok() && version.stdout.contains("version 10.0.2 "),
+            version.ok() && version.stdout.contains("version 11.0.4 "),
             "SWI pin: {}",
             version.describe()
         );

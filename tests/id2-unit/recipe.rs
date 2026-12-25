@@ -55,7 +55,7 @@ fn pinned_swipl(c: &mut Cases, s: &Scratch) -> PathBuf {
         "SWI-Prolog pin",
         out.rc == 0
             && out.stderr.is_empty()
-            && out.stdout.starts_with("SWI-Prolog version 10.0.2 "),
+            && out.stdout.starts_with("SWI-Prolog version 11.0.4 "),
         format!("{out:?}"),
     );
     bin

@@ -30,13 +30,29 @@ main :-
     atom_codes(Text, Codes),
     ace_to_drs:acetext_to_drs(Text, off, off, Sentences, _Trees, Drs, Messages, _Time),
     copy_term(Sentences-Drs-Messages, S0-D0-M0),
-    Opts = [quoted(true), character_escapes(true), ignore_ops(true), numbervars(true)],
+    Opts = [quoted(true), character_escapes(true), ignore_ops(true), numbervars(true), portray(true)],
     decimals(Opts, S0-D0-M0, S1-D1-M1),
     numbervars(S1-D1-M1, 0, _),
     write_term(sentences(S1), Opts), write('.'), nl,
     write_term(drs(D1), Opts), write('.'), nl,
     write_term(messages(M1), Opts), write('.'), nl,
     halt(0).
+
+% A zero code inside quotes = \u0000 in the canonical text (v1text), \0\ in SWI-Prolog's writer.
+:- multifile(user:portray/1).
+user:portray(A) :-
+    atom(A),
+    atomic_list_concat(Parts, '\u0000', A),
+    Parts = [_,_|_],
+    maplist(quoted_text, Parts, Texts),
+    atomic_list_concat(Texts, '\\u0000', Text),
+    format('''~w''', [Text]).
+
+% The space forces the quotes, which go again with it.
+quoted_text(Part, Text) :-
+    atom_concat(Part, ' ', Spaced),
+    with_output_to(atom(Quoted), write_term(Spaced, [quoted(true), character_escapes(true)])),
+    sub_atom(Quoted, 1, _, 2, Text).
 
 decimals(_, T, T) :- var(T), !.
 decimals(Opts, F, '$decimal'(A)) :- float(F), !, with_output_to(atom(A), write_term(F, Opts)).

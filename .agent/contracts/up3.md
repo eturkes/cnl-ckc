@@ -48,7 +48,7 @@ UP3a tools, crates, ESLint
 UP3b SWI-Prolog 11.0.4
 - P1 pins: `just swipl` = the 11.0.4 archive (sha256 = swi-prolog.org's published one), CI container = Docker Hub's 11.0.4 digest, identity guard = exactly 11.0.4, release record `meta swipl 11.0.4` in spec, kernel + manifest.
 - P2 every MODIFIED | COMPAT entry V10.0.2..V11.0.4 (core + the packages loaded here) ruled against the call sites.
-- P3 byte stability: compile + queries leave `guidelines/` unchanged; every expected byte of the suites unchanged except version pins, each exception ruled here.
+- P3 byte stability: compile + queries leave `guidelines/` unchanged; every expected byte of the suites unchanged except version pins, each exception ruled here: `consumer_recipe` `a_negation_waits_for_the_table_it_reads` + `wf_cli` `call_loop_once_and_serve` expect SWI-Prolog's error where they expected its wrong list (upstream ebcaef9c1, in 11.0.2: a cut over an incomplete table is an error; the published recipe + the producer never cut there). A zero code keeps its canonical spelling `\u0000` in every writer (compiler, DRS driver, producer), whatever SWI-Prolog's own writer prints.
 - P4 the image scan's ignore list = the new image's fixed HIGH + CRITICAL CVEs alone.
 - P5 the row "SWI-Prolog hang at halt" is ruled by its acceptance check (10,000 reader runs at this pin).
 - P6 text naming the runtime's version or behavior (README, REFERENCE, rules, spec) states 11.0.4's.

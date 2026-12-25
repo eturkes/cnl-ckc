@@ -266,11 +266,39 @@ fn atoms_past_ascii() {
     let both = format!("solutions([sol([b]),{rows}])");
     sequence(&s, &[ask(&["bob"], SEEN, WH, &both)]);
 }
+// The zero code is the one ASCII character whose spelling SWI-Prolog's writer changed (`\0\`).
+#[test]
+fn atoms_with_a_zero_code() {
+    let name = "'a\\u0000b'";
+    let rule = "guideline_property(actual,X,seen,pos) :- guideline_event(actual,X,see)";
+    let fact = format!("guideline_event(actual,{name},see)");
+    let list = format!(
+        "{VERSION}{fact}.\n{}{}guideline_property(actual,{name},seen,pos).\n",
+        record("k"),
+        record("w")
+    );
+    let rows = format!("solutions([sol([{name}])])");
+    let s = root(&[rule]);
+    s.put("w", doc("w", &[&fact]));
+    s.put("bob", doc("b", &["guideline_event(actual,b,see)"]));
+    let steps = [
+        Request {
+            patients: &["w"],
+            q: None,
+            want: Some(list.into_bytes()),
+        },
+        ask(&["bob"], SEEN, WH, "solutions([sol([b])])"),
+        ask(&["w"], SEEN, WH, &rows),
+    ];
+    sequence(&s, &steps);
+    let s = root(&[rule, &fact]);
+    sequence(&s, &[ask(&[], SEEN, WH, &rows)]);
+}
 // The command's verdict = the kernel's own spelling + order, over atoms of mixed characters.
 #[test]
 fn atoms_of_any_characters() {
     let pool =
-        "aZ_9 '\\,\u{7}\n\u{1b}\u{7f}\u{a0}\u{ad}éß\u{301}\u{200b}\u{2028}\u{feff}法📚\u{10ffff}";
+        "aZ_9 '\\,\0\u{7}\n\u{1b}\u{7f}\u{a0}\u{ad}éß\u{301}\u{200b}\u{2028}\u{feff}法📚\u{10ffff}";
     let pool: Vec<char> = pool.chars().collect();
     let atom = proptest::collection::vec(proptest::sample::select(pool), 0..6);
     let atoms = proptest::collection::vec(atom, 60..61);
@@ -280,7 +308,7 @@ fn atoms_of_any_characters() {
                 '\'' | '\\' => format!("\\{c}"),
                 '\u{7}' => "\\a".into(),
                 '\n' => "\\n".into(),
-                '\u{1b}' | '\u{7f}' => format!("\\u{:04X}", *c as u32),
+                '\0' | '\u{1b}' | '\u{7f}' => format!("\\u{:04X}", *c as u32),
                 c => c.to_string(),
             });
             let text: String = inside.collect();
@@ -409,11 +437,18 @@ fn call_loop_once_and_serve() {
     s.put("patient", doc("patient", &p));
     let docs = vec![doc("k", &k), doc("patient", &p)];
     assert_eq!(library(&docs, None, &expected, false), ok(&expected));
-    // Firing: the old recipe completes but wrongly adds e1 to this very question.
+    // Firing: SWI-Prolog refuses the documents' own \+ on this very question.
     let naive=Running::start(Command::new("swipl").args(["-q","-f","none","-F","none","-g",
         "table(guideline_event/3),table(guideline_property/4),table(guideline_exclusion/1),table(guideline_entity/4),consult([k,patient]),findall(X,guideline_property(actual,X,seen,pos),Xs),sort(Xs,S),write_term(S,[quoted(true),ignore_ops(true),nl(true)]),halt(0)","-t","halt(9)"])
         .env("LC_ALL","C.UTF-8").current_dir(&s.0).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())).finish(8);
-    assert_eq!(observed(naive), ok(format!("[b,{id}]\n")));
+    assert_eq!(
+        (naive.status.code(), &naive.stdout[..]),
+        (Some(2), &b""[..])
+    );
+    assert!(
+        String::from_utf8_lossy(&naive.stderr).contains("prunes a call to an incomplete table"),
+        "{naive:?}"
+    );
     sequence(
         &s,
         &[

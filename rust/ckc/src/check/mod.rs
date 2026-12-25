@@ -135,7 +135,7 @@ fn check(part: Part) -> Result {
     Ok(())
 }
 // The shell's one SWI-Prolog mechanism for callers outside `check` (certify): the
-// SWIPL | PATH program under the 10.0.2 guard, its runs through the front + the memo.
+// SWIPL | PATH program under the 11.0.4 guard, its runs through the front + the memo.
 pub(crate) fn swipl_program() -> std::result::Result<std::path::PathBuf, ExitCode> {
     process::swipl().map_err(|f| emit(Err(f)))
 }

@@ -70,7 +70,7 @@ fn meta(c: &Case) -> Vec<u8> {
     let mut out = b"meta\tschema\tv2\n".to_vec();
     row(&mut out, &[b"meta", b"compiler", &c.compiler]);
     row(&mut out, &[b"meta", b"base-lexicon", &c.lexicon]);
-    out.extend(b"meta\tswipl\t10.0.2\n\
+    out.extend(b"meta\tswipl\t11.0.4\n\
         meta\tverify\tsha256sum -c manifest-sha256.txt tagmanifest-sha256.txt\n\
         meta\treplay\tcompile: ckc compile <guideline-id>\n\
         meta\treplay\tcheck: ckc check\n\

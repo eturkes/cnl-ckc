@@ -15,7 +15,8 @@ verus! {
 // Escape spellings are live-probe pins from swipl 10.0.2 (every ASCII
 // byte inside a quoted atom): named \a..\r for 0x07-0x0D, \uXXXX
 // (4 uppercase hex) for other ASCII control bytes + 0x7F, backslash and
-// quote escaped, every other byte raw. UTF-8 validity of the whole file
+// quote escaped, every other byte raw. swipl 11.0.4 spells them the same
+// except 0x00 (`\0\`): model_producer.pl writes that one itself. UTF-8 validity of the whole file
 // is checked at the shell boundary, before the kernel sees bytes.
 // --- byte classes (ASCII-exact) ---
 pub open spec fn is_lower_b(b: u8) -> bool {

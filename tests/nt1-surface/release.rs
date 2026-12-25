@@ -99,7 +99,7 @@ fn check_results() -> &'static BTreeMap<&'static str, Run> {
     R.get_or_init(||{
         let scratch=Scratch::new("schema-check");
         let (tree,head)=crate::head::clone_head(&root(),&program(),&scratch.0,"tree");
-        let swipl=scratch.0.join("stop-before-ape");write(&swipl,"#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 10.0.2 for x86_64-linux'; exit 0; }\necho 'nt1 fixture: reached APE stage' >&2\nexit 39\n");
+        let swipl=scratch.0.join("stop-before-ape");write(&swipl,"#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'nt1 fixture: reached APE stage' >&2\nexit 39\n");
         fs::set_permissions(&swipl,fs::Permissions::from_mode(0o755)).unwrap();
         let mut results=BTreeMap::new();
         for mutation in ["regular","absent","stale","symlink","directory","extra"] {
@@ -292,7 +292,7 @@ fn p7_archive_literal_load_line_answers_numeric_query() {
     assert!(schema_at < document_at);
     let version = command(Path::new("swipl"), &bag, &["--version"], "");
     version.require_ok("SWI release smoke pin");
-    assert!(version.stdout.contains("version 10.0.2 "));
+    assert!(version.stdout.contains("version 11.0.4 "));
     // Keep the published line literal; isolate startup files in the shell function.
     let script = format!("swipl() {{ command swipl -f none -F none \"$@\"; }}; {load}");
     let query = "(guideline_property(actual,p,eligible,pos), guideline_satisfies(exactly,18,month,geq,1,year), \\+ guideline_satisfies(exactly,45,day,geq,1,month) -> writeln(nt1_numeric_load_ok), halt(0) ; halt(7)).\n";

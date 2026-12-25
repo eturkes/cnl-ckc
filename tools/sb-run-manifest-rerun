@@ -46,7 +46,7 @@ export CKC_TOOLCHAIN=${CKC_TOOLCHAIN:-$root/.toolchain}
 export RUSTUP_HOME="$CKC_TOOLCHAIN/rustup" CARGO_HOME="$CKC_TOOLCHAIN/cargo"
 export PATH="$CKC_TOOLCHAIN/verus-x86-linux:$CKC_TOOLCHAIN/cargo/bin:$CKC_TOOLCHAIN/bin:$PATH"
 (cd "$root" && just tools)
-if version=$(swipl --version 2>/dev/null) && [[ "$version" == "SWI-Prolog version 10.0.2 "* ]]; then
+if version=$(swipl --version 2>/dev/null) && [[ "$version" == "SWI-Prolog version 11.0.4 "* ]]; then
   printf 'swipl: using %s\n' "$version"
 else
   (cd "$root" && just swipl)

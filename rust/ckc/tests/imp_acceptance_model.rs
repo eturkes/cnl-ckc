@@ -149,7 +149,7 @@ fn swi(s: &Scratch, files: &[PathBuf], goal: &str) -> Output {
             &[],
         );
         let bytes = quiet("SWI pin", out);
-        assert!(String::from_utf8_lossy(&bytes).starts_with("swi(10,0,2,"));
+        assert!(String::from_utf8_lossy(&bytes).starts_with("swi(11,0,4,"));
     });
     let files = files.iter().map(|p| quote(p)).collect::<Vec<_>>().join(",");
     let mut args = ["-q", "-f", "none", "-F", "none", "-g"]
@@ -645,7 +645,7 @@ fn producer_failure(failing: bool) {
             format!(
                 "#!/bin/sh\n\
                  if [ \"${{1-}}\" = --version ]; then\n\
-                   printf 'SWI-Prolog version 10.0.2 for x86_64-linux\\n'\n\
+                   printf 'SWI-Prolog version 11.0.4 for x86_64-linux\\n'\n\
                    exit 0\n\
                  fi\n\
                  : > '{}'\n\

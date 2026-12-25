@@ -155,7 +155,7 @@ base:
      review-manifest freshness against a full re-derivation, then
      adjudication-ledger validation with its verdict meter; lexicon
      liveness and minimality; the schema's product vocabulary;
-  4. verifies that the resolved SWI-Prolog is exactly 10.0.2;
+  4. verifies that the resolved SWI-Prolog is exactly 11.0.4;
   5. recompiles every guideline twice (byte-determinism);
   6. compares the recompile against the committed Prolog (freshness);
   7. load-checks every compiled document;
@@ -181,11 +181,11 @@ base:
 
 ## Running
 
-The pipeline requires SWI-Prolog 10.0.2 and the pinned Rust toolchain
+The pipeline requires SWI-Prolog 11.0.4 and the pinned Rust toolchain
 that `just tools` installs; `just build` writes the `ckc` program to
 `rust/target/release/ckc`. `SWIPL` names the SWI-Prolog program (default:
-`swipl` on `PATH`). CI pins the SWI 10.0.2 container and runs a
-statically linked `ckc` inside it. `just swipl` builds SWI-Prolog 10.0.2
+`swipl` on `PATH`). CI pins the SWI 11.0.4 container and runs a
+statically linked `ckc` inside it. `just swipl` builds SWI-Prolog 11.0.4
 from source into the toolchain directory. The recipe verifies the source
 archive against its pinned SHA-256 digest. It skips the build when the
 installed copy came from that archive.
@@ -739,11 +739,12 @@ guideline_goal(G) :- callable(G), functor(G, F, _), sub_atom(F, 0, _, _, guideli
 
 The documents use `\+` for negation as failure. Under tabling, `\+`
 itself is not safe. When the evaluation of a goal reaches the same goal
-again inside a negation, `\+` reads the unfinished table of that goal as
-empty. SWI-Prolog then lists a wrong statement and gives no warning. This
-also occurs when no statement depends on its own negation, because one
-goal can stand for many statements. `not_exists/1` waits for the finished
-table.
+again inside a negation, `\+` reads the unfinished table of that goal.
+SWI-Prolog 11.0.4 then stops with the error `permission_error(cut,
+incomplete_table, …)`. A release before 11.0.2 instead lists a wrong
+statement and gives no warning. This also occurs when no statement
+depends on its own negation, because one goal can stand for many
+statements. `not_exists/1` waits for the finished table.
 
 The fourth block gives the two largest relations a search key:
 
@@ -797,7 +798,7 @@ when the facts of a patient make the rules apply. For example, plain
 left-to-right search over the CDC documents and a patient of three
 sentences does not finish the list of every "should" statement. It does
 answer the two dose questions of the gate, whether an opioid dosage
-includes at least 50 or exactly 60 MME per day. With the four blocks, SWI-Prolog 10.0.2 lists
+includes at least 50 or exactly 60 MME per day. With the four blocks, SWI-Prolog 11.0.4 lists
 every "should" statement that the composition derives in seconds, and
 gives each committed question its committed answer. Some rules derive an
 entity of their own, such as a patient in their conclusion, so a
@@ -819,7 +820,7 @@ composition again with `tnot/1` over one predicate for each negation,
 under the well-founded semantics, and requires the same answers and no
 undefined answer. `ckc v1 model` makes this check for any composition,
 with a verified kernel (section "Verified statements"). The gate runs this
-recipe in SWI-Prolog 10.0.2. Other engines are not tested.
+recipe in SWI-Prolog 11.0.4. Other engines are not tested.
 
 The engine of this repository searches without tabling. It answers the
 committed questions and the two dose questions of the gate. A
@@ -1193,7 +1194,7 @@ declaration names them. The verified engine evaluates them, and
 engine gives exact results when its integers can hold the absolute value
 of each numerator and each numerator multiplied by the other count's
 denominator and by 604800, the number of seconds in one week. SWI-Prolog
-10.0.2 has unbounded integers. A consumer loads that file with the
+11.0.4 has unbounded integers. A consumer loads that file with the
 documents. `ckc compile` writes the
 file, `ckc check` rejects a missing or stale copy, and the release
 archive ships it. A built-in call with an argument of another shape
@@ -1244,7 +1245,7 @@ The verified kernel proves that a derived result never excludes a true
 product or quotient of input values (the theorem `arith_result_sound`). `guidelines/schema.pl` states the same
 built-ins in ISO Prolog; a consumer loads it with the documents. The
 results are exact when the integers of the engine can hold every
-intermediate integer, absolute values and products included. SWI-Prolog 10.0.2 has unbounded integers.
+intermediate integer, absolute values and products included. SWI-Prolog 11.0.4 has unbounded integers.
 
 An emitted rule can feed its own condition. Plain left-to-right Prolog
 then searches without end, and the engine of this repository stops at its
@@ -1813,7 +1814,7 @@ document, for example the `world.pl` under
 `tests/queries/green/dose-arithmetic/`. The payload column must name
 readable files, and the command never parses payload terms. A 0-byte manifest is the empty composition.
 
-SWI-Prolog 10.0.2 computes the list, and the verified kernel of `ckc`
+SWI-Prolog 11.0.4 computes the list, and the verified kernel of `ckc`
 checks it. The kernel derives the statements of the composition itself and
 compares its own bytes with the list of SWI-Prolog. `ckc` prints the list
 only when the two are equal. Exit code 0 then states a machine-checked
@@ -1871,10 +1872,10 @@ file.
 The time and the memory of a call depend on the documents and on the
 patient. One acceptance test ran the library path of these commands over
 synthetic knowledge bases of the size of 100 guidelines, built from an
-earlier version of the compiled CDC guideline. The documents stayed
-loaded, and the facts of one patient followed the facts of another. The
-test had two cores of a shared laptop computer (Intel Core i7-6820HQ)
-and at most 32 GiB of memory. The longest of 584 calls took 31 seconds.
+earlier version of the compiled CDC guideline. It used an earlier version
+of `ckc` and SWI-Prolog 10.0.2. The documents stayed loaded, and the facts
+of one patient followed the facts of another. The test had two cores of a
+shared laptop computer (Intel Core i7-6820HQ) and at most 32 GiB of memory. The longest of 584 calls took 31 seconds.
 The largest memory readings of the two processes, added together, were
 10.5 GB. The load before the first call took between 4.4 and 4.9
 minutes.

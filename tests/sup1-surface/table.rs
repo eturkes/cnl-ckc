@@ -614,7 +614,7 @@ fn p1_check_corpus_cross_ledger_and_meter() {
     let stop = scratch.0.join("swipl-stop");
     write(
         &stop,
-        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 10.0.2 for x86_64-linux'; exit 0; }\necho 'sup1-surface: reached SWI stage' >&2\nexit 3\n",
+        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'sup1-surface: reached SWI stage' >&2\nexit 3\n",
     );
     fs::set_permissions(&stop, fs::Permissions::from_mode(0o755)).unwrap();
     let path = "guidelines/cdc-2022-opioid/vocabulary.tsv";
