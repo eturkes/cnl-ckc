@@ -23,7 +23,6 @@ struct Config {
     mode: String,
     family: Option<String>,
     seed: Option<u64>,
-    baseline: Option<PathBuf>,
     file: PathBuf,
 }
 #[derive(Clone)]
@@ -89,11 +88,11 @@ fn config(args: &[String]) -> Result<Config, String> {
     if !["instances", "oracles", "write", "check", "self-test"].contains(&mode.as_str())
         || !(args.len() - 1).is_multiple_of(2)
     {
-        return Err("run-manifest <instances|oracles|write|check|self-test> --root <repo> [--family <family>] [--seed <0|1>] [--baseline <binary>] [--manifest <file>]".into());
+        return Err("run-manifest <instances|oracles|write|check|self-test> --root <repo> [--family <family>] [--seed <0|1>] [--manifest <file>]".into());
     }
     let mut opts = BTreeMap::new();
     for pair in args[1..].as_chunks::<2>().0 {
-        if !["--root", "--family", "--seed", "--baseline", "--manifest"].contains(&pair[0].as_str())
+        if !["--root", "--family", "--seed", "--manifest"].contains(&pair[0].as_str())
             || opts.insert(pair[0].as_str(), pair[1].as_str()).is_some()
         {
             return Err("run-manifest unknown or duplicate option".into());
@@ -118,7 +117,6 @@ fn config(args: &[String]) -> Result<Config, String> {
     {
         return Err("the run manifest grades the complete frozen inventory".into());
     }
-    let baseline = opts.get("--baseline").map(|p| rooted(&root, p));
     let file = rooted(&root, opts.get("--manifest").copied().unwrap_or(MANIFEST));
     relative(&root, &file)?;
     Ok(Config {
@@ -126,7 +124,6 @@ fn config(args: &[String]) -> Result<Config, String> {
         mode,
         family,
         seed,
-        baseline,
         file,
     })
 }

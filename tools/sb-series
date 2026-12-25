@@ -99,14 +99,23 @@ back() {
   restore "$runs" || true
   [[ ${#paused[@]} == 0 ]] || systemctl --user start "${paused[@]}"
 }
+# Row $1 of the plan is asked for: each one, or one that the ids after it name.
+asked() { [[ $1 != \#* && ($# == 1 || " ${*:2} " == *" $1 "*) ]]; }
 series() {
-  local id role instance calls a v u commit dirty programs now
+  local id role instance calls a v u commit dirty programs now rows=0
   cd "$repo"
   [[ -x $ckc ]] || die "no release build"
   dirty=$(git status --porcelain) || die "git status failed"
   [[ -z $dirty ]] || die "the tree is not clean"
   commit=$(git rev-parse HEAD) || die "git rev-parse failed"
   programs=$(digests) || die "no digest of ckc + swipl"
+  while IFS=$'\t' read -r id role instance calls; do
+    asked "$id" "$@" || continue
+    [[ -f $root/rust/target/bench/sb1-frozen/$instance/composition.tsv ]] \
+      || die "no frozen instance $instance"
+    rows=$((rows + 1))
+  done <bench/sb/acceptance/series.tsv
+  [[ $# == 0 || $rows == "$#" ]] || die "the plan does not hold each of: $*"
   # systemd reads a unit that does not exist as inactive.
   for u in ${SB_PAUSE:-}; do
     [[ $(systemctl --user show -p LoadState --value "$u") == loaded ]] || die "SB_PAUSE: no such unit"
@@ -126,7 +135,7 @@ series() {
   [[ ${#paused[@]} == 0 ]] || systemctl --user stop "${paused[@]}"
   say paused "$(state)"
   while IFS=$'\t' read -r id role instance calls <&3; do
-    [[ $id != \#* && ( $# == 0 || " $* " == *" $id "* ) ]] || continue
+    asked "$id" "$@" || continue
     for a in "$id" "${id}r"; do
       printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$a" "$instance"
       unit "$a" "$role" "$instance" "$calls"

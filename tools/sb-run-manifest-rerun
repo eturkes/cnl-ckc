@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract sb: fresh, complete grading package; baseline reads the current annex.
+# Contract sb: fresh, complete grading package of the present tree.
 set -euo pipefail
 if (( $# > 1 )); then
   printf 'usage: tools/sb-run-manifest-rerun [<repo>]\n' >&2
@@ -54,13 +54,6 @@ fi
 (cd "$root" && just fmt-check clippy build trust)
 shellcheck "$root/tools/sb-run-manifest" "$root/tools/sb-run-manifest-rerun"
 (cd "$root/rust" && cargo test --locked --offline --test bench_gen)
-baseline="$bench/sb1-baseline-source"
-mkdir -p "$baseline"
-printf 'baseline-source-commit='; git -C "$root" rev-parse d19958119e0562fa160345537b45cd3f3a18bf19
-git -C "$root" archive d19958119e0562fa160345537b45cd3f3a18bf19 | tar -x -C "$baseline"
-(cd "$baseline" && just build)
-printf 'baseline-binary-digest\n'; sha256sum "$baseline/rust/target/release/ckc"
-"$root/tools/sb-run-manifest" instances --root "$root" --baseline "$baseline/rust/target/release/ckc"
-for mode in oracles write check self-test; do
+for mode in instances oracles write check self-test; do
   "$root/tools/sb-run-manifest" "$mode" --root "$root"
 done

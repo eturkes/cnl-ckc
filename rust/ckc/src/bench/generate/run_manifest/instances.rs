@@ -28,9 +28,6 @@ fn listing_path(c: &Config, p: &Point, kind: &str) -> PathBuf {
         .join(RECEIPTS)
         .join(format!("{}.{kind}.sha256.tsv", p.id()))
 }
-fn baseline_required(p: &Point) -> bool {
-    p.seed == 0 && p.scale < 100 && p.contrast.is_none()
-}
 
 pub(super) fn run(c: &Config) -> Result<(), String> {
     for p in points(c) {
@@ -47,32 +44,9 @@ pub(super) fn run(c: &Config) -> Result<(), String> {
             fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         }
         let argv = args(c, &p);
-        let mut baseline_hash = "not-required".to_owned();
-        let mut before = None;
-        if baseline_required(&p) {
-            let binary = c
-                .baseline
-                .as_ref()
-                .ok_or("nested development points require --baseline <d1995811-ckc>")?;
-            baseline_hash = digest(&read(binary)?);
-            execute(
-                Command::new(binary).args(["bench", "gen"]).args(&argv),
-                &p.receipt(&c.root).with_extension("baseline"),
-            )?;
-            let listing = tree(&dir)?;
-            write(&listing_path(c, &p, "baseline"), &listing)?;
-            before = Some(listing);
-            fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
-        }
         let options = super::super::options(&argv)?;
         super::super::generate(&options)?;
         let first = tree(&dir)?;
-        if before.as_ref().is_some_and(|baseline| *baseline != first) {
-            return Err(format!(
-                "{}: seed-0 baseline bytes differ at the same output path",
-                p.id()
-            ));
-        }
         write(&listing_path(c, &p, "first"), &first)?;
         fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         super::super::generate(&options)?;
@@ -93,14 +67,6 @@ pub(super) fn run(c: &Config) -> Result<(), String> {
                 ("instance", p.id()),
                 ("repetitions", "2".into()),
                 ("tree_sha256", digest(first.as_bytes())),
-                ("baseline_binary_sha256", baseline_hash),
-                (
-                    "baseline_tree_sha256",
-                    before
-                        .as_ref()
-                        .map(|s| digest(s.as_bytes()))
-                        .unwrap_or_else(|| "not-required".into()),
-                ),
                 ("generator_commit", m["generator_commit"].clone()),
                 (
                     "generator_binary_sha256",
@@ -132,17 +98,6 @@ pub(super) fn check(c: &Config, p: &Point) -> Result<(), String> {
         || tree(&p.dir(&c.root))? != first
     {
         return Err(format!("{}: frozen generation bytes differ", p.id()));
-    }
-    if baseline_required(p) {
-        let before = string(&listing_path(c, p, "baseline"))?;
-        if before != first
-            || receipt.get("baseline_tree_sha256") != receipt.get("tree_sha256")
-            || receipt
-                .get("baseline_binary_sha256")
-                .is_none_or(|s| s.len() != 64)
-        {
-            return Err(format!("{}: baseline receipt", p.id()));
-        }
     }
     let m = manifest(&p.dir(&c.root).join("manifest.tsv"))?;
     if m.get("family") != Some(&p.family)

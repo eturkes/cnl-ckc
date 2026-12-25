@@ -72,11 +72,13 @@ struct Log {
     harness: String,
     composition: String,
     capsule: String,
-    // Seconds + the load's largest live sum.
-    ready: Option<(f64, u64)>,
+    // The load's seconds + its largest live sum, each read alone: a field that is no number hides no
+    // reading beside it.
+    ready: Option<f64>,
+    load: Option<u64>,
     calls: Vec<Timed>,
     digests: Vec<(usize, String)>,
-    own: Option<(u64, u64)>,
+    own: [Option<u64>; 2],
     end: String,
     // The names of the records a run writes once, as often as they stand here.
     once: Vec<String>,
@@ -84,10 +86,6 @@ struct Log {
 impl Log {
     fn parse(text: &str) -> Self {
         let mut log = Self::default();
-        let most = |a: Option<(u64, u64)>, b: Option<(u64, u64)>| match (a, b) {
-            (Some(a), Some(b)) => Some((a.0.max(b.0), a.1.max(b.1))),
-            _ => a.or(b),
-        };
         for line in text.lines() {
             let (name, rest) = line.split_once('\t').unwrap_or((line, ""));
             let cells = rest.split('\t').collect::<Vec<_>>();
@@ -100,17 +98,18 @@ impl Log {
                 ("instance", [name, sha, _]) => log.composition = format!("{name} {sha}"),
                 ("capsule", _) => log.capsule = rest.into(),
                 ("ready", [s, _, peak]) => {
-                    let (s, peak) = (s.parse().ok(), peak.parse::<u64>().ok());
-                    let largest = peak.max(log.ready.map(|r| r.1));
-                    log.ready = s.zip(largest);
+                    log.ready = seconds(s);
+                    log.load = log.load.max(peak.parse().ok());
                 }
                 ("call", c) => log.calls.extend(timed(c)),
                 ("digest", [i, sha]) => {
                     log.digests
                         .extend(i.parse().ok().map(|i| (i, sha.to_string())));
                 }
-                ("memory", [k, p]) => {
-                    log.own = most(log.own, k.parse().ok().zip(p.parse().ok()));
+                ("memory", own) => {
+                    for (most, own) in log.own.iter_mut().zip(own) {
+                        *most = (*most).max(own.parse().ok());
+                    }
                 }
                 ("end", _) if !failed(&log.end) => log.end = rest.into(),
                 _ => {}
@@ -120,8 +119,12 @@ impl Log {
     }
     // The largest reading: every sampled sum, each process's own maximum summed.
     fn peak(&self) -> u64 {
-        let own = self.own.map_or(0, |(k, p)| k.saturating_add(p));
-        let load = self.ready.map_or(0, |r| r.1);
+        let own = self
+            .own
+            .iter()
+            .flatten()
+            .fold(0, |a: u64, b| a.saturating_add(*b));
+        let load = self.load.unwrap_or(0);
         self.calls
             .iter()
             .filter_map(|c| c.peak)
@@ -133,6 +136,9 @@ impl Log {
         let those = those.filter(|c| (&*c.kind, &*c.patient, &*c.part) == (kind, patient, part));
         those.filter_map(|c| c.call_s).collect()
     }
+    fn has(&self, name: &str) -> bool {
+        self.once.iter().any(|n| n == name)
+    }
     // A record that stands twice, or a call whose numbers cannot be read: the log is no run's.
     fn odd(&self) -> bool {
         let twice = |i: usize| self.once[..i].contains(&self.once[i]);
@@ -142,12 +148,14 @@ impl Log {
 fn failed(end: &str) -> bool {
     end.starts_with("load ") || end.starts_with("producer ")
 }
+fn seconds(x: &str) -> Option<f64> {
+    x.parse().ok().filter(|s: &f64| s.is_finite() && *s >= 0.0)
+}
 // `<number> <kind> <patient> <part> <prolog s> <check s> <call s> <wait s> <peak bytes> <outcome>`
 fn timed(c: &[&str]) -> Option<Timed> {
     let [i, kind, patient, part, _, _, call, wait, peak, said] = c else {
         return None;
     };
-    let seconds = |x: &str| x.parse().ok().filter(|s: &f64| s.is_finite() && *s >= 0.0);
     Some(Timed {
         i: i.parse().ok(),
         kind: kind.to_string(),
@@ -222,7 +230,7 @@ fn verdict(
     if log.started && unit.contains("result: oom-kill") {
         return (Miss, "the unit ended by its memory cap".into());
     }
-    if timeout && log.ready.is_some() {
+    if timeout && log.has("ready") {
         return (Miss, "the unit ended by its time limit".into());
     }
     if log.started && !timeout && !matches!(rc, None | Some("0" | "2")) {
@@ -254,8 +262,9 @@ fn verdict(
     if odd {
         return void("other calls than the plan's");
     }
-    let measured = log.own.is_some_and(|(k, p)| k > 0 && p > 0);
-    if !measured || log.ready.is_none() != cold {
+    let measured = log.own.iter().all(|m| m.is_some_and(|m| m > 0));
+    let load = [log.has("ready"), log.ready.is_some(), log.load.is_some()];
+    if !measured || load != [!cold; 3] {
         return void("no load or memory record");
     }
     if Some(&*log.composition)
@@ -278,11 +287,13 @@ fn verdict(
     }
     (Pass, format!("{} calls", want.len()))
 }
-// The exit status: the series tool's own line, else (its caller died) systemd's word on the process.
-pub(super) fn read(text: &str) -> bool {
-    let _ = Log::parse(text).peak();
-    ended(text).is_some()
+// Whether the log's last record + the unit's exit status read.
+pub(super) fn ends(text: &str) -> [bool; 2] {
+    let log = Log::parse(text);
+    let _ = log.peak();
+    [!log.end.is_empty(), ended(text).is_some()]
 }
+// The exit status: the series tool's own line, else (its caller died) systemd's word on the process.
 fn ended(unit: &str) -> Option<String> {
     let own = unit.lines().rev().find_map(|l| l.strip_prefix("rc="));
     own.map(String::from).or_else(|| {
@@ -386,7 +397,7 @@ fn report(plan: &Plan, runs: &Path) -> Res<(Verdict, String)> {
             if row.role == "cold" {
                 cells.extend(log.calls.first().map(|c| c.kind.clone()));
             }
-            let ready = log.ready.map_or("-".into(), |r| format!("{:.1}", r.0));
+            let ready = log.ready.map_or("-".into(), |s| format!("{s:.1}"));
             let first = log.calls.first().and_then(|c| c.call_s);
             let first = first.map_or("-".into(), |s| format!("{s:.3}"));
             let waits = log.calls.iter().filter(|c| c.part == "graded");

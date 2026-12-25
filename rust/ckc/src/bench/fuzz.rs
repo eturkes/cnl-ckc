@@ -2,7 +2,7 @@
 use super::{generate, grade, plan};
 
 pub(crate) fn log(b: &[u8]) -> bool {
-    grade::read(&String::from_utf8_lossy(b))
+    grade::ends(&String::from_utf8_lossy(b)).contains(&true)
 }
 // The tables of `bench/sb`, each a format of its own: an input is one of them.
 pub(crate) fn tables(b: &[u8]) -> bool {
@@ -25,15 +25,21 @@ fn formats(b: &[u8]) -> [bool; 5] {
 
 #[cfg(test)]
 mod tests {
+    // What some committed input of the entry reads as.
+    fn any<const N: usize>(entry: &str, read: impl Fn(&[u8]) -> [bool; N]) -> [bool; N] {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../ckc-fuzz/corpus");
+        let files = std::fs::read_dir(std::path::Path::new(dir).join(entry)).unwrap();
+        files
+            .map(|f| read(&std::fs::read(f.unwrap().path()).unwrap()))
+            .fold([false; N], |a, b| std::array::from_fn(|i| a[i] | b[i]))
+    }
     #[test]
     fn a_committed_input_reads_as_each_table() {
-        let dir = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../ckc-fuzz/corpus/bench_tables"
-        );
-        let files = std::fs::read_dir(dir).unwrap();
-        let read = files.map(|f| super::formats(&std::fs::read(f.unwrap().path()).unwrap()));
-        let any = read.fold([false; 5], |a, b| std::array::from_fn(|i| a[i] | b[i]));
-        assert_eq!(any, [true; 5]);
+        assert_eq!(any("bench_tables", super::formats), [true; 5]);
+    }
+    #[test]
+    fn a_committed_input_holds_each_end_of_a_run() {
+        let ends = |b: &[u8]| super::grade::ends(&String::from_utf8_lossy(b));
+        assert_eq!(any("bench_log", ends), [true; 2]);
     }
 }

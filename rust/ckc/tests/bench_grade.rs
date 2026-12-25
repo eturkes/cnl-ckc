@@ -373,6 +373,9 @@ const FAULTS: &[(&str, &str, Edit, i32, i32)] = &[
     // A record that stands twice hides nothing.
     ("two maxima past 32 GB, then others", "f2", |r| r.before("memory", "memory\t32000000001\t2"), MISS, MISS),
     ("a load past 32 GB, then another", "f2", |r| r.before("ready", "ready\t120\t100\t32000000001"), MISS, MISS),
+    // Nor does a field that is no number hide the one beside it.
+    ("a maximum past 32 GB beside none", "f2", |r| r.set("memory", "32000000001\tx"), MISS, MISS),
+    ("a load past 32 GB of no known length", "f2", |r| r.set("ready", "x\t100\t32000000001"), MISS, MISS),
     ("a failed producer, then a whole end", "f2", |r| r.before("end", "end\tproducer x"), MISS, MISS),
     ("another list, then the oracle's", "c3", |r| r.before("digest\t0", &format!("digest\t0\t{OTHER}")), MISS, MISS),
     // The evidence's defects.
@@ -401,6 +404,10 @@ const FAULTS: &[(&str, &str, Edit, i32, i32)] = &[
     ("a kernel without memory", "f2", |r| r.set("memory", "0\t3000000000"), VOID, VOID),
     ("a producer without memory", "f2", |r| r.set("memory", "4000000000\t0"), VOID, VOID),
     ("a load record in a cold run", "c1", |r| r.log.push("ready\t1\t1\t1".into()), VOID, VOID),
+    ("an unread load record in a cold run", "c1", |r| r.log.push("ready\tx\tx\tx".into()), VOID, VOID),
+    ("a load of no known length", "f2", |r| r.set("ready", "NaN\t100.000\t5000000000"), VOID, VOID),
+    ("a load without its memory", "f2", |r| r.set("ready", "120.000\t100.000\tx"), VOID, VOID),
+    ("a producer's memory unread", "f2", |r| r.set("memory", "4000000000\tx"), VOID, VOID),
     ("another build", "f2", |r| r.set("harness", "ckc 33cc\tswipl 22bb"), VOID, VOID),
     ("another SWI-Prolog", "f2", |r| r.set("harness", "ckc 11aa\tswipl 33cc"), VOID, VOID),
     ("another memory cap", "f2", |r| r.set("capsule", "memory 17179869184 swap 0 cpus 2-3,6-7 prolog 2-3,6-7"), VOID, VOID),

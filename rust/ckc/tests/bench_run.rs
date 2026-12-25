@@ -467,16 +467,17 @@ fn a_run_records_its_conditions() {
     let spin = ["-c", cpu, "bash", "-c", "while :; do :; done"];
     let busy = Busy(Command::new("taskset").args(spin).spawn().unwrap());
     let mut pinned = Command::new("taskset");
-    pinned.args(["-c", cpu]).arg(program());
+    pinned.args(["-c", cpu, "nice", "-n", "10"]).arg(program());
     let (rc, log) = kb.bench_on(pinned, "run", "model:own:2", None);
     drop(busy);
     assert_eq!((rc, end(&log).as_str()), (0, "complete 4"));
     let want = format!("{caps} cpus {cpu} prolog {cpu}");
     assert_eq!(rows(&log, "capsule"), [[want]]);
     // No share of its call bounds a wait from below: a call also holds time in which its processes are
-    // blocked or the host runs another machine; but each wakes on a busy CPU. From above: both can wait
-    // at once, + a wait counts once its process gets the CPU, the producer's after its last answer
-    // included: near twice the call on a loaded host.
+    // blocked or the host runs another machine; but each wakes on a CPU whose busy process outranks it
+    // (an equal one can yield at once). From above: both can wait at once, + a wait counts once its
+    // process gets the CPU, the producer's after its last answer included: near twice the call on a
+    // loaded host.
     for c in rows(&log, "call") {
         let (call, wait) = (number(&c[6]), number(&c[7]));
         assert!(1e-4 < wait && wait < 3.0 * call, "{c:?}");
@@ -556,12 +557,13 @@ fn a_series_whose_probe_fails_never_starts() {
     mock("systemctl", "exit 0");
     mock("sudo", "exit 2");
     let runs = kb.0.join("runs");
-    let series = || {
+    let rows = |ids: &[&str]| {
         let path = std::env::var("PATH").unwrap();
         let out = Command::new("bash")
             .arg(tools.join("sb-series"))
             .arg("run")
             .args([&kb.0, &runs])
+            .args(ids)
             .env("PATH", format!("{}:{path}", bin.display()))
             .env_remove("SB_PAUSE")
             .output()
@@ -571,6 +573,7 @@ fn a_series_whose_probe_fails_never_starts() {
         let _ = fs::remove_dir_all(&runs);
         (out.status.code(), err, said)
     };
+    let series = || rows(&[]);
     let failing = |command: &str| format!("[ \"$1\" != {command} ] || exit 128; echo x");
     for (name, body, why) in [
         ("git", failing("status"), "sb-series: git status failed\n"),
@@ -588,12 +591,30 @@ fn a_series_whose_probe_fails_never_starts() {
     mock("sha256sum", "exit 1");
     let why = "sb-series: no digest of ckc + swipl\n";
     assert_eq!(series(), (Some(2), why.into(), String::new()));
-    // The control: every probe answers, so the series starts + meets the mocked sudo.
     fs::remove_file(bin.join("sha256sum")).unwrap();
-    let (_, _, said) = series();
+    // An instance of the plan that is absent ends the series before its first shield.
+    let plan = kb.0.join("bench/sb/acceptance");
+    fs::create_dir_all(&plan).unwrap();
+    fs::write(
+        plan.join("series.tsv"),
+        "# id\nr1\twarm\tmini\tmodel:own:1\nr2\twarm\tother\tmodel:own:1\n",
+    )
+    .unwrap();
+    let why = "sb-series: no frozen instance mini\n";
+    assert_eq!(series(), (Some(2), why.into(), String::new()));
+    let frozen = kb.0.join("rust/target/bench/sb1-frozen/mini");
+    fs::create_dir_all(&frozen).unwrap();
+    fs::write(frozen.join("composition.tsv"), "").unwrap();
+    // A named row asks for its own instance alone; a name that no row has ends the series.
+    let why = "sb-series: no frozen instance other\n";
+    assert_eq!(series(), (Some(2), why.into(), String::new()));
+    let why = "sb-series: the plan does not hold each of: r1 r3\n";
+    assert_eq!(rows(&["r1", "r3"]), (Some(2), why.into(), String::new()));
+    // The control: every probe answers, so the series starts + meets the mocked sudo.
+    let (rc, err, said) = rows(&["r1"]);
     assert!(
         said.starts_with("commit\tc0\nclean\tok\nharness\tckc "),
-        "{said}"
+        "{rc:?} {err} {said}"
     );
 }
 
