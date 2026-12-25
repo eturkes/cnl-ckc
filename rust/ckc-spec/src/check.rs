@@ -9,7 +9,7 @@ verus! {
 // meter and violation detail byte-exact, R44). Kernel tier = what a clinician's
 // recorded verdict binds to: the coverage ledger's closure over the
 // evidence files, the per-document review bundle (ACE bytes, coverage row,
-// selected source payload, retained clause lines) and its digest, the
+// selected source payload, the table rows of its words) and its digest, the
 // review manifest's self-consistency, the adjudication ledger's grammar +
 // verdict classification, and the lexicon liveness/minimality gates.
 // Everything else in `check` (inventories, fork notices, compendium,
@@ -19,10 +19,7 @@ verus! {
 // --- outcome: the first violation wins, else a meter ---
 pub ghost enum Verdict {
     Ok(Seq<u8>),  // meter line(s), each LF-terminated
-    Fail(
-        Seq<u8>,
-        Seq<u8>,
-    ),  // category, detail  → `goal: <category>: <detail>\n` rc1
+    Fail(Seq<u8>, Seq<u8>),  // category, detail  → `ckc: <category>: <detail>\n` rc1
 }
 
 pub open spec fn fail(cat: Seq<char>, detail: Seq<u8>) -> Verdict {
@@ -1107,10 +1104,6 @@ pub open spec fn ledger_header() -> Seq<u8> {
     )
 }
 
-pub open spec fn hex40(h: Seq<u8>) -> bool {
-    h.len() == 40 && all_in(h, |b: u8| is_hex_lower_b(b))
-}
-
 // A C1 control (U+0080-U+009F) or a bidirectional control (U+202A-U+202E,
 // U+2066-U+2069) starts at byte i of a UTF-8 text, where C2 + E2 are lead bytes alone.
 pub open spec fn hidden_at(s: Seq<u8>, i: int) -> bool {
@@ -1365,8 +1358,17 @@ pub open spec fn adjudication_meter(gid: Seq<u8>, ds: Seq<Decision>, bs: Seq<Bun
 }
 
 // --- lexicon gates ---
+// The blanks that a lexicon line may hold around its parts. Another layout byte or a look-alike (a
+// no-break space, a lone carriage return) stays in its part, which then names no atom.
+pub open spec fn strip_blank(t: Seq<u8>) -> Seq<u8> {
+    let blank = |b: u8| b == 0x20 || b == 0x09;
+    let l = lead_while(t, 0, blank);
+    let u = t.skip(l as int);
+    u.take(u.len() - trail_while(u, u.len(), blank) as int)
+}
+
 pub open spec fn normalized(line: Seq<u8>) -> Seq<u8> {
-    let t = strip_ws(line);
+    let t = strip_blank(line);
     let u = if t.len() > 0 && t.last() == 0x2E {
         t.drop_last()
     } else {
@@ -1375,24 +1377,60 @@ pub open spec fn normalized(line: Seq<u8>) -> Seq<u8> {
     u.filter(|b: u8| b != 0x27 && b != 0x20 && b != 0x09)
 }
 
-// `kind(surface, lemma, ...)`: quoted surface/lemma or bare comma fields.
+// A byte that a quoted lexicon atom may hold: no blank or control byte, no quote,
+// parenthesis, comma or backslash, and none that opens U+0080..U+00BF: of those
+// characters APE's words know the degree sign alone, which Clex writes as an escape.
+pub open spec fn atom_byte(b: u8) -> bool {
+    b > 0x20 && b != 0x7F && b != 0x27 && b != 0x28 && b != 0x29 && b != 0x2C && b != 0x5C && b
+        != 0xC2
+}
+
+// One argument of a lexicon fact as the atom it names, quoted or bare.
+pub open spec fn field_atom(f: Seq<u8>) -> Option<Seq<u8>> {
+    let t = strip_blank(f);
+    if t.len() >= 2 && t[0] == 0x27 && t.last() == 0x27 {
+        let inner = t.subrange(1, t.len() - 1);
+        if all_in(inner, |b: u8| atom_byte(b)) {
+            Option::Some(inner)
+        } else {
+            Option::None
+        }
+    } else if alpha_bare(t) {
+        Option::Some(t)
+    } else {
+        Option::None
+    }
+}
+
+pub open spec fn field_atoms(fs: Seq<Seq<u8>>) -> Option<Seq<Seq<u8>>>
+    decreases fs.len(),
+{
+    if fs.len() == 0 {
+        Option::Some(Seq::empty())
+    } else {
+        match (field_atom(fs[0]), field_atoms(fs.drop_first())) {
+            (Option::Some(a), Option::Some(r)) => Option::Some(seq![a] + r),
+            _ => Option::None,
+        }
+    }
+}
+
+// `kind(surface, lemma, ...).`, one whole fact of atoms, read as Prolog reads it: a
+// spelling outside this form could hide a surface, so it is no entry (contract rvk C1).
 pub open spec fn entry_of(line: Seq<u8>) -> Option<(Seq<u8>, Seq<u8>, Seq<u8>)> {
     let p = first_byte(line, 0x28, 0);
-    if p >= line.len() {
+    let n = line.len();
+    if p + 3 > n || line[n - 1] != 0x2E || line[n - 2] != 0x29 {
         Option::None
     } else {
         let kind = line.take(p as int);
-        let rest = line.skip(p as int + 1);
-        let q = split_on(rest, 0x27);
-        if q.len() > 3 {
-            Option::Some((kind, q[1], q[3]))
-        } else {
-            let c = split_on(rest, 0x2C);
-            if c.len() < 2 {
-                Option::None
+        match field_atoms(split_on(line.subrange(p as int + 1, n - 2), 0x2C)) {
+            Option::Some(fs) => if fs.len() >= 2 && alpha_bare(kind) {
+                Option::Some((kind, fs[0], fs[1]))
             } else {
-                Option::Some((kind, c[0], c[1]))
-            }
+                Option::None
+            },
+            Option::None => Option::None,
         }
     }
 }
@@ -1438,7 +1476,7 @@ pub open spec fn ws_split(t: Seq<u8>) -> Seq<Seq<u8>> {
 }
 
 pub open spec fn clex_lines(clex: Seq<u8>) -> Seq<Seq<u8>> {
-    split_on(clex, 0x0A).map_values(|l: Seq<u8>| strip_ws(l)).filter(
+    split_on(clex, 0x0A).map_values(|l: Seq<u8>| strip_blank(l)).filter(
         |l: Seq<u8>| l.len() > 0 && !starts(l, ascii("%"@)) && !starts(l, ascii(":-"@)),
     )
 }
@@ -1512,7 +1550,7 @@ pub open spec fn join_plus(s: Seq<Seq<u8>>) -> Seq<u8>
 }
 
 pub open spec fn ulex_lines(ulex: Seq<u8>) -> Seq<Seq<u8>> {
-    split_on(ulex, 0x0A).map_values(|l: Seq<u8>| strip_ws(l)).filter(|l: Seq<u8>| l.len() > 0)
+    split_on(ulex, 0x0A).map_values(|l: Seq<u8>| strip_blank(l)).filter(|l: Seq<u8>| l.len() > 0)
 }
 
 pub open spec fn has_surface(clex: Seq<u8>, surface: Seq<u8>) -> bool {
@@ -1897,13 +1935,6 @@ pub open spec fn ledger_result(r: (Vec<EDecision>, Option<EVerdict>)) -> (
             None => None,
         },
     )
-}
-
-pub open spec fn bytes_result(r: Result<Vec<u8>, Vec<u8>>) -> Result<Seq<u8>, Seq<u8>> {
-    match r {
-        Result::Ok(b) => Result::Ok(b@),
-        Result::Err(e) => Result::Err(e@),
-    }
 }
 
 pub open spec fn optional_bytes(r: Option<Vec<u8>>) -> Option<Seq<u8>> {

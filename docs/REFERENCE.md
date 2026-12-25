@@ -405,6 +405,15 @@ text, a vocabulary table, a document, a question, a manifest, an answers
 file or a trace file that holds one. A program that calls the library reads its files itself, so
 it must make both checks on each file.
 
+Each line of a document's ACE text that is not blank holds one sentence.
+A document that breaks this rule rejects with class `sentence_lines`. The
+detail is `counts(lines(L),sentences(S))`, or `line(N)` for the first line
+that does not hold its own sentence. Outside a quoted word, ACE reads the
+letters and digits of ASCII and Latin-1, `-`, `_`, `$`, `°` and its
+punctuation marks. The compiler refuses a text with another character, for
+example `%` or `≤`, with class `ape_messages`, so no character of a text
+is lost.
+
 Sentences project onto a closed reserved vocabulary. Source words —
 nouns, verbs, adjectives, prepositions — stay opaque data atoms and
 never become predicate functors. The schema is therefore language- and
@@ -516,7 +525,8 @@ rejects; assertion-by-absence is meaningless.
 
 A universally quantified sentence becomes one Horn clause per
 consequent condition. All clauses of a rule variant share one logical body; each clause line renders it with its own canonical variable letters, so two lines of one variant are equal up to variable renaming. A variable that occurs once in a clause line is written `_`, the Prolog spelling of such a variable, so a standard engine loads the line without a singleton warning. Every other variable keeps the letter of its number among all variables of the line, and the letters after a `_` skip its number: `p(A,_,C) :- q(A,C)`. A reader of the knowledge base turns each `_` back into that letter (`read_v1` in `rust/ckc-spec/src/v1text.rs`), so a line means what its letter spelling means. In a document whose vocabulary table names a scope, every clause of a variant that holds a `should`, `must` or `may` box ends with one more goal, the scope guard; an exclusion takes none (section "Scope exclusions"). In a superseded document, every clause of a variant that holds a `should`, `must` or `may` box ends with two more goals, the supersession guard, before the scope guard (section "Superseded statements"). A nested `if … then if … then …` consequent curries into
-one rule whose antecedent concatenates the nested domains. An
+one rule whose antecedent concatenates the nested domains. A sentence
+with more than 64 nested rules rejects as `condition_shape`. An
 antecedent that contains one disjunction splits into two variants whose
 bodies are the shared conditions plus that arm. The bundle keeps one
 sentence comment, with variant-1 clauses and then variant-2 clauses,
@@ -1089,7 +1099,8 @@ The compiler reads these patterns from the parsed sentence:
   negation-as-failure group or a question adds no grade.
 - Preference: an event carries one `alternative` preposition, or a
   copula `X is A` has an `A` from a `preference` row. A preference
-  copula prefers `X`; any other event prefers its second participant.
+  copula prefers `X`, also when the adjective stands before a noun, as in
+  `X is a preferred option`; any other event prefers its second participant.
   The alternative is the object of the `alternative` preposition, or
   `none`. The preference clause follows the preposition's `guideline_pp`
   clause, or the copula's second participant when no alternative
@@ -1186,6 +1197,19 @@ bound:
 guideline_entity(actual,B,'MME-unit-per-day',countable),
 guideline_cardinality(actual,B,na,C,D), guideline_satisfies(C,D,geq,50)
 ```
+
+Under `does not`, the comparison runs in the other direction. The condition
+`the patient does not own at least 2 cats` is met by a fact that denies
+`at least 1 cat` or `at least 2 cats`, and not by a fact that denies
+`at least 5 cats`. The built-in then takes the bound of the condition first
+and the stated quantity second, and a stated plain number (`eq`) counts as
+`geq`:
+
+```
+guideline_cardinality(A,C,na,D,E), guideline_satisfies(geq,2,D,E)
+```
+
+A second `does not` around the condition turns the direction back.
 
 A plain-number condition (`eq`), an `about` condition, a quantity without
 a number, every rule head and every root fact keep their literals as data.
@@ -1482,9 +1506,12 @@ sentence, in this order:
 
 | `Why` | Shape |
 | --- | --- |
-| `root` | a fact that denies that a recommendation applies (an unconditional exclusion) |
-| `subject` | an exclusion whose subject comes from the condition, as in `Every recommendation does not apply …`, or is another noun than the scope noun |
-| `consequent` | any other consequent that denies the exclusion verb of the scope noun: more conditions, a count or a comparison on the subject (`2 recommendations`, `at most 2 recommendations`), an object of the verb, or a prepositional object inside the negation |
+| `root` | a fact that denies that a recommendation applies (an unconditional exclusion), also with a count (`Exactly 2 recommendations do not apply.`) |
+| `subject` | an exclusion whose subject comes from the condition, as in `Every recommendation does not apply …`, stands with its count outside the negation, as in `at most 2 recommendations do not apply`, or is another noun than the scope noun |
+| `consequent` | any other consequent that denies the exclusion verb of the scope noun: more conditions, a count or a comparison inside the negation (`it is false that at most 2 recommendations apply`), an object of the verb, or a prepositional object inside the negation |
+
+A fact with `at most` or `less than`, as in `At most 2 recommendations do not
+apply.`, rejects before these checks as `root_condition`.
 
 The `subject` and `consequent` checks read the first negation of the consequent that denies the exclusion verb. A second such negation counts as one more condition. A `should`, `must` or `may` box inside a condition that starts with `does not provably` rejects in every document, before these checks, as `deferred_operator(antecedent, Op, S)`.
 
@@ -1658,7 +1685,9 @@ Supported forms: `wh(who | which | what)` and yes-no questions over
 conjunctive content, with modal boxes at any nesting of themselves.
 Structural and blocker failures reject with class `unsupported` and
 exit 1. `query_expected(S)` means that no root question exists.
-`query_sentences(N)` means that the input is not exactly one sentence.
+`query_sentences(N)` means that the question is not exactly one sentence on
+one line. `N` is its number of lines or, if it has one line, its number of
+sentences.
 `query_unsupported(Blocker, S)` names a blocking construct. Blockers
 are `universal`, `disjunction`, `classical_negation`, `naf`, and the
 unsupported tags `wh(howm | how | where | when)`. A foreign leaf
@@ -1793,7 +1822,7 @@ clause_sha256(Hex), Children)`. It names the resolved clause by its document and
 that clause's canonical line with its newline: the document line as the
 reader reads it, each `_` in its variable letter. A re-checked
 negation-as-failure goal freezes as a `naf(Goal)` leaf among a
-clause node's children. A comparison built-in that held freezes as a
+clause node's children, with the goal as the prover called it. A comparison built-in that held freezes as a
 `builtin(Goal)` leaf, the goal as called, with no clause digest. An
 arithmetic built-in that computed a result freezes as a `builtin(Goal)`
 leaf too, with its outputs bound to the result, and the trace check

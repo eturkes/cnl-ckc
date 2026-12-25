@@ -316,7 +316,7 @@ fn readme(
             text += &rights_line(gid, row, "Source: ", ".");
         }
     }
-    text += "\n## Replay\n\nRun `compile`, `check` and `certify` in the source repository at the commit that this archive names. Run `load` in the root directory of this archive.\n\n- compile: ckc compile <guideline-id>\n- check: ckc check\n- certify: ckc certify <guideline-id>\n- load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n\n";
+    text += "\n## Replay\n\nRun `compile`, `check` and `certify` in the source repository at the commit that this archive names. Run `load` in the root directory of this archive.\n\n- compile: ckc compile <guideline-id>\n- check: ckc check\n- certify: ckc certify <guideline-id>\n- load: swipl -q -f none -F none -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n\n";
     text + schema
 }
 pub(super) fn member(path: &str, bytes: &[u8]) -> EMember {

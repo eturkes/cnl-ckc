@@ -317,6 +317,7 @@ pub fn exclusion_box(arena: &ETermArena, tab: &EVocabulary, dom: &Vec<T>, conds:
     pps_ok(arena, &pps, &event[0], dom)
 }
 
+// The inside of a negation that `spec::denies_verb` accepts.
 pub open spec fn box_names_verb(tab: ckc_spec::vocabulary::Vocabulary, t: Term) -> bool {
     match spec::box_parts(t) {
         Some((_, l)) => ckc_spec::answers::list_items(l) is Some && spec::names_verb(
@@ -327,52 +328,71 @@ pub open spec fn box_names_verb(tab: ckc_spec::vocabulary::Vocabulary, t: Term) 
     }
 }
 
-pub fn verb_box(arena: &ETermArena, tab: &EVocabulary, cs: &Vec<T>) -> (out: Option<T>)
+pub fn denies_verb(arena: &ETermArena, tab: &EVocabulary, t: &T) -> (out: bool)
     requires
         arena_ok(arena),
-        valid_all(arena.nodes@, cs@),
+        valid(arena.nodes@, t),
         tab.exclusions.len() > 0,
     ensures
-        out matches Some(t) ==> valid(arena.nodes@, &t) && box_names_verb(tab@, t@),
-        term_opt(out) == spec::verb_box(tab@, models(cs@)),
+        out == spec::denies_verb(tab@, t@),
 {
-    let ghost ms = models(cs@);
-    let mut i = 0usize;
-    proof {
-        assert(ms.skip(0) == ms);
+    if !is_comp(arena, t, &Sym::Minus, 1) {
+        return false;
     }
-    while i < cs.len()
+    let inner = arg_at(arena, t, 0);
+    match box_parts(arena, &inner) {
+        Some(b) => items(arena, &b.conds).is_some() && names_verb(
+            arena,
+            tab,
+            &group_leaves(arena, &b.conds),
+        ),
+        None => false,
+    }
+}
+
+// The list's tail is walked in place: only a list in a list takes a frame.
+pub fn verb_box(arena: &ETermArena, tab: &EVocabulary, t: &T) -> (out: Option<T>)
+    requires
+        arena_ok(arena),
+        valid(arena.nodes@, t),
+        tab.exclusions.len() > 0,
+    ensures
+        out matches Some(b) ==> valid(arena.nodes@, &b) && box_names_verb(tab@, b@),
+        term_opt(out) == spec::verb_box(tab@, t@),
+    decreases crate::k2_engine::term_size(t@),
+{
+    let mut rest = t.cp();
+    while is_comp(arena, &rest, &Sym::Cons, 2)
         invariant
             arena_ok(arena),
-            valid_all(arena.nodes@, cs@),
+            valid(arena.nodes@, &rest),
             tab.exclusions.len() > 0,
-            ms == models(cs@),
-            i <= cs.len(),
-            spec::verb_box(tab@, ms) == spec::verb_box(tab@, ms.skip(i as int)),
-        decreases cs.len() - i,
+            crate::k2_engine::term_size(rest@) <= crate::k2_engine::term_size(t@),
+            spec::verb_box(tab@, rest@) == spec::verb_box(tab@, t@),
+        decreases crate::k2_engine::term_size(rest@),
     {
+        let first = arg_at(arena, &rest, 0);
+        let next = arg_at(arena, &rest, 1);
         proof {
-            assert(ms.skip(i as int)[0] == cs@[i as int]@);
-            assert(ms.skip(i as int).drop_first() == ms.skip(i + 1));
+            crate::m6_drs::cons_symbol();
+            crate::m6_drs::child_size(rest@, 0);
+            crate::m6_drs::child_size(rest@, 1);
             reveal_with_fuel(spec::verb_box, 1);
         }
-        if is_comp(arena, &cs[i], &Sym::Minus, 1) {
-            let inner = arg_at(arena, &cs[i], 0);
-            if let Some(b) = box_parts(arena, &inner) {
-                if items(arena, &b.conds).is_some() {
-                    let ls = group_leaves(arena, &b.conds);
-                    if names_verb(arena, tab, &ls) {
-                        return Some(inner);
-                    }
-                }
-            }
+        if let Some(b) = verb_box(arena, tab, &first) {
+            return Some(b);
         }
-        i += 1;
+        rest = next;
     }
     proof {
+        crate::m6_drs::cons_symbol();
         reveal_with_fuel(spec::verb_box, 1);
     }
-    None
+    if denies_verb(arena, tab, &rest) {
+        Some(arg_at(arena, &rest, 0))
+    } else {
+        None
+    }
 }
 
 pub enum Why {
@@ -449,7 +469,7 @@ pub fn rule_scope(arena: &mut ETermArena, tab: &EVocabulary, ante: &T, cons: &T)
         Some(cs) => cs,
         None => return Scope::Plain,
     };
-    let b = match verb_box(arena, tab, &cs) {
+    let b = match verb_box(arena, tab, &final_box.conds) {
         Some(b) => b,
         None => return Scope::Plain,
     };
@@ -486,7 +506,7 @@ pub fn rule_scope(arena: &mut ETermArena, tab: &EVocabulary, ante: &T, cons: &T)
 
 spec fn root_has_verb(tab: ckc_spec::vocabulary::Vocabulary, r: spec::Root) -> bool {
     match r {
-        spec::Root::Boxed(c) => spec::verb_box(tab, seq![c]) is Some,
+        spec::Root::Boxed(c) => spec::verb_box(tab, c) is Some,
         _ => false,
     }
 }
@@ -515,12 +535,7 @@ pub fn root_scope(arena: &ETermArena, tab: &EVocabulary, roots: &Vec<ERoot>) -> 
             assert(root_valid(arena.nodes@, &roots@[j as int]));
         }
         if let ERoot::Boxed(c) = &roots[j] {
-            let mut cs = Vec::new();
-            cs.push(c.cp());
-            proof {
-                assert(models(cs@) == seq![c@]);
-            }
-            if verb_box(arena, tab, &cs).is_some() {
+            if verb_box(arena, tab, c).is_some() {
                 proof {
                     assert(root_has_verb(tab@, ms[j as int]));
                 }

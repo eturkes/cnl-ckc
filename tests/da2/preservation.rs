@@ -232,6 +232,59 @@ fn p8_driver_wraps_float_tokens_and_drs_values_as_text_atoms() {
     }
     checks.finish("P8/float envelope");
 }
+// Contract rvk E8 as a lexical map: an atom with a code >= 0x80 stands in quotes, its bytes raw.
+fn raw_atoms(text: &str) -> String {
+    let (mut out, mut rest, mut quoted) = (String::new(), text, None);
+    while let Some(c) = rest.chars().next() {
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii();
+        let mut n = c.len_utf8();
+        if quoted.is_some() && c == '\\' {
+            let code = rest
+                .strip_prefix("\\u")
+                .and_then(|r| u32::from_str_radix(r.get(..4)?, 16).ok());
+            if let Some(raw) = code.filter(|c| *c >= 0x80).and_then(char::from_u32) {
+                out.push(raw);
+                rest = &rest[6..];
+                continue;
+            }
+            n += rest[1..].chars().next().unwrap().len_utf8();
+        } else if quoted == Some(c) {
+            quoted = None;
+        } else if quoted.is_none() && (c == '\'' || c == '"') {
+            quoted = Some(c);
+        } else if quoted.is_none() && word(c) {
+            n = rest.find(|c| !word(c)).unwrap_or(rest.len());
+        }
+        let piece = &rest[..n];
+        if quoted.is_none() && word(c) && !piece.is_ascii() {
+            out.push_str(&format!("'{piece}'"));
+        } else {
+            out.push_str(piece);
+        }
+        rest = &rest[n..];
+    }
+    out
+}
+// Contract rvk E2: the driver names each line that is not one sentence of a text without a message.
+fn placed(dump: String, ace: &Path) -> String {
+    if !ace
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("sentence_lines--")
+    {
+        return dump;
+    }
+    let refusal = fs::read_to_string(ace.with_extension("expect")).unwrap();
+    let line = refusal
+        .split_once("(sentence_lines,line(")
+        .map_or("1", |(_, r)| r.split_once(')').unwrap().0);
+    dump.replace(
+        "messages([]).",
+        &format!("messages([message(error,sentence,-({line},''),'','Every line must hold one sentence.')])."),
+    )
+}
 #[test]
 fn p8_existing_corpus_and_fixture_dumps_preserve_nonfloat_bytes() {
     let root = root();
@@ -253,7 +306,7 @@ fn p8_existing_corpus_and_fixture_dumps_preserve_nonfloat_bytes() {
         let baseline = compiler.dump(&work.0, &bytes, ulex.as_deref(), Some(&old));
         let current = compiler.dump(&work.0, &bytes, ulex.as_deref(), None);
         let mut want = baseline;
-        want.stdout = decimal_envelope(&want.stdout);
+        want.stdout = placed(raw_atoms(&decimal_envelope(&want.stdout)), ace);
         // SWI exception locations name the selected driver; the printed envelope stays literal.
         want.stderr = want.stderr.replace(
             old.to_str().unwrap(),

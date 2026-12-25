@@ -153,18 +153,75 @@ pub fn relink(arena: &mut ETermArena, times: &Vec<T>, refs: &Vec<T>, cb: usize, 
     inner.cp()
 }
 
+pub fn denied(arena: &ETermArena, scope: &Vec<I>, ctx: &T, fuel: usize) -> (out: bool)
+    requires
+        arena_ok(arena),
+        items_valid(arena.nodes@, scope@),
+        valid(arena.nodes@, ctx),
+    ensures
+        out == spec::denied(item_models(scope@), ctx@, fuel as nat),
+    decreases fuel,
+{
+    if fuel == 0 || is_atom(arena, ctx, &Sym::Actual) {
+        return false;
+    }
+    match crate::m7_strength::edge_of(arena, scope, ctx) {
+        Some((outer, op)) => has_name(&op, &Sym::Minus) != denied(arena, scope, &outer, fuel - 1),
+        None => false,
+    }
+}
+
+// The comparison of object o in context ctx.
+pub fn bound_op(arena: &mut ETermArena, scope: &Vec<I>, ctx: &T, o: &T) -> (out: T)
+    requires
+        arena_ok(old(arena)),
+        items_valid(old(arena).nodes@, scope@),
+        valid(old(arena).nodes@, ctx),
+        valid(old(arena).nodes@, o),
+        spec::is_comp(o@, "object"@, 6),
+    ensures
+        arena_ok(final(arena)),
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
+        valid(final(arena).nodes@, &out),
+        out@ == spec::bound_op(item_models(scope@), ctx@, o@),
+{
+    let a = args(arena, o);
+    if denied(arena, scope, ctx, scope.len()) {
+        c1(arena, &Sym::Minus, &a[4])
+    } else {
+        a[4].cp()
+    }
+}
+
+pub fn stated_op(arena: &ETermArena, op: &T) -> (out: T)
+    requires
+        arena_ok(arena),
+        valid(arena.nodes@, op),
+    ensures
+        valid(arena.nodes@, &out),
+        out@ == spec::stated_op(op@),
+{
+    if is_comp(arena, op, &Sym::Minus, 1) {
+        crate::m7_annotate::arg_at(arena, op, 0)
+    } else {
+        op.cp()
+    }
+}
+
 pub fn compare_object(
     arena: &mut ETermArena,
     times: &Vec<T>,
     refs: &Vec<T>,
     cb: usize,
     inner: &T,
+    op: &T,
 ) -> (out: T)
     requires
         arena_ok(old(arena)),
         valid_all(old(arena).nodes@, times@),
         valid_all(old(arena).nodes@, refs@),
         valid(old(arena).nodes@, inner),
+        valid(old(arena).nodes@, op),
         spec::is_object_cmp(inner@),
     ensures
         arena_ok(final(arena)),
@@ -190,7 +247,7 @@ pub fn compare_object(
                     arg(inner@, 3),
                     spec::cvar(cb as nat, models(refs@), arg(inner@, 0), 0),
                     spec::cvar(cb as nat, models(refs@), arg(inner@, 0), 1),
-                    arg(inner@, 4),
+                    op@,
                     arg(inner@, 5),
                 ],
             )
@@ -203,6 +260,7 @@ pub fn compare_object(
     let ghost n1 = arena.nodes@;
     proof {
         prefix_all(start, n1, a@);
+        prefix(start, n1, op);
     }
     let mut ts = Vec::new();
     ts.push(a[0].cp());
@@ -220,10 +278,10 @@ pub fn compare_object(
         ts.push(a[3].cp());
         ts.push(vs[0].cp());
         ts.push(vs[1].cp());
-        ts.push(a[4].cp());
+        ts.push(op.cp());
         ts.push(a[5].cp());
         proof {
-            assert_seqs_equal!(models(ts@) == seq![a[0]@, a[1]@, a[2]@, a[3]@, vs[0]@, vs[1]@, a[4]@, a[5]@]);
+            assert_seqs_equal!(models(ts@) == seq![a[0]@, a[1]@, a[2]@, a[3]@, vs[0]@, vs[1]@, op@, a[5]@]);
         }
         c(arena, &Sym::DollarGuidelineBound, &ts)
     };
@@ -269,8 +327,16 @@ pub fn compare_item(
     match &it.kind {
         Kind::Anch(ctx, inner) => {
             if is_object_cmp(arena, inner) {
-                let t = compare_object(arena, times, refs, cb, inner);
+                let op = bound_op(arena, scope, ctx, inner);
+                let ghost n1 = arena.nodes@;
                 proof {
+                    prefix(start, n1, inner);
+                    prefix_all(start, n1, times@);
+                    prefix_all(start, n1, refs@);
+                }
+                let t = compare_object(arena, times, refs, cb, inner, &op);
+                proof {
+                    crate::k2_load::prefix_chain(start, n1, arena.nodes@);
                     prefix(start, arena.nodes@, ctx);
                 }
                 return one_item(arena, anch(arena, ctx, &t));
@@ -280,11 +346,19 @@ pub fn compare_item(
                 if contains(arena, times, &a[0]) {
                     if let Some(o) = object_of(arena, scope, &a[0]) {
                         let oa = args(arena, &o);
+                        let op = bound_op(arena, scope, ctx, &o);
+                        let ghost n0 = arena.nodes@;
+                        proof {
+                            prefix_all(start, n0, a@);
+                            prefix_all(start, n0, refs@);
+                        }
                         let vs = cvars(arena, cb, refs, &a[0]);
                         let ghost n1 = arena.nodes@;
                         proof {
+                            crate::k2_load::prefix_chain(start, n0, n1);
                             prefix_all(start, n1, a@);
                             prefix_all(start, n1, oa@);
+                            prefix(n0, n1, &op);
                         }
                         let unit = c2(arena, &Sym::DollarGuidelineUnit, &a[0], &vs[2]);
                         let ghost n2 = arena.nodes@;
@@ -292,17 +366,18 @@ pub fn compare_item(
                             crate::k2_load::prefix_chain(start, n1, n2);
                             prefix_all(n1, n2, a@);
                             prefix_all(n1, n2, oa@);
+                            prefix(n1, n2, &op);
                             prefix_all(n1, n2, vs@);
                         }
                         let mut ts = Vec::new();
                         ts.push(vs[0].cp());
                         ts.push(vs[1].cp());
                         ts.push(vs[2].cp());
-                        ts.push(oa[4].cp());
+                        ts.push(op.cp());
                         ts.push(oa[5].cp());
                         ts.push(a[1].cp());
                         proof {
-                            assert_seqs_equal!(models(ts@) == seq![vs[0]@, vs[1]@, vs[2]@, oa[4]@, oa[5]@, a[1]@]);
+                            assert_seqs_equal!(models(ts@) == seq![vs[0]@, vs[1]@, vs[2]@, op@, oa[5]@, a[1]@]);
                         }
                         let scaled = c(arena, &Sym::DollarGuidelineScaled, &ts);
                         proof {

@@ -651,6 +651,31 @@ fn p4_manifest_rejections_and_precedence() {
     }
 }
 
+// Contract rvk C2: the frame noun alone makes a spacing or window row the document's own.
+#[test]
+fn p2_frame_rows_follow_their_noun() {
+    let r = Repo::new();
+    r.write(ACE, "A reviewer should inspect approved at intervals.\n");
+    let own = |rows: &str| {
+        r.write(VOC, format!("# format: kind\tlemma\tvalue\n{rows}"));
+        let manifest = r.refresh();
+        let [_, _, _, _, words, bundle] = fields(&manifest, "approved").map(str::to_owned);
+        (words, bundle)
+    };
+    let none = own("unit\tday\tday\n");
+    for kind in ["spacing", "window"] {
+        let every = format!("{kind}\tevery\tinterval\n");
+        let with = own(&every);
+        assert_eq!(with.0, hash(every.trim_end()), "{kind}");
+        assert_ne!(with.1, none.1, "{kind}: a row added or dropped");
+        let within = format!("{kind}\twithin\tinterval\n");
+        assert_ne!(own(&within), with, "{kind}: its preposition changed");
+        // "at" stands in the ACE, the frame noun "frame" does not.
+        assert_eq!(own(&format!("{kind}\tat\tframe\n")), none, "{kind}");
+        assert_eq!(own(&format!("{kind}\tat\tframe\n{every}")), with, "{kind}");
+    }
+}
+
 #[test]
 fn p5_overlapping_rows_each_change_the_digest() {
     let r = Repo::new();

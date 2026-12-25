@@ -2,7 +2,7 @@ use vstd::prelude::*;
 
 verus! {
 
-// M5.5 K5 seed: red stubs, one verification error each (contract.rs binds them).
+// The page + request functions that contract.rs binds, each composed from the k5 modules.
 pub fn ui_render_index_impl(rows: &Vec<&crate::IndexRow>) -> (out: Vec<u8>)
     ensures
         out@ == ckc_spec::ui::render_index(

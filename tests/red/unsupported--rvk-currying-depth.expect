@@ -1,0 +1,1 @@
+ace_to_pl_error(unsupported,condition_shape(=>(drs([A],[-(predicate(A,wait,B),/(1,329))]),drs([C],[-(predicate(C,sleep,B),/(1,333))])))).

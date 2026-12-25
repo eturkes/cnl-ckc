@@ -1,38 +1,8 @@
-use crate::k5_bytes as b;
-#[cfg(verus_keep_ghost)]
-use ckc_spec::engine::bytes_lt;
+use crate::{k4_bytes::less, k5_bytes as b};
 use ckc_spec::ui::{self as u, ERecord};
 use vstd::prelude::*;
 use vstd::slice::slice_to_vec;
 verus! {
-
-pub fn less(a: &[u8], b: &[u8]) -> (yes: bool)
-    ensures
-        yes == bytes_lt(a@, b@),
-{
-    let mut i = 0;
-    proof {
-        assert(a@.skip(0) =~= a@);
-        assert(b@.skip(0) =~= b@);
-    }
-    while i < a.len() && i < b.len()
-        invariant
-            i <= a.len(),
-            i <= b.len(),
-            bytes_lt(a@, b@) == bytes_lt(a@.skip(i as int), b@.skip(i as int)),
-        decreases a.len() - i,
-    {
-        if a[i] != b[i] {
-            return a[i] < b[i];
-        }
-        proof {
-            assert(a@.skip(i as int).drop_first() =~= a@.skip(i as int + 1));
-            assert(b@.skip(i as int).drop_first() =~= b@.skip(i as int + 1));
-        }
-        i += 1;
-    }
-    i < b.len()
-}
 
 pub fn record_line(r: &ERecord) -> (out: Vec<u8>)
     ensures

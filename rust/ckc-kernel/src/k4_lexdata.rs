@@ -212,45 +212,49 @@ pub fn plus(rows: &Vec<Vec<u8>>) -> (out: Vec<u8>)
     out
 }
 
-pub fn key(clex: &[u8], wanted: &[u8]) -> (r: Vec<u8>)
+// `names` + `cns` = the surface + the normalized text of each Clex line.
+pub fn key(clex: &[u8], names: &Vec<Vec<u8>>, cns: &Vec<Vec<u8>>, wanted: &[u8]) -> (r: Vec<u8>)
+    requires
+        byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+        byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
     ensures
         r@ == clex_key(clex@, wanted@),
 {
-    let input = lines(clex, true);
-    let norm_rows = normals(&input);
+    let ghost input = clex_lines(clex@);
     let mut selected = Vec::new();
     let mut i = 0usize;
     let ghost p = |l: Seq<u8>| surface_of(l) == wanted@;
-    while i < input.len()
+    proof {
+        assert(names@.len() == byte_rows(names@).len() == input.len());
+        assert(cns@.len() == byte_rows(cns@).len() == input.len());
+    }
+    while i < names.len()
         invariant
-            i <= input@.len(),
-            norm_rows@.len() == input@.len(),
-            byte_rows(input@) == clex_lines(clex@),
-            byte_rows(norm_rows@) == byte_rows(input@).map_values(|l: Seq<u8>| normalized(l)),
-            byte_rows(selected@) == byte_rows(input@).take(i as int).filter(p).map_values(
+            i <= names@.len(),
+            names@.len() == cns@.len() == input.len(),
+            byte_rows(names@) == input.map_values(|l: Seq<u8>| surface_of(l)),
+            byte_rows(cns@) == input.map_values(|l: Seq<u8>| normalized(l)),
+            byte_rows(selected@) == input.take(i as int).filter(p).map_values(
                 |l: Seq<u8>| normalized(l),
             ),
             forall|l: Seq<u8>| #[trigger] p(l) == (surface_of(l) == wanted@),
-        decreases input.len() - i,
+        decreases names.len() - i,
     {
-        let s = surface(&input[i]);
-        let hit = eq(&s, wanted);
+        let hit = eq(&names[i], wanted);
         proof {
-            assert(hit == p(input@[i as int]@));
-            assert_seqs_equal!(byte_rows(input@).take(i as int + 1) == byte_rows(input@).take(i as int).push(input@[i as int]@));
-            byte_rows(input@).take(i as int).lemma_filter_push(input@[i as int]@, p);
+            assert(byte_rows(names@)[i as int] == names@[i as int]@);
+            assert(hit == p(input[i as int]));
+            assert_seqs_equal!(input.take(i as int + 1) == input.take(i as int).push(input[i as int]));
+            input.take(i as int).lemma_filter_push(input[i as int], p);
         }
         if hit {
-            let n = copy(&norm_rows[i]);
+            let n = copy(&cns[i]);
             proof {
-                assert(n@ == norm_rows@[i as int]@);
-                assert(byte_rows(norm_rows@)[i as int] == norm_rows@[i as int]@);
-                assert(byte_rows(norm_rows@)[i as int] == normalized(byte_rows(input@)[i as int]));
-                assert(byte_rows(input@)[i as int] == input@[i as int]@);
-                assert(n@ == normalized(input@[i as int]@));
-                byte_rows(input@).take(i as int).filter(p).lemma_push_map_commute(
+                assert(byte_rows(cns@)[i as int] == cns@[i as int]@);
+                assert(n@ == normalized(input[i as int]));
+                input.take(i as int).filter(p).lemma_push_map_commute(
                     |l: Seq<u8>| normalized(l),
-                    input@[i as int]@,
+                    input[i as int],
                 );
                 byte_rows_push(selected@, n);
             }
@@ -259,7 +263,7 @@ pub fn key(clex: &[u8], wanted: &[u8]) -> (r: Vec<u8>)
         i += 1;
     }
     proof {
-        assert_seqs_equal!(byte_rows(input@).take(i as int) == byte_rows(input@));
+        assert_seqs_equal!(input.take(i as int) == input);
     }
     let unique = unique(&selected);
     let sorted = sorted(&unique);

@@ -442,7 +442,6 @@ pub fn rejected() -> Vec<Reject> {
         "- 1",
         "(- 1.5)",
         "- 0",
-        "50%",
     ]
     .iter()
     .enumerate()

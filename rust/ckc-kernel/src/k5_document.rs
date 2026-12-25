@@ -715,7 +715,7 @@ pub fn leading(
         assert(records::refs(history@) == u::history(g@, id@));
     }
     if history.len() > 0 {
-        b::append(&mut records_href, &b::literal("#"));
+        b::append(&mut records_href, &b::literal("#record-"));
         b::append(&mut records_href, &url::segment(id));
     }
     proof {

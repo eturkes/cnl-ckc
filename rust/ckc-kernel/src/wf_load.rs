@@ -365,7 +365,7 @@ pub fn load_docs(docs: &Vec<Vec<u8>>, gate: bool) -> (r: Result<(ELoad, EPairs),
     let sorts = ESorts::new();
     let mut pairs = EPairs::new();
     let mut x = ELoad {
-        code: ECode::new(),
+        code: ECode::new(MAX_SIZE),
         flag: Vec::new(),
         count: 0,
         starts: Vec::new(),

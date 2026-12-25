@@ -2,15 +2,8 @@ import sys
 from pathlib import Path
 import re,ast
 R=Path(sys.argv[1]).resolve()/'rust';s=(R/'ckc-spec/src/ui.rs').read_text()
-class _Entry:
-    def __init__(self, lit, fn): self._g = (None, lit, fn)
-    def group(self, k): return self._g[k]
-def copy_table(s):
-    """(entries, names): the `copy_table!` rows in order; entries mimic the old registry matches."""
-    block = s.split('copy_table! {', 1)[1].split('\n}\n', 1)[0]
-    rows = re.findall(r'^\s+([a-z0-9_]+)(?: = ("(?:[^"\\]|\\.)*"))?;$', block, re.M)
-    entries = [_Entry(lit or None, None if lit else name) for name, lit in rows]
-    return entries, {name: ast.literal_eval(lit) for name, lit in rows if lit}
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from k5_copy_table import copy_table
 entries,_names=copy_table(s);assert len(entries)==302
 N=len(entries)
 bv=lambda raw:'ns!['+str(raw[0])+'u8,'+','.join(map(str,raw[1:]))+']'
@@ -68,4 +61,4 @@ dispatch=re.sub(r'\bliteral_(\d{3})\(\)',qualify,dispatch)
 result+='verus! {\n'+dispatch
 p=R/'ckc-kernel/src/k5_sound_registry.rs';old=p.read_text()if p.exists()else None
 assert not p.exists()if old is None else p.read_text()==old
-p.write_text(result);print(f'registry_literals={N} independent_batch_modules={len(range(0,N,16))+2} local_window_modules=47')
+p.write_text(result);print(f'registry_literals={N} independent_batch_modules={len(range(0,N,16))+2} local_window_modules={result.count("pub mod window_")}')

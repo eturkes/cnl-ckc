@@ -1,3 +1,4 @@
+pub use crate::k4_bytes::contains;
 use crate::{k5_bytes as b, k5_codes as c, k5_html as h};
 use ckc_spec::align::ESpan;
 use ckc_spec::ui::{self as u, EPage};
@@ -72,28 +73,6 @@ pub fn lower(s: &[u8]) -> (out: Vec<u8>)
         assert(s@.take(i as int) =~= s@);
     }
     out
-}
-
-pub fn contains(xs: &Vec<Vec<u8>>, x: &[u8]) -> (yes: bool)
-    ensures
-        yes == b::views(xs@).contains(x@),
-{
-    let mut i = 0;
-    while i < xs.len()
-        invariant
-            i <= xs.len(),
-            forall|j: int| 0 <= j < i ==> #[trigger] b::views(xs@)[j] != x@,
-        decreases xs.len() - i,
-    {
-        if b::equal(&xs[i], x) {
-            proof {
-                assert(b::views(xs@)[i as int] == x@);
-            }
-            return true;
-        }
-        i += 1;
-    }
-    false
 }
 
 pub fn stop_words() -> (out: Vec<Vec<u8>>)

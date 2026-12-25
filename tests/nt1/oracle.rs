@@ -4,7 +4,8 @@ use std::cmp::Ordering;
 use std::fmt;
 
 pub const STATED: [&str; 6] = ["eq", "exactly", "geq", "greater", "leq", "less"];
-pub const BOUNDS: [&str; 5] = ["exactly", "geq", "greater", "leq", "less"];
+// A stated plain number binds as `geq` in the bound slot too (contract rvk E6).
+pub const BOUNDS: [&str; 6] = ["eq", "exactly", "geq", "greater", "leq", "less"];
 pub const UNITS: [(&str, u32, u8); 7] = [
     ("second", 1, 0),
     ("minute", 60, 0),
@@ -297,7 +298,7 @@ pub fn invalid_grid() -> Vec<Probe> {
         let (s, b) = if args.len() == 4 { (0, 2) } else { (0, 3) };
         for (slot, values) in [
             (s, vec!["unknown", "true", "-1"]),
-            (b, vec!["eq", "unknown", "true", "-1"]),
+            (b, vec!["unknown", "true", "-1"]),
         ] {
             for bad in values {
                 let mut p = Probe::new(&args);
@@ -383,9 +384,7 @@ pub fn property_grid() -> Vec<Probe> {
         let y = x.offset(1);
         let z = y.offset(1);
         for s in STATED {
-            // Reflexivity; eq and geq denote the same half-line.
-            let bound = if s == "eq" { "geq" } else { s };
-            let p = Probe::new(&[s, &x.to_string(), bound, &x.to_string()]);
+            let p = Probe::new(&[s, &x.to_string(), s, &x.to_string()]);
             assert!(p.expected());
             probes.push(p);
         }
@@ -411,7 +410,7 @@ pub fn property_grid() -> Vec<Probe> {
         }
         for (u, scale, _) in UNITS {
             for s in STATED {
-                let b = BOUNDS[(random.next() % 5) as usize];
+                let b = BOUNDS[(random.next() % BOUNDS.len() as u64) as usize];
                 let plain = Probe::new(&[s, &x.to_string(), b, &y.to_string()]);
                 let same = Probe::new(&[s, &x.to_string(), u, b, &y.to_string(), u]);
                 let scaled =
@@ -456,6 +455,8 @@ pub fn reference_self_checks() {
     for (args, want) in [
         (vec!["eq", "60", "geq", "50"], true),
         (vec!["eq", "60", "exactly", "60"], false),
+        (vec!["geq", "1", "eq", "1"], true),
+        (vec!["exactly", "1", "eq", "2"], false),
         (vec!["greater", "49", "geq", "50"], false),
         (vec!["greater", "23", "hour", "geq", "1", "day"], false),
         (vec!["less", "0", "leq", "0"], true),

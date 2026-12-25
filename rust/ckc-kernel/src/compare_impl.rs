@@ -56,20 +56,20 @@ proof fn operator_cases(x: int, y: int)
 
 proof fn within_cases(s: Seq<u8>, x: int, b: Seq<u8>, y: int)
     ensures
-        c::within(s, x, b, y) == ((b == ascii("geq"@) && (s == ascii("eq"@) || s == ascii(
-            "exactly"@,
-        ) || s == ascii("geq"@) || s == ascii("greater"@)) && x >= y) || (b == ascii("greater"@)
-            && ((s == ascii("eq"@) || s == ascii("exactly"@) || s == ascii("geq"@)) && x > y || s
-            == ascii("greater"@) && x >= y)) || (b == ascii("leq"@) && (s == ascii("exactly"@) || s
-            == ascii("leq"@) || s == ascii("less"@)) && x <= y) || (b == ascii("less"@) && ((s
-            == ascii("exactly"@) || s == ascii("leq"@)) && x < y || s == ascii("less"@) && x <= y))
-            || (b == ascii("exactly"@) && s == ascii("exactly"@) && x == y)),
+        c::within(s, x, b, y) == (((b == ascii("geq"@) || b == ascii("eq"@)) && (s == ascii("eq"@)
+            || s == ascii("exactly"@) || s == ascii("geq"@) || s == ascii("greater"@)) && x >= y)
+            || (b == ascii("greater"@) && ((s == ascii("eq"@) || s == ascii("exactly"@) || s
+            == ascii("geq"@)) && x > y || s == ascii("greater"@) && x >= y)) || (b == ascii("leq"@)
+            && (s == ascii("exactly"@) || s == ascii("leq"@) || s == ascii("less"@)) && x <= y) || (
+        b == ascii("less"@) && ((s == ascii("exactly"@) || s == ascii("leq"@)) && x < y || s
+            == ascii("less"@) && x <= y)) || (b == ascii("exactly"@) && s == ascii("exactly"@) && x
+            == y)),
 {
     operator_cases(x, y);
     reveal(c::within);
     reveal(c::within_rows);
-    assert(c::within_rows().len() == 15);
-    reveal_with_fuel(c::within_from, 16);
+    assert(c::within_rows().len() == 19);
+    reveal_with_fuel(c::within_from, 20);
 }
 
 fn within_order(s: &Vec<u8>, b: &Vec<u8>, order: &EOrder, x: Ghost<int>, y: Ghost<int>) -> (r: bool)
@@ -85,6 +85,12 @@ fn within_order(s: &Vec<u8>, b: &Vec<u8>, order: &EOrder, x: Ghost<int>, y: Ghos
         reveal_strlit("greater");
         reveal_strlit("leq");
         reveal_strlit("less");
+        assert(ascii("eq"@).len() == 2);
+        assert(ascii("geq"@).len() == 3);
+        assert(ascii("leq"@).len() == 3);
+        assert(ascii("less"@).len() == 4);
+        assert(ascii("exactly"@).len() == 7);
+        assert(ascii("greater"@).len() == 7);
         assert(ascii("geq"@)[0] != ascii("leq"@)[0]);
         assert(ascii("greater"@)[0] != ascii("exactly"@)[0]);
         within_cases(s@, x@, b@, y@);
@@ -99,7 +105,7 @@ fn within_order(s: &Vec<u8>, b: &Vec<u8>, order: &EOrder, x: Ghost<int>, y: Ghos
         EOrder::Equal => (false, true, false),
         EOrder::Greater => (false, false, true),
     };
-    if ascii_eq(b, "geq") {
+    if ascii_eq(b, "geq") || ascii_eq(b, "eq") {
         (lower || greater) && !lt
     } else if ascii_eq(b, "greater") {
         lower && gt || greater && !lt

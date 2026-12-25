@@ -5,6 +5,8 @@
 
 #[path = "../../../tests/frozen-pages/frm.rs"]
 mod frm;
+#[path = "../../../tests/frozen-pages/rvk.rs"]
+mod rvk;
 
 use sha2::{Digest, Sha256};
 use std::env;
@@ -223,7 +225,7 @@ fn p2_own_and_global_refusals_keep_their_bytes() {
             "/g/a-2/source/evidence.txt",
         ] {
             assert_eq!(
-                hash(&frm::map(&site.get(path, 500), false)),
+                hash(&frm::map(&rvk::map(&site.get(path, 500), false), false)),
                 fault.refusal(),
                 "{fault:?} {path}"
             );

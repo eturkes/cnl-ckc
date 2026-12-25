@@ -27,7 +27,7 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e
 th { border-bottom: 2px solid #111827; }
 table.compact { width: auto; }
 table.compact th, table.compact td { padding-right: 2rem; }
-table.records { table-layout: fixed; }
+table.records { table-layout: fixed; overflow-wrap: anywhere; }
 table.records th { box-sizing: border-box; }
 table.records th:nth-child(1) { width: 12%; }
 table.records th:nth-child(2) { width: 18%; }
@@ -169,7 +169,7 @@ p.reading { display: none; }
 <h1>alpha</h1>
 <h2>Fixture section (r1) <span class="chip chip-rejected">Rejected</span></h2>
 <p class="provenance"><span>Passage r1</span> <a href="../source/evidence.txt">Source text</a></p>
-<p>Decisions on this version: 1 rejected. <a href="../records.html#a-10">All decision records</a></p>
+<p>Decisions on this version: 1 rejected. <a href="../records.html#record-a-10">All decision records</a></p>
 <section>
 <h3>Original passage</h3>
 <pre class="prose">Payload selected for a-10.</pre>

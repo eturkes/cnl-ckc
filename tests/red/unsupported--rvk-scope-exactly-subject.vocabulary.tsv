@@ -1,0 +1,4 @@
+# format: kind	lemma	value
+unit	day	day
+scope	recommendation	key
+exclusion	apply	scope

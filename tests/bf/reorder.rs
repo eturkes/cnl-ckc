@@ -153,8 +153,7 @@ fn waited(goal: &str, vars: &dyn Fn(&str) -> BTreeSet<String>) -> BTreeSet<Strin
     };
     let args = split(inner.strip_suffix(')').expect("goal"), ',');
     let inputs: &[&str] = match (name, args.len()) {
-        ("guideline_satisfies", 4) => &args[..2],
-        ("guideline_satisfies", 6) => &args[..3],
+        ("guideline_satisfies", 4 | 6) => &args,
         ("guideline_product" | "guideline_quotient", 6) => &args[..4],
         (n, a) if REFERENT.contains(&(n, a)) => &args[1..2],
         _ => &[],

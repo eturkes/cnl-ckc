@@ -76,16 +76,6 @@ pub proof fn in_naf_tail(gs: Seq<TGoal>)
     }
 }
 
-pub proof fn in_naf_suffix(a: Seq<TGoal>, b: Seq<TGoal>)
-    requires
-        in_naf(b),
-    ensures
-        in_naf(a + b),
-{
-    let i = choose|i: int| 0 <= i < b.len() && b[i] is NafCut;
-    assert((a + b)[a.len() + i] is NafCut);
-}
-
 pub proof fn tbody_cuts(items: Seq<BodyItem>, off: nat, d: nat, path: Seq<nat>, n: nat)
     ensures
         cuts_below(tbody_goals(items, off, d, path), n),

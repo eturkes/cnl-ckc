@@ -1,0 +1,54 @@
+% bound--rvk-negated-plain-days.pl compiled from ACE by ace_to_pl; regenerate via ckc compile; do not edit.
+:- multifile(guideline_schema_version/1).
+:- discontiguous(guideline_schema_version/1).
+:- multifile(guideline_document/4).
+:- discontiguous(guideline_document/4).
+:- multifile(guideline_entity/4).
+:- discontiguous(guideline_entity/4).
+:- multifile(guideline_cardinality/5).
+:- discontiguous(guideline_cardinality/5).
+:- multifile(guideline_event/3).
+:- discontiguous(guideline_event/3).
+:- multifile(guideline_arg/4).
+:- discontiguous(guideline_arg/4).
+:- multifile(guideline_pp/4).
+:- discontiguous(guideline_pp/4).
+:- multifile(guideline_property/4).
+:- discontiguous(guideline_property/4).
+:- multifile(guideline_operator/3).
+:- discontiguous(guideline_operator/3).
+:- multifile(guideline_interval/6).
+:- discontiguous(guideline_interval/6).
+:- multifile(guideline_recurrence/4).
+:- discontiguous(guideline_recurrence/4).
+:- multifile(guideline_frequency/5).
+:- discontiguous(guideline_frequency/5).
+:- multifile(guideline_order/4).
+:- discontiguous(guideline_order/4).
+:- multifile(guideline_recurrence_window/7).
+:- discontiguous(guideline_recurrence_window/7).
+:- multifile(guideline_range/3).
+:- discontiguous(guideline_range/3).
+:- multifile(guideline_grade/5).
+:- discontiguous(guideline_grade/5).
+:- multifile(guideline_preference/4).
+:- discontiguous(guideline_preference/4).
+:- multifile(guideline_qualifier/4).
+:- discontiguous(guideline_qualifier/4).
+:- multifile(guideline_unit/3).
+:- discontiguous(guideline_unit/3).
+:- multifile(guideline_exclusion/1).
+:- discontiguous(guideline_exclusion/1).
+:- multifile(guideline_supersession/4).
+:- discontiguous(guideline_supersession/4).
+:- multifile(guideline_evaluation_date/1).
+:- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
+guideline_schema_version(2).
+guideline_document('bound--rvk-negated-plain-days',ace_sha256(fa62fa2d2c6dcf77a55a19029f94021690c2a974d7d767ace0177cbbed0110a4),ulex(none),vocabulary(sha256(a90693af0fd8988dcfb5dccf97a1d10ac1df3ef87e603d37617f4316daf494ff))).
+% S1: If it is false that a visit lasts for at least 3 days then a doctor waits.
+guideline_entity(actual,'$guideline_id'(product,'bound--rvk-negated-plain-days',1,ref(4),[]),doctor,countable) :- guideline_entity(A,B,visit,countable), guideline_operator(actual,A,-), guideline_cardinality(A,B,na,eq,1), guideline_event(A,C,last), guideline_arg(A,C,1,B), guideline_pp(A,C,for,D), guideline_cardinality(A,D,na,E,F), guideline_unit(A,D,G), guideline_satisfies(geq,3,day,E,F,G).
+guideline_cardinality(actual,'$guideline_id'(product,'bound--rvk-negated-plain-days',1,ref(4),[]),na,eq,1) :- guideline_entity(A,B,visit,countable), guideline_operator(actual,A,-), guideline_cardinality(A,B,na,eq,1), guideline_event(A,C,last), guideline_arg(A,C,1,B), guideline_pp(A,C,for,D), guideline_cardinality(A,D,na,E,F), guideline_unit(A,D,G), guideline_satisfies(geq,3,day,E,F,G).
+guideline_event(actual,'$guideline_id'(product,'bound--rvk-negated-plain-days',1,ref(5),[]),wait) :- guideline_entity(A,B,visit,countable), guideline_operator(actual,A,-), guideline_cardinality(A,B,na,eq,1), guideline_event(A,C,last), guideline_arg(A,C,1,B), guideline_pp(A,C,for,D), guideline_cardinality(A,D,na,E,F), guideline_unit(A,D,G), guideline_satisfies(geq,3,day,E,F,G).
+guideline_arg(actual,'$guideline_id'(product,'bound--rvk-negated-plain-days',1,ref(5),[]),1,'$guideline_id'(product,'bound--rvk-negated-plain-days',1,ref(4),[])) :- guideline_entity(A,B,visit,countable), guideline_operator(actual,A,-), guideline_cardinality(A,B,na,eq,1), guideline_event(A,C,last), guideline_arg(A,C,1,B), guideline_pp(A,C,for,D), guideline_cardinality(A,D,na,E,F), guideline_unit(A,D,G), guideline_satisfies(geq,3,day,E,F,G).

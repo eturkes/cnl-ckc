@@ -105,7 +105,7 @@ impl EPairs {
             pairs_ok(&x, Seq::empty()),
     {
         EPairs {
-            code: ECode::new(),
+            code: ECode::new(PAIR_SIZE),
             grown: Vec::new(),
             known: Ghost(
                 Paired { q: Seq::empty(), at: Seq::empty(), rs: Seq::empty(), ns: Seq::empty() },

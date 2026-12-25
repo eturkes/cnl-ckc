@@ -1507,10 +1507,6 @@ pub proof fn anns_prefix(before: Seq<ENode>, after: Seq<ENode>, v: Seq<(T, EAnn)
     }
 }
 
-pub open spec fn flat_res(r: Result<Flat, T>) -> Result<spec::Flat, Term> {
-    flat_result(r)
-}
-
 // flatten_list, then (with a table) the annotate pass over the flat items.
 pub fn annotated_exec(arena: &mut ETermArena, tab: &Option<EEnv>, items: Vec<I>) -> (out: Result<
     Vec<I>,

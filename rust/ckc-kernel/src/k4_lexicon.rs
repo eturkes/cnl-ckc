@@ -26,17 +26,15 @@ pub fn failure(cat: &[u8], detail: Vec<u8>) -> (v: EVerdict)
     EVerdict::Fail(copy(cat), detail)
 }
 
-pub fn surface_names(clex: &[u8]) -> (out: Vec<Vec<u8>>)
+pub fn surface_names(ls: &Vec<Vec<u8>>) -> (out: Vec<Vec<u8>>)
     ensures
-        byte_rows(out@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+        byte_rows(out@) == byte_rows(ls@).map_values(|l: Seq<u8>| surface_of(l)),
 {
-    let ls = lines(clex, true);
     let mut out = Vec::new();
     let mut i = 0usize;
     while i < ls.len()
         invariant
             i <= ls@.len(),
-            byte_rows(ls@) == clex_lines(clex@),
             byte_rows(out@) == byte_rows(ls@).take(i as int).map_values(|l: Seq<u8>| surface_of(l)),
         decreases ls.len() - i,
     {
@@ -125,11 +123,13 @@ pub fn audit(
     clex: &[u8],
     norms: &ByteSet,
     names: &Vec<Vec<u8>>,
+    cns: &Vec<Vec<u8>>,
     rs: &Vec<(Vec<u8>, Vec<u8>)>,
 ) -> (r: Option<EVerdict>)
     requires
         norms@ == clex_norms(clex@),
         byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+        byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
     ensures
         verdict_option(r) == ulex_check(byte_rows(ls@), 0, clex@, byte_pairs(rs@), Seq::empty()),
 {
@@ -144,6 +144,7 @@ pub fn audit(
             i <= ls@.len(),
             norms@ == clex_norms(clex@),
             byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+            byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
             k4_set::valid(&seen),
             seen@ == byte_rows(seen_rows@).to_set(),
             seen@.len() == i,
@@ -207,7 +208,7 @@ pub fn audit(
             None => return Some(failure(b"lexicon-entry", concat(b"malformed entry: ", l))),
         };
         if shared(clex, names, &s) {
-            let k = key(clex, &s);
+            let k = key(clex, names, cns, &s);
             if !rule(rs, &n, &k) {
                 let mut d = concat(b"clex shares surface without ruling: ", l);
                 append(&mut d, b" vs ");
@@ -230,10 +231,16 @@ pub fn audit(
     None
 }
 
-pub fn used(clex: &[u8], ls: &Vec<Vec<u8>>, names: &Vec<Vec<u8>>, r: &(Vec<u8>, Vec<u8>)) -> (used:
-    bool)
+pub fn used(
+    clex: &[u8],
+    ls: &Vec<Vec<u8>>,
+    names: &Vec<Vec<u8>>,
+    cns: &Vec<Vec<u8>>,
+    r: &(Vec<u8>, Vec<u8>),
+) -> (used: bool)
     requires
         byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+        byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
     ensures
         used == ruling_used(clex@, byte_rows(ls@), (r.0@, r.1@)),
 {
@@ -242,6 +249,7 @@ pub fn used(clex: &[u8], ls: &Vec<Vec<u8>>, names: &Vec<Vec<u8>>, r: &(Vec<u8>, 
         invariant
             i <= ls@.len(),
             byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+            byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
             forall|j: int|
                 0 <= j < i ==> !(normalized(ls@[j]@) == r.0@ && has_surface(
                     clex@,
@@ -252,7 +260,7 @@ pub fn used(clex: &[u8], ls: &Vec<Vec<u8>>, names: &Vec<Vec<u8>>, r: &(Vec<u8>, 
         let n = normal(&ls[i]);
         if eq(&n, &r.0) {
             let s = surface(&ls[i]);
-            if shared(clex, names, &s) && eq(&key(clex, &s), &r.1) {
+            if shared(clex, names, &s) && eq(&key(clex, names, cns, &s), &r.1) {
                 proof {
                     assert(normalized(byte_rows(ls@)[i as int]) == r.0@);
                     assert(has_surface(clex@, surface_of(byte_rows(ls@)[i as int])));
@@ -271,10 +279,12 @@ pub fn stale(
     clex: &[u8],
     ls: &Vec<Vec<u8>>,
     names: &Vec<Vec<u8>>,
+    cns: &Vec<Vec<u8>>,
     rs: &Vec<(Vec<u8>, Vec<u8>)>,
 ) -> (r: Option<Vec<u8>>)
     requires
         byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+        byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
     ensures
         optional_bytes(r) == first_stale(clex@, byte_rows(ls@), byte_pairs(rs@), 0),
 {
@@ -283,6 +293,7 @@ pub fn stale(
         invariant
             i <= rs@.len(),
             byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+            byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
             first_stale(clex@, byte_rows(ls@), byte_pairs(rs@), 0) == first_stale(
                 clex@,
                 byte_rows(ls@),
@@ -291,7 +302,7 @@ pub fn stale(
             ),
         decreases rs.len() - i,
     {
-        let live = used(clex, ls, names, &rs[i]);
+        let live = used(clex, ls, names, cns, &rs[i]);
         proof {
             reveal_with_fuel(first_stale, 2);
         }
@@ -369,10 +380,12 @@ pub fn ruled(
     clex: &[u8],
     ls: &Vec<Vec<u8>>,
     names: &Vec<Vec<u8>>,
+    cns: &Vec<Vec<u8>>,
     rs: &Vec<(Vec<u8>, Vec<u8>)>,
 ) -> (n: usize)
     requires
         byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+        byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
     ensures
         n as nat == ruled_count(clex@, byte_rows(ls@), byte_pairs(rs@)),
 {
@@ -387,6 +400,7 @@ pub fn ruled(
             i <= ls@.len(),
             n <= i,
             byte_rows(names@) == clex_lines(clex@).map_values(|l: Seq<u8>| surface_of(l)),
+            byte_rows(cns@) == clex_lines(clex@).map_values(|l: Seq<u8>| normalized(l)),
             n as nat == byte_rows(ls@).take(i as int).filter(p).len(),
             forall|l: Seq<u8>| #[trigger]
                 p(l) == (has_surface(clex@, surface_of(l)) && byte_pairs(rs@).contains(
@@ -395,7 +409,7 @@ pub fn ruled(
         decreases ls.len() - i,
     {
         let s = surface(&ls[i]);
-        let hit = shared(clex, names, &s) && rule(rs, &normal(&ls[i]), &key(clex, &s));
+        let hit = shared(clex, names, &s) && rule(rs, &normal(&ls[i]), &key(clex, names, cns, &s));
         proof {
             assert(hit == p(ls@[i as int]@));
             assert_seqs_equal!(byte_rows(ls@).take(i as int + 1) == byte_rows(ls@).take(i as int).push(ls@[i as int]@));
@@ -453,8 +467,8 @@ pub fn check(
     let cls = lines(clex, true);
     let cns = normals(&cls);
     let norms = set_from(&cns);
-    let names = surface_names(clex);
-    match audit(&ls, clex, &norms, &names, rs) {
+    let names = surface_names(&cls);
+    match audit(&ls, clex, &norms, &names, &cns, rs) {
         Some(v) => return v,
         None => {},
     }
@@ -477,7 +491,7 @@ pub fn check(
             "no ace document references: "@,
         ));
     }
-    match stale(clex, &ls, &names, rs) {
+    match stale(clex, &ls, &names, &cns, rs) {
         Some(u) => return failure(
             b"lexicon-shadow",
             concat(b"stale ruling matches no live shadow: ", &u),
@@ -493,7 +507,7 @@ pub fn check(
         ),
         None => {},
     }
-    EVerdict::Ok(meter(path, ls.len(), k4_set::len(&norms), ruled(clex, &ls, &names, rs)))
+    EVerdict::Ok(meter(path, ls.len(), k4_set::len(&norms), ruled(clex, &ls, &names, &cns, rs)))
 }
 
 } // verus!

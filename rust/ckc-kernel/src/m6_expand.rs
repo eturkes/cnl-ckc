@@ -15,6 +15,35 @@ use vstd::prelude::*;
 
 verus! {
 
+pub fn satisfies(arena: &mut ETermArena, stated: &Vec<T>, op: &T, bound: &Vec<T>) -> (out: T)
+    requires
+        arena_ok(old(arena)),
+        valid_all(old(arena).nodes@, stated@),
+        valid(old(arena).nodes@, op),
+        valid_all(old(arena).nodes@, bound@),
+    ensures
+        arena_ok(final(arena)),
+        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
+        valid(final(arena).nodes@, &out),
+        out@ == spec::satisfies(models(stated@), op@, models(bound@)),
+{
+    let mut first = Vec::new();
+    let ts = if is_comp(arena, op, &Sym::Minus, 1) {
+        first.push(crate::m7_annotate::arg_at(arena, op, 0));
+        proof {
+            assert_seqs_equal!(models(first@) == seq![ckc_spec::replay::arg(op@, 0)]);
+        }
+        concat(&concat(&first, bound), stated)
+    } else {
+        first.push(op.cp());
+        proof {
+            assert_seqs_equal!(models(first@) == seq![op@]);
+        }
+        concat(&concat(stated, &first), bound)
+    };
+    crate::m6_term::c(arena, &Sym::GuidelineSatisfies, &ts)
+}
+
 pub open spec fn term_result(r: Result<T, T>) -> Result<Term, Term> {
     match r {
         Ok(t) => Ok(t@),
@@ -559,15 +588,15 @@ pub fn condition(
                     crate::k2_load::prefix_chain(start, n1, n2);
                     prefix_all(n1, n2, args@);
                 }
-                let filter = lit4(
-                    arena,
-                    &Sym::GuidelineSatisfies,
-                    &args[4],
-                    &args[5],
-                    &args[6],
-                    &args[7],
-                );
+                let mut stated = Vec::new();
+                stated.push(args[4].cp());
+                stated.push(args[5].cp());
+                let mut bound = Vec::new();
+                bound.push(args[7].cp());
+                let filter = satisfies(arena, &stated, &args[6], &bound);
                 proof {
+                    assert_seqs_equal!(models(stated@) == seq![args[4]@, args[5]@]);
+                    assert_seqs_equal!(models(bound@) == seq![args[7]@]);
                     crate::k2_load::prefix_chain(start, n2, arena.nodes@);
                     crate::k2_load::prefix_chain(n1, n2, arena.nodes@);
                     prefix(n1, arena.nodes@, &entity);
@@ -597,7 +626,15 @@ pub fn condition(
                 );
                 Ok(one_term(arena, t))
             } else if has_name(&name, &Sym::DollarGuidelineScaled) && args.len() == 6 {
-                let t = crate::m6_term::c(arena, &Sym::GuidelineSatisfies, &args);
+                let bound = tail(&args, 4);
+                let mut stated = Vec::new();
+                stated.push(args[0].cp());
+                stated.push(args[1].cp());
+                stated.push(args[2].cp());
+                proof {
+                    assert_seqs_equal!(models(stated@) == models(args@).take(3));
+                }
+                let t = satisfies(arena, &stated, &args[3], &bound);
                 Ok(one_term(arena, t))
             } else if has_name(&name, &Sym::DollarGuidelineAmount) && args.len() == 6 {
                 let r = match resolve(arena, &args[0], map, sko) {

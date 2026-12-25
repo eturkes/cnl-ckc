@@ -224,11 +224,11 @@ pub fn v1_trace_check(
     crate::k3_impl::v1_trace_check_impl(run, asha, trace, digests)
 }
 
-// K3 soundness (proved ⇒ derivable): every forest the trace derivation
-// produces is a valid proof tree over the loaded program — each clause node
-// resolves its goal through its clause, each naf leaf certifies a bounded
-// finite failure of the site goal exactly as called (a call that fails
-// `naf_safe` never becomes a leaf).
+// K3 soundness: every forest the trace derivation produces resolves its goal
+// over the loaded program under one substitution — each clause node through its
+// clause, each naf leaf by a bounded finite failure of its site's instance. The
+// derivation freezes the site goal exactly as called (a call that fails
+// `naf_safe` never becomes a leaf); `forest_valid` alone does not say so.
 pub proof fn k3_sound(db: Seq<ckc_spec::v1text::DocClause>, goal: ckc_spec::term::Term)
     requires
         ckc_spec::trace::bodies_wf(db),

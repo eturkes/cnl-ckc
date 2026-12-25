@@ -138,8 +138,8 @@ pub open spec fn row_count(t: Vocabulary) -> nat {
 
 // --- The rows that a review decision on a document covers (contract vbd) ---
 // A row is the document's own when it names the document as superseded, or when
-// the ACE spells its word (a spacing or window row: the preposition + the frame
-// noun). An ACE spells a word where a regular form of it (`ui::word_forms`), in
+// the ACE spells its word (a spacing or window row: its frame noun, which the row
+// takes out of every phrase of the document, whatever preposition stands there). An ACE spells a word where a regular form of it (`ui::word_forms`), in
 // any case, stands on its own: no word of the pages (`ui::token_end`) runs
 // across its ends. So the rows hold each one that a page explains or that typed
 // a clause by a regular spelling; they can hold more. Their order counts nowhere.
@@ -164,8 +164,14 @@ pub open spec fn own_row(line: Seq<u8>, docid: Seq<u8>, low: Seq<u8>) -> bool {
     f.len() == 3 && !starts(line, ascii("#"@)) && (if f[0] == ascii("supersession"@) {
         f[1] == docid
     } else {
-        f[0] != ascii("superseded"@) && spells(low, f[1]) && (f[0] == ascii("spacing"@) || f[0]
-            == ascii("window"@) ==> spells(low, f[2]))
+        f[0] != ascii("superseded"@) && spells(
+            low,
+            if f[0] == ascii("spacing"@) || f[0] == ascii("window"@) {
+                f[2]
+            } else {
+                f[1]
+            },
+        )
     })
 }
 

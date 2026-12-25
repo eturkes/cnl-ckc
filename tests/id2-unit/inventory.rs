@@ -21,6 +21,26 @@ fn seed_bytes(path: &str) -> Vec<u8> {
     );
     out.stdout
 }
+// Contract rvk E6 + E9 since the seed: a bound without a word (`eq`) is met like `geq`, a rational
+// matches by unification.
+fn schema_bytes() -> Vec<u8> {
+    let mut text = String::from_utf8(seed_bytes("guidelines/schema.pl")).unwrap();
+    let met = |row: &&str| row.ends_with(", geq, Y) :- X >= Y.\n");
+    let geq: String = text.split_inclusive('\n').filter(met).collect();
+    let eq = geq.replace(", geq, Y)", ", eq, Y)");
+    for (old, new) in [
+        (geq.clone(), geq + &eq),
+        (
+            "guideline_number(N, P, Q) :- compound(N), functor(N, rational, 2), arg(1, N, P), arg(2, N, Q), "
+                .into(),
+            "guideline_number(rational(P, Q), P, Q) :- ".into(),
+        ),
+    ] {
+        assert_eq!(text.matches(&old).count(), 1, "{old}");
+        text = text.replace(&old, &new);
+    }
+    text.into_bytes()
+}
 fn glob(pattern: &str, path: &str) -> bool {
     let parts: Vec<_> = pattern.split('*').collect();
     if parts.len() == 1 {
@@ -74,12 +94,13 @@ const CASES: [&str; 3] = ["tests/ui/", "tests/ur-ui/", "tests/sup4-ui/"];
 fn page_case(path: &str) -> bool {
     CASES.iter().any(|p| path.starts_with(p))
 }
-const LATER: [&str; 5] = [
+const LATER: [&str; 6] = [
     ".agent/archive/migrations/pdl-repin.py",
     ".agent/archive/migrations/frm-repin.py",
     ".agent/archive/migrations/ldg-repin.py",
     ".agent/archive/migrations/vbd-repin.py",
     ".agent/archive/migrations/jdg-repin.py",
+    ".agent/archive/migrations/rvk-repin.py",
 ];
 fn current_ui_cases(paths: &[String]) -> Scratch {
     let tree = Scratch::new("ui-cases");
@@ -190,6 +211,8 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
     for path in protected {
         let expected = if page_case(path) {
             fs::read(ui_cases.0.join(path)).unwrap()
+        } else if path == "guidelines/schema.pl" {
+            schema_bytes()
         } else {
             seed_bytes(path)
         };
@@ -304,7 +327,10 @@ fn runnable(representative: &str) -> bool {
         };
         let lines: Vec<&str> = body.lines().map(str::trim).collect();
         let own = format!("mod {module};");
-        let Some(at) = lines.iter().position(|l| l.trim_start_matches("pub ") == own) else {
+        let Some(at) = lines
+            .iter()
+            .position(|l| l.trim_start_matches("pub ") == own)
+        else {
             return false;
         };
         let given = at.checked_sub(1).and_then(|i| {
@@ -388,11 +414,7 @@ fn p3_dispositions_equal_the_seventy_retired_ids_and_name_live_tests() {
             format!("{} / {}", f[0], f[1]),
         );
         match f[2] {
-            "re-derived" => c.check(
-                "representative runnable test exists",
-                runnable(f[3]),
-                f[3],
-            ),
+            "re-derived" => c.check("representative runnable test exists", runnable(f[3]), f[3]),
             "obsolete" => c.check("obsolete law reason", !f[3].trim().is_empty(), f[3]),
             other => c.check("known disposition", false, other),
         }

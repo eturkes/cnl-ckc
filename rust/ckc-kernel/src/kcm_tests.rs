@@ -2,8 +2,9 @@
 use crate::cix_tests::{Term, atom, comp, put};
 use crate::k2_engine::{EBodyItem, EClause};
 use crate::k2_term::{ETermArena, push_comp};
-use crate::mc_safe::{clause_bound, pos_binds, pos_step, safe_clause_exec, term_flags};
+use crate::mc_safe::{clause_bound, pos_step, safe_clause_exec, term_flags};
 use crate::wf_compile::ECode;
+use crate::wf_terms::MAX_SIZE;
 use std::collections::BTreeSet;
 use vstd::prelude::*;
 
@@ -150,7 +151,6 @@ fn literal(a: &mut ETermArena, t: &Term, n: usize) -> usize {
     let root = put(a, t);
     let (reads, writes) = modes(t, Reading::Spec);
     assert_eq!(term_flags(a, root, n), bits(&vars(t), n), "flags {t:?}");
-    assert_eq!(pos_binds(a, root, n), bits(&writes, n), "binds {t:?}");
     // Each input is independently necessary, including an alias of an output.
     let full: Vars = (0..n).collect();
     let check = |cur: Vars| {
@@ -203,7 +203,7 @@ fn inspect(c: &Clause, copy: &Clause) -> bool {
         "renaming {c:?} → {copy:?}"
     );
     let mut arena = ETermArena { nodes: vec![] };
-    let mut code = ECode::new();
+    let mut code = ECode::new(MAX_SIZE);
     for (i, case) in [c, copy].into_iter().enumerate() {
         let clause = encode(&mut arena, case);
         let got = safe_clause_exec(&arena, &clause);
@@ -375,7 +375,6 @@ fn list_and_wide_term() {
     for root in [star, list] {
         let goal = push_comp(&mut arena, b"guideline_exclusion".to_vec(), vec![root]);
         assert_eq!(term_flags(&arena, root, 67), bits(&want, 67));
-        assert_eq!(pos_binds(&arena, goal, 67), bits(&want, 67));
         assert_eq!(step(&arena, goal, &vec![false; 67]), Some(bits(&want, 67)));
         for key in [0, 26, 62, 63] {
             let head = put(&mut arena, &comp("guideline_exclusion", vec![Var(key)]));

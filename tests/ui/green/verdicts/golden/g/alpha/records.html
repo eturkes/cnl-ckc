@@ -20,7 +20,7 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e
 th { border-bottom: 2px solid #111827; }
 table.compact { width: auto; }
 table.compact th, table.compact td { padding-right: 2rem; }
-table.records { table-layout: fixed; }
+table.records { table-layout: fixed; overflow-wrap: anywhere; }
 table.records th { box-sizing: border-box; }
 table.records th:nth-child(1) { width: 12%; }
 table.records th:nth-child(2) { width: 18%; }
@@ -161,7 +161,7 @@ p.reading { display: none; }
 <main id="main">
 <h1>Decision records</h1>
 <p>Reviewers recorded 7 decisions on 4 of 5 documents. The newest decision for each document is first.</p>
-<section id="approved">
+<section id="record-approved">
 <h2><a href="doc/approved.html">Fixture section (r1)</a></h2>
 <table class="records">
 <thead><tr><th>Decision</th><th>Reviewer</th><th>Date</th><th>Version</th><th>Comment</th></tr></thead>
@@ -169,7 +169,7 @@ p.reading { display: none; }
 <tr><td>Approved</td><td>reviewer</td><td>2026-01-01 00:00:00 UTC</td><td><a href="https://github.com/eturkes/cnl-ckc/commit/4f1c9abd0e37b25a86c4fd190b7e5382ca6017df">Current</a></td><td>Not given</td></tr></tbody>
 </table>
 </section>
-<section id="contested">
+<section id="record-contested">
 <h2><a href="doc/contested.html">Fixture section (r5)</a></h2>
 <table class="records">
 <thead><tr><th>Decision</th><th>Reviewer</th><th>Date</th><th>Version</th><th>Comment</th></tr></thead>
@@ -177,14 +177,14 @@ p.reading { display: none; }
 <tr><td>Approved</td><td>Rita Mensah</td><td>2026-01-05 00:00:00 UTC</td><td><a href="https://github.com/eturkes/cnl-ckc/commit/9d2e7b0c1a3f5e8d4b6a2c7f0e9d1b3a5c8f7e6d">Current</a></td><td>Not given</td></tr></tbody>
 </table>
 </section>
-<section id="rejected">
+<section id="record-rejected">
 <h2><a href="doc/rejected.html">Fixture section (r2)</a></h2>
 <table class="records">
 <thead><tr><th>Decision</th><th>Reviewer</th><th>Date</th><th>Version</th><th>Comment</th></tr></thead>
 <tbody><tr><td>Rejected</td><td>reviewer</td><td>2026-01-01 00:00:00 UTC</td><td>Current</td><td>the restatement drops a limit</td></tr></tbody>
 </table>
 </section>
-<section id="stale">
+<section id="record-stale">
 <h2><a href="doc/stale.html">Fixture section (r3)</a></h2>
 <table class="records">
 <thead><tr><th>Decision</th><th>Reviewer</th><th>Date</th><th>Version</th><th>Comment</th></tr></thead>
@@ -193,7 +193,7 @@ p.reading { display: none; }
 </table>
 </section>
 <p>Each reviewer name is recorded as entered and is not verified.</p>
-<p>Each version links to the stored version of the text that the reviewer read.</p>
+<p>A version that is a link opens the stored version of the text that the reviewer read.</p>
 <nav class="docnav"><a href="index.html">Guideline index</a></nav>
 </main>
 <footer class="scope"><p>This page reports what the loaded guideline documents state. It does not give clinical advice.</p></footer>

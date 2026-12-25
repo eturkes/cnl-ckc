@@ -492,12 +492,10 @@ proof fn within_exactly(bn: Seq<u8>, x: int, y: int)
     requires
         ckc_spec::compare::within(ckc_spec::v1text::ascii("exactly"@), x, bn, y),
     ensures
-        (bn == ckc_spec::v1text::ascii("geq"@) && x >= y) || (bn == ckc_spec::v1text::ascii(
-            "greater"@,
-        ) && x > y) || (bn == ckc_spec::v1text::ascii("leq"@) && x <= y) || (bn
-            == ckc_spec::v1text::ascii("less"@) && x < y) || (bn == ckc_spec::v1text::ascii(
-            "exactly"@,
-        ) && x == y),
+        (bn == ckc_spec::v1text::ascii("geq"@) && x >= y) || (bn == ckc_spec::v1text::ascii("eq"@)
+            && x >= y) || (bn == ckc_spec::v1text::ascii("greater"@) && x > y) || (bn
+            == ckc_spec::v1text::ascii("leq"@) && x <= y) || (bn == ckc_spec::v1text::ascii("less"@)
+            && x < y) || (bn == ckc_spec::v1text::ascii("exactly"@) && x == y),
 {
     let rows = ckc_spec::compare::within_rows();
     within_row(rows, ckc_spec::v1text::ascii("exactly"@), x, bn, y);
@@ -516,7 +514,7 @@ proof fn within_exactly(bn: Seq<u8>, x: int, y: int)
     reveal_strlit("<");
     reveal_strlit("=:=");
     reveal(ckc_spec::v1text::ascii);
-    assert(rows.len() == 15);
+    assert(rows.len() == 19);
     assert(rows[0] == (
         ckc_spec::v1text::ascii("eq"@),
         ckc_spec::v1text::ascii("geq"@),
@@ -539,55 +537,75 @@ proof fn within_exactly(bn: Seq<u8>, x: int, y: int)
     ));
     assert(rows[4] == (
         ckc_spec::v1text::ascii("eq"@),
+        ckc_spec::v1text::ascii("eq"@),
+        ckc_spec::v1text::ascii(">="@),
+    ));
+    assert(rows[5] == (
+        ckc_spec::v1text::ascii("exactly"@),
+        ckc_spec::v1text::ascii("eq"@),
+        ckc_spec::v1text::ascii(">="@),
+    ));
+    assert(rows[6] == (
+        ckc_spec::v1text::ascii("geq"@),
+        ckc_spec::v1text::ascii("eq"@),
+        ckc_spec::v1text::ascii(">="@),
+    ));
+    assert(rows[7] == (
+        ckc_spec::v1text::ascii("greater"@),
+        ckc_spec::v1text::ascii("eq"@),
+        ckc_spec::v1text::ascii(">="@),
+    ));
+    assert(rows[8] == (
+        ckc_spec::v1text::ascii("eq"@),
         ckc_spec::v1text::ascii("greater"@),
         ckc_spec::v1text::ascii(">"@),
     ));
-    assert(rows[5] == (
+    assert(rows[9] == (
         ckc_spec::v1text::ascii("exactly"@),
         ckc_spec::v1text::ascii("greater"@),
         ckc_spec::v1text::ascii(">"@),
     ));
-    assert(rows[6] == (
+    assert(rows[10] == (
         ckc_spec::v1text::ascii("geq"@),
         ckc_spec::v1text::ascii("greater"@),
         ckc_spec::v1text::ascii(">"@),
     ));
-    assert(rows[7] == (
+    assert(rows[11] == (
         ckc_spec::v1text::ascii("greater"@),
         ckc_spec::v1text::ascii("greater"@),
         ckc_spec::v1text::ascii(">="@),
     ));
-    assert(rows[8] == (
-        ckc_spec::v1text::ascii("exactly"@),
-        ckc_spec::v1text::ascii("leq"@),
-        ckc_spec::v1text::ascii("=<"@),
-    ));
-    assert(rows[9] == (
-        ckc_spec::v1text::ascii("leq"@),
-        ckc_spec::v1text::ascii("leq"@),
-        ckc_spec::v1text::ascii("=<"@),
-    ));
-    assert(rows[10] == (
-        ckc_spec::v1text::ascii("less"@),
-        ckc_spec::v1text::ascii("leq"@),
-        ckc_spec::v1text::ascii("=<"@),
-    ));
-    assert(rows[11] == (
-        ckc_spec::v1text::ascii("exactly"@),
-        ckc_spec::v1text::ascii("less"@),
-        ckc_spec::v1text::ascii("<"@),
-    ));
     assert(rows[12] == (
+        ckc_spec::v1text::ascii("exactly"@),
         ckc_spec::v1text::ascii("leq"@),
-        ckc_spec::v1text::ascii("less"@),
-        ckc_spec::v1text::ascii("<"@),
+        ckc_spec::v1text::ascii("=<"@),
     ));
     assert(rows[13] == (
-        ckc_spec::v1text::ascii("less"@),
-        ckc_spec::v1text::ascii("less"@),
+        ckc_spec::v1text::ascii("leq"@),
+        ckc_spec::v1text::ascii("leq"@),
         ckc_spec::v1text::ascii("=<"@),
     ));
     assert(rows[14] == (
+        ckc_spec::v1text::ascii("less"@),
+        ckc_spec::v1text::ascii("leq"@),
+        ckc_spec::v1text::ascii("=<"@),
+    ));
+    assert(rows[15] == (
+        ckc_spec::v1text::ascii("exactly"@),
+        ckc_spec::v1text::ascii("less"@),
+        ckc_spec::v1text::ascii("<"@),
+    ));
+    assert(rows[16] == (
+        ckc_spec::v1text::ascii("leq"@),
+        ckc_spec::v1text::ascii("less"@),
+        ckc_spec::v1text::ascii("<"@),
+    ));
+    assert(rows[17] == (
+        ckc_spec::v1text::ascii("less"@),
+        ckc_spec::v1text::ascii("less"@),
+        ckc_spec::v1text::ascii("=<"@),
+    ));
+    assert(rows[18] == (
         ckc_spec::v1text::ascii("exactly"@),
         ckc_spec::v1text::ascii("exactly"@),
         ckc_spec::v1text::ascii("=:="@),
@@ -604,7 +622,7 @@ proof fn within_exactly(bn: Seq<u8>, x: int, y: int)
     assert(ckc_spec::v1text::ascii("greater"@) != ex);
     assert(ckc_spec::v1text::ascii("leq"@) != ex);
     assert(ckc_spec::v1text::ascii("less"@) != ex);
-    assert(i == 1 || i == 5 || i == 8 || i == 11 || i == 14);
+    assert(i == 1 || i == 5 || i == 9 || i == 12 || i == 15 || i == 18);
     let ge = ckc_spec::v1text::ascii(">="@);
     let gt = ckc_spec::v1text::ascii(">"@);
     let le = ckc_spec::v1text::ascii("=<"@);
@@ -617,13 +635,13 @@ proof fn within_exactly(bn: Seq<u8>, x: int, y: int)
     assert(eqs.len() == 3);
     assert(gt != ge && le != ge && le != gt && lt != ge && lt != gt && lt != le);
     assert(eqs != ge && eqs != gt && eqs != le && eqs != lt);
-    if i == 1 {
+    if i == 1 || i == 5 {
         assert(ckc_spec::compare::op_holds(ge, x, y) == (x >= y));
-    } else if i == 5 {
+    } else if i == 9 {
         assert(ckc_spec::compare::op_holds(gt, x, y) == (x > y));
-    } else if i == 8 {
+    } else if i == 12 {
         assert(ckc_spec::compare::op_holds(le, x, y) == (x <= y));
-    } else if i == 11 {
+    } else if i == 15 {
         assert(ckc_spec::compare::op_holds(lt, x, y) == (x < y));
     } else {
         assert(ckc_spec::compare::op_holds(eqs, x, y) == (x == y));
@@ -663,6 +681,7 @@ proof fn w0_dominates(cond: Option<(Term, Term)>, v: Term)
         zero_num(ws::w0(cond)) ==> zero_num(v),
 {
     reveal_strlit("exactly");
+    reveal_strlit("eq");
     reveal_strlit("geq");
     reveal_strlit("leq");
     reveal_strlit("greater");
@@ -687,7 +706,7 @@ proof fn w0_dominates(cond: Option<(Term, Term)>, v: Term)
                 p * qv,
             ));
             within_exactly(bn, pv * q, p * qv);
-            if op == a::kw("geq"@) && p == 0 {
+            if (op == a::kw("geq"@) || op == a::kw("eq"@)) && p == 0 {
             } else if op == a::kw("leq"@) && p == 0 {
             } else if op == a::kw("greater"@) {
                 let k: int = if p + q == 0 {

@@ -47,7 +47,7 @@ pub fn section(p: &Prepared, at: usize) -> (out: Vec<EPage>)
     }
     let href = b::cat(b::cat(b::literal("doc/"), &url::segment(id)), &b::literal(".html"));
     let mut out = Vec::new();
-    out.push(h::cat(h::cat(h::fixed("<section id=\""), h::attr(id)), h::fixed("\">")));
+    out.push(h::cat(h::cat(h::fixed("<section id=\"record-"), h::attr(id)), h::fixed("\">")));
     out.push(
         h::cat(
             h::cat(h::fixed("<h2>"), h::link(&href, h::text(p.title_at(at)))),
@@ -170,7 +170,7 @@ pub fn page(p: &Prepared) -> (out: EPage)
         if commit_count(&m.records) > 0 {
             notes.push(
                 h::fixed(
-                    "<p>Each version links to the stored version of the text that the reviewer read.</p>",
+                    "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>",
                 ),
             );
         }
@@ -191,7 +191,7 @@ pub fn page(p: &Prepared) -> (out: EPage)
             seq![u::fixed_bytes(u::p_open_each_reviewer_name_is_recorded())] + (if u::records(
                 g@,
             ).filter(|r: u::Record| r.decision.commit.len() > 0).len() > 0 {
-                seq![u::fixed_bytes(u::p_open_each_version_links_to_the())]
+                seq![u::fixed_bytes(u::p_open_a_version_that_is_a_link())]
             } else {
                 Seq::empty()
             })

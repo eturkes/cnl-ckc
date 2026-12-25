@@ -39,15 +39,6 @@ pub open spec fn dump_roots(nodes: Seq<ENode>, d: &EDump) -> bool {
     &&& nodes[d.messages as int].term@ == d@.messages
 }
 
-pub proof fn dump_prefix(before: Seq<ENode>, after: Seq<ENode>, d: &EDump)
-    requires
-        before.is_prefix_of(after),
-        dump_roots(before, d),
-    ensures
-        dump_roots(after, d),
-{
-}
-
 pub open spec fn dump_term(d: Dump, i: int) -> Term {
     if i == 0 {
         Term::Comp(ascii("sentences"@), seq![d.sentences])

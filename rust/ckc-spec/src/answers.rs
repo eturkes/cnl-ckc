@@ -39,8 +39,8 @@ pub open spec fn foreign(name: Term, arity: nat) -> Term {
     Term::Comp(ascii("goal_foreign"@), seq![name, Term::Int(arity as int)])
 }
 
-// A query names semantic predicates (contract c1 D3) and the comparison
-// built-ins (contract nt1 D5) only.
+// A query names semantic predicates (contract c1 D3) and the schema built-ins
+// (comparison + arithmetic: contracts nt1 D5, da1 D7) only.
 pub open spec fn goal_walk(g: Term) -> Option<Term>
     decreases g,
 {

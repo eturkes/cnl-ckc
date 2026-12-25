@@ -534,32 +534,6 @@ pub fn push_atom(arena: &mut ETermArena, name: Vec<u8>) -> (root: usize)
     push_node(arena, node)
 }
 
-fn vec_slice_equal(left: &Vec<u8>, right: &[u8]) -> (equal: bool)
-    ensures
-        equal == (left@ == right@),
-{
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut i = 0usize;
-    while i < left.len()
-        invariant
-            left@.len() == right@.len(),
-            i <= left@.len(),
-            forall|j: int| 0 <= j < i ==> left@[j] == right@[j],
-        decreases left.len() - i,
-    {
-        if left[i] != right[i] {
-            return false;
-        }
-        i += 1;
-    }
-    proof {
-        assert_seqs_equal!(left@ == right@);
-    }
-    true
-}
-
 #[verifier::rlimit(5000)]
 pub fn push_comp(arena: &mut ETermArena, name: Vec<u8>, child_roots: Vec<usize>) -> (root: usize)
     requires
@@ -584,8 +558,8 @@ pub fn push_comp(arena: &mut ETermArena, name: Vec<u8>, child_roots: Vec<usize>)
         reveal(ckc_spec::v1text::cons_name);
         reveal(ckc_spec::v1text::curly_name);
     }
-    let is_cons = vec_slice_equal(&name, cons_bytes);
-    let is_curly = vec_slice_equal(&name, curly_bytes);
+    let is_cons = crate::k4_bytes::eq(&name, cons_bytes);
+    let is_curly = crate::k4_bytes::eq(&name, curly_bytes);
     let form = if is_cons && child_roots.len() == 2 {
         ECompForm::Cons
     } else if is_curly && child_roots.len() == 1 {
@@ -669,28 +643,28 @@ pub(crate) fn append_bytes(out: &mut Vec<u8>, bytes: &[u8])
     }
 }
 
-fn is_lower_b(b: u8) -> (r: bool)
+pub fn is_lower_b(b: u8) -> (r: bool)
     ensures
         r == ckc_spec::v1text::is_lower_b(b),
 {
     0x61 <= b && b <= 0x7a
 }
 
-fn is_digit_b(b: u8) -> (r: bool)
+pub fn is_digit_b(b: u8) -> (r: bool)
     ensures
         r == ckc_spec::v1text::is_digit_b(b),
 {
     0x30 <= b && b <= 0x39
 }
 
-fn is_alnum_b(b: u8) -> (r: bool)
+pub fn is_alnum_b(b: u8) -> (r: bool)
     ensures
         r == ckc_spec::v1text::is_alnum_b(b),
 {
     is_lower_b(b) || (0x41 <= b && b <= 0x5a) || is_digit_b(b) || b == 0x5f
 }
 
-fn is_graphic_b(b: u8) -> (r: bool)
+pub fn is_graphic_b(b: u8) -> (r: bool)
     ensures
         r == ckc_spec::v1text::is_graphic_b(b),
 {
@@ -743,7 +717,7 @@ fn all_graphic_b(s: &[u8]) -> (r: bool)
     true
 }
 
-proof fn seq_eq_one(s: Seq<u8>, x: u8)
+pub proof fn seq_eq_one(s: Seq<u8>, x: u8)
     ensures
         s == seq![x] <==> s.len() == 1 && s[0] == x,
 {
@@ -752,7 +726,7 @@ proof fn seq_eq_one(s: Seq<u8>, x: u8)
     }
 }
 
-proof fn seq_eq_two(s: Seq<u8>, x: u8, y: u8)
+pub proof fn seq_eq_two(s: Seq<u8>, x: u8, y: u8)
     ensures
         s == seq![x, y] <==> s.len() == 2 && s[0] == x && s[1] == y,
 {
@@ -761,11 +735,21 @@ proof fn seq_eq_two(s: Seq<u8>, x: u8, y: u8)
     }
 }
 
-fn atom_bare_exec(name: &[u8]) -> (r: bool)
+pub fn alpha_bare_exec(name: &[u8]) -> (r: bool)
+    ensures
+        r == ckc_spec::v1text::alpha_bare(name@),
+{
+    proof {
+        reveal(ckc_spec::v1text::alpha_bare);
+    }
+    name.len() > 0 && is_lower_b(name[0]) && all_alnum_b(name)
+}
+
+pub fn atom_bare_exec(name: &[u8]) -> (r: bool)
     ensures
         r == ckc_spec::v1text::atom_bare(name@),
 {
-    let alpha = name.len() > 0 && is_lower_b(name[0]) && all_alnum_b(name);
+    let alpha = alpha_bare_exec(name);
     let graphic = name.len() > 0 && all_graphic_b(name) && !(name.len() == 1 && name[0] == 0x2e)
         && !(name.len() >= 2 && name[0] == 0x2f && name[1] == 0x2a);
     let solo = (name.len() == 1 && (name[0] == 0x3b || name[0] == 0x21)) || (name.len() == 2
@@ -1321,7 +1305,7 @@ pub open spec fn canonical_decimal(s: Seq<u8>) -> bool {
     &&& (s.len() == 1 || s[0] != 0x30)
 }
 
-proof fn decimal_digit_bounds(b: u8)
+pub proof fn decimal_digit_bounds(b: u8)
     requires
         ckc_spec::v1text::is_digit_b(b),
     ensures
@@ -1333,7 +1317,7 @@ proof fn decimal_digit_bounds(b: u8)
     reveal(ckc_spec::v1text::digit_byte);
 }
 
-proof fn decimal_all_drop_last(s: Seq<u8>)
+pub proof fn decimal_all_drop_last(s: Seq<u8>)
     requires
         s.len() > 0,
         ckc_spec::v1text::all_in(s, |b: u8| ckc_spec::v1text::is_digit_b(b)),
@@ -1351,7 +1335,7 @@ proof fn decimal_all_drop_last(s: Seq<u8>)
     }
 }
 
-proof fn canonical_decimal_drop_last(s: Seq<u8>)
+pub proof fn canonical_decimal_drop_last(s: Seq<u8>)
     requires
         s.len() > 1,
         canonical_decimal(s),
@@ -1365,7 +1349,7 @@ proof fn canonical_decimal_drop_last(s: Seq<u8>)
     }
 }
 
-proof fn decimal_positive(s: Seq<u8>)
+pub proof fn decimal_positive(s: Seq<u8>)
     requires
         canonical_decimal(s),
         s[0] != 0x30,
@@ -1386,7 +1370,7 @@ proof fn decimal_positive(s: Seq<u8>)
     }
 }
 
-proof fn udec_canonical(n: nat)
+pub proof fn udec_canonical(n: nat)
     ensures
         canonical_decimal(ckc_spec::v1text::udec_bytes(n)),
         n > 0 ==> ckc_spec::v1text::udec_bytes(n)[0] != 0x30,
@@ -1432,7 +1416,7 @@ proof fn udec_canonical(n: nat)
     }
 }
 
-proof fn udec_decimal_value(n: nat)
+pub proof fn udec_decimal_value(n: nat)
     ensures
         decimal_value(ckc_spec::v1text::udec_bytes(n)) == n,
     decreases n,
@@ -1862,7 +1846,7 @@ pub fn opt_int_less(arena: &ETermArena, a: Option<usize>, b: Option<usize>) -> (
     }
 }
 
-fn decimal_bytes_less(a: &Vec<u8>, b: &Vec<u8>) -> (r: bool)
+pub fn decimal_bytes_less(a: &Vec<u8>, b: &Vec<u8>) -> (r: bool)
     requires
         canonical_decimal(a@),
         canonical_decimal(b@),

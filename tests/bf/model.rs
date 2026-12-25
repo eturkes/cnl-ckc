@@ -71,8 +71,7 @@ pub fn required(term: &Term) -> BTreeSet<usize> {
     };
     let inputs: &[Term] = if builtin(term) {
         let n = match (name.as_str(), args.len()) {
-            ("guideline_satisfies", 4) => 2,
-            ("guideline_satisfies", 6) => 3,
+            ("guideline_satisfies", n) => n,
             _ => 4,
         };
         &args[..n]

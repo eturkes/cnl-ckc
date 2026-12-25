@@ -3087,37 +3087,40 @@ pub proof fn l112(inputs: Seq<u::Bytes>)
 
 pub proof fn l113(inputs: Seq<u::Bytes>)
     ensures
-        u::copy_registry().contains(u::lit("<section id=\""@)),
-        u::copy_derived(u::lit("<section id=\""@), inputs, u::copy_registry()),
-        u::copy_registry()[113] == u::lit("<section id=\""@),
+        u::copy_registry().contains(u::lit("<section id=\"record-"@)),
+        u::copy_derived(u::lit("<section id=\"record-"@), inputs, u::copy_registry()),
+        u::copy_registry()[113] == u::lit("<section id=\"record-"@),
 {
     hide(u::copy_derived);
     hide(u::copy_registry);
     hide(u::lit);
     hide(u::css_text);
     hide(u::script_html);
-    assert(u::copy_registry()[113] == u::lit("<section id=\""@) && 113 < u::copy_registry().len())
-        by {
+    assert(u::copy_registry()[113] == u::lit("<section id=\"record-"@) && 113
+        < u::copy_registry().len()) by {
         reveal(u::copy_registry);
     };
-    b::literal(u::lit("<section id=\""@), inputs);
+    b::literal(u::lit("<section id=\"record-"@), inputs);
 }
 
 pub proof fn f113(inputs: Seq<u::Bytes>)
     ensures
-        h::fragment(u::fixed("<section id=\""@), inputs, 0, 2),
-        u::copy_registry()[113] == u::lit("<section id=\""@),
+        h::fragment(u::fixed("<section id=\"record-"@), inputs, 0, 2),
+        u::copy_registry()[113] == u::lit("<section id=\"record-"@),
 {
     hide(u::copy_registry);
     hide(u::copy_derived);
     l113(inputs);
-    reveal_strlit("<section id=\"");
-    is_ascii_chars_encode_utf8("<section id=\""@);
-    assert(u::lit("<section id=\""@) =~= bs![60u8,115,101,99,116,105,111,110,32,105,100,61,34]);
-    assert(cx::scan(bs![60u8,115,101,99,116,105,111,110,32,105,100,61,34], 0) == 2)
-        by (compute_only);
-    cx::exact(u::lit("<section id=\""@), 0);
-    h::fixed(u::lit("<section id=\""@), inputs, 0, 2);
+    reveal_strlit("<section id=\"record-");
+    is_ascii_chars_encode_utf8("<section id=\"record-"@);
+    assert(u::lit("<section id=\"record-"@)
+        =~= bs![60u8,115,101,99,116,105,111,110,32,105,100,61,34,114,101,99,111,114,100,45]);
+    assert(cx::scan(
+        bs![60u8,115,101,99,116,105,111,110,32,105,100,61,34,114,101,99,111,114,100,45],
+        0,
+    ) == 2) by (compute_only);
+    cx::exact(u::lit("<section id=\"record-"@), 0);
+    h::fixed(u::lit("<section id=\"record-"@), inputs, 0, 2);
 }
 
 pub proof fn l114(inputs: Seq<u::Bytes>)
@@ -3456,18 +3459,18 @@ pub proof fn l121(inputs: Seq<u::Bytes>)
     ensures
         u::copy_registry().contains(
             u::lit(
-                "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+                "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
             ),
         ),
         u::copy_derived(
             u::lit(
-                "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+                "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
             ),
             inputs,
             u::copy_registry(),
         ),
         u::copy_registry()[121] == u::lit(
-            "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+            "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
         ),
 {
     hide(u::copy_derived);
@@ -3476,13 +3479,13 @@ pub proof fn l121(inputs: Seq<u::Bytes>)
     hide(u::css_text);
     hide(u::script_html);
     assert(u::copy_registry()[121] == u::lit(
-        "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+        "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
     ) && 121 < u::copy_registry().len()) by {
         reveal(u::copy_registry);
     };
     b::literal(
         u::lit(
-            "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+            "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
         ),
         inputs,
     );
@@ -3492,42 +3495,42 @@ pub proof fn f121(inputs: Seq<u::Bytes>)
     ensures
         h::fragment(
             u::fixed(
-                "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+                "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
             ),
             inputs,
             0,
             0,
         ),
         u::copy_registry()[121] == u::lit(
-            "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+            "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
         ),
 {
     hide(u::copy_registry);
     hide(u::copy_derived);
     l121(inputs);
     reveal_strlit(
-        "<p>Each version links to the stored version of the text that the reviewer read.</p>",
+        "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>",
     );
     is_ascii_chars_encode_utf8(
-        "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+        "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
     );
     assert(u::lit(
-        "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+        "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
     )
-        =~= bs![60u8,112,62,69,97,99,104,32,118,101,114,115,105,111,110,32,108,105,110,107,115,32,116,111,32,116,104,101,32,115,116,111,114,101,100,32,118,101,114,115,105,111,110,32,111,102,32,116,104,101,32,116,101,120,116,32,116,104,97,116,32,116,104,101,32,114,101,118,105,101,119,101,114,32,114,101,97,100,46,60,47,112,62]);
+        =~= bs![60u8,112,62,65,32,118,101,114,115,105,111,110,32,116,104,97,116,32,105,115,32,97,32,108,105,110,107,32,111,112,101,110,115,32,116,104,101,32,115,116,111,114,101,100,32,118,101,114,115,105,111,110,32,111,102,32,116,104,101,32,116,101,120,116,32,116,104,97,116,32,116,104,101,32,114,101,118,105,101,119,101,114,32,114,101,97,100,46,60,47,112,62]);
     assert(cx::scan(
-        bs![60u8,112,62,69,97,99,104,32,118,101,114,115,105,111,110,32,108,105,110,107,115,32,116,111,32,116,104,101,32,115,116,111,114,101,100,32,118,101,114,115,105,111,110,32,111,102,32,116,104,101,32,116,101,120,116,32,116,104,97,116,32,116,104,101,32,114,101,118,105,101,119,101,114,32,114,101,97,100,46,60,47,112,62],
+        bs![60u8,112,62,65,32,118,101,114,115,105,111,110,32,116,104,97,116,32,105,115,32,97,32,108,105,110,107,32,111,112,101,110,115,32,116,104,101,32,115,116,111,114,101,100,32,118,101,114,115,105,111,110,32,111,102,32,116,104,101,32,116,101,120,116,32,116,104,97,116,32,116,104,101,32,114,101,118,105,101,119,101,114,32,114,101,97,100,46,60,47,112,62],
         0,
     ) == 0) by (compute_only);
     cx::exact(
         u::lit(
-            "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+            "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
         ),
         0,
     );
     h::fixed(
         u::lit(
-            "<p>Each version links to the stored version of the text that the reviewer read.</p>"@,
+            "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>"@,
         ),
         inputs,
         0,
@@ -4244,19 +4247,19 @@ pub proof fn l142(inputs: Seq<u::Bytes>)
 
 pub proof fn l143(inputs: Seq<u::Bytes>)
     ensures
-        u::copy_registry().contains(u::lit("#"@)),
-        u::copy_derived(u::lit("#"@), inputs, u::copy_registry()),
-        u::copy_registry()[143] == u::lit("#"@),
+        u::copy_registry().contains(u::lit("#record-"@)),
+        u::copy_derived(u::lit("#record-"@), inputs, u::copy_registry()),
+        u::copy_registry()[143] == u::lit("#record-"@),
 {
     hide(u::copy_derived);
     hide(u::copy_registry);
     hide(u::lit);
     hide(u::css_text);
     hide(u::script_html);
-    assert(u::copy_registry()[143] == u::lit("#"@) && 143 < u::copy_registry().len()) by {
+    assert(u::copy_registry()[143] == u::lit("#record-"@) && 143 < u::copy_registry().len()) by {
         reveal(u::copy_registry);
     };
-    b::literal(u::lit("#"@), inputs);
+    b::literal(u::lit("#record-"@), inputs);
 }
 
 pub proof fn l144(inputs: Seq<u::Bytes>)

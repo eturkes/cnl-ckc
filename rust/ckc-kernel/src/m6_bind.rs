@@ -581,7 +581,8 @@ pub fn witness_pairs(
                         }
                         out = push_binding(arena, out, &xs[5], w);
                     } else {
-                        out = push_binding(arena, out, &xs[4], xs[6].cp());
+                        let stated = crate::m6_compare::stated_op(arena, &xs[6]);
+                        out = push_binding(arena, out, &xs[4], stated);
                         out = push_binding(arena, out, &xs[5], xs[7].cp());
                     }
                 } else if is_comp(arena, inner, &Sym::DollarGuidelineAmount, 6) {
@@ -602,7 +603,8 @@ pub fn witness_pairs(
                     out = push_binding(arena, out, &xs[5], one);
                 } else if is_comp(arena, inner, &Sym::DollarGuidelineScaled, 6) {
                     let xs = args(arena, inner);
-                    out = push_binding(arena, out, &xs[0], xs[3].cp());
+                    let stated = crate::m6_compare::stated_op(arena, &xs[3]);
+                    out = push_binding(arena, out, &xs[0], stated);
                     out = push_binding(arena, out, &xs[1], xs[4].cp());
                     out = push_binding(arena, out, &xs[2], xs[5].cp());
                 }

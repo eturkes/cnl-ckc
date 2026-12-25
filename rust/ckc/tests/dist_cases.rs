@@ -1214,7 +1214,7 @@ fn validate_bag(
             run.check(
                 has(
                     bag.bytes("README-dist.md"),
-                    b"- load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n",
+                    b"- load: swipl -q -f none -F none -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n",
                 ),
                 "README-dist load line omits the schema file",
             );
@@ -1762,7 +1762,7 @@ fn validate_bag(
                 "compile: ckc compile <guideline-id>",
                 "check: ckc check",
                 "certify: ckc certify <guideline-id>",
-                "load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl",
+                "load: swipl -q -f none -F none -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl",
             ] {
                 run.check(
                     has(readme, format!("\n- {command}\n").as_bytes()),

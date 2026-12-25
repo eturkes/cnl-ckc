@@ -34,4 +34,7 @@ unused at runtime. The emitter `prolog/ace_to_pl.pl` is not trusted:
 upstream parser through `rust/ckc/prolog/drs_dump.pl` (which loads only
 upstream modules) and certifies the committed Prolog against
 `rust/ckc-spec/src/emit.rs` by translation validation. The trusted Prolog
-in this tree is the upstream parser alone.
+in this tree is the upstream parser with this fork's edits, each named in its
+file's notice. One of them bears on that pairing: `prolog/parser/ace_to_drs.pl`
+keeps the tokenizer's messages, so no character of a text vanishes, and holds
+`lines_to_sentences/3`, by which both readers pair a line with its sentence.

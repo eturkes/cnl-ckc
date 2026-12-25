@@ -622,6 +622,7 @@ fn a_foreign_predicate_ends_the_run() {
         let mut server = Server::start(&s);
         writeln!(server.child.0.stdin.as_mut().unwrap(), "out\t\t\tbad").unwrap();
         let reply = server.replies.recv_timeout(Duration::from_secs(8));
+        assert!(reply.is_err(), "serve replied {reply:?}: {clause}");
         ended(
             &s,
             server.child.finish(8),

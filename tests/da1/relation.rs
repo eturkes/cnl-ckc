@@ -584,8 +584,7 @@ fn generated_properties() -> Vec<Probe> {
                 "reciprocal scaling property"
             );
             out.extend([quotient, reciprocal]);
-            let bound = if *s == "eq" { "geq" } else { s };
-            let reflexive = Probe::comparison(&[s, &x.term(), bound, &x.term()]);
+            let reflexive = Probe::comparison(&[s, &x.term(), s, &x.term()]);
             assert!(reflexive.truth, "reflexivity property");
             out.push(reflexive);
         }

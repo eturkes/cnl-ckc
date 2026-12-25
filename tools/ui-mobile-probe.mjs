@@ -1,8 +1,9 @@
 // Phone-layout probe for reviewer pages (n22): every .html under the given directories loads
 // in a 390x844 mobile-emulated page (mobile viewport, touch, DPR 3); a page fails unless its
-// clientWidth is 390 (the viewport meta applies), it has no page-level sideways scroll, and
+// clientWidth is 390 (the viewport meta applies), it has no page-level sideways scroll,
 // every table wider than its box is one that a finger scrolls (a script also moves a clipped one) and
-// brings its last column fully into view at scrollLeft = max.
+// brings its last column fully into view at scrollLeft = max, and no table cell's text leaves its cell
+// (a table of fixed layout does not grow with a long word; contract rvk C5).
 // The browser runs over its DevTools pipe (fds 3 + 4, NUL-delimited JSON; tools/cdp-pipe.mjs),
 // so the probe needs node alone:  node tools/ui-mobile-probe.mjs <headless browser> <dir>...
 //   → rc 0 | 1 (bad pages listed) | 2 (usage, no pages, browser failure, a page not measured once)
@@ -31,7 +32,8 @@ const measure = () => {
     const scrolls = ["auto", "scroll"].includes(getComputedStyle(t).overflowX);
     if (scrolls && cells.every((c) => inside(c.getBoundingClientRect()))) reached += 1;
   }
-  return { cw: de.clientWidth, over: de.scrollWidth > de.clientWidth, wide, reached };
+  const spilt = [...document.querySelectorAll("th, td")].filter((c) => c.scrollWidth > c.clientWidth).length;
+  return { cw: de.clientWidth, over: de.scrollWidth > de.clientWidth, wide, reached, spilt };
 };
 
 const probe = async (browser) => {
@@ -101,15 +103,15 @@ if (first === "--shard" && rest.length === 1) {
   // Two counts that a page did not report, or that no page can have, are equal too.
   const count = (n) => Number.isSafeInteger(n) && n >= 0;
   const whole = (m) =>
-    [m?.cw, m?.wide, m?.reached].every(count) && m.reached <= m.wide && typeof m.over === "boolean";
+    [m?.cw, m?.wide, m?.reached, m?.spilt].every(count) && m.reached <= m.wide && typeof m.over === "boolean";
   const torn = results.findIndex((m) => !whole(m));
   if (torn !== -1) fail(`${files[torn]}: not measured`);
   let bad = 0, wide = 0;
   results.forEach((m, i) => {
     wide += m.wide;
-    if (m.cw !== 390 || m.over || m.reached !== m.wide) {
+    if (m.cw !== 390 || m.over || m.reached !== m.wide || m.spilt > 0) {
       bad += 1;
-      console.log(`bad: ${files[i]} clientWidth=${m.cw} sideways=${m.over} wide=${m.wide} reached=${m.reached}`);
+      console.log(`bad: ${files[i]} clientWidth=${m.cw} sideways=${m.over} wide=${m.wide} reached=${m.reached} spilt=${m.spilt}`);
     }
   });
   console.log(`ui-mobile: ${files.length} pages, ${bad} bad, ${wide} wide tables`);

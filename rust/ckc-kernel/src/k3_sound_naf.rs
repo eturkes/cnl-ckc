@@ -1273,27 +1273,6 @@ pub proof fn stack_cuts_join(a: Seq<TGoal>, b: Seq<TGoal>, alts: Seq<TAlt>, limi
     }
 }
 
-pub proof fn stack_tail_wf(stack: Seq<TGoal>, bound: nat, alts: Seq<TAlt>, limit: nat)
-    requires
-        stack.len() > 0,
-        stack_bound(stack, bound),
-        stack_cuts(stack, alts, limit),
-    ensures
-        stack_bound(stack.drop_first(), bound),
-        stack_cuts(stack.drop_first(), alts, limit),
-{
-    assert forall|i: int| 0 <= i < stack.drop_first().len() implies nvars(
-        tgoal_term(#[trigger] stack.drop_first()[i]),
-    ) <= bound by {
-        assert(nvars(tgoal_term(stack[i + 1])) <= bound);
-    }
-    assert forall|i: int| 0 <= i < stack.drop_first().len() implies (
-    #[trigger] stack.drop_first()[i] matches TGoal::NafCut(l) ==> l < limit
-        && alts[l as int] is Naf) by {
-        assert(stack[i + 1] matches TGoal::NafCut(l) ==> l < limit && alts[l as int] is Naf);
-    }
-}
-
 pub proof fn tfail_wf(c: TCfg)
     requires
         alts_wf(c.alts),
@@ -1691,24 +1670,6 @@ pub proof fn safe_proj(x: Term, a: Seq<TGoal>, b: Seq<TGoal>, base: nat, delta: 
             assert(shares(rx, tgoal_term(b[i])) == shares(x, tgoal_term(a[i])));
             assert(!shares(rx, tgoal_term(b[i])));
         }
-    }
-}
-
-pub proof fn proj_stack_tail(a: Seq<TGoal>, b: Seq<TGoal>, base: nat, delta: nat, off: nat)
-    requires
-        proj_stack(a, b, base, delta, off),
-        a.len() > 0,
-    ensures
-        proj_stack(a.drop_first(), b.drop_first(), base, delta, off),
-{
-    assert forall|i: int| 0 <= i < a.drop_first().len() implies proj_goal(
-        #[trigger] a.drop_first()[i],
-        b.drop_first()[i],
-        base,
-        delta,
-        off,
-    ) by {
-        assert(proj_goal(a[i + 1], b[i + 1], base, delta, off));
     }
 }
 

@@ -106,15 +106,7 @@ fn waited(arena: &ETermArena, t: &T) -> (out: Vec<T>)
         Some((name, args)) => {
             let n = args.len();
             if (n == 4 || n == 6) && ascii_eq(&name, "guideline_satisfies") {
-                prefix_terms(
-                    arena,
-                    &args,
-                    if n == 4 {
-                        2
-                    } else {
-                        3
-                    },
-                )
+                args
             } else if crate::compare_impl::is_arith_exec(&name, n) {
                 prefix_terms(arena, &args, 4)
             } else if crate::k2_answers::semantic_name(&name, n) && n >= 2 && !ascii_eq(

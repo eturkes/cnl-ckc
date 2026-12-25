@@ -61,7 +61,7 @@ pub fn row(line: &[u8]) -> (out: Option<ESuperseded>)
     }
     let value = &f[2];
     let rest = &value[9..value.len()];
-    let n = b::first_byte(rest, 32, 0);
+    let n = crate::k4_bytes::first(rest, 32, 0);
     let citation = if n < rest.len() {
         slice_to_vec(&rest[n + 1..rest.len()])
     } else {

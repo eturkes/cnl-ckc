@@ -10,6 +10,8 @@ mod driver;
 mod frm;
 #[path = "support/prop.rs"]
 mod prop;
+#[path = "../../../tests/frozen-pages/rvk.rs"]
+mod rvk;
 #[path = "../../../tests/frozen-pages/vbd.rs"]
 mod vbd;
 
@@ -406,7 +408,7 @@ fn p7_fixture_page_changes_only_the_hidden_value() {
     let value = field(page, "ledger_sha256");
     assert_eq!(value, digest(&ledger, "contested"));
     let pinned = sha(&vbd::back(&ledger));
-    let baseline = vbd::back(&page.replace(
+    let baseline = vbd::back(&rvk::map(page, false).replace(
         &format!("name=\"ledger_sha256\" value=\"{value}\""),
         &format!("name=\"ledger_sha256\" value=\"{pinned}\""),
     ));
@@ -427,7 +429,7 @@ fn p7_origin_and_subject_precede_ledger() {
         .args(["--header", "Origin:http://127.0.0.1:1"]));
     expect(&origin, 403);
     assert_eq!(
-        sha(&frm::map(&origin, false)),
+        sha(&frm::map(&rvk::map(&origin, false), false)),
         "5788a056fef393581d86268fcde98cec663e90834cd4c4b9346524939af1a9f1"
     );
     ledger_eq(&case, &stale);
@@ -436,7 +438,7 @@ fn p7_origin_and_subject_precede_ledger() {
     let changed = cli(&mut case.post(B, &body));
     expect(&changed, 409);
     assert_eq!(
-        sha(&vbd::back(&frm::map(&changed, false))),
+        sha(&vbd::back(&frm::map(&rvk::map(&changed, false), false))),
         "6b459205407c8636395ea59bd76c871a814920491c2bf3f69cfd76f1d59fe077"
     );
     ledger_eq(&case, &stale);
@@ -458,7 +460,7 @@ fn p7_ledger_conflict_changes_only_the_copy() {
         "Another decision was recorded for this guideline before this one.",
     );
     assert_eq!(
-        sha(&frm::map(&baseline, false)),
+        sha(&frm::map(&rvk::map(&baseline, false), false)),
         "6acd08a3defbb1280ea7ba0aed890c03c027cc0f55dabb1c79e3a9f3a1fb0b52"
     );
 }

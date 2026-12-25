@@ -1173,8 +1173,9 @@ mutants target +files:
 # tests/ui/green/superseded-spaceless-citation loads at 390 px in the pinned headless browser
 # (tools/ui-mobile-probe.mjs under the pinned node). The recipe's own red inputs run every time:
 # the render with its viewport meta stripped must fail on every page, with its narrow-screen
-# table rule stripped, or that rule clipping its table, on at least one, and the spaceless-citation pages
-# without the notice wrap rule on at least one. Then the reading words (tools/ui-reading-probe.mjs, red
+# table rule stripped, or that rule clipping its table, on at least one, the spaceless-citation pages
+# without the notice wrap rule on at least one, and the records page of a decision whose name + comment
+# are 120-character runs without its cells' wrap rule (contract rvk C5). Then the reading words (tools/ui-reading-probe.mjs, red
 # without their handler and with their line hidden) + one decision that the
 # browser submits to `ckc ui serve` (tools/ui-decision-probe.mjs, its red input inside). CKC_BIN names a
 # prebuilt binary.
@@ -1202,6 +1203,12 @@ mobile:
     tree tests/ui/green/superseded-spaceless-citation/tree citation-tree
     "$bin" ui render "$w/citation-pages" "$w/citation-tree" >/dev/null
     probe "$w/citation-pages"
+    tree tests/ui/green/verdicts/tree records-tree
+    run=$(printf 'x%.0s' {1..120})
+    printf 'stale\t%064d\t\trejected\t%s\t2026-03-01T00:00:00Z\t%s\n' 0 "$run" "$run" \
+        >> "$w/records-tree/guidelines/alpha/audit/adjudication.tsv"
+    "$bin" ui render "$w/records-pages" "$w/records-tree" >/dev/null
+    probe "$w/records-pages"
     n=$(find "$w/pages" -name '*.html' | wc -l)
     red() { # name pages anchor min-bad [other]: the anchor sits on every page; stripped, or replaced, ≥ min-bad pages fail (rc 1)
         local m; m=$(find "$2" -name '*.html' | wc -l)
@@ -1222,6 +1229,7 @@ mobile:
     red clipped-table "$w/pages" 'table { display: block; overflow-x: auto; }' 1 'table { display: block; overflow-x: hidden; }'
     # The green case's z page cites a 120-character run without a space (DQ10).
     red no-superseded-wrap "$w/citation-pages" 'section.superseded p { overflow-wrap: anywhere; }' 1
+    red no-records-wrap "$w/records-pages" 'table.records { table-layout: fixed; overflow-wrap: anywhere; }' 1 'table.records { table-layout: fixed; }'
     tree tests/ur-ui/browser/tree reading-tree
     "$bin" ui render "$w/reading-pages" "$w/reading-tree" >/dev/null
     reading() { "{{ TOOLCHAIN }}/bin/node" tools/ui-reading-probe.mjs "{{ TOOLCHAIN }}/bin/chrome-headless-shell" "$1"; }

@@ -1,3 +1,6 @@
+use crate::k4_coverage_rows::count;
+#[cfg(verus_keep_ghost)]
+use crate::k4_payload::rows as row_views;
 use crate::{
     k5_bytes as b, k5_frame as frame, k5_html as h, k5_model as model, k5_payload as payload,
     k5_prepared::Prepared, k5_records as records, k5_superseded as superseded, k5_titles as titles,
@@ -41,79 +44,6 @@ pub fn labels() -> (out: Vec<Vec<u8>>)
     out
 }
 
-pub open spec fn status_pred(r: ck::Row, k: u8) -> bool {
-    match r.status {
-        ck::Status::Pending => k == 0,
-        ck::Status::Ace(_) => k == 1,
-        ck::Status::Restates(_) => k == 2,
-        ck::Status::Uncovered(c) => if c == ckc_spec::v1text::ascii("inexpressible"@) {
-            k == 4
-        } else {
-            k == 3
-        },
-    }
-}
-
-pub fn coverage_count(g: &EGuideline, k: u8) -> (n: usize)
-    ensures
-        n as nat == ck::count_status(g@.coverage.rows, k as int),
-{
-    let mut i = 0;
-    let mut n = 0;
-    while i < g.coverage.rows.len()
-        invariant
-            i <= g.coverage.rows.len(),
-            n <= i,
-            n as nat == g@.coverage.rows.take(i as int).filter(
-                |r: ck::Row| status_pred(r, k),
-            ).len(),
-        decreases g.coverage.rows.len() - i,
-    {
-        let r = &g.coverage.rows[i];
-        let inexpressible: &[u8] = b"inexpressible";
-        proof {
-            reveal_byteslit(b"inexpressible");
-            reveal_strlit("inexpressible");
-            reveal(ckc_spec::v1text::ascii);
-            assert(inexpressible@ == ckc_spec::v1text::ascii("inexpressible"@));
-        }
-        let matches = match &r.status {
-            EStatus::Pending => k == 0,
-            EStatus::Ace(_) => k == 1,
-            EStatus::Restates(_) => k == 2,
-            EStatus::Uncovered(c) => if crate::k3_front::bytes_equal(c, inexpressible) {
-                k == 4
-            } else {
-                k == 3
-            },
-        };
-        if matches {
-            n += 1;
-        }
-        proof {
-            let before = g@.coverage.rows.take(i as int);
-            assert(g@.coverage.rows.take(i as int + 1) =~= before.push(r@));
-            before.lemma_filter_push(r@, |r: ck::Row| status_pred(r, k));
-        }
-        i += 1;
-    }
-    proof {
-        assert(g@.coverage.rows.take(i as int) =~= g@.coverage.rows);
-        assert((|r: ck::Row| status_pred(r, k)) =~= (|r: ck::Row|
-            match r.status {
-                ck::Status::Pending => k as int == 0,
-                ck::Status::Ace(_) => k as int == 1,
-                ck::Status::Restates(_) => k as int == 2,
-                ck::Status::Uncovered(c) => if c == ckc_spec::v1text::ascii("inexpressible"@) {
-                    k as int == 4
-                } else {
-                    k as int == 3
-                },
-            }));
-    }
-    n
-}
-
 pub open spec fn counts_spec(g: u::Guideline) -> Seq<nat> {
     seq![
         g.coverage.rows.len(),
@@ -148,11 +78,12 @@ pub fn status_rows(g: &EGuideline, m: &model::Model) -> (out: Vec<EPage>)
     let labels = labels();
     let mut counts = Vec::new();
     counts.push(g.coverage.rows.len());
-    counts.push(coverage_count(g, 1));
-    counts.push(coverage_count(g, 0));
+    counts.push(count(&g.coverage.rows, 1));
+    counts.push(count(&g.coverage.rows, 0));
     let mut more = model::counts(g, m);
     counts.append(&mut more);
     proof {
+        assert(row_views(g.coverage.rows@) =~= g@.coverage.rows);
         assert(counts@.map_values(|n: usize| n as nat) =~= counts_spec(g@));
     }
     let mut out = Vec::new();

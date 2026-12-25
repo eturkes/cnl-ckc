@@ -160,7 +160,7 @@ pub fn comparison(args: &[String]) -> bool {
         [s, n, u, t, m, v] => (s, n, t, m, Some((u, v))),
         _ => return false,
     };
-    if !KINDS.contains(&t.as_str()) || t == "eq" {
+    if !KINDS.contains(&t.as_str()) {
         return false;
     }
     let (Some(mut n), Some(mut m)) = (Rat::decode(n), Rat::decode(m)) else {

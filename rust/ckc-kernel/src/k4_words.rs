@@ -183,11 +183,77 @@ pub fn remove_separators(s: &[u8]) -> (r: Vec<u8>)
     r
 }
 
+fn lead_blank(s: &[u8]) -> (i: usize)
+    ensures
+        i <= s@.len(),
+        i as nat == lead_while(s@, 0, |b: u8| b == 0x20 || b == 0x09),
+{
+    let ghost p = |b: u8| b == 0x20 || b == 0x09;
+    let mut i = 0usize;
+    while i < s.len()
+        invariant
+            i <= s@.len(),
+            p == (|b: u8| b == 0x20 || b == 0x09),
+            lead_while(s@, 0, p) == lead_while(s@, i as nat, p),
+        decreases s.len() - i,
+    {
+        proof {
+            reveal_with_fuel(lead_while, 2);
+        }
+        if s[i] != 0x20 && s[i] != 0x09 {
+            return i;
+        }
+        i += 1;
+    }
+    proof {
+        reveal_with_fuel(lead_while, 2);
+    }
+    i
+}
+
+fn trail_blank(s: &[u8]) -> (n: usize)
+    ensures
+        n <= s@.len(),
+        n as nat == trail_while(s@, s@.len(), |b: u8| b == 0x20 || b == 0x09),
+{
+    let ghost p = |b: u8| b == 0x20 || b == 0x09;
+    let mut i = s.len();
+    while i > 0
+        invariant
+            i <= s@.len(),
+            p == (|b: u8| b == 0x20 || b == 0x09),
+            trail_while(s@, s@.len(), p) == s@.len() - i + trail_while(s@, i as nat, p),
+        decreases i,
+    {
+        proof {
+            reveal_with_fuel(trail_while, 2);
+        }
+        if s[i - 1] != 0x20 && s[i - 1] != 0x09 {
+            return s.len() - i;
+        }
+        i -= 1;
+    }
+    proof {
+        reveal_with_fuel(trail_while, 2);
+    }
+    s.len()
+}
+
+pub fn unblank(s: &[u8]) -> (r: Vec<u8>)
+    ensures
+        r@ == strip_blank(s@),
+{
+    let l = lead_blank(s);
+    let u = range(s, l, s.len());
+    let n = trail_blank(&u);
+    range(&u, 0, u.len() - n)
+}
+
 pub fn normal(s: &[u8]) -> (r: Vec<u8>)
     ensures
         r@ == normalized(s@),
 {
-    let mut t = trim(s);
+    let mut t = unblank(s);
     if t.len() > 0 && t[t.len() - 1] == 0x2e {
         let last = t.pop();
     }

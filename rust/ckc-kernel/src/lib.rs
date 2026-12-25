@@ -307,8 +307,8 @@ pub use ckc_spec::model::EMcInput;
 pub use ckc_spec::release::EMember;
 pub use ckc_spec::replay::{EOut, ERow, ESrc};
 pub use ckc_spec::ui::{
-    ECorpus, EDocument, EGuideline, EPage, EPiece, EPostDocument, EPostGuideline, EPostOutcome,
-    EPostState, ERecord, ERequest, EResponse,
+    EDocument, EGuideline, EPage, EPiece, EPostDocument, EPostGuideline, EPostOutcome, EPostState,
+    ERecord, ERequest, EResponse,
 };
 pub use ckc_spec::v1text::EV1Verdict;
 pub use ckc_spec::wfm::{EAsk, EProducerKind, EResource, EWfOutcome};

@@ -359,8 +359,6 @@ pub fn question_check(
     let ghost qc = ckc_spec::model::question_clause(q);
     let mut bv = crate::mc_safe::none_flags(n);
     let ghost mut b: Set<nat> = Set::empty();
-    let mut binders = crate::mc_safe::none_flags(n);
-    let ghost mut bs: Set<nat> = Set::empty();
     let mut j = 0usize;
     proof {
         assert(q.goals.skip(0) =~= q.goals);
@@ -374,10 +372,8 @@ pub fn question_check(
             j <= eq.goals@.len(),
             bv@.len() == n,
             crate::mc_safe::set_of(bv@, b),
-            binders@.len() == n,
-            crate::mc_safe::set_of(binders@, bs),
             forall|x: nat| #[trigger]
-                bs.contains(x) == exists|q2: int|
+                b.contains(x) == exists|q2: int|
                     0 <= q2 < j && #[trigger] ckc_spec::model::item_binds(qc.body[q2]).contains(x),
             ckc_spec::model::items_safe(qc, 0, Set::empty()) == ckc_spec::model::items_safe(
                 qc,
@@ -412,12 +408,10 @@ pub fn question_check(
                 assert(b.union(lb).contains(x));
             }
         }
-        let lflags = crate::mc_safe::pos_binds(arena, root, n);
-        binders = crate::mc_safe::union_flags(&binders, &lflags, Ghost(bs), Ghost(lb));
         proof {
-            bs = bs.union(lb);
+            b = b.union(lb);
             assert forall|x: nat| #[trigger]
-                bs.contains(x) == exists|q2: int|
+                b.contains(x) == exists|q2: int|
                     0 <= q2 < j + 1 && #[trigger] ckc_spec::model::item_binds(qc.body[q2]).contains(
                         x,
                     ) by {
@@ -425,17 +419,16 @@ pub fn question_check(
                     assert(ckc_spec::model::item_binds(qc.body[j as int]).contains(x));
                 }
             }
-            b = b.union(lb);
         }
         bv = next;
         j += 1;
     }
     proof {
         assert forall|x: nat| #[trigger]
-            bs.contains(x) == ckc_spec::model::binders(qc.body).contains(x) by {
+            b.contains(x) == ckc_spec::model::binders(qc.body).contains(x) by {
             crate::mc_safe::binders_any(qc.body, x);
         }
-        assert(bs =~= ckc_spec::model::binders(qc.body));
+        assert(b =~= ckc_spec::model::binders(qc.body));
         assert(q.goals.skip(j as int).len() == 0);
     }
     let mut r = 0usize;
@@ -445,15 +438,15 @@ pub fn question_check(
             question_ok(arena.nodes@, eq, q),
             qc == ckc_spec::model::question_clause(q),
             crate::mc_safe::vars_below(qc, n as nat),
-            binders@.len() == n,
-            crate::mc_safe::set_of(binders@, bs),
-            bs == ckc_spec::model::binders(qc.body),
+            bv@.len() == n,
+            crate::mc_safe::set_of(bv@, b),
+            b == ckc_spec::model::binders(qc.body),
             ckc_spec::model::items_safe(qc, 0, Set::empty()),
             ckc_spec::model::conj_safe(q.goals, Set::empty()),
             r <= eq.proj@.len(),
             forall|r2: int, x: nat|
                 0 <= r2 < r && #[trigger] ckc_spec::engine::occurs(x, q.projection[r2])
-                    ==> bs.contains(x),
+                    ==> b.contains(x),
         decreases eq.proj.len() - r,
     {
         let p = eq.proj[r];
@@ -470,9 +463,9 @@ pub fn question_check(
         let pf = crate::mc_safe::term_flags(arena, p, n);
         if !crate::mc_safe::subset_flags(
             &pf,
-            &binders,
+            &bv,
             Ghost(ckc_spec::model::vars(arena@[p as int])),
-            Ghost(bs),
+            Ghost(b),
         ) {
             return Err(EUnsafe::Row(r + 1));
         }
@@ -481,7 +474,7 @@ pub fn question_check(
                 0 <= r2 < r + 1 && #[trigger] ckc_spec::engine::occurs(
                     x,
                     q.projection[r2],
-                ) implies bs.contains(x) by {
+                ) implies b.contains(x) by {
                 if r2 == r {
                     crate::mc_safe::vars_occurs(arena@[p as int], x);
                 }

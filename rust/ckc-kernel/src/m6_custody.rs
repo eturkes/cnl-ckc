@@ -1,6 +1,6 @@
 use crate::k2_term::ETermArena;
 #[cfg(verus_keep_ghost)]
-use crate::k2_term::arena_ok;
+use crate::k2_term::{arena_ok, udec_decimal_value};
 use crate::m6_model::*;
 use crate::m6_normal::canon_clause;
 use crate::m6_project::group_clauses;

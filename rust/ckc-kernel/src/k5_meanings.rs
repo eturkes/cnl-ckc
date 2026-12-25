@@ -1224,7 +1224,7 @@ pub fn reading_line_exec(g: &EGuideline, d: &EDocument, words: &Vec<EReading>) -
     proof {
         assert(readings(words@).take(i as int) =~= readings(words@));
     }
-    let uniq = data::dedup(&lemmas);
+    let uniq = crate::k4_lexdata::unique(&lemmas);
     let ghost uv = b::views(uniq@);
     let ghost f = |l: u::Bytes| u::reading_span(raw@, t@, l);
     let mut spans: Vec<EPage> = Vec::new();

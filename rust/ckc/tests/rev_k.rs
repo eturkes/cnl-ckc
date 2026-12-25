@@ -1,6 +1,6 @@
 // Contract rev-k P1–P3; CLI-only, independent contrast/count/ordinal models.
 // CKC_REVK_TEST_BIN selects the pre-fix binary for red replay. Rendered pages map back
-// through DQ10 (a later generation) first.
+// through the later generations (rvk, DQ10) first.
 #[path = "../../../tests/frozen-pages/dq10.rs"]
 mod dq10;
 #[path = "../../../tests/frozen-pages/jdg.rs"]
@@ -9,6 +9,8 @@ mod jdg;
 mod ordinal;
 #[path = "../../../tests/frozen-pages/pdl.rs"]
 mod pdl;
+#[path = "../../../tests/frozen-pages/rvk.rs"]
+mod rvk;
 #[path = "../../../tests/frozen-pages/vbd.rs"]
 mod vbd;
 use sha2::{Digest, Sha256};
@@ -185,7 +187,7 @@ fn rendered() -> &'static Pages {
                     let page = jdg::back(&read(&path));
                     let page = vbd::back(&pdl::map(&page, false, &tree, route));
                     let key = format!("fixture/{name}/{route}");
-                    assert!(pages.insert(key, dq10::map(&page, false)).is_none());
+                    assert!(pages.insert(key, back(&page)).is_none());
                     count += 1;
                 }
             }
@@ -561,7 +563,7 @@ fn tallies() -> &'static Pages {
             for route in ["index", "records"] {
                 pages.insert(
                     format!("tally/{}/{route}", tally.key()),
-                    dq10::map(&s.get(&tree, &format!("/g/alpha/{route}.html")), false),
+                    back(&s.get(&tree, &format!("/g/alpha/{route}.html"))),
                 );
             }
         }
@@ -635,7 +637,7 @@ fn line_pages() -> &'static Pages {
                 write(&tree.join("guidelines/alpha/pl/a.pl"), pl);
                 let route = "/g/alpha/doc/a.html";
                 let page = vbd::back(&pdl::map(&s.get(&tree, route), false, &tree, route));
-                (format!("line/{label}"), dq10::map(&page, false))
+                (format!("line/{label}"), back(&page))
             })
             .collect()
     })
@@ -662,6 +664,10 @@ fn p2_compiled_line_count_model() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+fn back(page: &str) -> String {
+    dq10::map(&rvk::map(page, false), false)
 }
 
 fn before_form(page: &str) -> String {

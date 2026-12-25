@@ -650,14 +650,6 @@ pub fn rule_groups(
     }
     match (box_parts(arena, &split.arms[0].key), box_parts(arena, &split.arms[0].value)) {
         (Some(left), Some(right)) => {
-            if is_comp(arena, &split.arms[0].key, &Sym::V, 2) || is_comp(
-                arena,
-                &split.arms[0].value,
-                &Sym::V,
-                2,
-            ) {
-                return Err(error(arena, &Sym::DisjunctiveAntecedent, Ghost(start)));
-            }
             split_variants(
                 arena,
                 &split.shared,

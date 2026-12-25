@@ -31,13 +31,19 @@ pub open spec fn is_builtin(name: Seq<u8>, arity: nat) -> bool {
 }
 
 // One row per (stated comparison, bound comparison) pair that can meet: the ISO
-// comparison the two counts must pass. A pair without a row never meets.
+// comparison the two counts must pass. A pair without a row never meets. `eq`
+// (a plain number) = `geq` on both sides: under a negation the condition's bound
+// is the first pair and the stated count, plain ones included, the second.
 pub open spec fn within_rows() -> Seq<(Seq<u8>, Seq<u8>, Seq<u8>)> {
     seq![
         (ascii("eq"@), ascii("geq"@), ascii(">="@)),
         (ascii("exactly"@), ascii("geq"@), ascii(">="@)),
         (ascii("geq"@), ascii("geq"@), ascii(">="@)),
         (ascii("greater"@), ascii("geq"@), ascii(">="@)),
+        (ascii("eq"@), ascii("eq"@), ascii(">="@)),
+        (ascii("exactly"@), ascii("eq"@), ascii(">="@)),
+        (ascii("geq"@), ascii("eq"@), ascii(">="@)),
+        (ascii("greater"@), ascii("eq"@), ascii(">="@)),
         (ascii("eq"@), ascii("greater"@), ascii(">"@)),
         (ascii("exactly"@), ascii("greater"@), ascii(">"@)),
         (ascii("geq"@), ascii("greater"@), ascii(">"@)),
@@ -191,7 +197,7 @@ pub open spec fn schema_entry() -> Seq<u8> {
 // Number terms (contract da1 D1) + the gcd.
 pub open spec fn schema_numbers() -> Seq<u8> {
     ascii("guideline_number(N, N, 1) :- integer(N).\n"@) + ascii(
-        "guideline_number(N, P, Q) :- compound(N), functor(N, rational, 2), arg(1, N, P), arg(2, N, Q), integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).\n"@,
+        "guideline_number(rational(P, Q), P, Q) :- integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).\n"@,
     ) + ascii("guideline_gcd(A, 0, A).\n"@) + ascii(
         "guideline_gcd(A, B, G) :- B > 0, C is A mod B, guideline_gcd(B, C, G).\n"@,
     )

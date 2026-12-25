@@ -69,6 +69,31 @@ fn term_width() {
     bound(ladder(TERM_BYTES.ilog2() as usize + 1, "X,X"), "term_size");
 }
 
+// A fact is the longest term a list can hold: its text counts, without the `.` + the line end. The
+// static gate reads `x` twice, each time as a longer term (contract rvk S1: its bound is its own).
+#[test]
+fn term_bytes() {
+    let long = |bytes: usize| {
+        let (head, tail) = ("guideline_entity(actual,x,", ",countable)");
+        format!(
+            "{head}{}{tail}",
+            "a".repeat(bytes - head.len() - tail.len())
+        )
+    };
+    let fact = long(TERM_BYTES);
+    let docs = vec![raw_document("k", &[&fact])];
+    let s = Case::new(&docs);
+    let good = format!("{VERSION}{}{fact}.\n", record("k"));
+    s.put("list", &good);
+    let lib = library(&docs, None, good.as_bytes(), true);
+    assert_eq!(lib, meter(1, 3));
+    s.twice(&mut s.command(CHECK), &lib);
+    bound(
+        vec![raw_document("k", &[&long(TERM_BYTES + 1)])],
+        "term_size",
+    );
+}
+
 // One rule with > INSTANCES matches, each kept for its negation.
 #[test]
 fn work() {

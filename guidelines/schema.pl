@@ -4,7 +4,7 @@ guideline_satisfies(S, N, U, B, M, V) :- atom(S), atom(U), atom(B), atom(V), gui
 guideline_product(S1, N1, S2, N2, S, N) :- guideline_set(S1, N1, A), guideline_set(S2, N2, B), guideline_times(A, B, C), guideline_spell(C, S0, N0), S = S0, N = N0.
 guideline_quotient(S1, N1, S2, N2, S, N) :- guideline_set(S1, N1, A), guideline_set(S2, N2, B), guideline_inverse(B, D), guideline_times(A, D, C), guideline_spell(C, S0, N0), S = S0, N = N0.
 guideline_number(N, N, 1) :- integer(N).
-guideline_number(N, P, Q) :- compound(N), functor(N, rational, 2), arg(1, N, P), arg(2, N, Q), integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).
+guideline_number(rational(P, Q), P, Q) :- integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).
 guideline_gcd(A, 0, A).
 guideline_gcd(A, B, G) :- B > 0, C is A mod B, guideline_gcd(B, C, G).
 guideline_set(S, N, V) :- atom(S), guideline_number(N, P, Q), guideline_ray(S, P, Q, V).
@@ -52,6 +52,10 @@ guideline_within(eq, X, geq, Y) :- X >= Y.
 guideline_within(exactly, X, geq, Y) :- X >= Y.
 guideline_within(geq, X, geq, Y) :- X >= Y.
 guideline_within(greater, X, geq, Y) :- X >= Y.
+guideline_within(eq, X, eq, Y) :- X >= Y.
+guideline_within(exactly, X, eq, Y) :- X >= Y.
+guideline_within(geq, X, eq, Y) :- X >= Y.
+guideline_within(greater, X, eq, Y) :- X >= Y.
 guideline_within(eq, X, greater, Y) :- X > Y.
 guideline_within(exactly, X, greater, Y) :- X > Y.
 guideline_within(geq, X, greater, Y) :- X > Y.

@@ -509,7 +509,7 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e
 th { border-bottom: 2px solid #111827; }
 table.compact { width: auto; }
 table.compact th, table.compact td { padding-right: 2rem; }
-table.records { table-layout: fixed; }
+table.records { table-layout: fixed; overflow-wrap: anywhere; }
 table.records th { box-sizing: border-box; }
 table.records th:nth-child(1) { width: 12%; }
 table.records th:nth-child(2) { width: 18%; }
@@ -1071,7 +1071,7 @@ pub open spec fn records_html(g: Guideline) -> Html {
         seq![fixed_bytes(p_open_each_reviewer_name_is_recorded())] + (if records(g).filter(
             |r: Record| r.decision.commit.len() > 0,
         ).len() > 0 {
-            seq![fixed_bytes(p_open_each_version_links_to_the())]
+            seq![fixed_bytes(p_open_a_version_that_is_a_link())]
         } else {
             Seq::empty()
         })
@@ -3044,7 +3044,7 @@ copy_table! {
     current_cap = "Current";
     earlier_cap = "Earlier";
     not_given_cap = "Not given";
-    section_id = "<section id=\"";
+    section_id = "<section id=\"record-";
     h2_open = "<h2>";
     h2_close = "</h2>";
     table_open_3 = "<table class=\"records\">";
@@ -3052,7 +3052,7 @@ copy_table! {
     sp_the_newest_decision_for_each_document_cap = " The newest decision for each document is first.";
     p_open_open_a_document_and_record = "<p>Open a document and record a decision to start this list.</p>";
     p_open_each_reviewer_name_is_recorded = "<p>Each reviewer name is recorded as entered and is not verified.</p>";
-    p_open_each_version_links_to_the = "<p>Each version links to the stored version of the text that the reviewer read.</p>";
+    p_open_a_version_that_is_a_link = "<p>A version that is a link opens the stored version of the text that the reviewer read.</p>";
     decision_records_cap = "Decision records";
     a_open_guidelines_a_close_a_open = "<a href=\"../../index.html\">guidelines</a> / <a href=\"index.html\">";
     a_close_records = "</a> / records";
@@ -3074,7 +3074,7 @@ copy_table! {
     source_2 = "../source/";
     source_text_cap = "Source text";
     records_html_2 = "../records.html";
-    copy_2 = "#";
+    copy_2 = "#record-";
     previous_document_cap = "Previous document";
     a_open_guideline_index_a_close = "<a href=\"../index.html\">Guideline index</a>";
     next_document_cap = "Next document";
@@ -3559,19 +3559,6 @@ impl View for EGuideline {
                 None => None,
             },
         }
-    }
-}
-
-pub struct ECorpus {
-    pub guidelines: Vec<EGuideline>,
-    pub token: Vec<u8>,
-}
-
-impl View for ECorpus {
-    type V = Corpus;
-
-    open spec fn view(&self) -> Corpus {
-        Corpus { guidelines: self.guidelines@.map_values(|g: EGuideline| g@), token: self.token@ }
     }
 }
 

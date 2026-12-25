@@ -243,10 +243,6 @@ pub open spec fn first_violation(align: Seq<char>, src: Seq<char>, ace: Seq<char
     }
 }
 
-pub open spec fn wellformed(align: Seq<char>, src: Seq<char>, ace: Seq<char>) -> bool {
-    first_violation(align, src, ace) is None
-}
-
 // --- error rendering (byte-exact legacy details) ---
 pub open spec fn row_prefix(n: int) -> Seq<char> {
     "row "@ + dec_str(n) + ": "@

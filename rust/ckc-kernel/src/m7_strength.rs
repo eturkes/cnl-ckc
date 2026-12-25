@@ -398,7 +398,10 @@ pub fn grade_of(arena: &ETermArena, env: &EEnv, ctx: &T, pred: &T) -> (out: Opti
     }
     let verb = arg_at(arena, pred, 1);
     let rec = arg_at(arena, pred, 2);
-    if !is_atom(arena, &verb, &Sym::Be) || !plain_exec(arena, env, &rec) {
+    if !is_atom(arena, &verb, &Sym::Be) || !is_var(arena, &rec) || decl_exec(
+        &env.decls,
+        var_index(arena, &rec),
+    ).is_none() {
         return None;
     }
     let label = arg_at(arena, pred, 3);

@@ -1,5 +1,5 @@
 use super::oracle::{self, Model, Row};
-use super::{dq10, rev_k, vbd};
+use super::{dq10, rev_k, rvk, vbd};
 use super::support::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -22,11 +22,11 @@ fn stripped(c: &mut Checks, model: &Model, path: &str, body: &[u8], label: &str)
     }
 }
 
-// The pins hold pre-REV-K renderer bytes: a page's DQ10 + REV-K sites map back before its hash.
+// The pins hold pre-REV-K renderer bytes: a page's rvk, DQ10 + REV-K sites map back before its hash.
 fn pre_rev_k(path: &str, bytes: &[u8]) -> Vec<u8> {
     if path.ends_with(".html") {
         let page = vbd::back(std::str::from_utf8(bytes).unwrap());
-        rev_k::map(&dq10::map(&page, false), false).into_bytes()
+        rev_k::map(&dq10::map(&rvk::map(&page, false), false), false).into_bytes()
     } else {
         bytes.to_owned()
     }

@@ -110,7 +110,7 @@ fn numbers_rules() -> (r: Vec<u8>)
     proof {
         reveal_strlit("guideline_number(N, N, 1) :- integer(N).\n");
         reveal_strlit(
-            "guideline_number(N, P, Q) :- compound(N), functor(N, rational, 2), arg(1, N, P), arg(2, N, Q), integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).\n",
+            "guideline_number(rational(P, Q), P, Q) :- integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).\n",
         );
         reveal_strlit("guideline_gcd(A, 0, A).\n");
         reveal_strlit("guideline_gcd(A, B, G) :- B > 0, C is A mod B, guideline_gcd(B, C, G).\n");
@@ -118,7 +118,7 @@ fn numbers_rules() -> (r: Vec<u8>)
     let mut out = literal("guideline_number(N, N, 1) :- integer(N).\n");
     push_literal(
         &mut out,
-        "guideline_number(N, P, Q) :- compound(N), functor(N, rational, 2), arg(1, N, P), arg(2, N, Q), integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).\n",
+        "guideline_number(rational(P, Q), P, Q) :- integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1).\n",
     );
     push_literal(&mut out, "guideline_gcd(A, 0, A).\n");
     push_literal(
@@ -368,7 +368,7 @@ fn rules() -> (r: Vec<u8>)
 
 fn within_row(i: usize) -> (r: (Vec<u8>, Vec<u8>, Vec<u8>))
     requires
-        i < 15,
+        i < 19,
     ensures
         (r.0@, r.1@, r.2@) == c::within_rows()[i as int],
 {
@@ -377,16 +377,20 @@ fn within_row(i: usize) -> (r: (Vec<u8>, Vec<u8>, Vec<u8>))
         1 => ("exactly", "geq", ">="),
         2 => ("geq", "geq", ">="),
         3 => ("greater", "geq", ">="),
-        4 => ("eq", "greater", ">"),
-        5 => ("exactly", "greater", ">"),
-        6 => ("geq", "greater", ">"),
-        7 => ("greater", "greater", ">="),
-        8 => ("exactly", "leq", "=<"),
-        9 => ("leq", "leq", "=<"),
-        10 => ("less", "leq", "=<"),
-        11 => ("exactly", "less", "<"),
-        12 => ("leq", "less", "<"),
-        13 => ("less", "less", "=<"),
+        4 => ("eq", "eq", ">="),
+        5 => ("exactly", "eq", ">="),
+        6 => ("geq", "eq", ">="),
+        7 => ("greater", "eq", ">="),
+        8 => ("eq", "greater", ">"),
+        9 => ("exactly", "greater", ">"),
+        10 => ("geq", "greater", ">"),
+        11 => ("greater", "greater", ">="),
+        12 => ("exactly", "leq", "=<"),
+        13 => ("leq", "leq", "=<"),
+        14 => ("less", "leq", "=<"),
+        15 => ("exactly", "less", "<"),
+        16 => ("leq", "less", "<"),
+        17 => ("less", "less", "=<"),
         _ => ("exactly", "exactly", "=:="),
     };
     proof {
@@ -489,13 +493,13 @@ fn within_lines() -> (r: Vec<u8>)
     proof {
         assert_seqs_equal!(c::within_rows().skip(0) == c::within_rows());
     }
-    while i < 15
+    while i < 19
         invariant
-            i <= 15,
+            i <= 19,
             out@ + c::within_lines(c::within_rows().skip(i as int)) == c::within_lines(
                 c::within_rows(),
             ),
-        decreases 15 - i,
+        decreases 19 - i,
     {
         let row = within_row(i);
         let ghost before = out@;

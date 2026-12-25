@@ -27,7 +27,7 @@ th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e5e
 th { border-bottom: 2px solid #111827; }
 table.compact { width: auto; }
 table.compact th, table.compact td { padding-right: 2rem; }
-table.records { table-layout: fixed; }
+table.records { table-layout: fixed; overflow-wrap: anywhere; }
 table.records th { box-sizing: border-box; }
 table.records th:nth-child(1) { width: 12%; }
 table.records th:nth-child(2) { width: 18%; }

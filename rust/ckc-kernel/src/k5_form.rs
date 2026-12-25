@@ -154,7 +154,7 @@ pub fn form_pairs(xs: &Vec<Vec<u8>>) -> (out: Result<Vec<(Vec<u8>, Vec<u8>)>, Ve
         decreases xs.len() - i,
     {
         let source = &xs[i];
-        let n = b::first_byte(source, 61, 0);
+        let n = crate::k4_bytes::first(source, 61, 0);
         proof {
             first_single(source@, 61, 0);
         }
@@ -337,54 +337,6 @@ pub fn unknown(ps: &Vec<(Vec<u8>, Vec<u8>)>, ns: &Vec<Vec<u8>>) -> (out: Vec<Vec
     out
 }
 
-pub fn hex64(s: &[u8]) -> (yes: bool)
-    ensures
-        yes == ckc_spec::v1text::hex64(s@),
-{
-    if s.len() != 64 {
-        return false;
-    }
-    let mut i = 0;
-    while i < s.len()
-        invariant
-            s.len() == 64,
-            i <= s.len(),
-            forall|j: int| 0 <= j < i ==> ckc_spec::v1text::is_hex_lower_b(#[trigger] s@[j]),
-        decreases s.len() - i,
-    {
-        let x = s[i];
-        if !((48 <= x && x <= 57) || (97 <= x && x <= 102)) {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-pub fn hex40(s: &[u8]) -> (yes: bool)
-    ensures
-        yes == ckc_spec::v1text::hex40(s@),
-{
-    if s.len() != 40 {
-        return false;
-    }
-    let mut i = 0;
-    while i < s.len()
-        invariant
-            s.len() == 40,
-            i <= s.len(),
-            forall|j: int| 0 <= j < i ==> ckc_spec::v1text::is_hex_lower_b(#[trigger] s@[j]),
-        decreases s.len() - i,
-    {
-        let x = s[i];
-        if !((48 <= x && x <= 57) || (97 <= x && x <= 102)) {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
 pub fn value(ps: &Vec<(Vec<u8>, Vec<u8>)>, key: &str) -> (out: Vec<u8>)
     ensures
         out@ == u::at(u::field_values(pairs(ps@), u::lit(key@)), 0),
@@ -447,13 +399,13 @@ pub fn parse_fields(ps: &Vec<(Vec<u8>, Vec<u8>)>) -> (out: Result<Fields, Vec<u8
     if !k4_scalar::clean(&f.comment) {
         return Err(b::literal("ui: verdict: invalid comment"));
     }
-    if !hex64(&f.review) {
+    if !k4_scalar::hex(&f.review, 64) {
         return Err(b::literal("ui: verdict: invalid review_sha256"));
     }
-    if !b::equal(&f.ledger, &b::literal("absent")) && !hex64(&f.ledger) {
+    if !b::equal(&f.ledger, &b::literal("absent")) && !k4_scalar::hex(&f.ledger, 64) {
         return Err(b::literal("ui: verdict: invalid ledger_sha256"));
     }
-    if f.commit.len() > 0 && !hex40(&f.commit) {
+    if f.commit.len() > 0 && !k4_scalar::hex(&f.commit, 40) {
         return Err(b::literal("ui: verdict: invalid commit"));
     }
     Ok(f)

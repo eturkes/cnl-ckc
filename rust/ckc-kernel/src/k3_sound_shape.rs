@@ -208,23 +208,4 @@ pub proof fn item_literal(it: BodyItem, off: nat)
     }
 }
 
-pub proof fn body_literals(db: Seq<DocClause>, m: nat, off: nat)
-    requires
-        bodies_wf(db),
-        m < db.len(),
-    ensures
-        forall|i: int|
-            0 <= i < body_terms(db[m as int].body, off).len() ==> #[trigger] trace_literal(
-                body_terms(db[m as int].body, off)[i],
-            ),
-{
-    assert forall|i: int|
-        0 <= i < body_terms(db[m as int].body, off).len() implies #[trigger] trace_literal(
-        body_terms(db[m as int].body, off)[i],
-    ) by {
-        assert(wf_body_item(db[m as int].body[i]));
-        item_literal(db[m as int].body[i], off);
-    }
-}
-
 } // verus!

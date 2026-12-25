@@ -19,6 +19,8 @@ mod pdl;
 mod pdl_forms;
 #[path = "../../../tests/frozen-pages/rev_k.rs"]
 mod rev_k;
+#[path = "../../../tests/frozen-pages/rvk.rs"]
+mod rvk;
 #[path = "../../../tests/ur-ui/support.rs"]
 mod support;
 #[path = "../../../tests/frozen-pages/vbd_port.rs"]

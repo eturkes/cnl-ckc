@@ -376,7 +376,7 @@ impl Case {
             let title = esc(&document_title(&self.g, id, Reading::Spec));
             let name = s(id);
             assert!(section.starts_with(&format!(
-                "{name}\">\n<h2><a href=\"doc/{name}.html\">{title}</a></h2>\n"
+                "record-{name}\">\n<h2><a href=\"doc/{name}.html\">{title}</a></h2>\n"
             )));
             let rows = self
                 .history(id)
@@ -398,7 +398,7 @@ impl Case {
         let fragment = if t.state() == 4 {
             String::new()
         } else {
-            format!("#{name}")
+            format!("#record-{name}")
         };
         let mut header = format!("<h2>{title} {}</h2>\n", t.chip());
         if !region.is_empty() {

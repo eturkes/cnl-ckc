@@ -699,13 +699,15 @@ pub open spec fn naf_fails(db: Seq<DocClause>, t: Term) -> bool {
     trun(db, roots_cfg(seq![t]), trace_inf()).0 == TOut::Failed(true)
 }
 
-// A proof forest certifies its goal under ONE answer substitution `th` shared
-// by every node (the certificate of a single SLDNF derivation: an earlier
-// sibling's bindings reach every later goal). A clause node resolves its goal:
-// some renaming equates the clause head with the goal under `th`, and the
-// renamed body items are the children's goals. A naf leaf's frozen payload IS
-// the site goal under `th` — the goal exactly as called, which the machine
-// guarantees by cutting every call that fails `naf_safe` — and fails finitely.
+// A proof forest resolves its goal under ONE answer substitution `th` shared by
+// every node (an earlier sibling's bindings reach every later goal). A clause
+// node resolves its goal: some renaming equates the clause head with the goal
+// under `th`, and the renamed body items are the children's goals. A naf leaf's
+// frozen payload = the site goal under `th`, and it fails finitely. The relation
+// admits any `th`: where one instantiates a variable local to a negation, the
+// leaf certifies that instance alone, not the negation. The machine's own
+// forests (`derived_forest`) freeze the goal exactly as called, because it cuts
+// every call that fails `naf_safe`; trace-check accepts no other forest.
 pub open spec fn node_valid(db: Seq<DocClause>, th: Seq<(nat, Term)>, g: Term, node: PNode) -> bool
     decreases node, 0int,
 {

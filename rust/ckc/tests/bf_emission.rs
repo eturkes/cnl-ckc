@@ -47,6 +47,14 @@ fn text(id: &str, name: &str) -> String {
     if id == "question" {
         return text;
     }
+    // A bound under one negation states the reverse inclusion (contract rvk E6).
+    let (stated_first, bound_first) = (
+        "guideline_satisfies(C,D,E,geq,3,day)",
+        "guideline_satisfies(geq,3,day,C,D,E)",
+    );
+    let calls = if id == "fallback-days" { 4 } else { 0 };
+    assert_eq!(text.matches(stated_first).count(), calls, "{id}");
+    let text = text.replace(stated_first, bound_first);
     let anchor = ":- discontiguous(guideline_exclusion/1).\n";
     assert_eq!(text.matches(anchor).count(), 1);
     text.replacen(

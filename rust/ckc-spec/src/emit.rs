@@ -778,7 +778,7 @@ pub open spec fn condition(
                     seq![
                         lit("guideline_entity"@, seq![ctx, r, args[1], args[2]]),
                         lit("guideline_cardinality"@, seq![ctx, r, args[3], args[4], args[5]]),
-                        lit("guideline_satisfies"@, seq![args[4], args[5], args[6], args[7]]),
+                        satisfies(seq![args[4], args[5]], args[6], seq![args[7]]),
                     ],
                 ),
             }
@@ -790,7 +790,7 @@ pub open spec fn condition(
                 ),
             }
         } else if name == ascii("$guideline_scaled"@) && args.len() == 6 {
-            Result::Ok(seq![lit("guideline_satisfies"@, args)])
+            Result::Ok(seq![satisfies(args.take(3), args[3], args.skip(4))])
         } else if name == ascii("$guideline_amount"@) && args.len() == 6 {
             // contract da2 D3: a formula quantity's count as a variable pair
             match resolve(args[0], map, sko) {
@@ -810,6 +810,19 @@ pub open spec fn condition(
         },
         _ => Result::Err(atom("condition_shape"@)),
     }
+}
+
+// The set of the stated count lies inside the bound's, or holds it where the
+// comparison is `-(Op)` (`bound_op`).
+pub open spec fn satisfies(stated: Seq<Term>, op: Term, bound: Seq<Term>) -> Term {
+    lit(
+        "guideline_satisfies"@,
+        if is_comp(op, "-"@, 1) {
+            seq![arg(op, 0)] + bound + stated
+        } else {
+            stated + seq![op] + bound
+        },
+    )
 }
 
 pub open spec fn pos_all(ts: Seq<Term>) -> Seq<BodyItem> {
@@ -1178,6 +1191,14 @@ pub open spec fn plain(env: Env, v: Term) -> bool {
             ).contains(d.noun),
             Option::None => false,
         },
+        _ => false,
+    }
+}
+
+// Any thing the document names, whatever row its noun has.
+pub open spec fn declared(env: Env, v: Term) -> bool {
+    match v {
+        Term::Var(k) => decl(env.decls, k) is Some,
         _ => false,
     }
 }
@@ -1977,9 +1998,9 @@ pub open spec fn preference_of(env: Env, items: Seq<Item>, ctx: Term, pred: Term
 }
 
 // D3: (dimension, value) of a root-fact copula `be(r, l)` in context actual
-// whose complement's noun is a grade noun.
+// between two things, l's noun a grade noun.
 pub open spec fn grade_of(env: Env, ctx: Term, pred: Term) -> Option<(Seq<u8>, Seq<u8>)> {
-    if ctx == actual() && is_comp(pred, "predicate"@, 4) && arg(pred, 1) == atom("be"@) && plain(
+    if ctx == actual() && is_comp(pred, "predicate"@, 4) && arg(pred, 1) == atom("be"@) && declared(
         env,
         arg(pred, 2),
     ) {
@@ -2419,6 +2440,43 @@ pub open spec fn fresh_of(cb: nat, refs: Seq<Term>, rs: Seq<Term>) -> Seq<Term>
     }
 }
 
+// c lies under an odd number of classical negations.
+pub open spec fn denied(scope: Seq<Item>, c: Term, fuel: nat) -> bool
+    decreases fuel,
+{
+    if fuel == 0 || c == actual() {
+        false
+    } else {
+        match edge_of(scope, c) {
+            Option::Some((outer, op)) => (op == ascii("-"@)) != denied(
+                scope,
+                outer,
+                (fuel - 1) as nat,
+            ),
+            Option::None => false,
+        }
+    }
+}
+
+// Object o's comparison in context c, `-(Op)` where c is denied: whoever does not
+// own at least 1 does not own at least 2, so there the stated set must hold the
+// condition's (contract rvk E6).
+pub open spec fn bound_op(scope: Seq<Item>, c: Term, o: Term) -> Term {
+    if denied(scope, c, scope.len()) {
+        comp("-"@, seq![arg(o, 4)])
+    } else {
+        arg(o, 4)
+    }
+}
+
+pub open spec fn stated_op(op: Term) -> Term {
+    if is_comp(op, "-"@, 1) {
+        arg(op, 0)
+    } else {
+        op
+    }
+}
+
 pub open spec fn compare_item(
     scope: Seq<Item>,
     times: Seq<Term>,
@@ -2454,7 +2512,7 @@ pub open spec fn compare_item(
                                 arg(inner, 3),
                                 cvar(cb, refs, r, 0),
                                 cvar(cb, refs, r, 1),
-                                arg(inner, 4),
+                                bound_op(scope, c, inner),
                                 arg(inner, 5),
                             ],
                         ),
@@ -2474,7 +2532,7 @@ pub open spec fn compare_item(
                                 cvar(cb, refs, r, 0),
                                 cvar(cb, refs, r, 1),
                                 cvar(cb, refs, r, 2),
-                                arg(o, 4),
+                                bound_op(scope, c, o),
                                 arg(o, 5),
                                 arg(inner, 1),
                             ],
@@ -3284,17 +3342,13 @@ pub open spec fn rule_clauses(heads: Seq<Term>, body: Seq<BodyItem>) -> Seq<DocC
 
 // --- binding-first body order (contract bf) ---
 // A goal waits until the variables of some of its arguments are bound: a
-// comparison its count inputs (/4: the comparison + count; /6: + the unit), an
-// arithmetic built-in its two operand pairs, a semantic predicate other than
-// the entity and event generators its referent (argument 2).
+// comparison all of them, an arithmetic built-in its two operand pairs, a
+// semantic predicate other than the entity and event generators its referent
+// (argument 2).
 pub open spec fn waited(t: Term) -> Seq<Term> {
     match t {
         Term::Comp(name, args) => if crate::compare::is_compare(name, args.len()) {
-            if args.len() == 4 {
-                args.take(2)
-            } else {
-                args.take(3)
-            }
+            args
         } else if crate::arith::is_arith(name, args.len()) {
             args.take(4)
         } else if is_semantic_pred(name, args.len()) && args.len() >= 2 && name != ascii(
@@ -3627,11 +3681,13 @@ pub open spec fn witness_pairs(
                         (arg(inner, 5), operand_witness(arg(inner, 6), arg(inner, 7))),
                     )
                 } else if is_comp(inner, "$guideline_bound"@, 8) {
-                    acc0.push((arg(inner, 4), arg(inner, 6))).push((arg(inner, 5), arg(inner, 7)))
+                    acc0.push((arg(inner, 4), stated_op(arg(inner, 6)))).push(
+                        (arg(inner, 5), arg(inner, 7)),
+                    )
                 } else if is_comp(inner, "$guideline_amount"@, 6) {
                     acc0.push((arg(inner, 4), atom("exactly"@))).push((arg(inner, 5), Term::Int(1)))
                 } else if is_comp(inner, "$guideline_scaled"@, 6) {
-                    acc0.push((arg(inner, 0), arg(inner, 3))).push(
+                    acc0.push((arg(inner, 0), stated_op(arg(inner, 3)))).push(
                         (arg(inner, 1), arg(inner, 4)),
                     ).push((arg(inner, 2), arg(inner, 5)))
                 } else {
@@ -3821,26 +3877,22 @@ pub open spec fn rule_groups(
                             (
                                 Option::Some((dom1, conds1)),
                                 Option::Some((dom2, conds2)),
-                            ) => if is_comp(vs[0].0, "v"@, 2) || is_comp(vs[0].1, "v"@, 2) {
-                                Result::Err(atom("disjunctive_antecedent"@))
-                            } else {
-                                split_variants(
-                                    shared,
-                                    dom1,
-                                    conds1,
-                                    dom2,
-                                    conds2,
-                                    cconds,
-                                    adom,
-                                    s,
-                                    docid,
-                                    map,
-                                    base,
-                                    tab,
-                                    src,
-                                    an,
-                                )
-                            },
+                            ) => split_variants(
+                                shared,
+                                dom1,
+                                conds1,
+                                dom2,
+                                conds2,
+                                cconds,
+                                adom,
+                                s,
+                                docid,
+                                map,
+                                base,
+                                tab,
+                                src,
+                                an,
+                            ),
                             _ => Result::Err(atom("invalid_drs_shape"@)),
                         }
                     } else {
@@ -4085,19 +4137,31 @@ pub open spec fn exclusion_box(tab: Vocabulary, dom: Seq<Term>, conds: Seq<Term>
     }
 }
 
-// A top-level classical negation box of the conditions holding the exclusion verb.
-pub open spec fn verb_box(tab: Vocabulary, cs: Seq<Term>) -> Option<Term>
-    decreases cs.len(),
-{
-    if cs.len() == 0 {
-        Option::None
-    } else if is_comp(cs[0], "-"@, 1) && match box_parts(arg(cs[0], 0)) {
+// t = a classical negation box that holds the exclusion verb.
+pub open spec fn denies_verb(tab: Vocabulary, t: Term) -> bool {
+    is_comp(t, "-"@, 1) && match box_parts(arg(t, 0)) {
         Option::Some((_, l)) => list_items(l) is Some && names_verb(tab, group_leaves(l)),
         Option::None => false,
-    } {
-        Option::Some(arg(cs[0], 0))
-    } else {
-        verb_box(tab, cs.drop_first())
+    }
+}
+
+// The first such box of a condition list, through list spines alone: the scope of
+// `exactly N recommendations` is a list around the negation (contract rvk E5).
+pub open spec fn verb_box(tab: Vocabulary, t: Term) -> Option<Term>
+    decreases t,
+{
+    match t {
+        Term::Comp(name, args) => if name == cons_name() && args.len() == 2 {
+            match verb_box(tab, args[0]) {
+                Option::Some(b) => Option::Some(b),
+                Option::None => verb_box(tab, args[1]),
+            }
+        } else if denies_verb(tab, t) {
+            Option::Some(args[0])
+        } else {
+            Option::None
+        },
+        _ => Option::None,
     }
 }
 
@@ -4116,7 +4180,7 @@ pub open spec fn rule_scope(tab: Vocabulary, ante: Term, cons: Term) -> Scope {
             Option::None => Scope::Plain,
             Option::Some((_, l)) => match list_items(l) {
                 Option::None => Scope::Plain,
-                Option::Some(cs) => match verb_box(tab, cs) {
+                Option::Some(cs) => match verb_box(tab, l) {
                     Option::None => Scope::Plain,
                     Option::Some(b) => match box_parts(b) {
                         Option::None => Scope::Plain,
@@ -4147,7 +4211,7 @@ pub open spec fn rule_scope(tab: Vocabulary, ante: Term, cons: Term) -> Scope {
 pub open spec fn root_scope(tab: Vocabulary, roots: Seq<Root>) -> Scope {
     if exists|i: int|
         0 <= i < roots.len() && match #[trigger] roots[i] {
-            Root::Boxed(c) => verb_box(tab, seq![c]) is Some,
+            Root::Boxed(c) => verb_box(tab, c) is Some,
             _ => false,
         } {
         Scope::Reject("root"@)
@@ -4815,6 +4879,7 @@ pub open spec fn certify_doc(
                 if d.messages != Term::Nil {
                     Result::Err(atom("ape_messages"@))
                 } else if sentence_count(d) != Option::Some(lines.len()) {
+                    // a dump without a message has its n-th sentence on the n-th line (the driver)
                     Result::Err(atom("sentence_lines"@))
                 } else if doc.docid != docid {
                     Result::Err(atom("docid"@))

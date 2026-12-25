@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "../../../tests/frozen-pages/rvk.rs"]
+mod rvk;
 #[path = "../../../tests/frozen-pages/vbd.rs"]
 mod vbd;
 
@@ -306,9 +308,10 @@ fn p4_check_and_pages_match_del_for_all_41_in_each_field() {
                     page.starts_with("HTTP 500\n") && page.contains(line.trim_end()),
                     "{path} {label}"
                 );
-                assert_eq!(sha(&page), hash, "{path} {label}");
+                assert_eq!(sha(&rvk::map(&page, false)), hash, "{path} {label}");
             }
-            assert_eq!(sha(&repo.post("Ana", "ok", "absent")), hash, "POST {label}");
+            let refused = rvk::map(&repo.post("Ana", "ok", "absent"), false);
+            assert_eq!(sha(&refused), hash, "POST {label}");
             assert!(
                 snapshot(&repo.0) == before,
                 "write on invalid ledger: {label}"
@@ -469,6 +472,7 @@ fn p5_verdict_transcript_except_the_13_named_changes() {
                     answer
                 }
             };
+            let original = rvk::map(&original, false);
             pre.update(vbd::back(&format!(
                 "{name}\t{argv}\t{rc}\0{}\0{original}\0",
                 fixture(&case, err)

@@ -1,6 +1,6 @@
 use crate::{
-    k4_bytes as order, k5_bytes as b, k5_highlight as hl, k5_html as h, k5_model as model,
-    k5_records as r, k5_text as text,
+    k4_bytes as order, k4_lexdata, k5_bytes as b, k5_highlight as hl, k5_html as h,
+    k5_model as model, k5_records as r, k5_text as text,
 };
 use ckc_spec::align::{ECheck, EModel};
 use ckc_spec::check as ck;
@@ -104,156 +104,6 @@ pub fn reviewers(rs: &Vec<ERecord>) -> (out: Vec<Vec<u8>>)
     out
 }
 
-pub proof fn dedup_push(s: Seq<u::Bytes>, x: u::Bytes)
-    ensures
-        ck::dedup_bytes(s.push(x)) == if ck::dedup_bytes(s).contains(x) {
-            ck::dedup_bytes(s)
-        } else {
-            ck::dedup_bytes(s).push(x)
-        },
-{
-    reveal_with_fuel(Seq::fold_left, 2);
-    assert(s.push(x).drop_last() =~= s);
-}
-
-pub fn dedup(xs: &Vec<Vec<u8>>) -> (out: Vec<Vec<u8>>)
-    ensures
-        b::views(out@) == ck::dedup_bytes(b::views(xs@)),
-{
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < xs.len()
-        invariant
-            i <= xs.len(),
-            b::views(out@) == ck::dedup_bytes(b::views(xs@).take(i as int)),
-        decreases xs.len() - i,
-    {
-        let x = &xs[i];
-        let ghost prior = b::views(out@);
-        if !hl::contains(&out, x) {
-            out.push(slice_to_vec(x));
-            proof {
-                assert(b::views(out@) =~= prior.push(x@));
-            }
-        }
-        proof {
-            assert(b::views(xs@).take(i as int + 1) =~= b::views(xs@).take(i as int).push(x@));
-            dedup_push(b::views(xs@).take(i as int), x@);
-        }
-        i += 1;
-    }
-    proof {
-        assert(b::views(xs@).take(i as int) =~= b::views(xs@));
-    }
-    out
-}
-
-pub fn insert(x: &[u8], xs: &Vec<Vec<u8>>) -> (out: Vec<Vec<u8>>)
-    ensures
-        b::views(out@) == ck::insert_bytes(x@, b::views(xs@)),
-{
-    let mut pos = 0;
-    proof {
-        assert(b::views(xs@).skip(0) =~= b::views(xs@));
-    }
-    while pos < xs.len() && order::less(&xs[pos], x)
-        invariant
-            pos <= xs.len(),
-            ck::insert_bytes(x@, b::views(xs@)) == b::views(xs@).take(pos as int)
-                + ck::insert_bytes(x@, b::views(xs@).skip(pos as int)),
-        decreases xs.len() - pos,
-    {
-        proof {
-            assert(b::views(xs@).take(pos as int + 1) =~= b::views(xs@).take(pos as int).push(
-                xs@[pos as int]@,
-            ));
-            assert(b::views(xs@).skip(pos as int).drop_first() =~= b::views(xs@).skip(
-                pos as int + 1,
-            ));
-        }
-        pos += 1;
-    }
-    let ghost target = b::views(xs@).take(pos as int) + seq![x@] + b::views(xs@).skip(pos as int);
-    proof {
-        assert(ck::insert_bytes(x@, b::views(xs@)) == target);
-    }
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < pos
-        invariant
-            i <= pos <= xs.len(),
-            b::views(out@) == b::views(xs@).take(i as int),
-        decreases pos - i,
-    {
-        out.push(slice_to_vec(&xs[i]));
-        proof {
-            assert(b::views(xs@).take(i as int + 1) =~= b::views(xs@).take(i as int).push(
-                xs@[i as int]@,
-            ));
-        }
-        i += 1;
-    }
-    out.push(slice_to_vec(x));
-    proof {
-        assert(b::views(xs@).subrange(pos as int, pos as int) =~= Seq::<u::Bytes>::empty());
-    }
-    while i < xs.len()
-        invariant
-            pos <= i <= xs.len(),
-            b::views(out@) == b::views(xs@).take(pos as int) + seq![x@] + b::views(xs@).subrange(
-                pos as int,
-                i as int,
-            ),
-            ck::insert_bytes(x@, b::views(xs@)) == target,
-        decreases xs.len() - i,
-    {
-        let ghost before = b::views(out@);
-        out.push(slice_to_vec(&xs[i]));
-        proof {
-            assert(b::views(out@) =~= before.push(xs@[i as int]@));
-            assert(b::views(xs@).subrange(pos as int, i as int + 1) =~= b::views(xs@).subrange(
-                pos as int,
-                i as int,
-            ).push(xs@[i as int]@));
-            assert(before.push(xs@[i as int]@) =~= b::views(xs@).take(pos as int) + seq![x@]
-                + b::views(xs@).subrange(pos as int, i as int + 1));
-        }
-        i += 1;
-    }
-    proof {
-        assert(b::views(xs@).subrange(pos as int, i as int) =~= b::views(xs@).skip(pos as int));
-    }
-    out
-}
-
-pub fn sorted(xs: &Vec<Vec<u8>>) -> (out: Vec<Vec<u8>>)
-    ensures
-        b::views(out@) == ck::sort_bytes(b::views(xs@)),
-{
-    let mut out = Vec::new();
-    let mut i = xs.len();
-    proof {
-        assert(b::views(xs@).skip(i as int) =~= Seq::<u::Bytes>::empty());
-    }
-    while i > 0
-        invariant
-            i <= xs.len(),
-            b::views(out@) == ck::sort_bytes(b::views(xs@).skip(i as int)),
-        decreases i,
-    {
-        let next = insert(&xs[i - 1], &out);
-        proof {
-            assert(b::views(xs@).skip(i as int - 1).drop_first() =~= b::views(xs@).skip(i as int));
-        }
-        out = next;
-        i -= 1;
-    }
-    proof {
-        assert(b::views(xs@).skip(0) =~= b::views(xs@));
-    }
-    out
-}
-
 pub fn roster(g: &EGuideline, m: &model::Model) -> (out: EPage)
     requires
         model::bound(m, g@),
@@ -261,8 +111,8 @@ pub fn roster(g: &EGuideline, m: &model::Model) -> (out: EPage)
         out@ == u::roster(g@),
 {
     let raw_names = reviewers(&m.records);
-    let unique = dedup(&raw_names);
-    let names = sorted(&unique);
+    let unique = k4_lexdata::unique(&raw_names);
+    let names = k4_lexdata::sorted(&unique);
     let mut items = Vec::new();
     let mut i = 0;
     while i < names.len()

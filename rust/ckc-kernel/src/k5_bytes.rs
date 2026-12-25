@@ -1,14 +1,13 @@
+pub use crate::k4_bytes::{eq as equal, split};
 use ckc_spec::check as ck;
+#[cfg(verus_keep_ghost)]
+pub use ckc_spec::check::byte_rows as views;
 use ckc_spec::ui as u;
 use vstd::prelude::*;
 use vstd::slice::slice_to_vec;
 use vstd::string::StringSliceAdditionalSpecFns;
 
 verus! {
-
-pub open spec fn views(xs: Seq<Vec<u8>>) -> Seq<Seq<u8>> {
-    xs.map_values(|x: Vec<u8>| x@)
-}
 
 pub fn literal(s: &str) -> (out: Vec<u8>)
     ensures
@@ -31,30 +30,6 @@ pub fn cat(mut a: Vec<u8>, b: &[u8]) -> (out: Vec<u8>)
 {
     append(&mut a, b);
     a
-}
-
-pub fn equal(a: &[u8], b: &[u8]) -> (yes: bool)
-    ensures
-        yes == (a@ == b@),
-{
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len()
-        invariant
-            a.len() == b.len(),
-            i <= a.len(),
-            forall|j: int| 0 <= j < i ==> a@[j] == b@[j],
-        decreases a.len() - i,
-    {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    assert(a@ =~= b@);
-    true
 }
 
 pub fn starts(s: &[u8], p: &[u8]) -> (yes: bool)
@@ -144,89 +119,6 @@ pub fn escape(s: &[u8], attr: bool) -> (out: Vec<u8>)
         i += 1;
     }
     out
-}
-
-pub proof fn first_byte_exact(s: Seq<u8>, b: u8, from: nat, at: nat)
-    requires
-        from <= at <= s.len(),
-        forall|j: int| from <= j < at ==> s[j] != b,
-        at == s.len() || s[at as int] == b,
-    ensures
-        ckc_spec::replay::first_byte(s, b, from) == at,
-    decreases at - from,
-{
-    if from < at {
-        first_byte_exact(s, b, from + 1, at);
-    }
-}
-
-pub fn first_byte(s: &[u8], b: u8, from: usize) -> (at: usize)
-    requires
-        from <= s.len(),
-    ensures
-        from <= at <= s.len(),
-        at == ckc_spec::replay::first_byte(s@, b, from as nat),
-{
-    let mut at = from;
-    while at < s.len()
-        invariant
-            from <= at <= s.len(),
-            forall|j: int| from <= j < at ==> s@[j] != b,
-        decreases s.len() - at,
-    {
-        if s[at] == b {
-            proof {
-                first_byte_exact(s@, b, from as nat, at as nat);
-            }
-            return at;
-        }
-        at += 1;
-    }
-    proof {
-        first_byte_exact(s@, b, from as nat, at as nat);
-    }
-    at
-}
-
-pub fn split(s: &[u8], b: u8) -> (out: Vec<Vec<u8>>)
-    ensures
-        views(out@) == ck::split_on(s@, b),
-{
-    let mut out = Vec::new();
-    let mut from = 0;
-    proof {
-        assert(s@.skip(0) =~= s@);
-    }
-    loop
-        invariant
-            from <= s.len(),
-            views(out@) + ck::split_on(s@.skip(from as int), b) == ck::split_on(s@, b),
-        decreases s.len() - from + 1,
-    {
-        let tail = &s[from..s.len()];
-        let n = first_byte(tail, b, 0);
-        let ghost before = views(out@);
-        out.push(slice_to_vec(&tail[0..n]));
-        proof {
-            assert(views(out@) =~= before.push(tail@.take(n as int)));
-        }
-        if n == tail.len() {
-            proof {
-                assert(tail@.take(n as int) =~= tail@);
-                if tail.len() == 0 {
-                    assert(tail@ =~= Seq::<u8>::empty());
-                }
-                assert(ck::split_on(tail@, b) == seq![tail@]);
-                assert(s@.skip(from as int) =~= tail@);
-                assert(views(out@) =~= before + seq![tail@]);
-            }
-            return out;
-        }
-        proof {
-            assert(tail@.skip(n as int + 1) =~= s@.skip(from as int + n as int + 1));
-        }
-        from = from + n + 1;
-    }
 }
 
 pub fn at(xs: &Vec<Vec<u8>>, i: usize) -> (out: Vec<u8>)

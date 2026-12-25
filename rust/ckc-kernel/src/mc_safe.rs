@@ -927,8 +927,6 @@ pub fn safe_clause_exec(arena: &ETermArena, clause: &EClause) -> (out: Option<bo
     };
     let mut bv = none_flags(n);
     let ghost mut b: Set<nat> = Set::empty();
-    let mut binders = none_flags(n);
-    let ghost mut bs: Set<nat> = Set::empty();
     let mut j = 0usize;
     while j < clause.body.len()
         invariant
@@ -939,10 +937,8 @@ pub fn safe_clause_exec(arena: &ETermArena, clause: &EClause) -> (out: Option<bo
             j <= clause.body@.len(),
             bv@.len() == n,
             set_of(bv@, b),
-            binders@.len() == n,
-            set_of(binders@, bs),
             forall|x: nat| #[trigger]
-                bs.contains(x) == exists|q: int|
+                b.contains(x) == exists|q: int|
                     0 <= q < j && #[trigger] ckc_spec::model::item_binds(c.body[q]).contains(x),
             ckc_spec::model::items_safe(c, 0, Set::empty()) == ckc_spec::model::items_safe(
                 c,
@@ -981,13 +977,10 @@ pub fn safe_clause_exec(arena: &ETermArena, clause: &EClause) -> (out: Option<bo
                         assert(b.union(lb).contains(x));
                     }
                 }
-                let lflags = pos_binds(arena, root, n);
-                binders = union_flags(&binders, &lflags, Ghost(bs), Ghost(lb));
                 proof {
-                    let bs0 = bs;
-                    bs = bs.union(lb);
+                    b = b.union(lb);
                     assert forall|x: nat| #[trigger]
-                        bs.contains(x) == exists|q: int|
+                        b.contains(x) == exists|q: int|
                             0 <= q < j + 1 && #[trigger] ckc_spec::model::item_binds(
                                 c.body[q],
                             ).contains(x) by {
@@ -995,7 +988,6 @@ pub fn safe_clause_exec(arena: &ETermArena, clause: &EClause) -> (out: Option<bo
                             assert(ckc_spec::model::item_binds(c.body[j as int]).contains(x));
                         }
                     }
-                    b = b.union(lb);
                 }
                 bv = next;
             },
@@ -1055,7 +1047,7 @@ pub fn safe_clause_exec(arena: &ETermArena, clause: &EClause) -> (out: Option<bo
                 proof {
                     assert(ckc_spec::model::item_binds(c.body[j as int]) == Set::<nat>::empty());
                     assert forall|x: nat| #[trigger]
-                        bs.contains(x) == exists|q: int|
+                        b.contains(x) == exists|q: int|
                             0 <= q < j + 1 && #[trigger] ckc_spec::model::item_binds(
                                 c.body[q],
                             ).contains(x) by {
@@ -1077,45 +1069,18 @@ pub fn safe_clause_exec(arena: &ETermArena, clause: &EClause) -> (out: Option<bo
     }
     proof {
         assert forall|x: nat| #[trigger]
-            bs.contains(x) == ckc_spec::model::binders(c.body).contains(x) by {
+            b.contains(x) == ckc_spec::model::binders(c.body).contains(x) by {
             binders_any(c.body, x);
         }
         assert forall|x: nat| #[trigger] ckc_spec::model::vars(c.head).contains(x) implies x
             < n by {}
     }
     let hflags = term_flags(arena, clause.head, n);
-    let head_ok = subset_flags(&hflags, &binders, Ghost(ckc_spec::model::vars(c.head)), Ghost(bs));
+    let head_ok = subset_flags(&hflags, &bv, Ghost(ckc_spec::model::vars(c.head)), Ghost(b));
     proof {
-        assert(bs =~= ckc_spec::model::binders(c.body));
+        assert(b =~= ckc_spec::model::binders(c.body));
     }
     Some(head_ok)
-}
-
-// The variables a positive literal binds, as flags below n.
-pub fn pos_binds(arena: &ETermArena, root: usize, n: usize) -> (out: Vec<bool>)
-    requires
-        crate::k2_term::root_ok(arena, root),
-        forall|x: nat| #[trigger] ckc_spec::model::vars(arena@[root as int]).contains(x) ==> x < n,
-    ensures
-        out@.len() == n,
-        set_of(out@, ckc_spec::model::binds(arena@[root as int])),
-{
-    let ghost l = arena@[root as int];
-    let (builtin, kids, k_in) = literal_parts(arena, root);
-    if !builtin {
-        return term_flags(arena, root, n);
-    }
-    let ghost ts = crate::k2_engine::root_terms(arena.nodes@, kids@);
-    proof {
-        assert forall|x: nat| #[trigger]
-            ckc_spec::model::vars_all(ts.subrange(k_in as int, ts.len() as int)).contains(
-                x,
-            ) implies x < n by {
-            vars_all_sub(ts, k_in as int, ts.len() as int, x);
-            vars_comp(l, x);
-        }
-    }
-    range_flags(arena, &kids, k_in, kids.len(), n)
 }
 
 } // verus!

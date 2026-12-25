@@ -188,3 +188,35 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::refused_at;
+
+    // Contract rvk S3: a file cut short is refused where it ends, whatever it was in the middle of.
+    #[test]
+    fn a_cut_file_is_refused_at_its_end() {
+        let guideline = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../guidelines/cdc-2022-opioid"
+        );
+        for file in [
+            "pl/cdc2022-opioid-rec05-imp14.pl",
+            "queries/pl/tablet-use-spacing.pl",
+            "queries/answers/tablet-use-spacing.pl",
+            "queries/traces/evidence-type-1-recommendation.pl",
+        ] {
+            let bytes = std::fs::read(format!("{guideline}/{file}")).unwrap();
+            assert_eq!(refused_at(&bytes), None, "{file}");
+            let mut shorter = 0;
+            for end in 0..bytes.len() {
+                match refused_at(&bytes[..end]) {
+                    Some(at) => assert_eq!(at, end, "{file}"),
+                    // A document that ends after an earlier clause is a document.
+                    None => shorter += 1,
+                }
+            }
+            assert_eq!(shorter > 0, file.starts_with("pl/"), "{file}: {shorter}");
+        }
+    }
+}

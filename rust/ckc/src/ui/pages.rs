@@ -3,7 +3,7 @@ use super::common::*;
 use super::corpus::Corpus;
 use super::intake::{self, Loaded};
 use ckc_kernel::IndexRow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,22 +20,20 @@ fn hrefs(page: &str) -> Vec<&str> {
         })
         .collect()
 }
-fn resolve_href(page: &str, href: &str) -> Option<String> {
-    if href.starts_with('#') || href.starts_with("https://") {
-        return None;
-    }
+// The page or file of the site that a link names, seen from `page`.
+fn resolve(page: &str, path: &str) -> String {
     let mut parts = page.split('/').collect::<Vec<_>>();
     parts.pop();
-    for part in href.split('#').next().unwrap_or("").split('/') {
+    for part in path.split('/') {
         if part == ".." {
             if parts.pop().is_none() {
-                return Some(String::new());
+                return String::new();
             }
         } else if part != "." {
             parts.push(part);
         }
     }
-    Some(parts.join("/"))
+    parts.join("/")
 }
 // The static site, one guideline a worker + one page at a time (contract rsm D4).
 
@@ -99,11 +97,48 @@ fn names(l: &Loaded) -> BTreeSet<String> {
     let pages = (0..page_count(l)).map(|k| page_name(l, k));
     pages.chain(assets(l)).collect()
 }
-// The first link of a page to a page or file that the site does not have.
-fn dangling(rel: &str, body: &str, known: impl Fn(&str) -> bool) -> Option<String> {
+// The ids of a page's elements, each with its count.
+type Ids = BTreeMap<String, usize>;
+fn ids_of(page: &str) -> Ids {
+    let mut ids = Ids::new();
+    some_tag(page, |_, attributes| {
+        for (_, id) in attributes.iter().filter(|(name, _)| *name == "id") {
+            *ids.entry((*id).to_owned()).or_default() += 1;
+        }
+        false
+    });
+    ids
+}
+// The first link of a page to a page or file that the site does not have, or to an element that
+// its page does not hold exactly once (`count` = how often another page of the site holds an id).
+fn dangling(
+    rel: &str,
+    body: &str,
+    known: impl Fn(&str) -> bool,
+    mut count: impl FnMut(&str, &str) -> usize,
+) -> Option<String> {
+    let own = ids_of(body);
+    let mut fails = |href: &str| {
+        let (path, id) = href.split_once('#').unwrap_or((href, ""));
+        let to = if href.starts_with('#') {
+            rel.to_owned()
+        } else {
+            resolve(rel, path)
+        };
+        if to != rel && !known(&to) {
+            return true;
+        }
+        let held = match (id, to == rel) {
+            ("", _) => 1,
+            (_, true) => own.get(id).copied().unwrap_or(0),
+            _ => count(&to, id),
+        };
+        held != 1
+    };
     hrefs(body)
         .into_iter()
-        .find(|href| resolve_href(rel, href).is_some_and(|to| !known(&to)))
+        .filter(|href| !href.starts_with("https://"))
+        .find(|href| fails(href))
         .map(|href| format!("ui: viewmodel: dangling href {rel} {href}"))
 }
 type Loader<'a> = &'a (dyn Fn(usize, &str) -> Result<Loaded> + Sync);
@@ -154,12 +189,21 @@ fn part(at: usize, gid: &str, load: Loader, rounds: usize, commit: &[u8], sink: 
     }
     let g = first.guideline();
     let sources = source_hrefs(g.vocabulary.as_deref());
+    let mut targets = BTreeMap::new();
     for k in 0..page_count(first) {
         let rel = page_name(first, k);
         let bytes = page(first, k, commit);
         let body = text(&bytes);
         let linked = |to: &str| to == "index.html" || known.contains(to);
-        if let Some(e) = dangling(&rel, &body, linked) {
+        let count = |to: &str, id: &str| {
+            let of = |k| ids_of(&text(&page(first, k, commit)));
+            let k = (0..page_count(first)).find(|k| page_name(first, *k) == to);
+            let ids = targets
+                .entry(to.to_owned())
+                .or_insert_with(|| k.map_or_else(Ids::new, of));
+            ids.get(id).copied().unwrap_or(0)
+        };
+        if let Some(e) = dangling(&rel, &body, linked, count) {
             out.faults.note(LINK, at + 1, k, "", e);
             return out;
         }
@@ -216,7 +260,7 @@ fn site(
         let body = text(&bytes);
         let linked =
             |to: &str| to == rel || ids.iter().any(|gid| *to == format!("g/{gid}/index.html"));
-        if let Some(e) = dangling(rel, &body, linked) {
+        if let Some(e) = dangling(rel, &body, linked, |_, _| 0) {
             faults.note(LINK, 0, 0, "", e);
         }
         if (1..rounds).any(|round| index(round).is_some_and(|other| other != bytes)) {
@@ -426,9 +470,10 @@ fn visible_violation(s: &str) -> Option<&'static str> {
     }
     None
 }
-// The name of a tag + its attributes' names: corpus text and quoted attribute values are data.
-fn tag_names(tag: &str) -> (&str, Vec<&str>) {
-    let mut names = vec![];
+// The name of a tag + its attributes, each with its value: corpus text and quoted attribute
+// values are data.
+fn tag_parts(tag: &str) -> (&str, Vec<(&str, &str)>) {
+    let mut attributes = vec![];
     let tag = tag.trim_start();
     let end = tag
         .find(|c: char| !c.is_ascii_alphanumeric() && c != '-')
@@ -443,39 +488,39 @@ fn tag_names(tag: &str) -> (&str, Vec<&str>) {
             break;
         }
         let (name, tail) = rest.split_at(end);
-        names.push(name);
         rest = tail.trim_start();
-        if let Some(value) = rest.strip_prefix('=') {
-            rest = value.trim_start();
-            if let Some(quote @ ('\'' | '"')) = rest.chars().next() {
-                let tail = &rest[1..];
-                rest = tail.split_once(quote).map(|(_, rest)| rest).unwrap_or("");
-            } else {
-                rest = rest
-                    .find(char::is_whitespace)
-                    .map(|i| &rest[i..])
-                    .unwrap_or("");
-            }
+        let mut value = "";
+        if let Some(tail) = rest.strip_prefix('=') {
+            let tail = tail.trim_start();
+            (value, rest) = match tail.chars().next() {
+                Some(quote @ ('\'' | '"')) => {
+                    tail[1..].split_once(quote).unwrap_or((&tail[1..], ""))
+                }
+                _ => tail.split_at(tail.find(char::is_whitespace).unwrap_or(tail.len())),
+            };
         }
+        attributes.push((name, value));
     }
-    (element, names)
+    (element, attributes)
 }
-fn some_tag(page: &str, found: impl Fn(&str, &[&str]) -> bool) -> bool {
+fn some_tag(page: &str, mut found: impl FnMut(&str, &[(&str, &str)]) -> bool) -> bool {
     let page = strip_between(page, "<style>", "</style>");
     let page = strip_between(&page, "<script>", "</script>");
     let page = strip_between(&page, "<!--", "-->");
     page.split('<')
         .skip(1)
         .filter_map(|p| p.split_once('>'))
-        .map(|(tag, _)| tag_names(tag))
-        .any(|(element, names)| found(element, &names))
+        .map(|(tag, _)| tag_parts(tag))
+        .any(|(element, attributes)| found(element, &attributes))
 }
-fn has(names: &[&str], name: &str) -> bool {
-    names.iter().any(|n| n.eq_ignore_ascii_case(name))
+fn has(attributes: &[(&str, &str)], name: &str) -> bool {
+    let mut names = attributes.iter().map(|(n, _)| n);
+    names.any(|n| n.eq_ignore_ascii_case(name))
 }
 fn resource_reference(page: &str) -> bool {
-    some_tag(page, |element, names| {
-        has(&["img", "link", "iframe", "object"], element) || has(names, "src")
+    let loads = ["img", "link", "iframe", "object"];
+    some_tag(page, |element, attributes| {
+        loads.iter().any(|name| element.eq_ignore_ascii_case(name)) || has(attributes, "src")
     })
 }
 // contract sup4 D6: a source link = the attribute-escaped url of a `supersession` or
@@ -537,7 +582,8 @@ fn invariant(page: &str, sources: &BTreeSet<String>) -> Result<Option<&'static s
         return Ok(Some("script"));
     }
     for (name, label) in [("tabindex", "tabindex"), ("style", "inline-style")] {
-        if some_tag(page, |_, names| has(names, name)) || canonical.script.contains(name) {
+        if some_tag(page, |_, attributes| has(attributes, name)) || canonical.script.contains(name)
+        {
             return Ok(Some(label));
         }
     }
@@ -695,6 +741,40 @@ mod tests {
         // The decision, date + version cells stay the program's.
         let page = page.replacen("<td>Approved</td>", "<td>Approved SHA256</td>", 1);
         assert_eq!(verdict(&page), Some("copy-sha256"));
+    }
+
+    // A link names a page or file of the site and, after `#`, one element of that page.
+    #[test]
+    fn a_link_names_one_element_of_its_page() {
+        let known = |to: &str| to == "g/x/records.html" || to == "g/x/doc/x.html";
+        let count = |to: &str, id: &str| usize::from(to == "g/x/records.html" && id == "record-x");
+        let verdict = |body: &str| dangling("g/x/doc/x.html", body, known, count);
+        let link = |href: &str| format!("<main id=\"main\"><a href=\"{href}\">x</a></main>");
+        for good in [
+            "#main",
+            "x.html#main",
+            "../records.html",
+            "../records.html#record-x",
+            "#",
+        ] {
+            assert_eq!(verdict(&link(good)), None, "{good}");
+        }
+        for bad in [
+            "#x",
+            "x.html#x",
+            "../records.html#record-y",
+            "../records.html#main",
+            "y.html",
+            "../index.html#main",
+            "",
+        ] {
+            let want = format!("ui: viewmodel: dangling href g/x/doc/x.html {bad}");
+            assert_eq!(verdict(&link(bad)), Some(want), "{bad:?}");
+        }
+        let twice = format!("{}<p id='main'>x</p>", link("#main"));
+        assert!(verdict(&twice).is_some());
+        let as_text = format!("{}<p title='id=\"main\"'>id=\"main\"</p>", link("#main"));
+        assert_eq!(verdict(&as_text), None);
     }
 
     // Two rounds over a loader whose second one differs by `change` (contract rsm P4).

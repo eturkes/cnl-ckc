@@ -1,8 +1,10 @@
 #[cfg(verus_keep_ghost)]
 use crate::k4_bytes::byte_rows_push;
 use crate::k4_bytes::{copy, first, range, split, starts_with};
-use crate::k4_words::{normal, trim};
+use crate::k4_words::{normal, unblank};
 use ckc_spec::check::*;
+#[cfg(verus_keep_ghost)]
+use ckc_spec::v1text::all_in;
 use vstd::assert_seqs_equal;
 use vstd::prelude::*;
 
@@ -17,26 +19,119 @@ pub open spec fn entry_view(r: Option<(Vec<u8>, Vec<u8>, Vec<u8>)>) -> Option<
     }
 }
 
+fn quotable(s: &[u8]) -> (r: bool)
+    ensures
+        r == all_in(s@, |b: u8| atom_byte(b)),
+{
+    let mut i = 0usize;
+    while i < s.len()
+        invariant
+            i <= s@.len(),
+            forall|j: int| 0 <= j < i ==> atom_byte(s@[j]),
+        decreases s.len() - i,
+    {
+        let b = s[i];
+        if b <= 0x20 || b == 0x7f || b == 0x27 || b == 0x28 || b == 0x29 || b == 0x2c || b == 0x5c
+            || b == 0xc2 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn field(f: &[u8]) -> (r: Option<Vec<u8>>)
+    ensures
+        optional_bytes(r) == field_atom(f@),
+{
+    let t = unblank(f);
+    if t.len() >= 2 && t[0] == 0x27 && t[t.len() - 1] == 0x27 {
+        let inner = range(&t, 1, t.len() - 1);
+        if quotable(&inner) {
+            Some(inner)
+        } else {
+            None
+        }
+    } else if crate::k2_term::alpha_bare_exec(&t) {
+        Some(t)
+    } else {
+        None
+    }
+}
+
+spec fn rows_view(r: Option<Vec<Vec<u8>>>) -> Option<Seq<Seq<u8>>> {
+    match r {
+        Some(v) => Some(byte_rows(v@)),
+        None => None,
+    }
+}
+
+fn fields(fs: &Vec<Vec<u8>>) -> (r: Option<Vec<Vec<u8>>>)
+    ensures
+        rows_view(r) == field_atoms(byte_rows(fs@)),
+{
+    let ghost all = byte_rows(fs@);
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    proof {
+        assert_seqs_equal!(all.skip(0) == all);
+        assert(byte_rows(out@) =~= Seq::<Seq<u8>>::empty());
+        assert(field_atoms(all) matches Some(a) ==> Seq::<Seq<u8>>::empty() + a =~= a);
+    }
+    while i < fs.len()
+        invariant
+            i <= fs@.len(),
+            all == byte_rows(fs@),
+            field_atoms(all) == match field_atoms(all.skip(i as int)) {
+                Some(a) => Some(byte_rows(out@) + a),
+                None => None,
+            },
+        decreases fs.len() - i,
+    {
+        let ghost before = byte_rows(out@);
+        proof {
+            assert(all.skip(i as int)[0] == fs@[i as int]@);
+            assert_seqs_equal!(all.skip(i as int).drop_first() == all.skip(i as int + 1));
+            reveal_with_fuel(field_atoms, 2);
+        }
+        match field(&fs[i]) {
+            Some(a) => {
+                proof {
+                    byte_rows_push(out@, a);
+                    assert(field_atoms(all.skip(i as int + 1)) matches Some(rest) ==> before + (
+                    seq![a@] + rest) =~= before.push(a@) + rest);
+                }
+                out.push(a);
+            },
+            None => return None,
+        }
+        i += 1;
+    }
+    proof {
+        reveal_with_fuel(field_atoms, 1);
+        assert(byte_rows(out@) + Seq::<Seq<u8>>::empty() =~= byte_rows(out@));
+    }
+    Some(out)
+}
+
 pub fn entry(line: &[u8]) -> (r: Option<(Vec<u8>, Vec<u8>, Vec<u8>)>)
     ensures
         entry_view(r) == entry_of(line@),
 {
     let p = first(line, 0x28, 0);
-    if p >= line.len() {
+    let n = line.len();
+    if p >= n || n - p < 3 || line[n - 1] != 0x2e || line[n - 2] != 0x29 {
         return None;
     }
     let kind = range(line, 0, p);
-    let rest = range(line, p + 1, line.len());
-    let quoted = split(&rest, 0x27);
-    if quoted.len() > 3 {
-        Some((kind, copy(&quoted[1]), copy(&quoted[3])))
-    } else {
-        let bare = split(&rest, 0x2c);
-        if bare.len() < 2 {
-            None
+    let inner = range(line, p + 1, n - 2);
+    match fields(&split(&inner, 0x2c)) {
+        Some(fs) => if fs.len() >= 2 && crate::k2_term::alpha_bare_exec(&kind) {
+            Some((kind, copy(&fs[0]), copy(&fs[1])))
         } else {
-            Some((kind, copy(&bare[0]), copy(&bare[1])))
-        }
+            None
+        },
+        None => None,
     }
 }
 
@@ -232,7 +327,7 @@ pub fn lines(s: &[u8], clex: bool) -> (out: Vec<Vec<u8>>)
     let input = split(s, 0x0a);
     let mut out = Vec::new();
     let mut i = 0usize;
-    let ghost f = |l: Seq<u8>| strip_ws(l);
+    let ghost f = |l: Seq<u8>| strip_blank(l);
     let ghost p = |l: Seq<u8>|
         l.len() > 0 && (!clex || (!starts(l, ckc_spec::v1text::ascii("%"@)) && !starts(
             l,
@@ -242,13 +337,13 @@ pub fn lines(s: &[u8], clex: bool) -> (out: Vec<Vec<u8>>)
         invariant
             i <= input@.len(),
             byte_rows(out@) == byte_rows(input@).take(i as int).map_values(f).filter(p),
-            forall|l: Seq<u8>| #[trigger] f(l) == strip_ws(l),
+            forall|l: Seq<u8>| #[trigger] f(l) == strip_blank(l),
             forall|l: Seq<u8>| #[trigger]
                 p(l) == (l.len() > 0 && (!clex || (!starts(l, ckc_spec::v1text::ascii("%"@))
                     && !starts(l, ckc_spec::v1text::ascii(":-"@))))),
         decreases input.len() - i,
     {
-        let l = trim(&input[i]);
+        let l = unblank(&input[i]);
         let keep = if clex {
             !clex_skip(&l)
         } else {
@@ -271,7 +366,7 @@ pub fn lines(s: &[u8], clex: bool) -> (out: Vec<Vec<u8>>)
     proof {
         assert_seqs_equal!(byte_rows(input@).take(i as int) == byte_rows(input@));
         let mapped = byte_rows(input@).map_values(f);
-        assert_seqs_equal!(mapped == split_on(s@, 0x0a).map_values(|l: Seq<u8>| strip_ws(l)));
+        assert_seqs_equal!(mapped == split_on(s@, 0x0a).map_values(|l: Seq<u8>| strip_blank(l)));
         if clex {
             let q = |l: Seq<u8>|
                 l.len() > 0 && !starts(l, ckc_spec::v1text::ascii("%"@)) && !starts(

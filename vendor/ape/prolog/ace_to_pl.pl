@@ -32,7 +32,9 @@
 %   range annotations its rows reach (contracts m7t, q12, q13; the v2_/v3_
 %   predicate prefixes below name those contracts' pattern families), in
 %   documents the grade + preference annotations of its strength, evidence,
-%   preference and alternative rows (contract s1; the s1_ prefix) and the
+%   preference and alternative rows (contract s1; the s1_ prefix; a preference
+%   adjective counts in the complement of `be`, alone or before a noun:
+%   contract rvk E3) and the
 %   qualifier annotations of its qualifier rows (contract s2; the s2_ prefix),
 %   a guideline_unit/3 literal after every time quantity of its unit rows and,
 %   in antecedents + questions, value comparisons through guideline_satisfies/4|6
@@ -63,7 +65,8 @@
 % The composition consumption modes (check, aggregate-check, recursion-check,
 % answer, trace) run in the verified Rust kernel as `ckc v1 <mode>`.
 %
-% Compile contract: stdin = strict RFC 3629 UTF-8; one ACE sentence per non-empty LF line.
+% Compile contract: stdin = strict RFC 3629 UTF-8; each nonempty LF line, tokenized alone, gives exactly
+% its own sentence (contract rvk E2). A character that APE's tokenizer drops = ape_messages (E1).
 % <docid> = nonempty [a-z0-9-] with no leading dash.
 % Success: stdout = compiled Prolog document, stderr = 0 bytes, exit 0. A document
 % clause line spells a variable that occurs once `_`; the others keep their letter
@@ -83,7 +86,7 @@
 % projection lives under "schema projection" near the end of this file. It
 % admits copula/ground facts and Horn rules plus modal/classical-negation
 % operator wrappers (reified as guideline_operator/3 edges over context
-% ids), consequent currying, antecedent Horn splits over one disjunction,
+% ids), consequent currying (at most 64 inner rules), antecedent Horn splits over one disjunction,
 % and executable negation-as-failure for top-level antecedent NAF boxes;
 % a root condition list joins its sentence's facts when its root-context
 % upper bounds are all `exactly N`, N >= 1 (contract root-exact).
@@ -1433,7 +1436,7 @@ s1_items([Item|Items], T, K, S, Where, Scope, Out) :-
 s1_item(Item, T, K, S, Where, Scope, Out) :-
     ( s1_anchored(Item, Ctx, Inner), s1_is_pred(Inner) ->
         arg(1, Inner, E),
-        ( Where == root, s1_grade(T, K, Ctx, Inner, Dim, Value) ->
+        ( Where == root, s1_grade(K, Ctx, Inner, Dim, Value) ->
             arg(3, Inner, Rec),
             arg(4, Inner, Label),
             Gs = [anchored(Ctx, '$guideline_grade'(Rec, Dim, Value, Label))]
@@ -1632,13 +1635,14 @@ s1_preference_of(T, k(_, _, Prefs, Alt, _, _, _), Scope, Ctx, Pred, Result) :-
 
 /* D3: the grade of a root-fact copula be(R, L) in context actual whose
    complement's noun is a grade noun. */
-s1_grade(T, k(Strengths, Evidences, _, _, _, _, _), Ctx, Pred, Dim, Value) :-
+s1_grade(k(Strengths, Evidences, _, _, _, _, _), Ctx, Pred, Dim, Value) :-
     Ctx == actual,
     functor(Pred, predicate, 4),
     arg(2, Pred, Verb),
     Verb == be,
     arg(3, Pred, Rec),
-    v3_plain(T, Rec),
+    var(Rec),
+    v3_decl(Rec, _),
     arg(4, Pred, Label),
     var(Label),
     v3_decl(Label, d(Noun, _)),
@@ -1979,8 +1983,8 @@ vocabulary_record(Record0, Record) :-
    occupy positions; minted identities use their position; NAF payload
    slots count in place; the Horn split numbers from the UNSPLIT
    traversal, so both variants mint the same ref(N) distinguished by
-   Deps). Every clause of a rule sentence repeats one identical
-   rendered body per Horn-split variant. Top-level antecedent NAF
+   Deps). Every clause of a rule sentence repeats one body per
+   Horn-split variant, equal up to variable renaming. Top-level antecedent NAF
    renders executable \+ over the box's expansion; every other NAF
    position rejects. Reject details introduced by this section:
    operator_scoped_rule(Op,S), disjunctive_root(S),
@@ -2037,6 +2041,7 @@ v1_translate_document(Emit, DocId, Bytes, Text, UlexDigest, Sentences, Drs,
         true
     ; reject(sentence_lines, counts(lines(LineCount), sentences(SentenceCount)))
     ),
+    v1_line_check(Text, Sentences),
     crypto_data_hash(Bytes, AceDigest, [algorithm(sha256), encoding(octet)]),
     b_setval(da2_src, Sentences-Lines),
     v1_ulex_reserved_check,
@@ -2049,6 +2054,13 @@ v1_translate_document(Emit, DocId, Bytes, Text, UlexDigest, Sentences, Drs,
         v1_render_document(DocId, AceDigest, UlexDigest, Lines, Bundles,
             OutCodes)
     ; v1_render_payload(Payload, OutCodes)
+    ).
+
+/* As many sentences as lines is not enough: each line is its own sentence. */
+v1_line_check(Text, Sentences) :-
+    ace_to_drs:lines_to_sentences(Text, Sentences, Misplaced),
+    ( Misplaced == [] -> true
+    ; Misplaced = [Line], reject(sentence_lines, line(Line))
     ).
 
 /* The ulex-wide reserved scan runs at load time (every entry, used or
@@ -2264,7 +2276,9 @@ cs1_class([rule(Ante, Cons)], Noun, Verb, Class) :-
     !,
     v1_curry(Ante, Cons, _, FinalCons),
     ( arg(2, FinalCons, CConds),
-      cs1_verb_box(CConds, Verb, BDom, BConds) ->
+      cs1_verb_box(CConds, Verb, Box) ->
+        arg(1, Box, BDom),
+        arg(2, Box, BConds),
         cs1_verb_leaf(BConds, Verb, Pred),
         arg(3, Pred, X),
         ( \+ cs1_var_member(X, BDom) ->
@@ -2282,7 +2296,7 @@ cs1_class(Group, _, Verb, Class) :-
     ( member(Item, Group),
       nonvar(Item),
       Item = boxed(C),
-      cs1_box_names_verb(C, Verb) ->
+      cs1_verb_box(C, Verb, _) ->
         Class = reject(root)
     ; Class = plain
     ).
@@ -2310,57 +2324,34 @@ cs1_verb_pred(Leaf, Verb) :-
     arg(2, Leaf, V),
     V == Verb.
 
-/* A box's leaves through upper-bound group lists (spec group_leaves:
-   anchored conditions via list spines alone), so `exactly|at most|less than
-   N <scope noun>s` reaches consequent instead of compiling as plain data. */
-cs1_group_leaves(T, Leaves) :-
-    ( cs1_leaf(T, Leaf) ->
-        Leaves = [Leaf]
-    ; compound(T),
-      compound_name_arity(T, '[|]', 2) ->
+/* The first classical negation box that names the exclusion verb, reached
+   through list spines alone: APE wraps the scope of `exactly|at most|less
+   than N <scope noun>s` in a list, around the negation or inside its box
+   (v1_group_leaves), and neither may compile as plain data. */
+cs1_verb_box(T, Verb, Box) :-
+    nonvar(T),
+    ( functor(T, '[|]', 2) ->
         arg(1, T, H),
         arg(2, T, Tl),
-        cs1_group_leaves(H, L1),
-        cs1_group_leaves(Tl, L2),
-        append(L1, L2, Leaves)
-    ; Leaves = []
+        ( cs1_verb_box(H, Verb, Box) -> true ; cs1_verb_box(Tl, Verb, Box) )
+    ; functor(T, -, 1),
+      arg(1, T, Box),
+      nonvar(Box),
+      functor(Box, drs, 2),
+      arg(2, Box, BConds),
+      is_list(BConds),
+      cs1_verb_leaf(BConds, Verb, _)
     ).
 
-cs1_names_verb(BConds, Verb) :-
-    cs1_group_leaves(BConds, Leaves),
-    member(Leaf, Leaves),
-    cs1_verb_pred(Leaf, Verb),
-    !.
-
-/* The first top-level classical negation box of the consequent that names
-   the exclusion verb. */
-cs1_verb_box(CConds, Verb, BDom, BConds) :-
-    member(C, CConds),
-    cs1_box_names_verb(C, Verb),
-    !,
-    arg(1, C, Box),
-    arg(1, Box, BDom),
-    arg(2, Box, BConds).
-
-cs1_box_names_verb(C, Verb) :-
-    nonvar(C),
-    functor(C, -, 1),
-    arg(1, C, Box),
-    nonvar(Box),
-    functor(Box, drs, 2),
-    arg(2, Box, BConds),
-    is_list(BConds),
-    cs1_names_verb(BConds, Verb).
-
 cs1_verb_leaf(BConds, Verb, Leaf) :-
-    cs1_group_leaves(BConds, Leaves),
+    v1_group_leaves(BConds, Leaves, []),
     member(Leaf, Leaves),
     cs1_verb_pred(Leaf, Verb),
     !.
 
 /* The noun of X's first object leaf is the scope noun. */
 cs1_noun_in(BConds, X, Noun) :-
-    cs1_group_leaves(BConds, Leaves),
+    v1_group_leaves(BConds, Leaves, []),
     member(Leaf, Leaves),
     nonvar(Leaf),
     functor(Leaf, object, 6),
@@ -2568,10 +2559,17 @@ v1_rule(Ante, Cons, S, DocId, Map, SGroups) :-
     ; reject(unsupported, disjunctive_antecedent(S))
     ).
 
-v1_curry(Ante, Cons, [seg(ADom, AConds)|Segs], FinalCons) :-
+v1_curry(Ante, Cons, Segs, FinalCons) :-
+    v1_curry(64, Ante, Cons, Segs, FinalCons).
+
+/* At most 64 inner rules (spec emit.rs curry); a deeper one stays in the
+   consequent, where the ordinary flatten rejects it. */
+v1_curry(Left, Ante, Cons, [seg(ADom, AConds)|Segs], FinalCons) :-
     v1_box(Ante, ADom, AConds),
-    ( v1_curry_step(Cons, Ante2, Cons2) ->
-        v1_curry(Ante2, Cons2, Segs, FinalCons)
+    ( Left > 0,
+      v1_curry_step(Cons, Ante2, Cons2) ->
+        Left1 is Left - 1,
+        v1_curry(Left1, Ante2, Cons2, Segs, FinalCons)
     ; Segs = [],
       FinalCons = Cons
     ).
@@ -2733,7 +2731,7 @@ nt1_compare_item(Scope, Vars, Times, Item, Out) :-
         arg(2, Inner, Noun),
         arg(3, Inner, Class),
         arg(4, Inner, UnitField),
-        arg(5, Inner, Op),
+        nt1_bound_op(Scope, Ctx, Inner, Op),
         arg(6, Inner, Count),
         v1_lookup(Vars, R, v(S, N, _)),
         ( strict_member(R, Times) ->
@@ -2751,7 +2749,7 @@ nt1_compare_item(Scope, Vars, Times, Item, Out) :-
       nt1_object_of(Scope, R, Obj) ->
         arg(1, Item, Ctx),
         arg(2, Inner, Unit),
-        arg(5, Obj, Op),
+        nt1_bound_op(Scope, Ctx, Obj, Op),
         arg(6, Obj, Count),
         v1_lookup(Vars, R, v(S, N, V)),
         Out = [anchored(Ctx, '$guideline_unit'(R, V)),
@@ -2772,6 +2770,21 @@ nt1_compare_item(Scope, Vars, Times, Item, Out) :-
         nt1_compare_list(Payload, Vars, Times, Payload, Payload2),
         Out = [naf(Dom2, Payload2)]
     ; Out = [Item]
+    ).
+
+/* An object's comparison, wrapped as -(Op) where its context lies under an odd
+   number of classical negations: what denies at least 1 denies at least 2, so
+   there the stated set must hold the condition's (contract rvk E6). */
+nt1_bound_op(Scope, Ctx, Obj, Op) :-
+    arg(5, Obj, Op0),
+    ( nt1_denied(Scope, Ctx) -> Op = -(Op0) ; Op = Op0 ).
+
+nt1_denied(Scope, Ctx) :-
+    Ctx \== actual,
+    s2_edge(Scope, Ctx, Outer, Op),
+    ( Op == (-) ->
+        \+ nt1_denied(Scope, Outer)
+    ; nt1_denied(Scope, Outer)
     ).
 
 /* A payload's conversion variables, as the body-wide table names them. */
@@ -2817,7 +2830,7 @@ nt1_schema_clauses([
     (guideline_product(S1, N1, S2, N2, S, N) :- guideline_set(S1, N1, A), guideline_set(S2, N2, B), guideline_times(A, B, C), guideline_spell(C, S0, N0), S = S0, N = N0),
     (guideline_quotient(S1, N1, S2, N2, S, N) :- guideline_set(S1, N1, A), guideline_set(S2, N2, B), guideline_inverse(B, D), guideline_times(A, D, C), guideline_spell(C, S0, N0), S = S0, N = N0),
     (guideline_number(N, N, 1) :- integer(N)),
-    (guideline_number(N, P, Q) :- compound(N), functor(N, rational, 2), arg(1, N, P), arg(2, N, Q), integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1)),
+    (guideline_number(rational(P, Q), P, Q) :- integer(P), integer(Q), Q >= 2, A is abs(P), guideline_gcd(A, Q, 1)),
     guideline_gcd(A, 0, A),
     (guideline_gcd(A, B, G) :- B > 0, C is A mod B, guideline_gcd(B, C, G)),
     (guideline_set(S, N, V) :- atom(S), guideline_number(N, P, Q), guideline_ray(S, P, Q, V)),
@@ -2865,6 +2878,10 @@ nt1_schema_clauses([
     (guideline_within(exactly, X, geq, Y) :- X >= Y),
     (guideline_within(geq, X, geq, Y) :- X >= Y),
     (guideline_within(greater, X, geq, Y) :- X >= Y),
+    (guideline_within(eq, X, eq, Y) :- X >= Y),
+    (guideline_within(exactly, X, eq, Y) :- X >= Y),
+    (guideline_within(geq, X, eq, Y) :- X >= Y),
+    (guideline_within(greater, X, eq, Y) :- X >= Y),
     (guideline_within(eq, X, greater, Y) :- X > Y),
     (guideline_within(exactly, X, greater, Y) :- X > Y),
     (guideline_within(geq, X, greater, Y) :- X > Y),
@@ -2993,7 +3010,9 @@ da2_anchored(T, Acc0, Acc) :-
         Acc = Acc0
     ; da2_anchor(T, Inner, K) ->
         da2_anchored(Inner, [Inner-K|Acc0], Acc)
-    ; da2_carrier(T) ->
+    ; compound(T),
+      compound_name_arity(T, Name, Arity),
+      anchor_carrier(Name, Arity) ->
         T =.. [_|Args],
         da2_anchored_list(Args, Acc0, Acc)
     ; Acc = Acc0
@@ -3010,24 +3029,6 @@ da2_anchor(T, Inner, K) :-
     arg(2, A, K),
     integer(K),
     arg(1, T, Inner).
-
-da2_carrier(T) :-
-    compound(T),
-    compound_name_arity(T, N, A),
-    da2_carrier(N, A),
-    !.
-
-da2_carrier(drs, 2).
-da2_carrier(question, 1).
-da2_carrier(should, 1).
-da2_carrier(must, 1).
-da2_carrier(can, 1).
-da2_carrier(may, 1).
-da2_carrier(-, 1).
-da2_carrier(~, 1).
-da2_carrier(=>, 2).
-da2_carrier(v, 2).
-da2_carrier('[|]', 2).
 
 da2_object_token([Inner-K0|An], R, K) :-
     ( nonvar(Inner),
@@ -3612,8 +3613,8 @@ bf_ready(Goal, Bound, _) :-
 /* A comparison waits on its count inputs (/4: comparison + count; /6: + the
    unit), an arithmetic built-in on its two operand pairs, a semantic predicate
    other than the entity and event generators on its referent (argument 2). */
-bf_waited(guideline_satisfies(S, N, _, _), [S, N]) :- !.
-bf_waited(guideline_satisfies(S, N, U, _, _, _), [S, N, U]) :- !.
+bf_waited(guideline_satisfies(S, N, B, M), [S, N, B, M]) :- !.
+bf_waited(guideline_satisfies(S, N, U, B, M, V), [S, N, U, B, M, V]) :- !.
 bf_waited(guideline_product(S1, N1, S2, N2, _, _), [S1, N1, S2, N2]) :- !.
 bf_waited(guideline_quotient(S1, N1, S2, N2, _, _), [S1, N1, S2, N2]) :- !.
 bf_waited(Goal, [Ref]) :-
@@ -3962,11 +3963,15 @@ v1_condition(Context, Inner, Map, Sko, [guideline_unit(Context, Q, Unit)]) :-
 v1_condition(Context, Inner, Map, Sko,
         [guideline_entity(Context, Ref, Noun, Class),
          guideline_cardinality(Context, Ref, UnitField, S, N),
-         guideline_satisfies(S, N, Op, Count)]) :-
+         Satisfies]) :-
     nonvar(Inner),
     functor(Inner, '$guideline_bound', 8),
     !,
     Inner = '$guideline_bound'(Ref0, Noun, Class, UnitField, S, N, Op, Count),
+    ( Op = -(Op1) ->
+        Satisfies = guideline_satisfies(Op1, Count, S, N)
+    ; Satisfies = guideline_satisfies(S, N, Op, Count)
+    ),
     v1_ref(Ref0, Map, Sko, Ref).
 v1_condition(Context, Inner, Map, Sko,
         [guideline_cardinality(Context, Ref, UnitField, S, N)]) :-
@@ -3975,11 +3980,15 @@ v1_condition(Context, Inner, Map, Sko,
     !,
     Inner = '$guideline_measure'(Ref0, UnitField, S, N),
     v1_ref(Ref0, Map, Sko, Ref).
-v1_condition(_, Inner, _, _, [guideline_satisfies(S, N, V, Op, Count, Unit)]) :-
+v1_condition(_, Inner, _, _, [Satisfies]) :-
     nonvar(Inner),
     functor(Inner, '$guideline_scaled', 6),
     !,
-    Inner = '$guideline_scaled'(S, N, V, Op, Count, Unit).
+    Inner = '$guideline_scaled'(S, N, V, Op, Count, Unit),
+    ( Op = -(Op1) ->
+        Satisfies = guideline_satisfies(Op1, Count, Unit, S, N, V)
+    ; Satisfies = guideline_satisfies(S, N, V, Op, Count, Unit)
+    ).
 v1_condition(Context, Inner, Map, Sko,
         [guideline_entity(Context, Ref, Noun, Class),
          guideline_cardinality(Context, Ref, UnitField, S, N)]) :-
@@ -4173,13 +4182,18 @@ nt1_witness(Inner, Ops, Acc0, Acc) :-
         arg(6, Inner, NV),
         arg(7, Inner, Op),
         arg(8, Inner, Count),
-        Acc = [NV-Count, CV-Op|Acc0]
+        nt1_stated_op(Op, Stated),
+        Acc = [NV-Count, CV-Stated|Acc0]
     ; nonvar(Inner),
       functor(Inner, '$guideline_scaled', 6) ->
         Inner = '$guideline_scaled'(CV, NV, UV, Op, Count, Unit),
-        Acc = [UV-Unit, NV-Count, CV-Op|Acc0]
+        nt1_stated_op(Op, Stated),
+        Acc = [UV-Unit, NV-Count, CV-Stated|Acc0]
     ; Acc = Acc0
     ).
+
+nt1_stated_op(Op0, Op) :-
+    ( Op0 = -(Op1) -> Op = Op1 ; Op = Op0 ).
 
 v1_witness_refs([], _, _, _, _, _, Acc, Acc).
 v1_witness_refs([Ref|Refs], Ordered, Map, DocId, S, K, Acc0, Acc) :-
@@ -4337,11 +4351,11 @@ v1_wrap_goals([Goal|Goals], [pos(Goal)|Wrapped]) :-
    root question(drs(...)) box, projected onto a single
    '$guideline_query_projection'(goal(Conj), answers(Manifest)) term.
    Goal rendering = the rule-antecedent body pipeline verbatim (root
-   context `actual`, operator edges first over existential context
+   context `actual`, operator edges over existential context
    variables, no minted '$guideline_id'); referents stay projection
    variables shared between goal and manifest, numbered by one
    render_term_line pass. The projection adds no document indicator,
-   declarations block, guideline_document/3, proof obligation, or
+   declarations block, guideline_document/4, proof obligation, or
    aggregate participation. All query_* rejects ride class unsupported
    (exit 1). */
 
@@ -4361,6 +4375,7 @@ v1_translate_query(QId, Bytes, Text, UlexDigest, Sentences, Drs,
         true
     ; reject(unsupported, query_sentences(SentenceCount))
     ),
+    v1_line_check(Text, Sentences),
     crypto_data_hash(Bytes, AceDigest, [algorithm(sha256), encoding(octet)]),
     v1_ulex_reserved_check,
     v1_collision_scan(Conds),
@@ -5139,10 +5154,7 @@ ws_bind_keys([K|Ks], [V|Vs]) :-
     ws_bind_keys(Ks, Vs).
 
 ws_revalue(Vs, V-W, V-W1) :-
-    ( ws_lookup(Vs, V, W2) -> W1 = W2 ; W1 = W ).
-
-ws_lookup([K-X|Ps], V, W) :-
-    ( K == V -> W = X ; ws_lookup(Ps, V, W) ).
+    ( v1_lookup(Vs, V, W2) -> W1 = W2 ; W1 = W ).
 
 % The obligation under the pairs replays: witness facts asserted in front,
 % every head proved with a fresh budget.

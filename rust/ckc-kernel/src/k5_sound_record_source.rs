@@ -34,7 +34,7 @@ pub proof fn parse_date(
     hide(ck::date_ok);
     hide(ck::text_clean);
     hide(ckc_spec::v1text::hex64);
-    hide(ck::hex40);
+    hide(ckc_spec::v1text::hex40);
     hide(ckc_spec::engine::bytes_lt);
     m::split(line, inputs, 9);
     m::at(ck::tab_fields(line), 5, inputs);

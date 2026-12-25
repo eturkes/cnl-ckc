@@ -1,0 +1,1 @@
+ace_to_pl_error(unsupported,root_condition([-(drs([A],[-(predicate(A,apply,B),/(1,7))])),-(object(B,recommendation,countable,na,leq,2),/(1,4))])).

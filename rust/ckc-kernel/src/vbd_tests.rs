@@ -8,7 +8,8 @@ enum Rule {
     SplitHyphens,
     Singular,
     ExactCase,
-    LooseWindow,
+    PrepositionToo,
+    PrepositionAlone,
     InFileOrder,
     EveryNotice,
 }
@@ -89,14 +90,12 @@ fn reference(table: &[u8], doc: &[u8], ace: &[u8], rule: Rule) -> Vec<u8> {
         let own = match *kind {
             b"superseded" => false,
             b"supersession" => *word == doc || rule == Rule::EveryNotice,
-            _ => {
-                spells(ace, word, rule)
-                    && match *kind {
-                        b"spacing" => spells(ace, value, rule),
-                        b"window" => rule == Rule::LooseWindow || spells(ace, value, rule),
-                        _ => true,
-                    }
-            }
+            b"spacing" | b"window" => match rule {
+                Rule::PrepositionAlone => spells(ace, word, rule),
+                Rule::PrepositionToo => spells(ace, word, rule) && spells(ace, value, rule),
+                _ => spells(ace, value, rule),
+            },
+            _ => spells(ace, word, rule),
         };
         if own {
             rows.push(line);
@@ -266,15 +265,16 @@ fn l3_overlapping_words_and_reference_plants() {
             table.as_bytes()
         );
     }
-    let table = b"unit\topioid\tday\nqualifier\tlikely\tfocus\nexclusion\tapply\tscope\nwindow\tin\tframe\nsupersession\tother\t20240101 https://example.org/ Title\n";
-    let ace = b"opioid-therapy LIKELY applies in";
-    let law = b"exclusion\tapply\tscope\nqualifier\tlikely\tfocus";
+    let table = b"unit\topioid\tday\nqualifier\tlikely\tfocus\nexclusion\tapply\tscope\nwindow\tin\tframe\nspacing\tevery\tinterval\nsupersession\tother\t20240101 https://example.org/ Title\n";
+    let ace = b"opioid-therapy LIKELY applies in intervals";
+    let law = b"exclusion\tapply\tscope\nqualifier\tlikely\tfocus\nspacing\tevery\tinterval";
     assert_eq!(reference(table, b"doc", ace, Rule::Law), law);
     for plant in [
         Rule::SplitHyphens,
         Rule::Singular,
         Rule::ExactCase,
-        Rule::LooseWindow,
+        Rule::PrepositionToo,
+        Rule::PrepositionAlone,
         Rule::InFileOrder,
         Rule::EveryNotice,
     ] {

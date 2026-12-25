@@ -11,11 +11,16 @@
 %
 % You should have received a copy of the GNU Lesser General Public License along with the Attempto
 % Parsing Engine (APE). If not, see http://www.gnu.org/licenses/.
+%
+% Modified 2026-12-26 for this fork: acetext_to_drs/8 keeps the messages of the tokenizer (upstream
+% clears them before it parses, so a character that the tokenizer skips left no trace);
+% lines_to_sentences/3 is new.
 
 
 :- module(ace_to_drs, [
 		acetext_to_drs/5,       % +Text, -Sentences, -SyntaxTrees, -Drs, -Messages
 		acetext_to_drs/8,       % +Text, +Guess, +Catch, -Sentences, -SyntaxTrees, -Drs, -Messages, -Time
+		lines_to_sentences/3,   % +Text, +Sentences, -Misplaced
 		aceparagraph_to_drs/6,  % +Text, -Sentences, -SyntaxTrees, -UnresolvedDrs, -Drs, -Messages
 		aceparagraph_to_drs/10  % +Text, +Guess, +Catch, +StartID, -Sentences, -SyntaxTrees, -UnresolvedDrs, -Drs, -Messages, -Time
 	]).
@@ -87,13 +92,47 @@ acetext_to_drs(Text, Sentences, SyntaxTrees, Drs, Messages) :-
 	acetext_to_drs(Text, off, off, Sentences, SyntaxTrees, Drs, Messages, _).
 
 acetext_to_drs(Text, Guess, Catch, Sentences, SyntaxTrees, Drs, Messages, [TimeT, TimeP, TimeR]) :-
+	clear_messages(character),
 	cpu_time(tokenizer:tokenize(Text, Tokens), T),
+	get_messages_with_type(character, TokenizerMessages),
 	tokens_to_paragraphs(Tokens, Paragraphs),
-	paragraphs_to_drs(Paragraphs, Guess, Catch, 1, Sentences, SyntaxTrees, Drs, Messages, [TimeTPre, TimeP, TimeR]),
+	paragraphs_to_drs(Paragraphs, Guess, Catch, 1, Sentences, SyntaxTrees, Drs, ParserMessages, [TimeTPre, TimeP, TimeR]),
+	append(TokenizerMessages, ParserMessages, Messages),
 	clear_messages,
 	add_messages(Messages),
 	TimeT is T + TimeTPre,
 	!.
+
+
+%% lines_to_sentences(+Text:atom, +Sentences:list, -Misplaced:list) is det.
+%
+% Compares the sentences of a text with its nonempty lines: Misplaced is empty if there are as
+% many of both and each line, read alone, is exactly the sentence in its place, else it holds the
+% number of the first line that is not. The numbers count nonempty lines from 1.
+%
+% @param Text is an ACE text
+% @param Sentences is the list of its sentences, as acetext_to_drs/8 returns them (Guess off)
+% @param Misplaced is [] or a list of one line number
+
+lines_to_sentences(Text, Sentences, Misplaced) :-
+	atomic_list_concat(AllLines, '\n', Text),
+	exclude(==(''), AllLines, Lines),
+	misplaced_line(Lines, Sentences, 1, Misplaced),
+	!.
+
+misplaced_line([], [], _, []).
+
+misplaced_line([Line | Lines], [[^ | Sentence] | Sentences], N, Misplaced) :-
+	atom_concat(Line, '\n', Terminated),	% a #-comment needs its newline
+	clear_messages(character),
+	tokenizer:tokenize(Terminated, Tokens),
+	get_messages_with_type(character, []),
+	Tokens == Sentence,	% a quoted `<p>` is a paragraph break to the parser: here it is a token
+	!,
+	N1 is N + 1,
+	misplaced_line(Lines, Sentences, N1, Misplaced).
+
+misplaced_line(_, _, N, [N]).
 
 
 %% aceparagraph_to_drs(+Text, -Sentences, -SyntaxTrees, -UnresolvedDrs, -Drs, -Messages).

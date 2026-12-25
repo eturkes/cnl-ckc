@@ -74,7 +74,7 @@ fn meta(c: &Case) -> Vec<u8> {
         meta\tverify\tsha256sum -c manifest-sha256.txt tagmanifest-sha256.txt\n\
         meta\treplay\tcompile: ckc compile <guideline-id>\n\
         meta\treplay\tcheck: ckc check\n\
-        meta\treplay\tload: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n\
+        meta\treplay\tload: swipl -q -f none -F none -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl\n\
         meta\tgenerated\trelease-manifest.tsv\n\
         meta\tgenerated\tmanifest-sha256.txt\n\
         meta\tgenerated\ttagmanifest-sha256.txt\n");

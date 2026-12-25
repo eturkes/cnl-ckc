@@ -120,11 +120,12 @@ fn own_row(line: &[u8], docid: &[u8], low: &[u8]) -> (r: bool)
     if eq(&f[0], b"supersession") {
         return eq(&f[1], docid);
     }
-    if eq(&f[0], b"superseded") || !spells(low, &f[1]) {
-        return false;
-    }
-    let framed = eq(&f[0], b"spacing") || eq(&f[0], b"window");
-    !framed || spells(low, &f[2])
+    let word = if eq(&f[0], b"spacing") || eq(&f[0], b"window") {
+        2
+    } else {
+        1
+    };
+    !eq(&f[0], b"superseded") && spells(low, &f[word])
 }
 
 pub fn word_rows(table: &[u8], docid: &[u8], ace: &[u8]) -> (r: Vec<u8>)

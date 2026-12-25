@@ -186,7 +186,7 @@ fn builtins_wait_for_every_input_but_not_outputs() {
     let mut checks = Checks::default();
     for &(name, arity) in &INDICATORS[20..] {
         let n = if name == "guideline_satisfies" {
-            arity / 2
+            arity
         } else {
             4
         };

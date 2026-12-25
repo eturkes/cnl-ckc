@@ -45,33 +45,6 @@ pub open spec fn tunifier_witness(
     binds_below(s, b) && solves_all(pairs, s) && out == TUni::Ok(tapply_all(stack, s))
 }
 
-pub proof fn tapply_compose(g: TGoal, s: Seq<(nat, Term)>, r: Seq<(nat, Term)>)
-    ensures
-        tapply(tapply(g, s), r) == tapply(g, s + r),
-{
-    if let TGoal::Lit(t, _, _) = g {
-        apply_append(t, s, r);
-    }
-}
-
-pub proof fn tapply_all_compose(gs: Seq<TGoal>, s: Seq<(nat, Term)>, r: Seq<(nat, Term)>)
-    ensures
-        tapply_all(tapply_all(gs, s), r) == tapply_all(gs, s + r),
-{
-    assert forall|i: int| 0 <= i < gs.len() implies #[trigger] tapply_all(tapply_all(gs, s), r)[i]
-        == tapply_all(gs, s + r)[i] by {
-        tapply_compose(gs[i], s, r);
-    }
-    assert(tapply_all(tapply_all(gs, s), r) =~= tapply_all(gs, s + r));
-}
-
-pub proof fn tapply_all_add(a: Seq<TGoal>, b: Seq<TGoal>, s: Seq<(nat, Term)>)
-    ensures
-        tapply_all(a + b, s) == tapply_all(a, s) + tapply_all(b, s),
-{
-    assert(tapply_all(a + b, s) =~= tapply_all(a, s) + tapply_all(b, s));
-}
-
 pub proof fn tunify_frames(pairs: Seq<(Term, Term)>, stack: Seq<TGoal>)
     ensures
         tunify(pairs, stack) matches TUni::Ok(out) ==> same_frames(stack, out),
@@ -118,22 +91,6 @@ pub proof fn cuts_frames(a: Seq<TGoal>, b: Seq<TGoal>, n: nat)
         b[i],
     ).1 < n by {
         assert(goal_frame(a[i]) == goal_frame(b[i]));
-    }
-}
-
-pub proof fn tapply_below(gs: Seq<TGoal>, s: Seq<(nat, Term)>, b: nat)
-    requires
-        goals_below(gs, b),
-        binds_below(s, b),
-    ensures
-        goals_below(tapply_all(gs, s), b),
-{
-    assert forall|i: int| 0 <= i < gs.len() implies #[trigger] nvars(
-        tgoal_term(tapply_all(gs, s)[i]),
-    ) <= b by {
-        if let TGoal::Lit(t, _, _) = gs[i] {
-            apply_below(t, s, b);
-        }
     }
 }
 

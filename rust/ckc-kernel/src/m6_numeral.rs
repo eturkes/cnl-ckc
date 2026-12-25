@@ -632,83 +632,6 @@ pub fn lexeme_value(arena: &mut ETermArena, l: &Vec<u8>, i: usize) -> (out: T)
     }
 }
 
-// Whether n + delta = 0, for the integer r (delta = ±1).
-fn shifted_zero(r: &ERat, up: bool) -> (z: bool)
-    requires
-        crate::arith_impl::rat_ok(r),
-    ensures
-        z == (r.n@ + (if up {
-            1int
-        } else {
-            -1int
-        }) == 0),
-{
-    let one = crate::arith_mag::is_one(&r.num, Ghost(a::abs(r.n@)));
-    if up {
-        r.neg && one
-    } else {
-        !r.neg && one
-    }
-}
-
-// The Int term of n + shift (shift ∈ {−2, −1, 1, 2}) for the integer r.
-fn int_shift(arena: &mut ETermArena, r: &ERat, shift: i8) -> (root: usize)
-    requires
-        arena_ok(old(arena)),
-        crate::arith_impl::rat_ok(r),
-        shift == 1 || shift == 2 || shift == -1 || shift == -2,
-    ensures
-        arena_ok(final(arena)),
-        old(arena).nodes@.is_prefix_of(final(arena).nodes@),
-        root < final(arena).nodes@.len(),
-        final(arena)@[root as int] == Term::Int(r.n@ + shift as int),
-{
-    let up = shift > 0;
-    let k: usize = if up {
-        shift as usize
-    } else {
-        (-shift) as usize
-    };
-    let kv = crate::k2_manifest::udec_vec(k);
-    let ghost n = r.n@;
-    let ghost m = a::abs(n);
-    let ghost v = n + shift as int;
-    if up == !r.neg {
-        let mag = mag_add(&r.num, Ghost(m), &kv, Ghost(k as nat));
-        proof {
-            assert(a::abs(v) == m + k);
-        }
-        push_value(arena, r.neg, mag, Ghost(v))
-    } else {
-        match crate::k2_term::int_order(
-            &r.num,
-            false,
-            Ghost(m as int),
-            &kv,
-            false,
-            Ghost(k as int),
-        ) {
-            crate::k2_term::EOrder::Less => {
-                proof {
-                    reveal(crate::k2_term::int_order_ok);
-                    assert(a::abs(v) == k - m);
-                }
-                let mag = mag_sub(&kv, Ghost(k as nat), &r.num, Ghost(m));
-                push_value(arena, !up, mag, Ghost(v))
-            },
-            _ => {
-                proof {
-                    reveal(crate::k2_term::int_order_ok);
-                    assert(a::abs(v) == m - k);
-                }
-                let mag = mag_sub(&r.num, Ghost(m), &kv, Ghost(k as nat));
-                let z = is_zero(&mag, Ghost((m - k) as nat));
-                push_value(arena, up && !z, mag, Ghost(v))
-            },
-        }
-    }
-}
-
 // A literal lexeme ends the line or stands before a space, `)`, `*`, `/` or
 // the final `.`.
 pub fn literal_end_ok(l: &Vec<u8>, k: usize) -> (r: bool)
@@ -921,6 +844,7 @@ pub proof fn operand_witness_admitted(op: Term, n: int)
             "less"@,
         ) ==> w < n) && (w == 0 ==> op == ckc_spec::replay::atom("exactly"@) && n == 0),
 {
+    reveal_strlit("eq");
     reveal_strlit("exactly");
     reveal_strlit("geq");
     reveal_strlit("leq");
@@ -936,6 +860,8 @@ pub proof fn operand_witness_admitted(op: Term, n: int)
     assert(g.len() != gr.len() && g.len() != ls.len() && l.len() != gr.len() && l.len()
         != ls.len());
     assert(gr.len() != ls.len());
+    let q = ckc_spec::v1text::ascii("eq"@);
+    assert(q.len() != e.len() && q.len() != l.len() && q.len() != gr.len() && q.len() != ls.len());
     // integers: number(Int(n)) = (n, 1) and canon(x, 1) = Int(x)
     assert(a::number(Term::Int(n)) == Some((n, 1int)));
     assert forall|x: int| #[trigger] a::canon(x, 1) == Term::Int(x) by {

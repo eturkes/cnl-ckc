@@ -388,28 +388,6 @@ pub proof fn cert_old_extend(
     }
 }
 
-pub proof fn closed_extend(
-    db: Seq<DocClause>,
-    log: Seq<(Seq<nat>, TEv)>,
-    extra: Seq<(Seq<nat>, TEv)>,
-    path: Seq<nat>,
-    ev: TEv,
-)
-    requires
-        closed_event(db, log, path, ev),
-    ensures
-        closed_event(db, log + extra, path, ev),
-{
-    if let TEv::Clause(m) = ev {
-        assert forall|i: int| 0 <= i < db[m as int].body.len() implies #[trigger] logged(
-            log + extra,
-            path.push(i as nat),
-        ) by {
-            ev_append(log, extra, path.push(i as nat));
-        }
-    }
-}
-
 pub proof fn fresh_position_not_child(
     db: Seq<DocClause>,
     roots: Seq<Term>,

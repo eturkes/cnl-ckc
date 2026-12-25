@@ -5,11 +5,22 @@ use vstd::prelude::*;
 use vstd::{assert_seqs_equal, assert_sets_equal};
 
 #[cfg(verus_keep_ghost)]
-use crate::k2_term::{arena_ok, arena_prefix_stable, child_terms};
+use crate::k2_term::{
+    arena_ok, arena_prefix_stable, canonical_decimal, canonical_decimal_drop_last, child_terms,
+    decimal_all_drop_last, decimal_digit, decimal_digit_bounds, decimal_positive, decimal_value,
+    seq_eq_one, seq_eq_two, udec_canonical, udec_decimal_value,
+};
 
 verus! {
 
+use crate::k4_bytes::eq;
 use crate::k2_term::{
+    atom_bare_exec,
+    decimal_bytes_less,
+    is_alnum_b,
+    is_digit_b,
+    is_graphic_b,
+    is_lower_b,
     push_atom,
     push_comp,
     push_int,
@@ -142,20 +153,6 @@ proof fn subrange_push<A>(s: Seq<A>, start: int, end: int)
         s.subrange(start, end + 1) == s.subrange(start, end).push(s[end]),
 {
     assert_seqs_equal!(s.subrange(start, end + 1) == s.subrange(start, end).push(s[end]));
-}
-
-fn is_lower_b(b: u8) -> (r: bool)
-    ensures
-        r == ckc_spec::v1text::is_lower_b(b),
-{
-    0x61 <= b && b <= 0x7a
-}
-
-fn is_digit_b(b: u8) -> (r: bool)
-    ensures
-        r == ckc_spec::v1text::is_digit_b(b),
-{
-    0x30 <= b && b <= 0x39
 }
 
 fn raise_at(at: &mut usize, boundary: usize, limit: usize)
@@ -307,32 +304,6 @@ fn copy_bytes(bytes: &Vec<u8>) -> (out: Vec<u8>)
 }
 
 fn vec_equal(left: &Vec<u8>, right: &Vec<u8>) -> (r: bool)
-    ensures
-        r == (left@ == right@),
-{
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut i = 0usize;
-    while i < left.len()
-        invariant
-            left@.len() == right@.len(),
-            i <= left@.len(),
-            forall|j: int| 0 <= j < i ==> left@[j] == right@[j],
-        decreases left.len() - i,
-    {
-        if left[i] != right[i] {
-            return false;
-        }
-        i += 1;
-    }
-    proof {
-        assert_seqs_equal!(left@ == right@);
-    }
-    true
-}
-
-fn vec_slice_equal(left: &Vec<u8>, right: &[u8]) -> (r: bool)
     ensures
         r == (left@ == right@),
 {
@@ -900,22 +871,6 @@ fn parse_raw_name(
     Some(ENameField { value, end: pos })
 }
 
-fn is_alnum_b(b: u8) -> (r: bool)
-    ensures
-        r == ckc_spec::v1text::is_alnum_b(b),
-{
-    is_lower_b(b) || (0x41 <= b && b <= 0x5a) || is_digit_b(b) || b == 0x5f
-}
-
-fn is_graphic_b(b: u8) -> (r: bool)
-    ensures
-        r == ckc_spec::v1text::is_graphic_b(b),
-{
-    b == 0x23 || b == 0x24 || b == 0x26 || b == 0x2a || b == 0x2b || b == 0x2d || b == 0x2e || b
-        == 0x2f || b == 0x3a || b == 0x3c || b == 0x3d || b == 0x3e || b == 0x3f || b == 0x40 || b
-        == 0x5c || b == 0x5e || b == 0x7e
-}
-
 pub open spec fn atom_boundary(bytes: Seq<u8>, end: int) -> bool {
     term_boundary(bytes, end) || 0 < end < bytes.len() && bytes[end] == 0x28
 }
@@ -1331,93 +1286,6 @@ proof fn esc_all_push(s: Seq<u8>, b: u8)
                 + ckc_spec::v1text::esc_byte(b)
         );
     }
-}
-
-fn all_alnum_b(s: &[u8]) -> (r: bool)
-    ensures
-        r == ckc_spec::v1text::all_in(s@, |b: u8| ckc_spec::v1text::is_alnum_b(b)),
-{
-    let mut i = 0usize;
-    while i < s.len()
-        invariant
-            i <= s@.len(),
-            forall|j: int| 0 <= j < i ==> ckc_spec::v1text::is_alnum_b(s@[j]),
-        decreases s.len() - i,
-    {
-        if !is_alnum_b(s[i]) {
-            return false;
-        }
-        i += 1;
-    }
-    proof {
-        reveal(ckc_spec::v1text::all_in);
-    }
-    true
-}
-
-fn all_graphic_b(s: &[u8]) -> (r: bool)
-    ensures
-        r == ckc_spec::v1text::all_in(s@, |b: u8| ckc_spec::v1text::is_graphic_b(b)),
-{
-    let mut i = 0usize;
-    while i < s.len()
-        invariant
-            i <= s@.len(),
-            forall|j: int| 0 <= j < i ==> ckc_spec::v1text::is_graphic_b(s@[j]),
-        decreases s.len() - i,
-    {
-        if !is_graphic_b(s[i]) {
-            return false;
-        }
-        i += 1;
-    }
-    proof {
-        reveal(ckc_spec::v1text::all_in);
-    }
-    true
-}
-
-proof fn seq_eq_one(s: Seq<u8>, x: u8)
-    ensures
-        s == seq![x] <==> s.len() == 1 && s[0] == x,
-{
-    if s.len() == 1 && s[0] == x {
-        assert_seqs_equal!(s == seq![x]);
-    }
-}
-
-proof fn seq_eq_two(s: Seq<u8>, x: u8, y: u8)
-    ensures
-        s == seq![x, y] <==> s.len() == 2 && s[0] == x && s[1] == y,
-{
-    if s.len() == 2 && s[0] == x && s[1] == y {
-        assert_seqs_equal!(s == seq![x, y]);
-    }
-}
-
-fn atom_bare_exec(name: &[u8]) -> (r: bool)
-    ensures
-        r == ckc_spec::v1text::atom_bare(name@),
-{
-    let alpha = name.len() > 0 && is_lower_b(name[0]) && all_alnum_b(name);
-    let graphic = name.len() > 0 && all_graphic_b(name) && !(name.len() == 1 && name[0] == 0x2e)
-        && !(name.len() >= 2 && name[0] == 0x2f && name[1] == 0x2a);
-    let solo = (name.len() == 1 && (name[0] == 0x3b || name[0] == 0x21)) || (name.len() == 2
-        && name[0] == 0x7b && name[1] == 0x7d);
-    proof {
-        seq_eq_one(name@, 0x2e);
-        seq_eq_one(name@, 0x3b);
-        seq_eq_one(name@, 0x21);
-        seq_eq_two(name@, 0x7b, 0x7d);
-        reveal(ckc_spec::v1text::alpha_bare);
-        reveal(ckc_spec::v1text::graphic_bare);
-        reveal(ckc_spec::v1text::solo_bare);
-        reveal(ckc_spec::v1text::atom_bare);
-        assert(alpha == ckc_spec::v1text::alpha_bare(name@));
-        assert(graphic == ckc_spec::v1text::graphic_bare(name@));
-        assert(solo == ckc_spec::v1text::solo_bare(name@));
-    }
-    alpha || graphic || solo
 }
 
 fn upper_hex_value(b: u8, expected: Ghost<Option<u8>>) -> (r: Option<u8>)
@@ -2401,38 +2269,6 @@ fn parse_quoted_atom(
     Some(EParsedAtom { name, end })
 }
 
-pub open spec fn decimal_digit(b: u8) -> nat {
-    (b as int - 0x30) as nat
-}
-
-pub open spec fn decimal_value(s: Seq<u8>) -> nat
-    decreases s.len(),
-{
-    if s.len() == 0 {
-        0
-    } else {
-        decimal_value(s.drop_last()) * 10 + decimal_digit(s.last())
-    }
-}
-
-pub open spec fn canonical_decimal(s: Seq<u8>) -> bool {
-    &&& s.len() > 0
-    &&& ckc_spec::v1text::all_in(s, |b: u8| ckc_spec::v1text::is_digit_b(b))
-    &&& (s.len() == 1 || s[0] != 0x30)
-}
-
-proof fn decimal_digit_bounds(b: u8)
-    requires
-        ckc_spec::v1text::is_digit_b(b),
-    ensures
-        decimal_digit(b) < 10,
-        ckc_spec::v1text::digit_byte(decimal_digit(b) as int) == b,
-{
-    reveal(ckc_spec::v1text::is_digit_b);
-    reveal(decimal_digit);
-    reveal(ckc_spec::v1text::digit_byte);
-}
-
 proof fn decimal_prefix_le(s: Seq<u8>, n: int)
     requires
         0 <= n <= s.len(),
@@ -2542,59 +2378,6 @@ fn decimal_usize(digits: &Vec<u8>, expected: Ghost<Option<nat>>) -> (r: Option<u
     Some(value)
 }
 
-proof fn decimal_all_drop_last(s: Seq<u8>)
-    requires
-        s.len() > 0,
-        ckc_spec::v1text::all_in(s, |b: u8| ckc_spec::v1text::is_digit_b(b)),
-    ensures
-        ckc_spec::v1text::all_in(s.drop_last(), |b: u8| ckc_spec::v1text::is_digit_b(b)),
-{
-    reveal(ckc_spec::v1text::all_in);
-    assert forall|i: int|
-        #![auto]
-        0 <= i < s.drop_last().len() ==> ckc_spec::v1text::is_digit_b(s.drop_last()[i]) by {
-        if 0 <= i < s.drop_last().len() {
-            assert(i < s.len());
-            assert(s.drop_last()[i] == s[i]);
-        }
-    }
-}
-
-proof fn canonical_decimal_drop_last(s: Seq<u8>)
-    requires
-        s.len() > 1,
-        canonical_decimal(s),
-    ensures
-        canonical_decimal(s.drop_last()),
-{
-    decimal_all_drop_last(s);
-    reveal(canonical_decimal);
-    if s.drop_last().len() > 1 {
-        assert(s.drop_last()[0] == s[0]);
-    }
-}
-
-proof fn decimal_positive(s: Seq<u8>)
-    requires
-        canonical_decimal(s),
-        s[0] != 0x30,
-    ensures
-        decimal_value(s) > 0,
-    decreases s.len(),
-{
-    reveal_with_fuel(decimal_value, 2);
-    reveal(canonical_decimal);
-    decimal_digit_bounds(s.last());
-    if s.len() == 1 {
-        assert(s.last() == s[0]);
-        assert(decimal_digit(s[0]) > 0);
-    } else {
-        canonical_decimal_drop_last(s);
-        assert(s.drop_last()[0] == s[0]);
-        decimal_positive(s.drop_last());
-    }
-}
-
 proof fn canonical_decimal_roundtrip(s: Seq<u8>)
     requires
         canonical_decimal(s),
@@ -2627,52 +2410,6 @@ proof fn canonical_decimal_roundtrip(s: Seq<u8>)
         assert(n % 10 == d);
         assert(n >= 10);
         reveal_with_fuel(ckc_spec::v1text::udec_bytes, 2);
-    }
-}
-
-proof fn udec_canonical(n: nat)
-    ensures
-        canonical_decimal(ckc_spec::v1text::udec_bytes(n)),
-        n > 0 ==> ckc_spec::v1text::udec_bytes(n)[0] != 0x30,
-    decreases n,
-{
-    reveal_with_fuel(ckc_spec::v1text::udec_bytes, 2);
-    reveal(ckc_spec::v1text::digit_byte);
-    reveal(ckc_spec::v1text::is_digit_b);
-    reveal(ckc_spec::v1text::all_in);
-    reveal(canonical_decimal);
-    if n < 10 {
-        assert(ckc_spec::v1text::udec_bytes(n).len() == 1);
-        assert(ckc_spec::v1text::is_digit_b(ckc_spec::v1text::digit_byte(n as int)));
-        if n > 0 {
-            assert(ckc_spec::v1text::digit_byte(n as int) != 0x30);
-        }
-    } else {
-        let q = n / 10;
-        let d = n % 10;
-        assert(q > 0);
-        assert(q < n);
-        assert(d < 10);
-        udec_canonical(q);
-        let prefix = ckc_spec::v1text::udec_bytes(q);
-        let digit = ckc_spec::v1text::digit_byte(d as int);
-        assert(ckc_spec::v1text::is_digit_b(digit));
-        assert forall|i: int|
-            #![auto]
-            0 <= i < (prefix + seq![digit]).len() ==> ckc_spec::v1text::is_digit_b(
-                (prefix + seq![digit])[i],
-            ) by {
-            if 0 <= i < (prefix + seq![digit]).len() {
-                if i < prefix.len() {
-                    assert((prefix + seq![digit])[i] == prefix[i]);
-                } else {
-                    assert(i == prefix.len());
-                    assert((prefix + seq![digit])[i] == digit);
-                }
-            }
-        }
-        assert((prefix + seq![digit])[0] == prefix[0]);
-        assert(prefix[0] != 0x30);
     }
 }
 
@@ -8903,31 +8640,6 @@ pub fn parse_term(
     )
 }
 
-pub proof fn udec_decimal_value(n: nat)
-    ensures
-        decimal_value(ckc_spec::v1text::udec_bytes(n)) == n,
-    decreases n,
-{
-    reveal_with_fuel(ckc_spec::v1text::udec_bytes, 2);
-    reveal_with_fuel(decimal_value, 2);
-    reveal(decimal_digit);
-    reveal(ckc_spec::v1text::digit_byte);
-    if n < 10 {
-        assert(ckc_spec::v1text::udec_bytes(n) == seq![ckc_spec::v1text::digit_byte(n as int)]);
-    } else {
-        let q = n / 10;
-        let d = n % 10;
-        assert(q < n);
-        udec_decimal_value(q);
-        let prefix = ckc_spec::v1text::udec_bytes(q);
-        let digit = ckc_spec::v1text::digit_byte(d as int);
-        assert((prefix + seq![digit]).last() == digit);
-        assert_seqs_equal!((prefix + seq![digit]).drop_last() == prefix);
-        lemma_fundamental_div_mod(n as int, 10);
-        assert(n == 10 * q + d);
-    }
-}
-
 pub proof fn udec_bytes_injective(a: nat, b: nat)
     requires
         ckc_spec::v1text::udec_bytes(a) == ckc_spec::v1text::udec_bytes(b),
@@ -10572,17 +10284,6 @@ proof fn cursor_part_ready(bytes: Seq<u8>, cursor: &EByteCursor, parts: Seq<Seq<
     flattened_part(bytes, parts, i);
 }
 
-proof fn part_prefix_advanced(parts: Seq<Seq<u8>>, i: int, before: Seq<u8>, after: Seq<u8>)
-    requires
-        0 <= i < parts.len(),
-        before == parts.take(i).flatten(),
-        after == before + parts[i],
-    ensures
-        after == parts.take(i + 1).flatten(),
-{
-    flatten_take_step(parts, i);
-}
-
 proof fn atom_part_expected(
     bytes: Seq<u8>,
     cursor: &EByteCursor,
@@ -11869,7 +11570,7 @@ pub fn parse_answers(
         reveal(ckc_spec::v1text::ascii);
         assert(wrapper_name@ == ckc_spec::v1text::ascii("$guideline_answers"@));
     }
-    if !vec_slice_equal(&wrapper.name, wrapper_name) {
+    if !eq(&wrapper.name, wrapper_name) {
         raise_at(
             at,
             fixed_reject_at(bytes, wrapper_slot, b"$guideline_answers", 0x28),
@@ -11939,7 +11640,7 @@ pub fn parse_answers(
         reveal(ckc_spec::v1text::ascii);
         assert(version_name@ == ckc_spec::v1text::ascii("v1"@));
     }
-    if !vec_slice_equal(&version.name, version_name) {
+    if !eq(&version.name, version_name) {
         raise_at(at, version_reject_at(bytes, before_pos_5, &version.name, 1), bytes.len());
         return None;
     }
@@ -12064,7 +11765,7 @@ pub fn parse_answers(
         reveal(ckc_spec::v1text::ascii);
         assert(query_wrapper_name@ == ckc_spec::v1text::ascii("query_sha256"@));
     }
-    if !vec_slice_equal(&query_wrapper.name, query_wrapper_name) {
+    if !eq(&query_wrapper.name, query_wrapper_name) {
         raise_at(
             at,
             fixed_reject_at(bytes, query_wrapper_slot, b"query_sha256", 0x28),
@@ -12197,7 +11898,7 @@ pub fn parse_answers(
         reveal(ckc_spec::v1text::ascii);
         assert(result_wrapper_name@ == ckc_spec::v1text::ascii("result"@));
     }
-    if !vec_slice_equal(&result_wrapper.name, result_wrapper_name) {
+    if !eq(&result_wrapper.name, result_wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, result_wrapper_slot, b"result", 0x28), bytes.len());
         return None;
     }
@@ -12738,7 +12439,7 @@ fn parse_traces_qsha(
         reveal(ckc_spec::v1text::ascii);
         assert(wrapper_name@ == ckc_spec::v1text::ascii("$guideline_traces"@));
     }
-    if !vec_slice_equal(&wrapper.name, wrapper_name) {
+    if !eq(&wrapper.name, wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, wrapper_slot, b"$guideline_traces", 0x28), bytes.len());
         return None;
     }
@@ -12780,7 +12481,7 @@ fn parse_traces_qsha(
         reveal(ckc_spec::v1text::ascii);
         assert(version_name@ == ckc_spec::v1text::ascii("v1"@));
     }
-    if !vec_slice_equal(&version.name, version_name) {
+    if !eq(&version.name, version_name) {
         raise_at(at, version_reject_at(bytes, version_at, &version.name, 1), bytes.len());
         return None;
     }
@@ -12851,7 +12552,7 @@ fn parse_traces_qsha(
         reveal(ckc_spec::v1text::ascii);
         assert(query_wrapper_name@ == ckc_spec::v1text::ascii("query_sha256"@));
     }
-    if !vec_slice_equal(&query_wrapper.name, query_wrapper_name) {
+    if !eq(&query_wrapper.name, query_wrapper_name) {
         raise_at(
             at,
             fixed_reject_at(bytes, query_wrapper_slot, b"query_sha256", 0x28),
@@ -12961,7 +12662,7 @@ fn parse_traces_asha(
         reveal(ckc_spec::v1text::ascii);
         assert(wrapper_name@ == ckc_spec::v1text::ascii("answers_sha256"@));
     }
-    if !vec_slice_equal(&wrapper.name, wrapper_name) {
+    if !eq(&wrapper.name, wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, wrapper_slot, b"answers_sha256", 0x28), bytes.len());
         return None;
     }
@@ -13068,7 +12769,7 @@ fn parse_traces_result(
         reveal(ckc_spec::v1text::ascii);
         assert(wrapper_name@ == ckc_spec::v1text::ascii("result"@));
     }
-    if !vec_slice_equal(&wrapper.name, wrapper_name) {
+    if !eq(&wrapper.name, wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, wrapper_slot, b"result", 0x28), bytes.len());
         return None;
     }
@@ -14218,7 +13919,7 @@ fn parse_query_record_prefix(
         reveal(ckc_spec::v1text::ascii);
         assert(wrapper_name@ == ckc_spec::v1text::ascii("$guideline_query"@));
     }
-    if !vec_slice_equal(&wrapper.name, wrapper_name) {
+    if !eq(&wrapper.name, wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, wrapper_slot, b"$guideline_query", 0x28), bytes.len());
         return None;
     }
@@ -14260,7 +13961,7 @@ fn parse_query_record_prefix(
         reveal(ckc_spec::v1text::ascii);
         assert(v2_name@ == ckc_spec::v1text::ascii("v2"@));
     }
-    if !vec_slice_equal(&version.name, v2_name) {
+    if !eq(&version.name, v2_name) {
         raise_at(at, version_reject_at(bytes, version_at, &version.name, 2), bytes.len());
         return None;
     }
@@ -14331,7 +14032,7 @@ fn parse_query_record_prefix(
         reveal(ckc_spec::v1text::ascii);
         assert(ace_wrapper_name@ == ckc_spec::v1text::ascii("ace_sha256"@));
     }
-    if !vec_slice_equal(&ace_wrapper.name, ace_wrapper_name) {
+    if !eq(&ace_wrapper.name, ace_wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, ace_wrapper_slot, b"ace_sha256", 0x28), bytes.len());
         return None;
     }
@@ -14389,7 +14090,7 @@ fn parse_query_record_prefix(
         reveal(ckc_spec::v1text::ascii);
         assert(ulex_wrapper_name@ == ckc_spec::v1text::ascii("ulex"@));
     }
-    if !vec_slice_equal(&ulex_wrapper.name, ulex_wrapper_name) {
+    if !eq(&ulex_wrapper.name, ulex_wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, ulex_wrapper_slot, b"ulex", 0x28), bytes.len());
         return None;
     }
@@ -14548,7 +14249,7 @@ fn parse_vocabulary_tail(
         },
     };
     raise_at(at, tag_probe, bytes.len());
-    if !vec_slice_equal(&tag.name, vocab_name) {
+    if !eq(&tag.name, vocab_name) {
         proof {
             if expected@ is Some {
                 assert(false);
@@ -14619,7 +14320,7 @@ fn parse_vocabulary_tail(
         },
     };
     raise_at(at, value_probe, bytes.len());
-    if vec_slice_equal(&value.name, none_name) {
+    if eq(&value.name, none_name) {
         proof {
             if let Some(e) = expected@ {
                 match e.0 {
@@ -14653,7 +14354,7 @@ fn parse_vocabulary_tail(
         }
         return Some(EDigestField { value: Ghost(None), digest: Vec::new() });
     }
-    if !vec_slice_equal(&value.name, sha_name) {
+    if !eq(&value.name, sha_name) {
         proof {
             if expected@ is Some {
                 assert(false);
@@ -14901,7 +14602,7 @@ fn parse_record_ulex(
         assert(sha_name@ == ckc_spec::v1text::ascii("sha256"@));
     }
 
-    if vec_slice_equal(&tag.name, none_name) {
+    if eq(&tag.name, none_name) {
         proof {
             if let Some(e) = expected@ {
                 match e.0 {
@@ -15029,7 +14730,7 @@ fn parse_record_ulex(
             },
         );
     }
-    if !vec_slice_equal(&tag.name, sha_name) {
+    if !eq(&tag.name, sha_name) {
         proof {
             if expected@ is Some {
                 assert(false);
@@ -15592,7 +15293,7 @@ fn parse_query_projection(
         reveal(ckc_spec::v1text::ascii);
         assert(wrapper_name@ == ckc_spec::v1text::ascii("$guideline_query_projection"@));
     }
-    if !vec_slice_equal(&wrapper.name, wrapper_name) {
+    if !eq(&wrapper.name, wrapper_name) {
         raise_at(
             at,
             fixed_reject_at(bytes, wrapper_slot, b"$guideline_query_projection", 0x28),
@@ -15629,7 +15330,7 @@ fn parse_query_projection(
         reveal(ckc_spec::v1text::ascii);
         assert(goal_wrapper_name@ == ckc_spec::v1text::ascii("goal"@));
     }
-    if !vec_slice_equal(&goal_wrapper.name, goal_wrapper_name) {
+    if !eq(&goal_wrapper.name, goal_wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, goal_wrapper_slot, b"goal", 0x28), bytes.len());
         return None;
     }
@@ -15705,7 +15406,7 @@ fn parse_query_projection(
         reveal(ckc_spec::v1text::ascii);
         assert(answers_wrapper_name@ == ckc_spec::v1text::ascii("answers"@));
     }
-    if !vec_slice_equal(&answers_wrapper.name, answers_wrapper_name) {
+    if !eq(&answers_wrapper.name, answers_wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, answers_wrapper_slot, b"answers", 0x28), bytes.len());
         return None;
     }
@@ -16458,15 +16159,6 @@ proof fn doc_bundles_parts_flat(bs: Seq<ckc_spec::v1text::Bundle>)
             doc_bundles_parts(bs.drop_first()),
         );
     }
-}
-
-proof fn args_three_bytes(a: Term, b: Term, c: Term)
-    ensures
-        ckc_spec::v1text::args_bytes(seq![a, b, c]) == ckc_spec::v1text::term_bytes(a) + seq![
-            0x2cu8,
-        ] + ckc_spec::v1text::term_bytes(b) + seq![0x2cu8] + ckc_spec::v1text::term_bytes(c),
-{
-    reveal_with_fuel(ckc_spec::v1text::args_bytes, 4);
 }
 
 #[verifier::rlimit(5000)]
@@ -17240,7 +16932,7 @@ fn parse_doc_record_prefix(
         reveal(ckc_spec::v1text::ascii);
         assert(wrapper_name@ == ckc_spec::v1text::ascii("guideline_document"@));
     }
-    if !vec_slice_equal(&wrapper.name, wrapper_name) {
+    if !eq(&wrapper.name, wrapper_name) {
         raise_at(
             at,
             fixed_reject_at(bytes, wrapper_slot, b"guideline_document", 0x28),
@@ -17315,7 +17007,7 @@ fn parse_doc_record_prefix(
         reveal(ckc_spec::v1text::ascii);
         assert(ace_wrapper_name@ == ckc_spec::v1text::ascii("ace_sha256"@));
     }
-    if !vec_slice_equal(&ace_wrapper.name, ace_wrapper_name) {
+    if !eq(&ace_wrapper.name, ace_wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, ace_wrapper_slot, b"ace_sha256", 0x28), bytes.len());
         return None;
     }
@@ -17373,7 +17065,7 @@ fn parse_doc_record_prefix(
         reveal(ckc_spec::v1text::ascii);
         assert(ulex_wrapper_name@ == ckc_spec::v1text::ascii("ulex"@));
     }
-    if !vec_slice_equal(&ulex_wrapper.name, ulex_wrapper_name) {
+    if !eq(&ulex_wrapper.name, ulex_wrapper_name) {
         raise_at(at, fixed_reject_at(bytes, ulex_wrapper_slot, b"ulex", 0x28), bytes.len());
         return None;
     }
@@ -17814,13 +17506,13 @@ fn semantic_v1_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         assert(property_name@ == ckc_spec::v1text::ascii("guideline_property"@));
         assert(operator_name@ == ckc_spec::v1text::ascii("guideline_operator"@));
     }
-    let entity = vec_slice_equal(name, entity_name);
-    let cardinality = vec_slice_equal(name, cardinality_name);
-    let event = vec_slice_equal(name, event_name);
-    let arg = vec_slice_equal(name, arg_name);
-    let pp = vec_slice_equal(name, pp_name);
-    let property = vec_slice_equal(name, property_name);
-    let operator = vec_slice_equal(name, operator_name);
+    let entity = eq(name, entity_name);
+    let cardinality = eq(name, cardinality_name);
+    let event = eq(name, event_name);
+    let arg = eq(name, arg_name);
+    let pp = eq(name, pp_name);
+    let property = eq(name, property_name);
+    let operator = eq(name, operator_name);
     let accepted = entity && arity == 4 || cardinality && arity == 5 || event && arity == 3 || arg
         && arity == 4 || pp && arity == 4 || property && arity == 4 || operator && arity == 3;
     proof {
@@ -17909,8 +17601,8 @@ fn annotation_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         assert(interval_name@ == ckc_spec::v1text::ascii("guideline_interval"@));
         assert(recurrence_name@ == ckc_spec::v1text::ascii("guideline_recurrence"@));
     }
-    let interval = vec_slice_equal(name, interval_name);
-    let recurrence = vec_slice_equal(name, recurrence_name);
+    let interval = eq(name, interval_name);
+    let recurrence = eq(name, recurrence_name);
     let accepted = interval && arity == 6 || recurrence && arity == 4;
     proof {
         reveal(ckc_spec::v1text::indicator);
@@ -17961,10 +17653,10 @@ fn q12_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         assert(window_name@ == ckc_spec::v1text::ascii("guideline_recurrence_window"@));
         assert(range_name@ == ckc_spec::v1text::ascii("guideline_range"@));
     }
-    let frequency = vec_slice_equal(name, frequency_name);
-    let order = vec_slice_equal(name, order_name);
-    let window = vec_slice_equal(name, window_name);
-    let range = vec_slice_equal(name, range_name);
+    let frequency = eq(name, frequency_name);
+    let order = eq(name, order_name);
+    let window = eq(name, window_name);
+    let range = eq(name, range_name);
     let accepted = frequency && arity == 5 || order && arity == 4 || window && arity == 7 || range
         && arity == 3;
     proof {
@@ -18020,9 +17712,9 @@ fn strength_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         reveal_byteslit(b"guideline_qualifier");
         assert(qualifier_name@ == ckc_spec::v1text::ascii("guideline_qualifier"@));
     }
-    let grade = vec_slice_equal(name, grade_name);
-    let preference = vec_slice_equal(name, preference_name);
-    let qualifier = vec_slice_equal(name, qualifier_name);
+    let grade = eq(name, grade_name);
+    let preference = eq(name, preference_name);
+    let qualifier = eq(name, qualifier_name);
     let accepted = grade && arity == 5 || preference && arity == 4 || qualifier && arity == 4;
     proof {
         reveal(ckc_spec::v1text::indicator);
@@ -18063,7 +17755,7 @@ fn unit_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         reveal(ckc_spec::v1text::ascii);
         assert(unit@ == ckc_spec::v1text::ascii("guideline_unit"@));
     }
-    arity == 3 && vec_slice_equal(name, unit)
+    arity == 3 && eq(name, unit)
 }
 
 fn exclusion_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
@@ -18077,7 +17769,7 @@ fn exclusion_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         reveal(ckc_spec::v1text::ascii);
         assert(exclusion@ == ckc_spec::v1text::ascii("guideline_exclusion"@));
     }
-    arity == 1 && vec_slice_equal(name, exclusion)
+    arity == 1 && eq(name, exclusion)
 }
 
 fn supersession_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
@@ -18096,7 +17788,7 @@ fn supersession_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         assert(supersession@ =~= ckc_spec::v1text::ascii("guideline_supersession"@));
         assert(date@ =~= ckc_spec::v1text::ascii("guideline_evaluation_date"@));
     }
-    arity == 4 && vec_slice_equal(name, supersession) || arity == 1 && vec_slice_equal(name, date)
+    arity == 4 && eq(name, supersession) || arity == 1 && eq(name, date)
 }
 
 fn judgment_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
@@ -18110,7 +17802,7 @@ fn judgment_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
         reveal(ckc_spec::v1text::ascii);
         assert(judgment@ =~= ckc_spec::v1text::ascii("guideline_judgment"@));
     }
-    arity == 3 && vec_slice_equal(name, judgment)
+    arity == 3 && eq(name, judgment)
 }
 
 fn semantic_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
@@ -19576,6 +19268,7 @@ fn parse_doc_body_item(
         }
     }
     if guided.cursor.pos >= bytes.len() {
+        raise_at(at, bytes.len(), bytes.len());
         proof {
             if expected@ is Some {
                 assert(false);
@@ -19613,6 +19306,17 @@ fn parse_doc_body_item(
         }
     }
     if bytes.len() - guided.cursor.pos <= 3 {
+        let from = guided.cursor.pos + 1;
+        let stop = if from >= bytes.len() {
+            bytes.len()
+        } else if bytes[from] != 0x2b {
+            from
+        } else if from + 1 < bytes.len() && bytes[from + 1] != 0x20 {
+            from + 1
+        } else {
+            bytes.len()
+        };
+        raise_at(at, stop, bytes.len());
         proof {
             if expected@ is Some {
                 assert(false);
@@ -20397,6 +20101,7 @@ fn parse_doc_clause_inner(
             }
         }
         if guided.cursor.pos >= bytes.len() {
+            raise_at(at, bytes.len(), bytes.len());
             proof {
                 if expected@ is Some {
                     assert(false);
@@ -20919,6 +20624,7 @@ fn parse_doc_bundle_inner(
     }
 
     if guided.cursor.pos >= bytes.len() {
+        raise_at(at, bytes.len(), bytes.len());
         proof {
             if expected@ is Some {
                 assert(false);
@@ -21063,6 +20769,7 @@ fn parse_doc_bundle_inner(
     }
 
     if guided.cursor.pos >= bytes.len() {
+        raise_at(at, bytes.len(), bytes.len());
         proof {
             if expected@ is Some {
                 assert(false);
@@ -21463,373 +21170,6 @@ fn parse_doc_bundle_inner(
     )
 }
 
-pub open spec fn pow10(n: nat) -> nat
-    decreases n,
-{
-    if n == 0 {
-        1
-    } else {
-        10 * pow10((n - 1) as nat)
-    }
-}
-
-proof fn pow10_positive(n: nat)
-    ensures
-        pow10(n) >= 1,
-    decreases n,
-{
-    reveal_with_fuel(pow10, 2);
-    if n > 0 {
-        pow10_positive((n - 1) as nat);
-    }
-}
-
-proof fn pow10_monotonic(a: nat, b: nat)
-    requires
-        a <= b,
-    ensures
-        pow10(a) <= pow10(b),
-    decreases b - a,
-{
-    if a < b {
-        pow10_monotonic(a, (b - 1) as nat);
-        pow10_positive((b - 1) as nat);
-        reveal_with_fuel(pow10, 2);
-        assert(pow10((b - 1) as nat) <= 10 * pow10((b - 1) as nat)) by (nonlinear_arith);
-    }
-}
-
-proof fn decimal_all_drop_first(s: Seq<u8>)
-    requires
-        s.len() > 0,
-        ckc_spec::v1text::all_in(s, |b: u8| ckc_spec::v1text::is_digit_b(b)),
-    ensures
-        ckc_spec::v1text::all_in(s.drop_first(), |b: u8| ckc_spec::v1text::is_digit_b(b)),
-{
-    reveal(ckc_spec::v1text::all_in);
-    assert forall|i: int| 0 <= i < s.drop_first().len() implies ckc_spec::v1text::is_digit_b(
-        s.drop_first()[i],
-    ) by {
-        assert(s.drop_first()[i] == s[i + 1]);
-    }
-}
-
-proof fn decimal_value_bound(s: Seq<u8>)
-    requires
-        ckc_spec::v1text::all_in(s, |b: u8| ckc_spec::v1text::is_digit_b(b)),
-    ensures
-        decimal_value(s) < pow10(s.len()),
-    decreases s.len(),
-{
-    if s.len() == 0 {
-        reveal_with_fuel(decimal_value, 2);
-        reveal_with_fuel(pow10, 2);
-    } else {
-        decimal_all_drop_last(s);
-        decimal_value_bound(s.drop_last());
-        decimal_digit_bounds(s.last());
-        reveal_with_fuel(decimal_value, 2);
-        reveal_with_fuel(pow10, 2);
-        let v = decimal_value(s.drop_last());
-        let d = decimal_digit(s.last());
-        let p = pow10((s.len() - 1) as nat);
-        assert(s.drop_last().len() == s.len() - 1);
-        assert(v < p);
-        assert(d < 10);
-        assert(decimal_value(s) == v * 10 + d);
-        assert(pow10(s.len()) == 10 * p);
-        assert(v * 10 + d < 10 * p);
-    }
-}
-
-proof fn decimal_value_prepend(first: u8, rest: Seq<u8>)
-    requires
-        ckc_spec::v1text::is_digit_b(first),
-        ckc_spec::v1text::all_in(rest, |b: u8| ckc_spec::v1text::is_digit_b(b)),
-    ensures
-        decimal_value(seq![first] + rest) == decimal_digit(first) * pow10(rest.len())
-            + decimal_value(rest),
-    decreases rest.len(),
-{
-    decimal_digit_bounds(first);
-    if rest.len() == 0 {
-        reveal_with_fuel(decimal_value, 2);
-        reveal_with_fuel(pow10, 2);
-        assert_seqs_equal!((seq![first] + rest).drop_last() == Seq::<u8>::empty());
-        assert((seq![first] + rest).last() == first);
-        assert(decimal_value(Seq::<u8>::empty()) == 0);
-        assert(decimal_value(seq![first] + rest) == decimal_digit(first));
-        assert(pow10(rest.len()) == 1);
-        assert(decimal_value(rest) == 0);
-        assert(decimal_digit(first) * pow10(rest.len()) == decimal_digit(first))
-            by (nonlinear_arith)
-            requires
-                pow10(rest.len()) == 1,
-        ;
-    } else {
-        decimal_all_drop_last(rest);
-        decimal_value_prepend(first, rest.drop_last());
-        decimal_digit_bounds(rest.last());
-        let whole = seq![first] + rest;
-        let shorter = seq![first] + rest.drop_last();
-        assert_seqs_equal!(whole.drop_last() == shorter);
-        assert(whole.len() == rest.len() + 1);
-        assert(whole.last() == rest.last());
-        reveal_with_fuel(decimal_value, 2);
-        reveal_with_fuel(pow10, 2);
-        let q = pow10((rest.len() - 1) as nat);
-        let df = decimal_digit(first);
-        let w = decimal_value(rest.drop_last());
-        let dl = decimal_digit(rest.last());
-        assert(rest.drop_last().len() == rest.len() - 1);
-        assert(decimal_value(shorter) == df * q + w);
-        assert(decimal_value(whole) == decimal_value(shorter) * 10 + dl);
-        assert(pow10(rest.len()) == 10 * q);
-        assert(decimal_value(rest) == w * 10 + dl);
-        assert((df * q + w) * 10 + dl == df * (10 * q) + (w * 10 + dl)) by (nonlinear_arith);
-        assert(decimal_value(whole) == df * pow10(rest.len()) + decimal_value(rest))
-            by (nonlinear_arith)
-            requires
-                decimal_value(whole) == (df * q + w) * 10 + dl,
-                pow10(rest.len()) == 10 * q,
-                decimal_value(rest) == w * 10 + dl,
-        ;
-    }
-}
-
-proof fn decimal_nonzero_leading_min(s: Seq<u8>)
-    requires
-        s.len() > 0,
-        ckc_spec::v1text::all_in(s, |b: u8| ckc_spec::v1text::is_digit_b(b)),
-        s[0] != 0x30,
-    ensures
-        pow10((s.len() - 1) as nat) <= decimal_value(s),
-{
-    let rest = s.drop_first();
-    decimal_all_drop_first(s);
-    reveal(ckc_spec::v1text::all_in);
-    assert(ckc_spec::v1text::is_digit_b(s[0]));
-    decimal_digit_bounds(s[0]);
-    decimal_value_prepend(s[0], rest);
-    assert_seqs_equal!(s == seq![s[0]] + rest);
-    reveal(decimal_digit);
-    reveal(ckc_spec::v1text::is_digit_b);
-    let d = decimal_digit(s[0]);
-    let p = pow10(rest.len());
-    assert(d >= 1);
-    assert(rest.len() == s.len() - 1);
-    pow10_positive(rest.len());
-    assert(p <= d * p) by (nonlinear_arith)
-        requires
-            d >= 1,
-            p >= 0,
-    ;
-    assert(decimal_value(s) == d * p + decimal_value(rest));
-}
-
-proof fn decimal_shorter_less(a: Seq<u8>, b: Seq<u8>)
-    requires
-        canonical_decimal(a),
-        canonical_decimal(b),
-        a.len() < b.len(),
-    ensures
-        decimal_value(a) < decimal_value(b),
-{
-    reveal(canonical_decimal);
-    decimal_value_bound(a);
-    assert(b.len() > 1);
-    assert(b[0] != 0x30);
-    decimal_nonzero_leading_min(b);
-    assert(a.len() <= b.len() - 1);
-    pow10_monotonic(a.len(), (b.len() - 1) as nat);
-}
-
-pub open spec fn decimal_lex_lt(a: Seq<u8>, b: Seq<u8>) -> bool
-    decreases a.len(),
-{
-    if a.len() == 0 || b.len() == 0 {
-        false
-    } else if decimal_digit(a[0]) < decimal_digit(b[0]) {
-        true
-    } else if decimal_digit(a[0]) > decimal_digit(b[0]) {
-        false
-    } else {
-        decimal_lex_lt(a.drop_first(), b.drop_first())
-    }
-}
-
-proof fn decimal_lex_value(a: Seq<u8>, b: Seq<u8>)
-    requires
-        a.len() == b.len(),
-        ckc_spec::v1text::all_in(a, |x: u8| ckc_spec::v1text::is_digit_b(x)),
-        ckc_spec::v1text::all_in(b, |x: u8| ckc_spec::v1text::is_digit_b(x)),
-    ensures
-        decimal_lex_lt(a, b) <==> decimal_value(a) < decimal_value(b),
-    decreases a.len(),
-{
-    reveal_with_fuel(decimal_lex_lt, 2);
-    if a.len() == 0 {
-        reveal_with_fuel(decimal_value, 2);
-    } else {
-        let ar = a.drop_first();
-        let br = b.drop_first();
-        decimal_all_drop_first(a);
-        decimal_all_drop_first(b);
-        decimal_lex_value(ar, br);
-        reveal(ckc_spec::v1text::all_in);
-        assert(ckc_spec::v1text::is_digit_b(a[0]));
-        assert(ckc_spec::v1text::is_digit_b(b[0]));
-        decimal_value_prepend(a[0], ar);
-        decimal_value_prepend(b[0], br);
-        assert_seqs_equal!(a == seq![a[0]] + ar);
-        assert_seqs_equal!(b == seq![b[0]] + br);
-        decimal_value_bound(ar);
-        decimal_value_bound(br);
-        decimal_digit_bounds(a[0]);
-        decimal_digit_bounds(b[0]);
-        assert(ar.len() == br.len());
-        let p = pow10(ar.len());
-        pow10_positive(ar.len());
-        let da = decimal_digit(a[0]);
-        let db = decimal_digit(b[0]);
-        let va = decimal_value(ar);
-        let vb = decimal_value(br);
-        assert(decimal_value(a) == da * p + va);
-        assert(decimal_value(b) == db * p + vb);
-        assert(va < p);
-        assert(vb < p);
-        if da < db {
-            assert(da * p + va < db * p + vb) by (nonlinear_arith)
-                requires
-                    da + 1 <= db,
-                    va < p,
-                    vb >= 0,
-                    p >= 0,
-            ;
-            assert(decimal_lex_lt(a, b));
-        } else if da > db {
-            assert(db * p + vb < da * p + va) by (nonlinear_arith)
-                requires
-                    db + 1 <= da,
-                    vb < p,
-                    va >= 0,
-                    p >= 0,
-            ;
-            assert(!decimal_lex_lt(a, b));
-        } else {
-            assert(da == db);
-            assert(decimal_lex_lt(a, b) == decimal_lex_lt(ar, br));
-        }
-    }
-}
-
-proof fn decimal_lex_difference(a: Seq<u8>, b: Seq<u8>, i: nat)
-    requires
-        a.len() == b.len(),
-        ckc_spec::v1text::all_in(a, |x: u8| ckc_spec::v1text::is_digit_b(x)),
-        ckc_spec::v1text::all_in(b, |x: u8| ckc_spec::v1text::is_digit_b(x)),
-        i < a.len(),
-        forall|j: int| 0 <= j < i ==> a[j] == b[j],
-        a[i as int] != b[i as int],
-    ensures
-        decimal_lex_lt(a, b) == (decimal_digit(a[i as int]) < decimal_digit(b[i as int])),
-    decreases i,
-{
-    reveal_with_fuel(decimal_lex_lt, 2);
-    reveal(ckc_spec::v1text::all_in);
-    reveal(decimal_digit);
-    reveal(ckc_spec::v1text::is_digit_b);
-    if i == 0 {
-        assert(ckc_spec::v1text::is_digit_b(a[0]));
-        assert(ckc_spec::v1text::is_digit_b(b[0]));
-        assert(decimal_digit(a[0]) != decimal_digit(b[0]));
-    } else {
-        assert(a[0] == b[0]);
-        assert(decimal_digit(a[0]) == decimal_digit(b[0]));
-        decimal_all_drop_first(a);
-        decimal_all_drop_first(b);
-        assert(a.drop_first().len() == b.drop_first().len());
-        assert(i - 1 < a.drop_first().len());
-        assert forall|j: int| 0 <= j < i - 1 implies a.drop_first()[j] == b.drop_first()[j] by {
-            assert(a.drop_first()[j] == a[j + 1]);
-            assert(b.drop_first()[j] == b[j + 1]);
-        }
-        assert(a.drop_first()[(i - 1) as int] == a[i as int]);
-        assert(b.drop_first()[(i - 1) as int] == b[i as int]);
-        decimal_lex_difference(a.drop_first(), b.drop_first(), (i - 1) as nat);
-        assert(decimal_lex_lt(a, b) == decimal_lex_lt(a.drop_first(), b.drop_first()));
-    }
-}
-
-proof fn decimal_lex_irreflexive(a: Seq<u8>)
-    ensures
-        !decimal_lex_lt(a, a),
-    decreases a.len(),
-{
-    reveal(decimal_lex_lt);
-    if a.len() > 0 {
-        decimal_lex_irreflexive(a.drop_first());
-    }
-}
-
-fn decimal_bytes_less(a: &Vec<u8>, b: &Vec<u8>) -> (r: bool)
-    requires
-        canonical_decimal(a@),
-        canonical_decimal(b@),
-    ensures
-        r == (decimal_value(a@) < decimal_value(b@)),
-{
-    if a.len() < b.len() {
-        proof {
-            decimal_shorter_less(a@, b@);
-        }
-        return true;
-    }
-    if a.len() > b.len() {
-        proof {
-            decimal_shorter_less(b@, a@);
-            assert(!(decimal_value(a@) < decimal_value(b@)));
-        }
-        return false;
-    }
-    let mut i = 0usize;
-    while i < a.len() && a[i] == b[i]
-        invariant
-            a@.len() == b@.len(),
-            i <= a@.len(),
-            forall|j: int| 0 <= j < i ==> a@[j] == b@[j],
-        decreases a.len() - i,
-    {
-        i += 1;
-    }
-    proof {
-        reveal(canonical_decimal);
-        decimal_lex_value(a@, b@);
-    }
-    if i == a.len() {
-        proof {
-            assert_seqs_equal!(a@ == b@);
-            decimal_lex_irreflexive(a@);
-        }
-        false
-    } else {
-        proof {
-            reveal(canonical_decimal);
-            reveal(ckc_spec::v1text::all_in);
-            assert(a@[i as int] != b@[i as int]);
-            decimal_lex_difference(a@, b@, i as nat);
-            reveal(decimal_digit);
-            reveal(ckc_spec::v1text::is_digit_b);
-            assert(ckc_spec::v1text::is_digit_b(a@[i as int]));
-            assert(ckc_spec::v1text::is_digit_b(b@[i as int]));
-            assert((a@[i as int] < b@[i as int]) == (decimal_digit(a@[i as int]) < decimal_digit(
-                b@[i as int],
-            )));
-        }
-        a[i] < b[i]
-    }
-}
-
 proof fn bundles_bytes_push(
     bundles: Seq<ckc_spec::v1text::Bundle>,
     bundle: ckc_spec::v1text::Bundle,
@@ -22048,47 +21388,47 @@ fn literal_reject_at(bytes: &[u8], term: &ESpannedTerm, body: bool) -> (r: usize
 
 // The arity of a semantic predicate name, else none.
 fn semantic_arity(name: &[u8]) -> (r: Option<usize>) {
-    if crate::k4_bytes::eq(name, b"guideline_entity") {
+    if eq(name, b"guideline_entity") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_cardinality") {
+    } else if eq(name, b"guideline_cardinality") {
         Some(5)
-    } else if crate::k4_bytes::eq(name, b"guideline_event") {
+    } else if eq(name, b"guideline_event") {
         Some(3)
-    } else if crate::k4_bytes::eq(name, b"guideline_arg") {
+    } else if eq(name, b"guideline_arg") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_pp") {
+    } else if eq(name, b"guideline_pp") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_property") {
+    } else if eq(name, b"guideline_property") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_operator") {
+    } else if eq(name, b"guideline_operator") {
         Some(3)
-    } else if crate::k4_bytes::eq(name, b"guideline_interval") {
+    } else if eq(name, b"guideline_interval") {
         Some(6)
-    } else if crate::k4_bytes::eq(name, b"guideline_recurrence") {
+    } else if eq(name, b"guideline_recurrence") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_frequency") {
+    } else if eq(name, b"guideline_frequency") {
         Some(5)
-    } else if crate::k4_bytes::eq(name, b"guideline_order") {
+    } else if eq(name, b"guideline_order") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_recurrence_window") {
+    } else if eq(name, b"guideline_recurrence_window") {
         Some(7)
-    } else if crate::k4_bytes::eq(name, b"guideline_range") {
+    } else if eq(name, b"guideline_range") {
         Some(3)
-    } else if crate::k4_bytes::eq(name, b"guideline_grade") {
+    } else if eq(name, b"guideline_grade") {
         Some(5)
-    } else if crate::k4_bytes::eq(name, b"guideline_preference") {
+    } else if eq(name, b"guideline_preference") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_qualifier") {
+    } else if eq(name, b"guideline_qualifier") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_unit") {
+    } else if eq(name, b"guideline_unit") {
         Some(3)
-    } else if crate::k4_bytes::eq(name, b"guideline_exclusion") {
+    } else if eq(name, b"guideline_exclusion") {
         Some(1)
-    } else if crate::k4_bytes::eq(name, b"guideline_supersession") {
+    } else if eq(name, b"guideline_supersession") {
         Some(4)
-    } else if crate::k4_bytes::eq(name, b"guideline_evaluation_date") {
+    } else if eq(name, b"guideline_evaluation_date") {
         Some(1)
-    } else if crate::k4_bytes::eq(name, b"guideline_judgment") {
+    } else if eq(name, b"guideline_judgment") {
         Some(3)
     } else {
         None
@@ -22097,7 +21437,7 @@ fn semantic_arity(name: &[u8]) -> (r: Option<usize>) {
 
 // With two built-in arities, a fifth argument still fits the six-argument form.
 fn literal_arity(name: &[u8], arity: usize, body: bool) -> (r: Option<usize>) {
-    if body && crate::k4_bytes::eq(name, b"guideline_satisfies") {
+    if body && eq(name, b"guideline_satisfies") {
         Some(
             if arity <= 4 {
                 4
@@ -22105,7 +21445,7 @@ fn literal_arity(name: &[u8], arity: usize, body: bool) -> (r: Option<usize>) {
                 6
             },
         )
-    } else if body && (crate::k4_bytes::eq(name, b"guideline_product") || crate::k4_bytes::eq(
+    } else if body && (eq(name, b"guideline_product") || crate::k4_bytes::eq(
         name,
         b"guideline_quotient",
     )) {
@@ -22765,6 +22105,7 @@ fn parse_doc_inner(
         }
     }
     if bundle_count == 0 {
+        raise_at(at, bytes.len(), bytes.len());
         proof {
             if let Some(d) = expected@ {
                 wf_doc_nonempty(d);

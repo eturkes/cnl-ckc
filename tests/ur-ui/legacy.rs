@@ -1,36 +1,36 @@
 use super::base64;
 use super::oracle::{CSS, NARROW, PRINT_CSS};
 use super::pdl_forms::{POSTED, posted};
-use super::{dq10, frm, ldg, pdl, rev_k, vbd_port};
 use super::support::*;
+use super::{dq10, frm, ldg, pdl, rev_k, rvk, vbd_port};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const OLD_CSP: &str = "ceqWjP6N4e7DIvYMclbfnBzryu3YAwfoDBRiNcC8+hw=";
-// Later recorded migration: SEC5 (security review F1) appends three CSP
-// directives; the replay runs its script after the D10 one.
+// The page generations after D10's, each by its committed script, in the order they landed: three CSP
+// directives (SEC5), `--session` in the usage line (SEC7), the publication sentence between the decision
+// choices + the reviewer name (RD), four stylesheet colors + the number of each count noun (REV-K), the
+// wrap rule of the superseded notice (DQ10), a form's ledger digest = its document's own (PDL), the
+// referrer policy header (FRM), the pages of a refused name or comment (LDG), the records page (rvk).
+const LATER: [&str; 9] = [
+    "sec5-csp-repin.py",
+    "sec7-usage-repin.py",
+    "rd-publication-note.py",
+    "rev-k-repin.py",
+    "dq10-repin.py",
+    "pdl-repin.py",
+    "frm-repin.py",
+    "ldg-repin.py",
+    "rvk-repin.py",
+];
 const SEC5_CSP: &str = "; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-// SEC7 adds `--session` to the `ckc ui` usage line after D10.
 const SEC7_USAGE: [&str; 2] = [
     "[--token <text>] [--now <utc-iso>]",
     "[--token <text>] [--session <64 hex>] [--now <utc-iso>]",
 ];
-// RD (contract rd D1/D4) puts the publication sentence between the decision choices and the
-// reviewer name of every form; the replay runs its script after SEC7.
 const RD_ANCHOR: &str = "</fieldset>\n<label for=\"reviewer\">Reviewer name</label>\n";
 const RD_NOTE: &str = "<p>Your name and comment are published with your decision in the knowledge base and its public repository.</p>\n";
-// REV-K (contract rev-k P1/P2) re-colors four stylesheet rules + puts each count noun in its
-// number; the replay runs its script after RD.
-const REV_K: &str = ".agent/archive/migrations/rev-k-repin.py";
-// DQ10 adds the superseded-notice wrap rule to the stylesheet; the replay runs its script after REV-K.
-const DQ10: &str = ".agent/archive/migrations/dq10-repin.py";
-// PDL makes a form's ledger digest its document's own; the replay runs its script after DQ10.
-const PDL: &str = ".agent/archive/migrations/pdl-repin.py";
-// FRM re-pins the referrer policy header; its script runs after PDL.
-const FRM: &str = ".agent/archive/migrations/frm-repin.py";
-// LDG re-pins the pages of a refused name or comment; its script runs after FRM.
-const LDG: &str = ".agent/archive/migrations/ldg-repin.py";
 const PRINT_END: &str =
     ".chip { border: 1px solid #111827; background: none; color: inherit; }\n}\n</style>";
 // Cases added after the pre-unit archive (DQ10: the spaceless supersession citation; dsp: a C1 control).
@@ -248,7 +248,8 @@ fn transformed(path: &Path, bytes: &[u8], new_script: &str) -> Vec<u8> {
         &RD_ANCHOR.replacen("</fieldset>\n", &format!("</fieldset>\n{RD_NOTE}"), 1),
         1,
     );
-    repin_csp(&dq10::map(&rev_k::map(&text, true), true), new_script).into_bytes()
+    let text = rvk::map(&dq10::map(&rev_k::map(&text, true), true), true);
+    repin_csp(&text, new_script).into_bytes()
 }
 
 struct LegacyFixture {
@@ -408,7 +409,10 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
                 let want = std::str::from_utf8(&want).unwrap();
                 c.equal(
                     std::str::from_utf8(&out.stdout).unwrap(),
-                    &ldg::map(&frm::map(&pdl::map(want, true, &fx.tree, route), true), true),
+                    &ldg::map(
+                        &frm::map(&pdl::map(want, true, &fx.tree, route), true),
+                        true,
+                    ),
                     &format!("P7 HTTP {}", rel.display()),
                 );
                 requested += 1;
@@ -423,6 +427,22 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
     c.finish("P7 legacy bytes");
 }
 
+// The page part that an assertion row pins in hex.
+fn needle(cell: &str) -> String {
+    assert_eq!(cell.len() % 2, 0, "baseline assertion hex pairs");
+    let pairs = cell.as_bytes().as_chunks::<2>().0.iter();
+    let byte = |pair: &[u8; 2]| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
+    String::from_utf8(pairs.map(byte).collect()).unwrap()
+}
+fn current_assertion(line: &str) -> String {
+    let row = line.trim_end().rsplit_once('\t');
+    let Some((head, cell)) = row.filter(|_| !line.starts_with('#')) else {
+        return line.to_owned();
+    };
+    let part = rvk::map(&needle(cell), true);
+    let hex: String = part.bytes().map(|b| format!("{b:02x}")).collect();
+    format!("{head}\t{hex}\n")
+}
 fn retired_assertion(path: &Path, line: &str, before: &Files) -> bool {
     let fields: Vec<_> = line.trim_end_matches('\n').split('\t').collect();
     if fields.len() != 3 || fields[1] != "contains" {
@@ -434,15 +454,7 @@ fn retired_assertion(path: &Path, line: &str, before: &Files) -> bool {
     if removed.is_empty() {
         return false;
     }
-    assert_eq!(fields[2].len() % 2, 0, "baseline assertion hex pairs");
-    let needle: Vec<_> = fields[2]
-        .as_bytes()
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
-        .collect();
-    let needle = String::from_utf8(needle).unwrap();
+    let needle = needle(fields[2]);
     if !removed.contains(&needle) {
         return false;
     }
@@ -514,6 +526,7 @@ fn compare_migration(
                 .unwrap()
                 .split_inclusive('\n')
                 .filter(|line| !retired_assertion(path, line, before))
+                .map(current_assertion)
                 .collect::<String>();
             let got = actual
                 .get(path)
@@ -568,8 +581,11 @@ fn p7_golden_migration_is_complete_bounded_and_idempotent() {
     let mut live = files(&root().join("tests/ui"));
     let case = |p: &PathBuf| p.iter().take(2).collect::<PathBuf>();
     let frozen: std::collections::BTreeSet<PathBuf> = before.keys().map(case).collect();
-    let added: std::collections::BTreeSet<PathBuf> =
-        live.keys().map(case).filter(|c| !frozen.contains(c)).collect();
+    let added: std::collections::BTreeSet<PathBuf> = live
+        .keys()
+        .map(case)
+        .filter(|c| !frozen.contains(c))
+        .collect();
     assert_eq!(
         added,
         POST_UNIT.iter().map(PathBuf::from).collect(),
@@ -580,13 +596,7 @@ fn p7_golden_migration_is_complete_bounded_and_idempotent() {
     let mut kept = before.clone();
     kept.retain(|p, _| !p.ends_with("stdout-assertions.tsv"));
     assert_eq!(before.len() - kept.len(), 7, "P7 sidecars gone");
-    compare_migration(
-        &live,
-        &kept,
-        &new_script,
-        "P7 committed goldens",
-        &mut c,
-    );
+    compare_migration(&live, &kept, &new_script, "P7 committed goldens", &mut c);
     let migration = std::env::var_os("CKC_UR_MIGRATION")
         .map(PathBuf::from)
         .unwrap_or_else(|| root().join(".agent/archive/migrations/ur-golden-repin.py"));
@@ -602,114 +612,20 @@ fn p7_golden_migration_is_complete_bounded_and_idempotent() {
         let mut first = None;
         for pass in 1..=2 {
             let start = (c.count, c.failures.len());
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &["-I", migration.to_str().unwrap(), base.0.to_str().unwrap()],
-            );
-            c.require(
-                out.status.success(),
-                format!(
-                    "P7 migration pass {pass}: rc={:?} stderr={}",
-                    out.status.code(),
-                    String::from_utf8_lossy(&out.stderr)
-                ),
-            );
-            let sec5 = root().join(".agent/archive/migrations/sec5-csp-repin.py");
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &["-I", sec5.to_str().unwrap(), base.0.to_str().unwrap()],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 SEC5 migration pass {pass}: rc={:?}", out.status.code()),
-            );
-            let sec7 = root().join(".agent/archive/migrations/sec7-usage-repin.py");
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &["-I", sec7.to_str().unwrap(), base.0.to_str().unwrap()],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 SEC7 migration pass {pass}: rc={:?}", out.status.code()),
-            );
-            let rd = root().join(".agent/archive/migrations/rd-publication-note.py");
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &["-I", rd.to_str().unwrap(), base.0.to_str().unwrap()],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 RD migration pass {pass}: rc={:?}", out.status.code()),
-            );
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &[
-                    "-I",
-                    root().join(REV_K).to_str().unwrap(),
-                    base.0.to_str().unwrap(),
-                ],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 REV-K migration pass {pass}: rc={:?}", out.status.code()),
-            );
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &[
-                    "-I",
-                    root().join(DQ10).to_str().unwrap(),
-                    base.0.to_str().unwrap(),
-                ],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 DQ10 migration pass {pass}: rc={:?}", out.status.code()),
-            );
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &[
-                    "-I",
-                    root().join(PDL).to_str().unwrap(),
-                    base.0.to_str().unwrap(),
-                ],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 PDL migration pass {pass}: rc={:?}", out.status.code()),
-            );
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &[
-                    "-I",
-                    root().join(FRM).to_str().unwrap(),
-                    base.0.to_str().unwrap(),
-                ],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 FRM migration pass {pass}: rc={:?}", out.status.code()),
-            );
-            let out = command(
-                Path::new("python3"),
-                &base.0,
-                &[
-                    "-I",
-                    root().join(LDG).to_str().unwrap(),
-                    base.0.to_str().unwrap(),
-                ],
-            );
-            c.require(
-                out.status.success(),
-                format!("P7 LDG migration pass {pass}: rc={:?}", out.status.code()),
-            );
+            let later = LATER.map(|name| root().join(".agent/archive/migrations").join(name));
+            for script in std::iter::once(&migration).chain(&later) {
+                let args = ["-I", script.to_str().unwrap(), base.0.to_str().unwrap()];
+                let out = command(Path::new("python3"), &base.0, &args);
+                c.require(
+                    out.status.success(),
+                    format!(
+                        "P7 {} pass {pass}: rc={:?} stderr={}",
+                        script.display(),
+                        out.status.code(),
+                        String::from_utf8_lossy(&out.stderr)
+                    ),
+                );
+            }
             let after = files(&ui);
             compare_migration(
                 &after,

@@ -922,12 +922,12 @@ impl ECode {
         &&& groups_ok(self.s.arena.nodes@, self.groups@)
     }
 
-    pub fn new() -> (c: ECode)
+    pub fn new(most: usize) -> (c: ECode)
         ensures
             c.ok(),
             seated(c.s.arena.nodes@, c.groups@, Seq::empty(), Seq::empty()),
     {
-        ECode { s: ETerms::new(), groups: Vec::new(), ix: Chains::new() }
+        ECode { s: ETerms::new(most), groups: Vec::new(), ix: Chains::new() }
     }
 
     // The group whose body is the clause's, if one is found.

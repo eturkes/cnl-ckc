@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[path = "support/prop.rs"]
 mod prop;
+#[path = "../../../tests/frozen-pages/rvk.rs"]
+mod rvk;
 
 const HEADER: &str = "# format: kind\tlemma\tvalue\n";
 const CDC: &str = "guidelines/cdc-2022-opioid";
@@ -1059,7 +1061,8 @@ fn p6_passive_row_order_and_the_scope_pair() {
 fn p6_without_judgments_matches_pre_unit_bytes() {
     // Full responses for this fixed fixture at 7aceb0178, the commit below the unit. No HEAD,
     // wall clock, random token or compiler output enters the comparison.
-    let [index, doc] = pages(&page_fixture(), &format!("{HEADER}{UI_ROWS}"));
+    let [index, doc] =
+        pages(&page_fixture(), &format!("{HEADER}{UI_ROWS}")).map(|page| rvk::map(&page, false));
     assert_eq!(
         sha(&index),
         "f03d5e7f6f1b8a7b0d3fee682f306ed1867f89963c5d5aab82473d9c5698097e"

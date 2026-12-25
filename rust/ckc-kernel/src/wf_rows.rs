@@ -1,6 +1,6 @@
 use crate::k2_reject::empty_arena;
 use crate::v1_term_impl::EV1Class;
-use crate::wf_terms::{EProbe, ETerms};
+use crate::wf_terms::{EProbe, ETerms, MAX_SIZE};
 #[cfg(verus_keep_ghost)]
 use crate::wf_terms::{grown, holds_at, terms_ok};
 #[cfg(verus_keep_ghost)]
@@ -267,7 +267,7 @@ fn paths_apart(rows: &Vec<ERow>) -> (ok: bool)
         ok ==> apart(rows@.map_values(|r: ERow| r@)),
 {
     let ghost models = rows@.map_values(|r: ERow| r@);
-    let mut paths = ETerms::new();
+    let mut paths = ETerms::new(MAX_SIZE);
     let mut i = 0usize;
     proof {
         assert(paths_of(models).take(0) =~= Seq::empty());
@@ -314,7 +314,7 @@ pub fn distinct(rows: &Vec<ERow>, names: &Vec<Vec<u8>>, Ghost(pls): Ghost<Seq<Sr
     if !paths_apart(rows) {
         return false;
     }
-    let mut ids = ETerms::new();
+    let mut ids = ETerms::new(MAX_SIZE);
     let mut i = 0usize;
     proof {
         assert(ids_of(docs).take(0) =~= Seq::empty());
@@ -361,7 +361,7 @@ pub fn composes(rows: &Vec<ERow>, pls: &Vec<ESrc>) -> (ok: bool)
     if !paths_apart(rows) {
         return false;
     }
-    let mut ids = ETerms::new();
+    let mut ids = ETerms::new(MAX_SIZE);
     let ghost mut docs: Seq<DocFile> = Seq::empty();
     let mut i = 0usize;
     proof {

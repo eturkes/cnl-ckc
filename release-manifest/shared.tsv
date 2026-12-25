@@ -1,16 +1,16 @@
 meta	schema	v2
-meta	compiler	e56219eb93cd3193fedbb92a5bd97c998ad40945c9d0da442bdf942ba6cf94db
+meta	compiler	fb4dd45cdf4417a6dbd63aa240753fe626e498b10aa3b3c9ee4466e2e0ad6b99
 meta	base-lexicon	2996fabfe0cf5a402b9ff7d76e09cb6e2fbedda51e917367c0b9f81fde6266ec
 meta	swipl	11.0.4
 meta	verify	sha256sum -c manifest-sha256.txt tagmanifest-sha256.txt
 meta	replay	compile: ckc compile <guideline-id>
 meta	replay	check: ckc check
-meta	replay	load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl
+meta	replay	load: swipl -q -f none -F none -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl
 meta	generated	release-manifest.tsv
 meta	generated	manifest-sha256.txt
 meta	generated	tagmanifest-sha256.txt
 member	LICENSE	a518c888aba7765db6bb0974a385e00afdd89196342fcc8d8cecd12b5ef84c28	12242
 member	NOTICE	1821ce1d8cca8c240d8d5b03d43a2af446ac12850cd27d5a70071a35c1efa433	1411
-member	README-dist.md	43cc7e3b7e9f3958b47168a4c1adc3cb783c5696b34472f621f8e2fc0aa63118	95701
+member	README-dist.md	cc33100609664aa9c42392dc2f6d118053af6473078a6e3b422e7752397d249c	97343
 member	bagit.txt	1712ecfb074bf29c4188ad3421032509159a09739fd604f8fe57038b4ddefcc9	54
-member	data/guidelines/schema.pl	be70f359fc73fd7f418e59db7097ad3ccc59a18cbd2be4bb72113c954c4caa0d	5059
+member	data/guidelines/schema.pl	e84c8a7e0a722234b693b1d4f3a4cfbb78379fb1db708e5fe9488d4ee6ff2724	5185

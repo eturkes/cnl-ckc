@@ -8,6 +8,8 @@ mod dq10;
 mod oracle;
 #[path = "../../../tests/frozen-pages/rev_k.rs"]
 mod rev_k;
+#[path = "../../../tests/frozen-pages/rvk.rs"]
+mod rvk;
 #[path = "../../../tests/sup4-ui/support.rs"]
 mod support;
 #[path = "../../../tests/frozen-pages/vbd.rs"]

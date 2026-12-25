@@ -1,10 +1,12 @@
 % drs_dump.pl — trusted DRS driver for `ckc certify` (contract m6, R41).
-% Loads only upstream APE modules from a staged tree (never the fork
-% ace_to_pl.pl), reads an optional ulex then the ACE text (UTF-8; `ckc certify`
+% Loads only the APE modules of a staged tree (the parser with this fork's
+% edits: vendor/ape/PROVENANCE; never the compiler ace_to_pl.pl), reads an optional ulex then the ACE text (UTF-8; `ckc certify`
 % checks both as strict UTF-8 before it runs the driver),
 % parses with acetext_to_drs/8 (guessing + catching off, as the fork does),
 % and prints three canonical lines under ONE numbervars pass:
 %   sentences(Ss).  drs(Drs).  messages(Ms).
+% A text without a message whose lines are not its sentences, one for one, gets
+% one here: the certifier pairs the n-th sentence with the n-th nonempty line.
 % A float prints as '$decimal'(Text), Text = the atom of the float's own
 % printed bytes: APE's floats lose the source spelling, so the certifier
 % reads a formula literal's value from the ACE line (contract da2 D2, D8).
@@ -28,7 +30,8 @@ main :-
     set_stream(user_input, encoding(utf8)),
     read_stream_to_codes(user_input, Codes),
     atom_codes(Text, Codes),
-    ace_to_drs:acetext_to_drs(Text, off, off, Sentences, _Trees, Drs, Messages, _Time),
+    ace_to_drs:acetext_to_drs(Text, off, off, Sentences, _Trees, Drs, Messages0, _Time),
+    placed(Messages0, Text, Sentences, Messages),
     copy_term(Sentences-Drs-Messages, S0-D0-M0),
     Opts = [quoted(true), character_escapes(true), ignore_ops(true), numbervars(true), portray(true)],
     decimals(Opts, S0-D0-M0, S1-D1-M1),
@@ -38,21 +41,32 @@ main :-
     write_term(messages(M1), Opts), write('.'), nl,
     halt(0).
 
-% A zero code inside quotes = \u0000 in the canonical text (v1text), \0\ in SWI-Prolog's writer.
+placed([], Text, Sentences, Messages) :-
+    !,
+    ace_to_drs:lines_to_sentences(Text, Sentences, Misplaced),
+    findall(message(error, sentence, N-'', '', 'Every line must hold one sentence.'),
+        member(N, Misplaced), Messages).
+placed(Messages, _, _, Messages).
+
+% The canonical spelling (v1text, codec ruling R22) where SWI-Prolog's writer has another one: an
+% atom with a code >= 0x80 or a zero code = its codes inside quotes, raw but for the escapes.
 :- multifile(user:portray/1).
 user:portray(A) :-
     atom(A),
-    atomic_list_concat(Parts, '\u0000', A),
-    Parts = [_,_|_],
-    maplist(quoted_text, Parts, Texts),
-    atomic_list_concat(Texts, '\\u0000', Text),
-    format('''~w''', [Text]).
+    atom_codes(A, Codes),
+    member(C, Codes),
+    ( C >= 0x80 ; C =:= 0 ),
+    !,
+    put_char(''''),
+    forall(member(Code, Codes), put_quoted(Code)),
+    put_char('''').
 
-% The space forces the quotes, which go again with it.
-quoted_text(Part, Text) :-
-    atom_concat(Part, ' ', Spaced),
-    with_output_to(atom(Quoted), write_term(Spaced, [quoted(true), character_escapes(true)])),
-    sub_atom(Quoted, 1, _, 2, Text).
+put_quoted(0'\\) :- !, write('\\\\').
+put_quoted(0'\') :- !, write('\\''').
+put_quoted(C) :- nth0(I, [7, 8, 9, 10, 11, 12, 13], C), !,
+    nth0(I, [a, b, t, n, v, f, r], E), write('\\'), write(E).
+put_quoted(C) :- ( C < 0x20 ; C =:= 0x7F ), !, format('\\u~|~`0t~16R~4+', [C]).
+put_quoted(C) :- put_code(C).
 
 decimals(_, T, T) :- var(T), !.
 decimals(Opts, F, '$decimal'(A)) :- float(F), !, with_output_to(atom(A), write_term(F, Opts)).

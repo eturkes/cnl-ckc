@@ -80,7 +80,7 @@ pub open spec fn plus(x: Term, k: int) -> Term {
     }
 }
 
-// `some` → 1; `exactly N` → N; `geq N` → N, or 1 when N = 0; `leq N` → N, or
+// `some` → 1; `exactly N` → N; `geq N` | `eq N` → N, or 1 when N = 0; `leq N` → N, or
 // −1 when N = 0; `greater N` → N + 1, or N + 2 when N + 1 = 0; `less N` →
 // N − 1, or N − 2 when N − 1 = 0 (for an integer N = da2 D4's value).
 pub open spec fn w0(cond: Option<(Term, Term)>) -> Term {
@@ -88,7 +88,7 @@ pub open spec fn w0(cond: Option<(Term, Term)>) -> Term {
         Option::None => Term::Int(1),
         Option::Some((op, b)) => match number(b) {
             Option::None => b,
-            Option::Some((p, q)) => if op == kw("geq"@) && p == 0 {
+            Option::Some((p, q)) => if (op == kw("geq"@) || op == kw("eq"@)) && p == 0 {
                 Term::Int(1)
             } else if op == kw("leq"@) && p == 0 {
                 Term::Int(-1)

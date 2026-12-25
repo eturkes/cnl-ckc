@@ -83,21 +83,6 @@ proof fn root_terms_prefix(before: Seq<ENode>, after: Seq<ENode>, roots: Seq<usi
     assert_seqs_equal!(root_terms(before, roots) == root_terms(after, roots));
 }
 
-proof fn root_terms_push(nodes: Seq<ENode>, roots: Seq<usize>, root: usize)
-    requires
-        root < nodes.len(),
-    ensures
-        root_terms(nodes, roots.push(root)) == root_terms(nodes, roots).push(
-            nodes[root as int].term@,
-        ),
-{
-    reveal(root_terms);
-    assert_seqs_equal!(
-        root_terms(nodes, roots.push(root))
-            == root_terms(nodes, roots).push(nodes[root as int].term@)
-    );
-}
-
 proof fn roots_valid_push(nodes: Seq<ENode>, roots: Seq<usize>, root: usize)
     requires
         roots_valid(nodes, roots),
@@ -191,87 +176,6 @@ pub fn var_spelling(key: usize) -> (out: Vec<u8>)
         reveal(ckc_spec::v1text::var_bytes);
     }
     out
-}
-
-proof fn mapped_children_subst(
-    base: Seq<ENode>,
-    current: Seq<ENode>,
-    map: Seq<usize>,
-    roots: Seq<usize>,
-    x: nat,
-    value: Term,
-)
-    requires
-        base.is_prefix_of(current),
-        roots_valid(base, roots),
-        forall|i: int| 0 <= i < roots.len() ==> roots[i] < map.len(),
-        forall|i: int|
-            0 <= i < map.len() ==> {
-                &&& map[i] < current.len()
-                &&& current[map[i] as int].term@ == ckc_spec::engine::subst(base[i].term@, x, value)
-            },
-    ensures
-        roots_valid(current, map_values_at(map, roots)),
-        root_terms(current, map_values_at(map, roots)) == ckc_spec::engine::subst_all(
-            root_terms(base, roots),
-            x,
-            value,
-        ),
-{
-    mapped_children(base, current, map, roots, |t: Term| ckc_spec::engine::subst(t, x, value));
-    subst_all_map(root_terms(base, roots), x, value);
-}
-
-proof fn subst_map_push(
-    base: Seq<ENode>,
-    current: Seq<ENode>,
-    map: Seq<usize>,
-    i: usize,
-    root: usize,
-    x: nat,
-    value: Term,
-)
-    requires
-        map.len() == i,
-        i < base.len(),
-        root < current.len(),
-        current[root as int].term@ == ckc_spec::engine::subst(base[i as int].term@, x, value),
-        forall|j: int|
-            0 <= j < map.len() ==> {
-                &&& map[j] < current.len()
-                &&& current[map[j] as int].term@ == ckc_spec::engine::subst(base[j].term@, x, value)
-            },
-    ensures
-        forall|j: int|
-            0 <= j < map.push(root).len() ==> {
-                &&& map.push(root)[j] < current.len()
-                &&& current[map.push(root)[j] as int].term@ == ckc_spec::engine::subst(
-                    base[j].term@,
-                    x,
-                    value,
-                )
-            },
-{
-    assert forall|j: int| 0 <= j < map.push(root).len() implies {
-        &&& map.push(root)[j] < current.len()
-        &&& current[map.push(root)[j] as int].term@ == ckc_spec::engine::subst(
-            base[j].term@,
-            x,
-            value,
-        )
-    } by {
-        if j < map.len() {
-            assert(map.push(root)[j] == map[j]);
-        } else {
-            assert(j == map.len());
-            assert(j == i);
-            assert(map.push(root)[j] == root);
-        }
-    }
-}
-
-pub open spec fn map_values_at(map: Seq<usize>, roots: Seq<usize>) -> Seq<usize> {
-    Seq::new(roots.len(), |i: int| map[roots[i] as int])
 }
 
 proof fn shift_closed(t: Term, off: nat)
@@ -3411,44 +3315,6 @@ pub fn nvars_root(arena: &mut ETermArena, root: usize) -> (count: usize)
     ensure_var_capacity(arena, maximum)
 }
 
-pub open spec fn node_var_count(node: &ENode) -> nat {
-    match &node.kind {
-        ENodeKind::Var { key, .. } => *key as nat + 1,
-        _ => 0,
-    }
-}
-
-fn max_var_prefix(arena: &ETermArena, root: usize) -> (out: Option<usize>)
-    requires
-        root_ok(arena, root),
-    ensures
-        forall|i: int|
-            0 <= i <= root ==> #[trigger] node_var_count(&arena.nodes@[i]) <= max_var_count(out),
-{
-    let node_count = arena.nodes.len();
-    let mut out = None;
-    let mut i = 0usize;
-    while i <= root
-        invariant
-            root_ok(arena, root),
-            node_count == arena.nodes@.len(),
-            root < node_count,
-            i <= root as nat + 1,
-            forall|j: int|
-                0 <= j < i ==> #[trigger] node_var_count(&arena.nodes@[j]) <= max_var_count(out),
-        decreases root as int + 1 - i,
-    {
-        match &arena.nodes[i].kind {
-            ENodeKind::Var { key, .. } => {
-                out = max_var_merge(out, Some(*key));
-            },
-            _ => {},
-        }
-        i += 1;
-    }
-    out
-}
-
 #[verifier::rlimit(5000)]
 fn reserve_shift_vars(arena: &mut ETermArena, off: usize, maximum: Option<usize>) -> (out: Vec<
     usize,
@@ -3536,54 +3402,6 @@ proof fn nvars_all_bound(ts: Seq<Term>, bound: nat)
         nvars_all_bound(ts.drop_first(), bound);
         reveal(ckc_spec::engine::max_nat);
     }
-}
-
-fn map_child_roots(map: &Vec<usize>, roots: &Vec<usize>) -> (out: Vec<usize>)
-    requires
-        forall|i: int| 0 <= i < roots@.len() ==> roots@[i] < map@.len(),
-    ensures
-        out@ == map_values_at(map@, roots@),
-{
-    let mut out = Vec::new();
-    let mut i = 0usize;
-    while i < roots.len()
-        invariant
-            forall|j: int| 0 <= j < roots@.len() ==> roots@[j] < map@.len(),
-            i <= roots@.len(),
-            out@.len() == i,
-            forall|j: int| 0 <= j < out@.len() ==> out@[j] == map@[roots@[j] as int],
-        decreases roots.len() - i,
-    {
-        out.push(map[roots[i]]);
-        i += 1;
-    }
-    proof {
-        assert_seqs_equal!(out@ == map_values_at(map@, roots@));
-    }
-    out
-}
-
-proof fn mapped_children(
-    base: Seq<ENode>,
-    current: Seq<ENode>,
-    map: Seq<usize>,
-    roots: Seq<usize>,
-    f: spec_fn(Term) -> Term,
-)
-    requires
-        roots_valid(base, roots),
-        forall|i: int| 0 <= i < roots.len() ==> roots[i] < map.len(),
-        forall|i: int|
-            0 <= i < map.len() ==> {
-                &&& map[i] < current.len()
-                &&& current[map[i] as int].term@ == f(base[i].term@)
-            },
-    ensures
-        roots_valid(current, map_values_at(map, roots)),
-        root_terms(current, map_values_at(map, roots)) == root_terms(base, roots).map_values(f),
-{
-    assert_seqs_equal!(root_terms(current, map_values_at(map, roots))
-        == root_terms(base, roots).map_values(f));
 }
 
 #[verifier::rlimit(5000)]

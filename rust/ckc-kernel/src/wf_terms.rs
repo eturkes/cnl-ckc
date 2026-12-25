@@ -20,10 +20,9 @@ verus! {
 pub struct ETerms {
     pub arena: ETermArena,
     pub ix: Chains,
-    pub dim: Vec<
-        EDim,
-    >,  // per node: its written size + height, bounded so that no walk or line of a
-    // shared term outgrows the machine
+    pub dim: Vec<EDim>,  // per node: the bytes of its canonical text + its height, bounded so that no
+    // walk or line of a shared term outgrows the machine
+    pub most: usize,  // the bound of a node's bytes
 }
 
 #[derive(Clone, Copy)]
@@ -32,9 +31,58 @@ pub struct EDim {
     pub height: usize,
 }
 
+// A term of a program, a patient or a question.
 pub const MAX_SIZE: usize = 1_048_576;
 
+// A term of the static gate: its literal holds two readings of each reference (`[],[]` for a name of
+// one byte), so it outgrows the program's own; no literal within MAX_SIZE reaches this bound.
+pub const PAIR_SIZE: usize = 8_388_608;
+
 pub const MAX_HEIGHT: usize = 1_000;
+
+// a + b, stopped one past the bound.
+fn capped(a: usize, b: usize) -> (r: usize)
+    ensures
+        r <= PAIR_SIZE + 1,
+{
+    if a > PAIR_SIZE || b > PAIR_SIZE || a + b > PAIR_SIZE {
+        PAIR_SIZE + 1
+    } else {
+        a + b
+    }
+}
+
+// The bytes of an atom's canonical text (v1text: quotes + escapes), stopped one past the bound.
+fn atom_size(name: &Vec<u8>) -> (r: usize)
+    ensures
+        r <= PAIR_SIZE + 1,
+{
+    if crate::k2_term::atom_bare_exec(name) {
+        return capped(name.len(), 0);
+    }
+    let mut size = 2usize;
+    let mut i = 0usize;
+    while i < name.len() && size <= PAIR_SIZE
+        invariant
+            size <= PAIR_SIZE + 1,
+        decreases name.len() - i,
+    {
+        let b = name[i];
+        size =
+        capped(
+            size,
+            if b == 0x5c || b == 0x27 || (0x07 <= b && b <= 0x0d) {
+                2
+            } else if b < 0x20 || b == 0x7f {
+                6
+            } else {
+                1
+            },
+        );
+        i += 1;
+    }
+    size
+}
 
 pub const MAX_DIGITS: usize = 512;
 
@@ -474,7 +522,7 @@ pub open spec fn holds_at(s: &ETerms, i: usize, t: Term) -> bool {
 }
 
 impl ETerms {
-    pub fn new() -> (s: ETerms)
+    pub fn new(most: usize) -> (s: ETerms)
         ensures
             terms_ok(&s),
             s.arena.nodes@.len() == 0,
@@ -483,6 +531,11 @@ impl ETerms {
             arena: ETermArena { nodes: Vec::new() },
             ix: Chains::new(),
             dim: Vec::new(),
+            most: if most < PAIR_SIZE {
+                most
+            } else {
+                PAIR_SIZE
+            },
         };
         proof {
             reveal(terms_ok);
@@ -601,16 +654,42 @@ impl ETerms {
         Some(root)
     }
 
-    // Size + height of a compound over these children; None = past the bounds.
-    fn measure(&self, kids: &Vec<usize>) -> (r: Option<EDim>)
+    // The bytes of a compound's own text: its functor, parentheses + commas, or the brackets, the
+    // comma or the bar of a list cell (`[a,b|T]`; an empty tail's own two bytes are the brackets).
+    fn frame(&self, name: &Vec<u8>, kids: &Vec<usize>) -> (r: usize)
         requires
             terms_ok(self),
+            kids@.len() > 0,
+            forall|j: int| 0 <= j < kids@.len() ==> #[trigger] kids@[j] < self.arena.nodes@.len(),
+        ensures
+            r <= PAIR_SIZE + 1,
+    {
+        if kids.len() == 2 && name.len() == 3 && name[0] == 0x5b && name[1] == 0x7c && name[2]
+            == 0x5d {
+            return match &self.arena.nodes[kids[1]].kind {
+                ENodeKind::Nil => 0,
+                ENodeKind::Comp { name, child_roots, .. } if child_roots.len() == 2 && name.len()
+                    == 3 && name[0] == 0x5b && name[1] == 0x7c && name[2] == 0x5d => 1,
+                _ => 3,
+            };
+        }
+        capped(atom_size(name), capped(kids.len(), 1))
+    }
+
+    // Size + height of a compound over these children; None = past the bounds.
+    fn measure(&self, name: &Vec<u8>, kids: &Vec<usize>) -> (r: Option<EDim>)
+        requires
+            terms_ok(self),
+            kids@.len() > 0,
             forall|j: int| 0 <= j < kids@.len() ==> #[trigger] kids@[j] < self.arena.nodes@.len(),
     {
         proof {
             terms_arena(self);
         }
-        let (mut size, mut height) = (1usize, 0usize);
+        let (mut size, mut height) = (self.frame(name, kids), 0usize);
+        if size > self.most {
+            return None;
+        }
         let mut j = 0usize;
         while j < kids.len()
             invariant
@@ -618,12 +697,12 @@ impl ETerms {
                 forall|j: int|
                     0 <= j < kids@.len() ==> #[trigger] kids@[j] < self.arena.nodes@.len(),
                 j <= kids@.len(),
-                size <= MAX_SIZE,
+                size <= self.most,
                 height < MAX_HEIGHT,
             decreases kids@.len() - j,
         {
             let d = self.dim[kids[j]];
-            if d.size > MAX_SIZE - size || d.height >= MAX_HEIGHT {
+            if d.size > self.most - size || d.height >= MAX_HEIGHT {
                 return None;
             }
             size += d.size;
@@ -660,7 +739,7 @@ impl ETerms {
         let k = key_of(&p);
         let ghost s0 = *self;
         let ghost t = probe_term(self.arena.nodes@, p);
-        let d = match self.measure(&kids) {
+        let d = match self.measure(name, &kids) {
             Some(d) => d,
             None => return Err(EResource::TermSize),
         };
@@ -742,18 +821,13 @@ impl ETerms {
             terms_arena(self);
         }
         let spelling = crate::k2_engine::var_spelling(x);
+        let size = capped(spelling.len(), 0);
         let root = push_var(&mut self.arena, x, spelling);
         proof {
             assert(node_ok(self.arena.nodes@, root as int));
             reveal(node_ok);
         }
-        match self.seal(
-            root,
-            k,
-            EDim { size: 1, height: 0 },
-            Ghost(s0),
-            Ghost(Term::Var(x as nat)),
-        ) {
+        match self.seal(root, k, EDim { size, height: 0 }, Ghost(s0), Ghost(Term::Var(x as nat))) {
             Some(i) => Ok(i),
             None => Err(EResource::Work),
         }
@@ -783,7 +857,7 @@ impl ETerms {
             assert(node_ok(self.arena.nodes@, root as int));
             reveal(node_ok);
         }
-        match self.seal(root, k, EDim { size: 1, height: 0 }, Ghost(s0), Ghost(Term::Nil)) {
+        match self.seal(root, k, EDim { size: 2, height: 0 }, Ghost(s0), Ghost(Term::Nil)) {
             Some(i) => Ok(i),
             None => Err(EResource::Work),
         }
@@ -803,6 +877,10 @@ impl ETerms {
         if let Some(i) = self.find(&p) {
             return Ok(i);
         }
+        let size = atom_size(name);
+        if size > self.most {
+            return Err(EResource::TermSize);
+        }
         let k = key_of(&p);
         let ghost s0 = *self;
         proof {
@@ -814,7 +892,7 @@ impl ETerms {
             assert(node_ok(self.arena.nodes@, root as int));
             reveal(node_ok);
         }
-        match self.seal(root, k, EDim { size: 1, height: 0 }, Ghost(s0), Ghost(Term::Atom(name@))) {
+        match self.seal(root, k, EDim { size, height: 0 }, Ghost(s0), Ghost(Term::Atom(name@))) {
             Some(i) => Ok(i),
             None => Err(EResource::Work),
         }
@@ -851,6 +929,7 @@ impl ETerms {
         proof {
             terms_arena(self);
         }
+        let size = capped(spelling.len(), 0);
         let sp = vstd::slice::slice_to_vec(spelling.as_slice());
         let mg = vstd::slice::slice_to_vec(magnitude.as_slice());
         let root = push_int(&mut self.arena, sp, mg, negative, Ghost(n));
@@ -862,7 +941,7 @@ impl ETerms {
                 assert(v->magnitude@ == udec_bytes(magnitude_of(n)));
             }
         }
-        match self.seal(root, k, EDim { size: 1, height: 0 }, Ghost(s0), Ghost(Term::Int(n))) {
+        match self.seal(root, k, EDim { size, height: 0 }, Ghost(s0), Ghost(Term::Int(n))) {
             Some(i) => Ok(i),
             None => Err(EResource::Work),
         }

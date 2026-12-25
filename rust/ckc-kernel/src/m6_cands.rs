@@ -298,13 +298,14 @@ pub fn w0(arena: &mut ETermArena, cond: &Option<(T, T)>) -> (out: T)
         Some((op, b)) => match number_of(arena, b) {
             None => b.cp(),
             Some(r) => {
-                let geq = is_atom(arena, op, &Sym::Geq);
+                let geq = is_atom(arena, op, &Sym::Geq) || is_atom(arena, op, &Sym::Eq);
                 let leq = is_atom(arena, op, &Sym::Leq);
                 let greater = is_atom(arena, op, &Sym::Greater);
                 let less = is_atom(arena, op, &Sym::Less);
                 let pz = crate::arith_mag::is_zero(&r.num, Ghost(a::abs(r.n@)));
                 proof {
                     reveal_strlit("geq");
+                    reveal_strlit("eq");
                     reveal_strlit("leq");
                     reveal_strlit("greater");
                     reveal_strlit("less");
