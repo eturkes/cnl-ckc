@@ -1,7 +1,7 @@
 // Byte-level readers (contract fz): every entry of `ckc::fuzz::READERS` over its committed inputs
 // (`rust/ckc-fuzz/corpus/<reader>/`: seeds + each input that ever crashed it) + over edits of them.
 // Coverage-guided campaigns over the same entries = `just fuzz` (weekly).
-use ckc::fuzz::READERS;
+use ckc::fuzz::{READERS, Reader};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use std::collections::BTreeSet;
@@ -48,9 +48,11 @@ fn edited(inputs: &[Vec<u8>], first: u8, edits: &[Edit]) -> Vec<u8> {
 }
 // The committed inputs, then edits of them, on a thread named after the reader with the stack of a
 // `ckc ui serve` connection.
-fn drive(name: &str, reader: fn(&[u8]), inputs: Vec<Vec<u8>>) -> std::thread::Result<()> {
+fn drive(name: &str, reader: Reader, inputs: Vec<Vec<u8>>) -> std::thread::Result<()> {
     let run = move || {
-        inputs.iter().for_each(|b| reader(b));
+        // An entry whose fixture refuses every input would stay green + read nothing.
+        let passed = inputs.iter().filter(|b| reader(b)).count();
+        assert!(passed > 0, "no committed input passes the reader");
         let edit = (0_u8..5, any::<u16>(), any::<u8>(), any::<u8>(), any::<u8>());
         harness::check(CASES, (any::<u8>(), vec(edit, 1..6)), |(first, edits)| {
             reader(&edited(&inputs, first, &edits));
@@ -97,13 +99,16 @@ fn readers_return_on_their_inputs_and_edits() {
 // The controls: a reader that fails on a committed input, one that fails on an edit alone.
 #[test]
 fn a_failing_reader_shows() {
-    fn on_an_input(b: &[u8]) {
+    fn on_an_input(b: &[u8]) -> bool {
         assert!(!b.starts_with(b"POST"), "planted");
+        true
     }
-    fn on_an_edit(b: &[u8]) {
+    fn on_an_edit(b: &[u8]) -> bool {
         assert!(!b.contains(&0xF7), "planted");
+        true
     }
     assert!(drive("control-input", on_an_input, inputs("request")).is_err());
     assert!(drive("control-edit", on_an_edit, inputs("request")).is_err());
-    assert!(drive("control-none", |_| (), inputs("request")).is_ok());
+    assert!(drive("control-deaf", |_| false, inputs("request")).is_err());
+    assert!(drive("control-none", |_| true, inputs("request")).is_ok());
 }

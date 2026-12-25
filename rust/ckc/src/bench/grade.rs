@@ -246,8 +246,9 @@ fn verdict(
     (Pass, format!("{} calls", want.len()))
 }
 // The exit status: the series tool's own line, else (its caller died) systemd's word on the process.
-pub(super) fn read(text: &str) {
-    let _ = (Log::parse(text).peak(), ended(text));
+pub(super) fn read(text: &str) -> bool {
+    let _ = Log::parse(text).peak();
+    ended(text).is_some()
 }
 fn ended(unit: &str) -> Option<String> {
     let own = unit.lines().rev().find_map(|l| l.strip_prefix("rc="));

@@ -17,7 +17,17 @@ pub(crate) fn read(b: &[u8]) -> Option<ERequest> {
 }
 // A decision form's body behind the gate, on the one document of a guideline without a ledger: a
 // prepared ledger must read back as valid.
-pub(crate) fn form(b: &[u8]) {
+pub(crate) fn form(b: &[u8]) -> bool {
+    let (request, state) = posted(b);
+    let EPostOutcome::Prepared { candidate, .. } = contract::ui_post_outcome(&request, &state)
+    else {
+        return false;
+    };
+    let (rows, issue) = contract::check_ledger(&review_src(candidate), &vec![b"d".to_vec()]);
+    assert!(rows.len() == 1 && issue.is_none(), "prepared ledger");
+    true
+}
+pub(super) fn posted(b: &[u8]) -> (ERequest, EPostState) {
     let commit = vec![b'c'; 40];
     let review = vec![b'd'; 64];
     let request = ERequest {
@@ -29,7 +39,7 @@ pub(crate) fn form(b: &[u8]) {
         cookie: Some([b"ckc-session-8765=", SESSION].concat()),
         body: Some(b.to_vec()),
     };
-    let posted = contract::ui_posted_commit(b).filter(|c| *c == commit);
+    let at = contract::ui_posted_commit(b).filter(|c| *c == commit);
     let bundle = EBundle {
         docid: b"d".to_vec(),
         ace: review.clone(),
@@ -41,8 +51,8 @@ pub(crate) fn form(b: &[u8]) {
     let document = EPostDocument {
         docid: b"d".to_vec(),
         render_error: None,
-        at_commit: posted.map(|c| (c, review)),
-        decided: Vec::new(),
+        at_commit: at.map(|c| (c, review)),
+        decided: b"absent".to_vec(),
     };
     let state = EPostState {
         port: PORT,
@@ -58,14 +68,11 @@ pub(crate) fn form(b: &[u8]) {
         now: b"2026-01-02T03:04:05Z".to_vec(),
         commit,
     };
-    if let EPostOutcome::Prepared { candidate, .. } = contract::ui_post_outcome(&request, &state) {
-        let (rows, issue) = contract::check_ledger(&review_src(candidate), &vec![b"d".to_vec()]);
-        assert!(rows.len() == 1 && issue.is_none(), "prepared ledger");
-    }
+    (request, state)
 }
-pub(crate) fn coverage(b: &[u8]) {
-    let _ = intake::coverage(b, "a");
+pub(crate) fn coverage(b: &[u8]) -> bool {
+    intake::coverage(b, "a").is_ok()
 }
-pub(crate) fn manifest(b: &[u8]) {
-    let _ = intake::manifest(b, "a", &["d".into()]);
+pub(crate) fn manifest(b: &[u8]) -> bool {
+    intake::manifest(b, "a", &["d".into()]).is_ok()
 }

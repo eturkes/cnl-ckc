@@ -738,3 +738,57 @@ pub(super) fn execute(args: &Arguments) -> Result<u8> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The last step of a decision, against a writer that ignores the lock: its bytes stay.
+    #[test]
+    fn a_ledger_that_changed_since_the_snapshot_stays() {
+        let seed = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../ckc-fuzz/corpus/form/approve"
+        );
+        let (req, mut state) = super::super::fuzz::posted(&fs::read(seed).unwrap());
+        let root = std::env::temp_dir().join(format!("ckc-install-{}", std::process::id()));
+        let audit = root.join("guidelines/a/audit");
+        let ledger = audit.join("adjudication.tsv");
+        fs::create_dir_all(&audit).unwrap();
+        let corpus = Corpus {
+            root: root.clone(),
+            commit: String::new(),
+            ids: vec!["a".into()],
+        };
+        let mut post = || {
+            let EPostOutcome::Prepared {
+                candidate,
+                expected_ledger,
+                response,
+            } = ckc_kernel::contract::ui_post_outcome(&req, &state)
+            else {
+                panic!("the seed is not prepared");
+            };
+            let config = Config::new(8765);
+            let (bytes, expected) = (&candidate, &expected_ledger);
+            let out = install(
+                &corpus, &req, &config, &mut state, bytes, expected, response,
+            );
+            let Ok(Outcome::Response(response)) = out else {
+                panic!("no answer");
+            };
+            let files = fs::read_dir(&audit).unwrap().count();
+            (
+                response.status,
+                fs::read(&ledger).unwrap() == candidate,
+                files,
+            )
+        };
+        assert_eq!(post(), (303, true, 1));
+        // The state still says that no ledger exists.
+        fs::write(&ledger, "another writer").unwrap();
+        assert_eq!(post(), (409, false, 1));
+        assert_eq!(fs::read(&ledger).unwrap(), b"another writer");
+        fs::remove_dir_all(root).unwrap();
+    }
+}
