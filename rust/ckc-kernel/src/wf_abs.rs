@@ -69,17 +69,19 @@ pub open spec fn letters(i: int) -> Seq<u8> {
         seq![86u8]
     } else if i == 21 {
         seq![78u8]
+    } else if i == 22 {
+        seq![86u8, 83u8, 86u8]
     } else {
         seq![82u8]
     }
 }
 
-// The first schema indicator of this name + arity from i on; 22 = none.
+// The first schema indicator of this name + arity from i on; 23 = none.
 pub open spec fn slot_from(f: Seq<u8>, len: nat, i: int) -> int
-    decreases 22 - i,
+    decreases 23 - i,
 {
-    if i < 0 || i >= 22 {
-        22
+    if i < 0 || i >= 23 {
+        23
     } else if indicator(i) == (f, len) {
         i
     } else {
@@ -424,10 +426,10 @@ pub open spec fn sorted(c: DocClause) -> bool {
 // --- the table's individuals are the specification's ---
 proof fn slot_found(f: Seq<u8>, len: nat, i: int, q: int)
     requires
-        0 <= i <= q < 22,
+        0 <= i <= q < 23,
         indicator(q) == (f, len),
     ensures
-        i <= slot_from(f, len, i) < 22,
+        i <= slot_from(f, len, i) < 23,
         indicator(slot_from(f, len, i)) == (f, len),
     decreases q - i,
 {

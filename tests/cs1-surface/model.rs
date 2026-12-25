@@ -38,6 +38,7 @@ pub const INDICATORS: &[(&str, usize)] = &[
     ("guideline_exclusion", 1),
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
+    ("guideline_judgment", 3),
 ];
 pub fn declarations() -> String {
     INDICATORS
@@ -52,6 +53,7 @@ pub fn without_block(text: &str) -> String {
                 "(guideline_exclusion/1)",
                 "(guideline_supersession/4)",
                 "(guideline_evaluation_date/1)",
+                "(guideline_judgment/3)",
             ]
             .iter()
             .any(|indicator| l.contains(indicator))

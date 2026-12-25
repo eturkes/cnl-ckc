@@ -33,6 +33,7 @@ const INDICATORS: &[(&str, usize)] = &[
     ("exclusion", 1),
     ("supersession", 4),
     ("evaluation_date", 1),
+    ("judgment", 3),
 ];
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

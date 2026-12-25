@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-const INDICATORS: [(&str, usize); 22] = [
+const INDICATORS: [(&str, usize); 23] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
     ("guideline_entity", 4),
@@ -33,6 +33,7 @@ const INDICATORS: [(&str, usize); 22] = [
     ("guideline_exclusion", 1),
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
+    ("guideline_judgment", 3),
 ];
 const CLASSES: [(&str, &str); 7] = [
     ("usuality", "usually"),
@@ -349,8 +350,8 @@ fn c1a_eighteen_indicators_replace_seventeen() {
         "doc",
         &["guideline_entity(actual,a,patient,countable)".into()],
     );
-    c.check("22-pair block", &text);
-    c.mutation("21-pair block", &text, &pair("guideline_qualifier", 4), "");
+    c.check("23-pair block", &text);
+    c.mutation("22-pair block", &text, &pair("guideline_qualifier", 4), "");
     c.finish();
 }
 fn position_clause(literal: &str, position: usize) -> String {
@@ -446,7 +447,7 @@ fn c1c_declaration_and_literal_boundaries() {
         &["guideline_entity(actual,a,patient,countable)".into()],
     );
     let pairs: Vec<_> = INDICATORS.iter().map(|&(n, a)| pair(n, a)).collect();
-    for count in 0..22 {
+    for count in 0..23 {
         c.mutation(
             &format!("count={count}"),
             &text,

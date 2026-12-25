@@ -449,6 +449,7 @@ pub fn project_all(
     hide(spec::group_clauses);
     hide(spec::scope_pass);
     hide(spec::supersession_pass);
+    hide(spec::judgment_records);
     let ghost start = arena.nodes@;
     let mut out = Vec::new();
     let mut map = Vec::new();
@@ -607,6 +608,19 @@ pub fn project_all(
             map_prefix(before_supersession, arena.nodes@, map2@);
             prefix_all(before_supersession, arena.nodes@, dims2@);
         }
+        let ghost before_judgment = arena.nodes@;
+        let judged = crate::m6_judgment::judgment_records(arena, tab, docid, s, &groups);
+        proof {
+            crate::k2_load::prefix_chain(start, before_judgment, arena.nodes@);
+            groups_prefix(before_judgment, arena.nodes@, groups@);
+            clauses_prefix(before_judgment, arena.nodes@, records@);
+            tags_prefix(before_judgment, arena.nodes@, tagged@);
+            crate::m6_numeral::srcs_prefix(before_judgment, arena.nodes@, srcs@);
+            projections_prefix(before_judgment, arena.nodes@, out@);
+            map_prefix(before_judgment, arena.nodes@, map2@);
+            prefix_all(before_judgment, arena.nodes@, dims2@);
+        }
+        let records = crate::m6_judgment::joined(arena, records, judged);
         let p = Projected { s, groups, records };
         let ghost future = spec::project_from(
             tag_models(tagged@),

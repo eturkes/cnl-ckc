@@ -167,6 +167,8 @@ pub fn reading_of_exec(kind: u8, v: &[u8]) -> (out: EPage)
         h::fixed(
             "the verb of a scope exclusion: when its condition holds, no recommendation of this guideline applies to the patient",
         )
+    } else if kind == 7 {
+        h::fixed("a word that asks for a judgment when it stands in a condition")
     } else {
         h::fixed("not stated")
     }
@@ -300,6 +302,7 @@ pub fn reading_rows_exec(t: &EVocabulary) -> (out: Vec<(Vec<u8>, EPage)>)
     push_rows(&mut out, &t.qualifiers, 4, true);
     push_rows(&mut out, &t.scopes, 5, false);
     push_lemmas(&mut out, &t.exclusions, 6);
+    push_lemmas(&mut out, &t.judgments, 7);
     proof {
         assert(rows_view(out@) =~= u::reading_rows(t@));
     }
@@ -435,6 +438,37 @@ pub fn verb_forms_exec(v: &[u8]) -> (out: Vec<Vec<u8>>)
     out
 }
 
+pub fn word_forms_exec(v: &[u8]) -> (out: Vec<Vec<u8>>)
+    ensures
+        b::views(out@) == u::word_forms(v@),
+{
+    let mut out = verb_forms_exec(v);
+    let ghost first = out@;
+    out.push(b::cat(slice_to_vec(v), &b::literal("d")));
+    out.push(b::cat(slice_to_vec(v), &b::literal("ed")));
+    if v.len() > 0 {
+        let last = v[v.len() - 1];
+        let mut twice = slice_to_vec(v);
+        twice.push(last);
+        out.push(b::cat(twice, &b::literal("ed")));
+        if last == 121 {
+            let stem = &v[0..v.len() - 1];
+            proof {
+                assert(stem@ =~= v@.drop_last());
+            }
+            out.push(b::cat(slice_to_vec(stem), &b::literal("ied")));
+        }
+        if last == 99 {
+            out.push(b::cat(slice_to_vec(v), &b::literal("ked")));
+        }
+    }
+    proof {
+        assert(b::views(first) == u::verb_forms(v@));
+        assert(b::views(out@) =~= u::word_forms(v@));
+    }
+    out
+}
+
 pub fn scope_shown_exec(t: &EVocabulary, plain: &Vec<Vec<u8>>) -> (out: bool)
     requires
         b::views(plain@) == u::plain_lemmas(t@),
@@ -448,12 +482,12 @@ pub fn scope_shown_exec(t: &EVocabulary, plain: &Vec<Vec<u8>>) -> (out: bool)
         assert(t@.scopes[0] == (t.scopes@[0].0@, t.scopes@[0].1@));
         assert(t@.exclusions[0] == t.exclusions@[0]@);
     }
-    if hl::contains(plain, &t.scopes[0].0) {
+    let forms = verb_forms_exec(&t.exclusions[0]);
+    if word_lemma_exec(t, plain, &forms, &t.scopes[0].0, false).is_some() {
         return false;
     }
-    let forms = verb_forms_exec(&t.exclusions[0]);
     let ghost fv = b::views(forms@);
-    let ghost pred = |f: u::Bytes| u::plain_lemmas(t@).contains(f);
+    let ghost pred = |f: u::Bytes| u::word_lemma(t@, f, false) is Some;
     let mut n = 0usize;
     let mut i = 0usize;
     while i < forms.len()
@@ -462,11 +496,12 @@ pub fn scope_shown_exec(t: &EVocabulary, plain: &Vec<Vec<u8>>) -> (out: bool)
             n <= i,
             fv == b::views(forms@),
             b::views(plain@) == u::plain_lemmas(t@),
-            pred == (|f: u::Bytes| u::plain_lemmas(t@).contains(f)),
+            voc::scoped(t@) ==> fv == u::verb_forms(t@.exclusions[0]),
+            pred == (|f: u::Bytes| u::word_lemma(t@, f, false) is Some),
             n == fv.take(i as int).filter(pred).len(),
         decreases forms.len() - i,
     {
-        let hit = hl::contains(plain, &forms[i]);
+        let hit = word_lemma_exec(t, plain, &forms, &forms[i], false).is_some();
         proof {
             assert(fv.take(i + 1) =~= fv.take(i as int).push(fv[i as int]));
             fv.take(i as int).lemma_filter_push(fv[i as int], pred);
@@ -582,6 +617,79 @@ pub open spec fn opt_bytes(o: Option<Vec<u8>>) -> Option<u::Bytes> {
     }
 }
 
+fn of_the_pair_exec(t: &EVocabulary, l: &[u8]) -> (out: bool)
+    ensures
+        out == u::of_the_pair(t@, l@),
+{
+    if !(t.scopes.len() > 0 && t.exclusions.len() > 0) {
+        return false;
+    }
+    proof {
+        assert(t@.scopes[0] == (t.scopes@[0].0@, t.scopes@[0].1@));
+        assert(t@.exclusions[0] == t.exclusions@[0]@);
+    }
+    b::equal(l, &t.scopes[0].0) || b::equal(l, &t.exclusions[0])
+}
+
+fn judgment_lemma_exec(t: &EVocabulary, w: &[u8]) -> (out: Option<Vec<u8>>)
+    ensures
+        opt_bytes(out) == u::judgment_lemma(t@, w@),
+{
+    let ghost all = t@.judgments;
+    let ghost own = |l: u::Bytes| !u::of_the_pair(t@, l) && u::word_forms(l).contains(w@);
+    let mut kept: Vec<Vec<u8>> = Vec::new();
+    let mut i = 0usize;
+    proof {
+        assert(b::views(kept@) =~= all.take(0).filter(own));
+    }
+    while i < t.judgments.len()
+        invariant
+            i <= t.judgments.len(),
+            all == t@.judgments,
+            all == lemmas_view(t.judgments@),
+            forall|l: u::Bytes| #[trigger]
+                own(l) == (!u::of_the_pair(t@, l) && u::word_forms(l).contains(w@)),
+            b::views(kept@) == all.take(i as int).filter(own),
+        decreases t.judgments.len() - i,
+    {
+        let l = &t.judgments[i];
+        let yes = !of_the_pair_exec(t, l) && hl::contains(&word_forms_exec(l), w);
+        proof {
+            assert(all[i as int] == l@);
+            assert(own(l@) == yes);
+            assert(all.take(i + 1) =~= all.take(i as int).push(all[i as int]));
+            all.take(i as int).lemma_filter_push(all[i as int], own);
+        }
+        if yes {
+            let ghost old = kept@;
+            kept.push(slice_to_vec(l));
+            proof {
+                assert(b::views(kept@) =~= b::views(old).push(l@));
+            }
+        }
+        i += 1;
+    }
+    let ls = crate::k4_lexdata::sorted(&kept);
+    proof {
+        assert(all.take(i as int) =~= all);
+        let stated = |l: u::Bytes| !u::of_the_pair(t@, l) && u::word_forms(l).contains(w@);
+        crate::k4_lexparse::filter_same(all, own, stated);
+        assert(ckc_spec::check::byte_rows(kept@) =~= b::views(kept@));
+        assert(ckc_spec::check::byte_rows(ls@) =~= b::views(ls@));
+        assert(b::views(ls@) == ckc_spec::check::sort_bytes(all.filter(stated)));
+    }
+    if hl::contains(&ls, w) {
+        return Some(slice_to_vec(w));
+    }
+    if ls.len() == 0 {
+        return None;
+    }
+    proof {
+        assert(b::views(ls@)[0] == ls@[0]@);
+    }
+    Some(slice_to_vec(&ls[0]))
+}
+
 pub fn word_lemma_exec(
     t: &EVocabulary,
     plain: &Vec<Vec<u8>>,
@@ -610,7 +718,7 @@ pub fn word_lemma_exec(
             return Some(slice_to_vec(&t.exclusions[0]));
         }
     }
-    None
+    judgment_lemma_exec(t, w)
 }
 
 pub fn token_char_exec(c: char) -> (out: bool)
@@ -1000,21 +1108,59 @@ pub fn ace_exec(
 }
 
 // --- D6: the reserved line.
+fn judged_too_exec(t: &EVocabulary, rows: &Vec<(Vec<u8>, EPage)>, l: &[u8]) -> (out: bool)
+    requires
+        rows_view(rows@) == u::reading_rows(t@),
+    ensures
+        out == u::judged_too(t@, l@),
+{
+    let ghost rv = rows_view(rows@);
+    let ghost pred = |r: (u::Bytes, u::Html)| r.0 == l@;
+    let mut n = 0usize;
+    let mut i = 0usize;
+    while i < rows.len()
+        invariant
+            i <= rows.len(),
+            n <= i,
+            rv == rows_view(rows@),
+            pred == (|r: (u::Bytes, u::Html)| r.0 == l@),
+            n == rv.take(i as int).filter(pred).len(),
+        decreases rows.len() - i,
+    {
+        proof {
+            assert(rv[i as int] == (rows@[i as int].0@, rows@[i as int].1@));
+            assert(rv.take(i + 1) =~= rv.take(i as int).push(rv[i as int]));
+            rv.take(i as int).lemma_filter_push(rv[i as int], pred);
+        }
+        if b::equal(&rows[i].0, l) {
+            n += 1;
+        }
+        i += 1;
+    }
+    proof {
+        assert(rv.take(i as int) =~= rv);
+        assert(b::views(t.judgments@) =~= t@.judgments);
+    }
+    n > 1 && hl::contains(&t.judgments, l)
+}
+
 pub fn reading_span_exec(
     raw: &[u8],
     rows: &Vec<(Vec<u8>, EPage)>,
     l: &[u8],
-    Ghost(t): Ghost<voc::Vocabulary>,
+    t: &EVocabulary,
 ) -> (out: EPage)
     requires
-        rows_view(rows@) == u::reading_rows(t),
+        rows_view(rows@) == u::reading_rows(t@),
     ensures
-        out@ == u::reading_span(raw@, t, l@),
+        out@ == u::reading_span(raw@, t@, l@),
 {
     hide(u::lit);
     hide(u::pl_word);
     hide(u::first_reading);
     hide(u::reading_rows);
+    hide(u::reading_of);
+    hide(u::judged_too);
     let mut out = h::cat(
         h::cat(h::fixed("<span data-w=\""), h::attr(l)),
         h::fixed("\" hidden>In this guideline, the compiler reads "),
@@ -1022,6 +1168,10 @@ pub fn reading_span_exec(
     h::append(&mut out, pl_word_exec(raw, l));
     h::append(&mut out, h::fixed(" as "));
     h::append(&mut out, first_reading_exec(rows, l));
+    if judged_too_exec(t, rows, l) {
+        let none: Vec<u8> = Vec::new();
+        h::append(&mut out, h::cat(h::fixed(", and as "), reading_of_exec(7, &none)));
+    }
     h::append(&mut out, h::fixed("."));
     h::append(&mut out, h::fixed("</span>"));
     out
@@ -1088,7 +1238,7 @@ pub fn reading_line_exec(g: &EGuideline, d: &EDocument, words: &Vec<EReading>) -
             h::pages(spans@) == uv.take(k as int).map_values(f),
         decreases uniq.len() - k,
     {
-        let span = reading_span_exec(raw, &rows, &uniq[k], Ghost(t@));
+        let span = reading_span_exec(raw, &rows, &uniq[k], &t);
         let ghost before = h::pages(spans@);
         spans.push(span);
         proof {

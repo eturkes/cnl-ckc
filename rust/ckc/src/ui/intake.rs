@@ -412,7 +412,16 @@ struct Content {
     pl: Vec<u8>,
     alignment: Option<Vec<u8>>,
 }
-fn document(root: &Path, gid: &str, c: &ECoverage, bundle: &EBundle) -> Result<Content> {
+// A page shows a document only as its review-manifest row pins it, so the status that the row's
+// digest gives belongs to the text, passage + word meanings shown (contract jdg J7). The coverage
+// row's digest is `ckc check`'s alone.
+fn document(
+    root: &Path,
+    gid: &str,
+    c: &ECoverage,
+    table: &[u8],
+    bundle: &EBundle,
+) -> Result<Content> {
     let id = text(&bundle.docid);
     let ace_rel = format!("ace/{id}.ace");
     let ace = fs::read(root.join(&ace_rel))
@@ -425,6 +434,10 @@ fn document(root: &Path, gid: &str, c: &ECoverage, bundle: &EBundle) -> Result<C
     let payload = payload.unwrap_or_default();
     if digest(&payload) != bundle.pay {
         return Err(format!("ui: digest mismatch: {id} payload"));
+    }
+    let words = ckc_kernel::contract::check_word_rows(table, &bundle.docid, &ace);
+    if digest(&words) != bundle.voc {
+        return Err(format!("ui: digest mismatch: {id} words"));
     }
     let pl = load_text(root, gid, &format!("pl/{id}.pl"))?;
     let alignment = if root.join(format!("align/{id}.tsv")).is_file() {
@@ -504,7 +517,8 @@ fn guideline(root: &Path, gid: &str) -> Result<(EGuideline, Vec<Option<String>>)
         let bundle = bs
             .remove(&id)
             .ok_or_else(|| format!("ui: viewmodel: {gid} doc {id} missing review-manifest row"))?;
-        let (content, error) = match document(root, gid, &c, &bundle) {
+        let table = vocabulary.as_deref().unwrap_or_default();
+        let (content, error) = match document(root, gid, &c, table, &bundle) {
             Ok(content) => (content, None),
             Err(error) => (
                 Content {

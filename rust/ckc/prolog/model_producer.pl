@@ -35,6 +35,7 @@ schema(guideline_unit, 3).
 schema(guideline_exclusion, 1).
 schema(guideline_supersession, 4).
 schema(guideline_evaluation_date, 1).
+schema(guideline_judgment, 3).
 
 % The predicates of schema.pl that a condition calls.
 builtin(guideline_satisfies, 4).

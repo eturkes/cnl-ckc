@@ -43,6 +43,8 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(1).
 guideline_document(h,ace_sha256('4df4fcbad1e2e681f1442a6eee96714414c7f4c3e8b7b85b21c5d8e4da335aec'),ulex(none),vocabulary(sha256(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb))).
 % S1: A man reads a book.

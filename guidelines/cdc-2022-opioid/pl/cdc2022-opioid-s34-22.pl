@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s34-22',ace_sha256('2e679993ddad16faa2cefc9011164b8152a531b6b891c07f11dc6eaf7d8f5b52'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s34-22',ace_sha256('2e679993ddad16faa2cefc9011164b8152a531b6b891c07f11dc6eaf7d8f5b52'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient needs an additional-caution then an available-lower-opioid-dose-formulation can facilitate a dosing for the patient.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s34-22',1,ref(4),[A,B,C]),'available-lower-opioid-dose-formulation',countable) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'additional-caution',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,need), guideline_arg(actual,C,1,A), guideline_arg(actual,C,2,B).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s34-22',1,ref(4),[A,B,C]),na,eq,1) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'additional-caution',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,need), guideline_arg(actual,C,1,A), guideline_arg(actual,C,2,B).
@@ -55,6 +57,7 @@ guideline_event('$guideline_id'(context,'cdc2022-opioid-s34-22',1,box(1),[A,B,C]
 guideline_arg('$guideline_id'(context,'cdc2022-opioid-s34-22',1,box(1),[A,B,C]),'$guideline_id'(product,'cdc2022-opioid-s34-22',1,ref(6),[A,B,C]),1,'$guideline_id'(product,'cdc2022-opioid-s34-22',1,ref(4),[A,B,C])) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'additional-caution',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,need), guideline_arg(actual,C,1,A), guideline_arg(actual,C,2,B).
 guideline_arg('$guideline_id'(context,'cdc2022-opioid-s34-22',1,box(1),[A,B,C]),'$guideline_id'(product,'cdc2022-opioid-s34-22',1,ref(6),[A,B,C]),2,'$guideline_id'(product,'cdc2022-opioid-s34-22',1,ref(5),[A,B,C])) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'additional-caution',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,need), guideline_arg(actual,C,1,A), guideline_arg(actual,C,2,B).
 guideline_pp('$guideline_id'(context,'cdc2022-opioid-s34-22',1,box(1),[A,B,C]),'$guideline_id'(product,'cdc2022-opioid-s34-22',1,ref(6),[A,B,C]),for,A) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'additional-caution',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,need), guideline_arg(actual,C,1,A), guideline_arg(actual,C,2,B).
+guideline_judgment('cdc2022-opioid-s34-22',1,need).
 % S2: A lower-opioid-dose-formulation-example contains exactly 2500 hydrocodone-bitartrate-micrograms and contains exactly 325 acetaminophen-milligrams.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s34-22',2,ref(1),[]),'lower-opioid-dose-formulation-example',countable).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s34-22',2,ref(1),[]),na,eq,1).

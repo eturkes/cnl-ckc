@@ -93,7 +93,7 @@ pub fn leaves_of(arena: &ETermArena, conds: &Vec<T>) -> (out: Option<Vec<T>>)
     Some(out)
 }
 
-fn atom_named(arena: &ETermArena, t: &T, name: &Vec<u8>) -> (out: bool)
+pub fn atom_named(arena: &ETermArena, t: &T, name: &Vec<u8>) -> (out: bool)
     requires
         arena_ok(arena),
         valid(arena.nodes@, t),

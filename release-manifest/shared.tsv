@@ -1,5 +1,5 @@
 meta	schema	v2
-meta	compiler	5978166f123b51f604ca31ebc2977f525c7f60fc6785cdf6f341e9e284505ad7
+meta	compiler	af29456dd77a6c8cee3cb18e15fef57c46f4187f8b74f1dae3df1497cc6d3678
 meta	base-lexicon	2996fabfe0cf5a402b9ff7d76e09cb6e2fbedda51e917367c0b9f81fde6266ec
 meta	swipl	10.0.2
 meta	verify	sha256sum -c manifest-sha256.txt tagmanifest-sha256.txt
@@ -11,6 +11,6 @@ meta	generated	manifest-sha256.txt
 meta	generated	tagmanifest-sha256.txt
 member	LICENSE	a518c888aba7765db6bb0974a385e00afdd89196342fcc8d8cecd12b5ef84c28	12242
 member	NOTICE	d9ed734ad82b5c34f60d7d95513d3fce86ef5a03620fcfa2f8d835a55eadb361	1401
-member	README-dist.md	368b067c1283d998c10cf39983a99b8e275e26d740eadaf71f7c8c7611497a96	91676
+member	README-dist.md	3a26c79585522bcb44add39e3cacff42b30788033320f5df8b0c18963f559c37	94086
 member	bagit.txt	1712ecfb074bf29c4188ad3421032509159a09739fd604f8fe57038b4ddefcc9	54
 member	data/guidelines/schema.pl	be70f359fc73fd7f418e59db7097ad3ccc59a18cbd2be4bb72113c954c4caa0d	5059

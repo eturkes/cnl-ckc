@@ -34,7 +34,7 @@ fn spells(ace: &[u8], word: &[u8], rule: Rule) -> bool {
         if crosses(before.next(), before.next()) {
             continue;
         }
-        for extra in 0..=2 {
+        for extra in 0..=3 {
             let end = start + word.len() + extra;
             if end > ace.len() {
                 break;
@@ -45,16 +45,23 @@ fn spells(ace: &[u8], word: &[u8], rule: Rule) -> bool {
             }
             let span = &ace[start..end];
             let (base, ending) = span.split_at(word.len());
+            let twice = word.last().map(|b| [&[*b][..], b"ed"].concat());
+            let hard = word.last().is_some_and(|b| b.eq_ignore_ascii_case(&b'c'));
             if matches(base, word)
                 && (ending.is_empty()
                     || (rule != Rule::Singular
-                        && (matches(ending, b"s") || matches(ending, b"es"))))
+                        && ([&b"s"[..], b"es", b"d", b"ed"]
+                            .iter()
+                            .any(|e| matches(ending, e))
+                            || twice.is_some_and(|e| matches(ending, &e))
+                            || (hard && matches(ending, b"ked")))))
             {
                 return true;
             }
             if rule != Rule::Singular
                 && span.len() >= 3
-                && matches(&span[span.len() - 3..], b"ies")
+                && (matches(&span[span.len() - 3..], b"ies")
+                    || matches(&span[span.len() - 3..], b"ied"))
                 && matches(&[&span[..span.len() - 3], b"y"].concat(), word)
             {
                 return true;
@@ -111,7 +118,7 @@ fn compare(table: &[u8], doc: &[u8], ace: &[u8]) {
 }
 
 const HEADER: &str = "# format: kind\tlemma\tvalue\n";
-const KINDS: [(&str, &str); 16] = [
+const KINDS: [(&str, &str); 17] = [
     ("unit", "day"),
     ("relation", "duration"),
     ("spacing", "interval"),
@@ -128,6 +135,7 @@ const KINDS: [(&str, &str); 16] = [
     ("exclusion", "scope"),
     ("supersession", "20240229 https://example.org/ A source"),
     ("superseded", "20240101 https://example.org/ Another source"),
+    ("judgment", "clinician"),
 ];
 
 #[test]
@@ -142,6 +150,8 @@ fn l2_l3_kinds_forms_and_edges() {
         "9a2",
         "Y",
         "Try",
+        "mimic",
+        "C",
         "café",
         "ÅBc",
         "1",
@@ -157,10 +167,15 @@ fn l2_l3_kinds_forms_and_edges() {
             lemma.to_ascii_uppercase(),
             format!("{lemma}s"),
             format!("{lemma}es"),
+            format!("{lemma}d"),
+            format!("{lemma}ed"),
+            format!("{lemma}{}ed", lemma.chars().last().unwrap()),
         ];
         if let Some(stem) = lemma.strip_suffix(['y', 'Y']) {
             spellings.push(format!("{stem}ies"));
+            spellings.push(format!("{stem}ied"));
         }
+        spellings.push(format!("{lemma}ked"));
         for (kind, value) in KINDS {
             let table = format!("{HEADER}{kind}\t{lemma}\t{value}\n");
             for form in &spellings {

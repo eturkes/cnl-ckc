@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s37-13',ace_sha256(b46991bd75de0e61c467cb6ee787cb12a316c8224da7919b8e30664b2bc404e5),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s37-13',ace_sha256(b46991bd75de0e61c467cb6ee787cb12a316c8224da7919b8e30664b2bc404e5),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient does not take a prescribed-opioid then the patient does not require an opioid-taper.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s37-13',1,box(2),[A]),-) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(B,C,'prescribed-opioid',countable), guideline_operator(actual,B,-), guideline_cardinality(B,C,na,eq,1), guideline_event(B,D,take), guideline_arg(B,D,1,A), guideline_arg(B,D,2,C).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s37-13',1,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s37-13',1,ref(4),[A]),'opioid-taper',countable) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(B,C,'prescribed-opioid',countable), guideline_operator(actual,B,-), guideline_cardinality(B,C,na,eq,1), guideline_event(B,D,take), guideline_arg(B,D,1,A), guideline_arg(B,D,2,C).

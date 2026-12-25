@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('sb-f3-b2-classifier',ace_sha256('0c80671dc9acd823c5a9ed7509fc4bb10f71ebd3d1347484034d1c068ecc1888'),ulex(sha256('6738a53180f2837516888676427fc8d3f4ff22f07995a8f12b6b67643d26151a')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('sb-f3-b2-classifier',ace_sha256('0c80671dc9acd823c5a9ed7509fc4bb10f71ebd3d1347484034d1c068ecc1888'),ulex(sha256('6738a53180f2837516888676427fc8d3f4ff22f07995a8f12b6b67643d26151a')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a pain that lasts for less than 1 month then the patient has an acute-pain.
 guideline_entity(actual,'$guideline_id'(product,'sb-f3-b2-classifier',1,ref(6),[A,B,C,D,E]),'acute-pain',countable) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,pain,countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,D,last), guideline_pp(actual,D,for,C), guideline_interval(actual,D,duration,C,F,none), guideline_arg(actual,D,1,B), guideline_cardinality(actual,C,na,G,H), guideline_unit(actual,C,F), guideline_satisfies(G,H,F,less,1,month), guideline_event(actual,E,have), guideline_arg(actual,E,1,A), guideline_arg(actual,E,2,B).
 guideline_cardinality(actual,'$guideline_id'(product,'sb-f3-b2-classifier',1,ref(6),[A,B,C,D,E]),na,eq,1) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,pain,countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,D,last), guideline_pp(actual,D,for,C), guideline_interval(actual,D,duration,C,F,none), guideline_arg(actual,D,1,B), guideline_cardinality(actual,C,na,G,H), guideline_unit(actual,C,F), guideline_satisfies(G,H,F,less,1,month), guideline_event(actual,E,have), guideline_arg(actual,E,1,A), guideline_arg(actual,E,2,B).

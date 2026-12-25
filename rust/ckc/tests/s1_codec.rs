@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-const INDICATORS: [(&str, usize); 22] = [
+const INDICATORS: [(&str, usize); 23] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
     ("guideline_entity", 4),
@@ -34,6 +34,7 @@ const INDICATORS: [(&str, usize); 22] = [
     ("guideline_exclusion", 1),
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
+    ("guideline_judgment", 3),
 ];
 static SERIAL: AtomicUsize = AtomicUsize::new(0);
 
@@ -316,12 +317,12 @@ fn a01_seventeen_indicators_and_r9_boundaries() {
         "doc",
         &["guideline_entity(actual,a,patient,countable)".into()],
     );
-    c.check("22-pair block", &text);
+    c.check("23-pair block", &text);
     let pairs: Vec<_> = INDICATORS
         .iter()
         .map(|(n, a)| format!(":- multifile({n}/{a}).\n:- discontiguous({n}/{a}).\n"))
         .collect();
-    for count in [15, 16, 17, 18, 19, 20, 21] {
+    for count in [15, 16, 17, 18, 19, 20, 21, 22] {
         c.mutation(
             &format!("{count}-pair block"),
             &text,
@@ -419,7 +420,7 @@ fn a02_new_literals_are_structural_in_every_position() {
             }
         }
     }
-    assert_eq!(c.total, 1792);
+    assert_eq!(c.total, 2048);
     c.finish();
 }
 #[test]

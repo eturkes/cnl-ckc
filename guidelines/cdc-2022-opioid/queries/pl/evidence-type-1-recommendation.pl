@@ -1,4 +1,4 @@
 % evidence-type-1-recommendation compiled from ACE question by ace_to_pl question mode; do not edit.
-'$guideline_query'(v2,'evidence-type-1-recommendation',ace_sha256(faeb2a82d1512ecc03939e815f8c54338c3b99418cedc28f2fd1d784fd188ce1),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+'$guideline_query'(v2,'evidence-type-1-recommendation',ace_sha256(faeb2a82d1512ecc03939e815f8c54338c3b99418cedc28f2fd1d784fd188ce1),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % Q1: Which recommendation is an evidence-type-1-recommendation?
 '$guideline_query_projection'(goal(','(guideline_entity(actual,A,recommendation,countable),','(guideline_cardinality(actual,A,na,eq,1),','(guideline_entity(actual,B,'evidence-type-1-recommendation',countable),','(guideline_cardinality(actual,B,na,eq,1),','(guideline_event(actual,C,be),','(guideline_arg(actual,C,1,A),guideline_arg(actual,C,2,B)))))))),answers([answer(A,noun(recommendation,countable))])).

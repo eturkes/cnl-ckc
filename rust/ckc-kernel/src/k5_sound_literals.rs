@@ -9743,4 +9743,96 @@ pub proof fn l299(inputs: Seq<u::Bytes>)
     );
 }
 
+pub proof fn l300(inputs: Seq<u::Bytes>)
+    ensures
+        u::copy_registry().contains(
+            u::lit("a word that asks for a judgment when it stands in a condition"@),
+        ),
+        u::copy_derived(
+            u::lit("a word that asks for a judgment when it stands in a condition"@),
+            inputs,
+            u::copy_registry(),
+        ),
+        u::copy_registry()[300] == u::lit(
+            "a word that asks for a judgment when it stands in a condition"@,
+        ),
+{
+    hide(u::copy_derived);
+    hide(u::copy_registry);
+    hide(u::lit);
+    hide(u::css_text);
+    hide(u::script_html);
+    assert(u::copy_registry()[300] == u::lit(
+        "a word that asks for a judgment when it stands in a condition"@,
+    ) && 300 < u::copy_registry().len()) by {
+        reveal(u::copy_registry);
+    };
+    b::literal(u::lit("a word that asks for a judgment when it stands in a condition"@), inputs);
+}
+
+pub proof fn f300(inputs: Seq<u::Bytes>)
+    ensures
+        h::fragment(
+            u::fixed("a word that asks for a judgment when it stands in a condition"@),
+            inputs,
+            0,
+            0,
+        ),
+        u::copy_registry()[300] == u::lit(
+            "a word that asks for a judgment when it stands in a condition"@,
+        ),
+{
+    hide(u::copy_registry);
+    hide(u::copy_derived);
+    l300(inputs);
+    reveal_strlit("a word that asks for a judgment when it stands in a condition");
+    is_ascii_chars_encode_utf8("a word that asks for a judgment when it stands in a condition"@);
+    assert(u::lit("a word that asks for a judgment when it stands in a condition"@)
+        =~= bs![97u8,32,119,111,114,100,32,116,104,97,116,32,97,115,107,115,32,102,111,114,32,97,32,106,117,100,103,109,101,110,116,32,119,104,101,110,32,105,116,32,115,116,97,110,100,115,32,105,110,32,97,32,99,111,110,100,105,116,105,111,110]);
+    assert(cx::scan(
+        bs![97u8,32,119,111,114,100,32,116,104,97,116,32,97,115,107,115,32,102,111,114,32,97,32,106,117,100,103,109,101,110,116,32,119,104,101,110,32,105,116,32,115,116,97,110,100,115,32,105,110,32,97,32,99,111,110,100,105,116,105,111,110],
+        0,
+    ) == 0) by (compute_only);
+    cx::exact(u::lit("a word that asks for a judgment when it stands in a condition"@), 0);
+    h::fixed(
+        u::lit("a word that asks for a judgment when it stands in a condition"@),
+        inputs,
+        0,
+        0,
+    );
+}
+
+pub proof fn l301(inputs: Seq<u::Bytes>)
+    ensures
+        u::copy_registry().contains(u::lit(", and as "@)),
+        u::copy_derived(u::lit(", and as "@), inputs, u::copy_registry()),
+        u::copy_registry()[301] == u::lit(", and as "@),
+{
+    hide(u::copy_derived);
+    hide(u::copy_registry);
+    hide(u::lit);
+    hide(u::css_text);
+    hide(u::script_html);
+    assert(u::copy_registry()[301] == u::lit(", and as "@) && 301 < u::copy_registry().len()) by {
+        reveal(u::copy_registry);
+    };
+    b::literal(u::lit(", and as "@), inputs);
+}
+
+pub proof fn f301(inputs: Seq<u::Bytes>)
+    ensures
+        h::fragment(u::fixed(", and as "@), inputs, 0, 0),
+        u::copy_registry()[301] == u::lit(", and as "@),
+{
+    hide(u::copy_registry);
+    hide(u::copy_derived);
+    l301(inputs);
+    reveal_strlit(", and as ");
+    is_ascii_chars_encode_utf8(", and as "@);
+    assert(u::lit(", and as "@) =~= bs![44u8,32,97,110,100,32,97,115,32]);
+    assert(cx::scan(bs![44u8,32,97,110,100,32,97,115,32], 0) == 0) by (compute_only);
+    cx::exact(u::lit(", and as "@), 0);
+    h::fixed(u::lit(", and as "@), inputs, 0, 0);
+}
+
 } // verus!

@@ -43,6 +43,8 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
 guideline_document('sb-f3-b2-reader',ace_sha256(f9d15ffff8909d310849a08b71db7807287b7998e99f33a606a7a6bd9bc194d5),ulex(sha256('6738a53180f2837516888676427fc8d3f4ff22f07995a8f12b6b67643d26151a')),vocabulary(sha256('32464b42418e812427ef20fa3301c3b00f6c7c4cbbcfbf46807d45f7f409cb64'))).
 % S1: If a patient has an acute-pain and there is a clinician then it is recommended that the clinician does not prescribe a long-acting-opioid to the patient for the acute-pain.

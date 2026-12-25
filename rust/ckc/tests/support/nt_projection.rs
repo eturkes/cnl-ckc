@@ -3,7 +3,7 @@
 // links and every other byte stay observed.
 use std::collections::BTreeMap;
 
-pub const DECLARATIONS: &str = ":- multifile(guideline_unit/3).\n:- discontiguous(guideline_unit/3).\n:- multifile(guideline_exclusion/1).\n:- discontiguous(guideline_exclusion/1).\n:- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n";
+pub const DECLARATIONS: &str = ":- multifile(guideline_unit/3).\n:- discontiguous(guideline_unit/3).\n:- multifile(guideline_exclusion/1).\n:- discontiguous(guideline_exclusion/1).\n:- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n:- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Term {

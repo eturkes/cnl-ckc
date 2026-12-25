@@ -74,11 +74,12 @@ const CASES: [&str; 3] = ["tests/ui/", "tests/ur-ui/", "tests/sup4-ui/"];
 fn page_case(path: &str) -> bool {
     CASES.iter().any(|p| path.starts_with(p))
 }
-const LATER: [&str; 4] = [
+const LATER: [&str; 5] = [
     ".agent/archive/migrations/pdl-repin.py",
     ".agent/archive/migrations/frm-repin.py",
     ".agent/archive/migrations/ldg-repin.py",
     ".agent/archive/migrations/vbd-repin.py",
+    ".agent/archive/migrations/jdg-repin.py",
 ];
 fn current_ui_cases(paths: &[String]) -> Scratch {
     let tree = Scratch::new("ui-cases");
@@ -165,8 +166,10 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
         .filter(|p| {
             ![
                 "tests/ur-ui/legacy.rs",
+                "tests/ur-ui/oracle.rs",
                 "tests/sup4-ui/cases.rs",
                 "tests/sup4-ui/oracle.rs",
+                "tests/sup4-ui/support.rs",
             ]
             .contains(&p.as_str())
         })

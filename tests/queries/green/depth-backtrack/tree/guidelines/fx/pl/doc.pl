@@ -43,6 +43,8 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
 guideline_document(doc,ace_sha256('8647489d63cfcde8184eb52d11768ae0aeed396bf4c03d5e4ef108d354040ca7'),ulex(none),vocabulary(none)).
 % S1: Synthetic attributed fixture sentence.

@@ -120,7 +120,7 @@ impl Corpus {
             _snapshot: Some(snapshot),
         })
     }
-    // Bundle v2 of one guideline at a posted commit. The id passed the kernel's
+    // Bundle v3 of one guideline at a posted commit. The id passed the kernel's
     // 40-lowercase-hex parse (no leading `-`); the commit must exist and be the
     // snapshot commit or its ancestor. None = no attestation (fail-closed).
     pub fn derive_at(&self, commit: &str, gid: &str) -> Option<Vec<EBundle>> {

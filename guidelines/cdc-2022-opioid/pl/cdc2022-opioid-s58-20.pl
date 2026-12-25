@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s58-20',ace_sha256('64e789fde4b78ca24a382caf93fae9ed57088d7d0e4ae27ae5106da0c4c378a7'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s58-20',ace_sha256('64e789fde4b78ca24a382caf93fae9ed57088d7d0e4ae27ae5106da0c4c378a7'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: There is no concomitant-pain-and-opioid-use-disorder-naltrexone-evaluation.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s58-20',1,box(1),[]),-).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s58-20',1,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s58-20',1,ref(1),[]),'concomitant-pain-and-opioid-use-disorder-naltrexone-evaluation',countable).

@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-pub const INDICATORS: [(&str, usize); 22] = [
+pub const INDICATORS: [(&str, usize); 23] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
     ("guideline_entity", 4),
@@ -28,6 +28,7 @@ pub const INDICATORS: [(&str, usize); 22] = [
     ("guideline_exclusion", 1),
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
+    ("guideline_judgment", 3),
 ];
 static SERIAL: AtomicUsize = AtomicUsize::new(0);
 

@@ -113,7 +113,71 @@ impl Fixture {
             .output()
             .unwrap_or_else(|e| panic!("ckc {args:?}: {e}"))
     }
+    /// A page stands only beside a review manifest that holds its table rows (contract jdg J7): the
+    /// render reads a derived one + a ledger that follows it, both files go back, + the pages get
+    /// the fixture's own digests again, so a comparison sees the sites of the contract alone.
     pub fn render(&self) -> Files {
+        let audit = self.guideline().join("audit");
+        let (manifest, ledger) = (
+            audit.join("review-manifest.tsv"),
+            audit.join("adjudication.tsv"),
+        );
+        let pinned = read(&manifest);
+        let rows = ledger.is_file().then(|| read(&ledger));
+        let derived = self.command(&["derive-review-manifest", self.guideline().to_str().unwrap()]);
+        ok(&derived, "fixture manifest");
+        let derived = String::from_utf8(derived.stdout).unwrap();
+        let digests = |text: &str| -> BTreeMap<String, String> {
+            text.lines()
+                .filter(|l| !l.starts_with('#'))
+                .map(|l| {
+                    (
+                        l.split('\t').next().unwrap().into(),
+                        l.rsplit('\t').next().unwrap().into(),
+                    )
+                })
+                .collect()
+        };
+        let (old, new) = (digests(&pinned), digests(&derived));
+        let own = |text: &str, id: &str| {
+            let own: String = text
+                .split_inclusive('\n')
+                .filter(|l| l.starts_with(&format!("{id}\t")))
+                .collect();
+            sha(own)
+        };
+        let mut back = Vec::new();
+        let moved = rows.as_ref().map(|rows| {
+            old.iter()
+                .fold(rows.clone(), |text, (id, d)| text.replace(d, &new[id]))
+        });
+        for (id, d) in &old {
+            back.push((new[id].clone(), d.clone()));
+            if let (Some(rows), Some(moved)) = (&rows, &moved) {
+                back.push((own(moved, id), own(rows, id)));
+            }
+        }
+        write(&manifest, &derived);
+        if let Some(moved) = &moved {
+            write(&ledger, moved);
+        }
+        let mut pages = self.rendered();
+        write(&manifest, pinned);
+        if let Some(rows) = rows {
+            write(&ledger, rows);
+        }
+        for (name, bytes) in &mut pages {
+            if name.ends_with(".html") {
+                let mut page = String::from_utf8(std::mem::take(bytes)).unwrap();
+                for (new, old) in &back {
+                    page = page.replace(new, old);
+                }
+                *bytes = page.into_bytes();
+            }
+        }
+        pages
+    }
+    fn rendered(&self) -> Files {
         let outdir = self.scratch.join("pages");
         if outdir.exists() {
             fs::remove_dir_all(&outdir).unwrap();

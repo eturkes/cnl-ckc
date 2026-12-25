@@ -28,6 +28,7 @@ pub const INDICATORS: &[(&str, usize)] = &[
     ("guideline_exclusion", 1),
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
+    ("guideline_judgment", 3),
 ];
 
 pub fn variable(n: usize) -> String {

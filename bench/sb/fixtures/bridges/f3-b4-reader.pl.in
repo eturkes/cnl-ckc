@@ -43,6 +43,8 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
 guideline_document('sb-f3-b4-reader',ace_sha256('50a91c6d0f0d042d6ad57c9917e3ab82921f097f4caff891fa0abc4fa067ae35'),ulex(sha256('6738a53180f2837516888676427fc8d3f4ff22f07995a8f12b6b67643d26151a')),vocabulary(sha256('32464b42418e812427ef20fa3301c3b00f6c7c4cbbcfbf46807d45f7f409cb64'))).
 % S1: If a patient has an opioid-use-disorder then every clinician should offer an extended-release-intramuscular-naltrexone-treatment to the patient.

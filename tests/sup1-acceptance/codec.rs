@@ -21,9 +21,9 @@ fn position(goal: &str, at: usize) -> String {
 fn p3_declaration_frontier() {
     let mut c = Cases::new("P3-declarations");
     let text = document("doc", &["guideline_event(actual,e,wait)".into()]);
-    c.check("22 indicators", &text);
+    c.check("23 indicators", &text);
     let pairs: Vec<_> = INDICATORS.iter().map(|&(n, a)| pair(n, a)).collect();
-    for count in 0..22 {
+    for count in 0..23 {
         c.mutation(
             &format!("{count} indicators"),
             &text,
@@ -35,7 +35,7 @@ fn p3_declaration_frontier() {
         c.mutation(&format!("missing pair {i}"), &text, p, "");
         c.mutation(&format!("duplicate pair {i}"), &text, p, &p.repeat(2));
     }
-    for i in 0..21 {
+    for i in 0..22 {
         c.mutation(
             &format!("swapped pair {i}"),
             &text,
@@ -43,7 +43,7 @@ fn p3_declaration_frontier() {
             &(pairs[i + 1].clone() + &pairs[i]),
         );
     }
-    for (name, arity) in &INDICATORS[20..] {
+    for (name, arity) in &INDICATORS[20..22] {
         for directive in ["multifile", "discontiguous"] {
             let from = format!(":- {directive}({name}/{arity}).\n");
             c.mutation(&format!("missing {directive}/{name}"), &text, &from, "");
@@ -104,7 +104,7 @@ fn terms() -> Vec<String> {
 fn p3_term_domain() {
     let mut c = Cases::new("P3-term-domain");
     for term in terms() {
-        for (name, arity) in &INDICATORS[20..] {
+        for (name, arity) in &INDICATORS[20..22] {
             for slot in 0..*arity {
                 let mut args = vec!["x".to_owned(); *arity];
                 args[slot] = term.clone();

@@ -3,6 +3,8 @@
 // through DQ10 (a later generation) first.
 #[path = "../../../tests/frozen-pages/dq10.rs"]
 mod dq10;
+#[path = "../../../tests/frozen-pages/jdg.rs"]
+mod jdg;
 #[path = "../../../tests/rev-k/ordinal.rs"]
 mod ordinal;
 #[path = "../../../tests/frozen-pages/pdl.rs"]
@@ -180,7 +182,8 @@ fn rendered() -> &'static Pages {
             for path in files(&target) {
                 if path.extension().is_some_and(|e| e == "html") {
                     let route = path.strip_prefix(&target).unwrap().to_str().unwrap();
-                    let page = vbd::back(&pdl::map(&read(&path), false, &tree, route));
+                    let page = jdg::back(&read(&path));
+                    let page = vbd::back(&pdl::map(&page, false, &tree, route));
                     let key = format!("fixture/{name}/{route}");
                     assert!(pages.insert(key, dq10::map(&page, false)).is_none());
                     count += 1;

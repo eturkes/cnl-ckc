@@ -1,5 +1,5 @@
 ckc: recursion refused growth_cycle([step(clause('formula-a-1',2),item(2),[B]),step(clause('formula-b-1',2),item(2),[B])])
 ckc: aggregate ok 2 documents 2 obligations
-ckc: formula-cycles found guidelines/formula-a/pl/formula-a-1.pl:49: a formula condition reaches its own sentence (:49) through formula-b-1:49 → formula-a-1:49
+ckc: formula-cycles found guidelines/formula-a/pl/formula-a-1.pl:51: a formula condition reaches its own sentence (:51) through formula-b-1:51 → formula-a-1:51
 ckc: derived-entities found formula-a-1 S1 MME-unit: documents of guidelines/formula-b that read it: 1
 ckc: derived-entities found formula-b-1 S1 oxycodone-milligram: documents of guidelines/formula-a that read it: 1

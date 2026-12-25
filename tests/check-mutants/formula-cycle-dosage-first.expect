@@ -1,1 +1,1 @@
-ckc: formula-cycle: guidelines/cdc-2022-opioid/pl/cdc2022-opioid-rec02.pl:211: a formula condition reaches its own sentence (:211) through cdc2022-opioid-rec02:218 → cdc2022-opioid-rec02:211
+ckc: formula-cycle: guidelines/cdc-2022-opioid/pl/cdc2022-opioid-rec02.pl:223: a formula condition reaches its own sentence (:223) through cdc2022-opioid-rec02:230 → cdc2022-opioid-rec02:223

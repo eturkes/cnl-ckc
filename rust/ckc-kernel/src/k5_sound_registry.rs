@@ -6806,6 +6806,50 @@ pub proof fn literal_299()
     );
 }
 
+pub open spec fn data_300() -> Seq<nat> {
+    ns![97u32,32,119,111,114,100,32,116,104,97,116,32,97,115,107,115,32,102,111,114,32,97,32,106,117,100,103,109,101,110,116,32,119,104,101,110,32,105,116,32,115,116,97,110,100,115,32,105,110,32,97,32,99,111,110,100,105,116,105,111,110].map_values(
+    |x: u32| x as nat)
+}
+
+pub proof fn literal_300()
+    ensures
+        u::copy_literal_ok(u::copy_registry()[300]),
+{
+    hide(u::copy_registry);
+    hide(u::copy_derived);
+    hide(u::copy_literal_ok);
+    hide(n::clean);
+    l::l300(Seq::empty());
+    p::all();
+    reveal_strlit("a word that asks for a judgment when it stands in a condition");
+    assert(n::codes("a word that asks for a judgment when it stands in a condition"@)
+        =~= data_300());
+    assert(n::clean(data_300(), p::css_codes(), p::marketing_codes(), p::relative_codes()))
+        by (compute_only);
+    n::clean_bridge("a word that asks for a judgment when it stands in a condition"@);
+}
+
+pub open spec fn data_301() -> Seq<nat> {
+    ns![44u32,32,97,110,100,32,97,115,32].map_values(|x: u32| x as nat)
+}
+
+pub proof fn literal_301()
+    ensures
+        u::copy_literal_ok(u::copy_registry()[301]),
+{
+    hide(u::copy_registry);
+    hide(u::copy_derived);
+    hide(u::copy_literal_ok);
+    hide(n::clean);
+    l::l301(Seq::empty());
+    p::all();
+    reveal_strlit(", and as ");
+    assert(n::codes(", and as "@) =~= data_301());
+    assert(n::clean(data_301(), p::css_codes(), p::marketing_codes(), p::relative_codes()))
+        by (compute_only);
+    n::clean_bridge(", and as "@);
+}
+
 } // verus!
 }
 pub mod css {
@@ -12390,7 +12434,7 @@ pub proof fn block_272(i: int)
 
 pub proof fn block_288(i: int)
     requires
-        288 <= i < 300,
+        288 <= i < 302,
     ensures
         u::copy_literal_ok(u::copy_registry()[i]),
 {
@@ -12418,14 +12462,18 @@ pub proof fn block_288(i: int)
         batch_288::literal_297();
     } else if i == 298 {
         batch_288::literal_298();
-    } else {
+    } else if i == 299 {
         batch_288::literal_299();
+    } else if i == 300 {
+        batch_288::literal_300();
+    } else {
+        batch_288::literal_301();
     }
 }
 
 pub proof fn literal(i: int)
     requires
-        0 <= i < 300,
+        0 <= i < 302,
     ensures
         u::copy_literal_ok(u::copy_registry()[i]),
 {
@@ -12474,7 +12522,7 @@ pub proof fn literal(i: int)
 
 pub proof fn registry_size()
     ensures
-        u::copy_registry().len() == 300,
+        u::copy_registry().len() == 302,
 {
     hide(u::lit);
     hide(u::css_text);

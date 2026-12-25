@@ -2,7 +2,7 @@ use crate::k4_bytes::{copy, eq, split, starts_with};
 use crate::k4_lexdata::sorted;
 use crate::k5_bytes as b;
 use crate::k5_highlight::{lower, token_byte, token_end};
-use crate::k5_meanings::verb_forms_exec;
+use crate::k5_meanings::word_forms_exec;
 use ckc_spec::check::*;
 #[cfg(verus_keep_ghost)]
 use ckc_spec::v1text::ascii;
@@ -66,14 +66,14 @@ fn spells(low: &[u8], w: &[u8]) -> (r: bool)
     ensures
         r == v::spells(low@, w@),
 {
-    let forms = verb_forms_exec(&lower(w));
-    let ghost all = u::verb_forms(u::lower(w@));
+    let forms = word_forms_exec(&lower(w));
+    let ghost all = u::word_forms(u::lower(w@));
     let mut k = 0usize;
     while k < forms.len()
         invariant
             k <= forms.len(),
             b::views(forms@) == all,
-            all == u::verb_forms(u::lower(w@)),
+            all == u::word_forms(u::lower(w@)),
             forall|j: int| 0 <= j < k ==> !v::spelled(low@, #[trigger] all[j]),
         decreases forms.len() - k,
     {

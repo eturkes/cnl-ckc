@@ -13,9 +13,13 @@ fn slot(name: &str, index: usize) -> Slot {
         ("guideline_entity", 2) => Slot::Noun,
         ("guideline_event" | "guideline_property", 2) => Slot::Lexical,
         ("$guideline_id", 1)
-        | ("guideline_document" | "guideline_supersession" | "guideline_exclusion", 0) => {
-            Slot::Identity
-        }
+        | (
+            "guideline_document"
+            | "guideline_supersession"
+            | "guideline_judgment"
+            | "guideline_exclusion",
+            0,
+        ) => Slot::Identity,
         _ => Slot::Fixed,
     }
 }

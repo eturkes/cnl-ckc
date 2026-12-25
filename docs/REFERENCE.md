@@ -360,8 +360,9 @@ Reviewer names are self-asserted and are not verified. A decision is
 current while the document still matches the version it was recorded
 against, and outdated otherwise. The version consists of the ACE text,
 the passage with its coverage row, and the meanings that the word table
-gives to the words of the ACE text. A regular plural or verb form counts
-as the word of the table; an irregular form does not. For a superseded
+gives to the words of the ACE text. A regular plural, a regular
+third-person form or a regular past participle counts as the word of the
+table; an irregular form does not. For a superseded
 document, the version also includes its superseding source. The compiled
 Prolog that the page shows is not part of it. A document whose current version
 carries both an approved and a rejected decision reads contested.
@@ -419,8 +420,9 @@ The six time annotations (`guideline_interval/6`,
 strength annotations (`guideline_grade/5`, `guideline_preference/4`,
 `guideline_qualifier/4`), the unit annotation `guideline_unit/3` and
 the scope exclusion record `guideline_exclusion/1`, the supersession
-record `guideline_supersession/4` and the evaluation date
-`guideline_evaluation_date/1` complete the vocabulary. The comparison built-ins
+record `guideline_supersession/4`, the evaluation date
+`guideline_evaluation_date/1` and the judgment record
+`guideline_judgment/3` complete the vocabulary. The comparison built-ins
 `guideline_satisfies/4` and `guideline_satisfies/6` test the conditions
 of rules and questions; the section "Comparison conditions" below defines
 them. The arithmetic built-ins `guideline_product/6` and
@@ -428,7 +430,8 @@ them. The arithmetic built-ins `guideline_product/6` and
 section "Arithmetic built-ins" below defines them. The section "Scope exclusions" below defines the exclusion record
 and the guard that it adds to recommendation rules. The section
 "Superseded statements" below defines the supersession record, the
-evaluation date and the guard that blocks a superseded statement. The sections "Vocabulary table and time
+evaluation date and the guard that blocks a superseded statement. The
+section "Judgment words" below defines the judgment record. The sections "Vocabulary table and time
 annotations" and "Strength annotations" below define them. In the record, `H` is the SHA-256 of the raw ACE bytes,
 `U` the SHA-256 of the guideline's user lexicon, and `T` the SHA-256
 of its raw `vocabulary.tsv` bytes. `none` means that the file does not
@@ -523,7 +526,7 @@ one vocabulary, a rule body consumes another document's facts or heads
 by ordinary resolution.
 
 Every document opens with the same declaration block: `multifile`
-and `discontiguous` for all 22 indicators, whether or not it
+and `discontiguous` for all 23 indicators, whether or not it
 populates them. After the block come `guideline_schema_version(2).`,
 the document record, and then, per sentence, a
 `% S<n>: <verbatim sentence>` comment with that sentence's contiguous
@@ -720,7 +723,7 @@ without documents also reaches the identifier check below:
 The second block declares every schema predicate as tabled:
 
 ```prolog
-:- table guideline_schema_version/1, guideline_document/4, guideline_entity/4, guideline_cardinality/5, guideline_event/3, guideline_arg/4, guideline_pp/4, guideline_property/4, guideline_operator/3, guideline_interval/6, guideline_recurrence/4, guideline_frequency/5, guideline_order/4, guideline_recurrence_window/7, guideline_range/3, guideline_grade/5, guideline_preference/4, guideline_qualifier/4, guideline_unit/3, guideline_exclusion/1, guideline_supersession/4, guideline_evaluation_date/1.
+:- table guideline_schema_version/1, guideline_document/4, guideline_entity/4, guideline_cardinality/5, guideline_event/3, guideline_arg/4, guideline_pp/4, guideline_property/4, guideline_operator/3, guideline_interval/6, guideline_recurrence/4, guideline_frequency/5, guideline_order/4, guideline_recurrence_window/7, guideline_range/3, guideline_grade/5, guideline_preference/4, guideline_qualifier/4, guideline_unit/3, guideline_exclusion/1, guideline_supersession/4, guideline_evaluation_date/1, guideline_judgment/3.
 ```
 
 The third block loads each negation `\+` of a document as
@@ -847,6 +850,7 @@ qualifier	ideally	ideality
 qualifier	feasible	applicability
 scope	recommendation	cdc-2022-opioid
 exclusion	apply	scope
+judgment	appropriate	clinician
 ```
 
 The header line is fixed bytes. The table holds at least one row, and
@@ -894,7 +898,10 @@ one more byte, no space: write a space in a URL as `%20`), one space and
 the citation of the source (text without control characters, the
 bidirectional ones included, and without a space at either end). A document has at most one `supersession` row,
 and a passage at most one `superseded` row. The section "Superseded
-statements" below uses them.
+statements" below uses them. A `judgment` row names a noun, verb,
+adjective or adverb that asks for a judgment when it stands in a
+condition; its value is always `clinician`. The section "Judgment words"
+below uses it.
 
 A lemma is one or more bytes above 0x20, none of them 0x7F, that form
 valid UTF-8. A noun occurs in at most one `unit`, `strength`,
@@ -905,7 +912,9 @@ and `window` rows. A preposition occurs in at most one `relation`,
 `frequency` or `range` row. A preposition in an `alternative` row
 occurs in no `relation`, `spacing`, `window`, `frequency` or `range`
 row. A lemma occurs in at most one `approximation`,
-`preference` or `qualifier` row. The later row of a conflict reports
+`preference` or `qualifier` row. A lemma occurs in at most one
+`judgment` row, and it can also occur in a row of any other kind. The
+later row of a conflict reports
 it. The checks run in row order: comment, field count, lemma, kind,
 value, duplicates; a `scope` or `exclusion` row without its partner
 reports last. `ckc check` rejects any
@@ -1488,8 +1497,8 @@ reviewer interface lists it under "Superseded passages".
 | `guideline_supersession(DocId, S, source(Citation, Url), Date)` | sentence `S` of document `DocId` is superseded from `Date` (an integer YYYYMMDD) by the source at `Url`, cited as `Citation` |
 | `guideline_evaluation_date(Date)` | the date for which a program evaluates its composition, an integer YYYYMMDD; the program states it as a fact |
 
-Every sentence block of a superseded document ends with its
-`guideline_supersession` record. Every clause of a variant that holds a
+In a superseded document, the `guideline_supersession` record follows the
+clauses of every sentence block. Every clause of a variant that holds a
 `should`, `must` or `may` box anywhere, in a condition, in a consequent or
 in a fact, ends with the supersession guard; a fact becomes a rule whose
 goals are the guard. When the clause also carries the scope guard, the
@@ -1542,6 +1551,47 @@ row names a document of the guideline, and a `superseded` row names a
 coverage region without its own document. A violation reports
 `ckc: supersession: guidelines/<id>/vocabulary.tsv: supersession document at row <n>`
 or `… superseded region at row <n>`.
+
+### Judgment words
+
+Some conditions state the conclusion of a professional assessment, for
+example that a therapy is appropriate for a patient, or that a benefit
+outweighs a risk. No measurement, diagnosis or order in a patient record
+states such a conclusion. A person must make the judgment, and the
+program must state it as a fact.
+
+A `judgment` row of the vocabulary table names such a word (section
+"Vocabulary table and time annotations"). The compiler then marks each
+sentence that uses the word in a condition:
+
+| Predicate | Meaning |
+| --- | --- |
+| `guideline_judgment(DocId, S, Word)` | a condition of sentence `S` of document `DocId` uses `Word`, which asks for a judgment |
+
+A condition uses a word when a goal in the body of a clause of the
+sentence carries it. The goal is `guideline_entity`, `guideline_event`,
+`guideline_property` or `guideline_qualifier`, and it can stand inside
+`does not provably`. The noun of a subject with `every` is a condition
+too. A word that the sentence uses in a fact or in a consequent alone
+gets no record. The sentence block ends with one record for each such
+word, in the order of the table, after a supersession record.
+
+This question lists the judgments that the conditions of one document can
+ask for:
+
+```
+?- guideline_judgment('cdc2022-opioid-rec01', S, Word).
+```
+
+The record changes no other statement, and no compiled clause reads it.
+It is an index of words. It does not say which patient, therapy or risk
+the judgment is about: the clauses of the sentence say that. It also does
+not say that the sentence needs the judgment, because another variant of
+the sentence can derive without it. When the program does not state a
+judgment, a condition that needs it does not hold. A condition with
+`does not provably` over the judgment then holds, so its statement can
+derive although nobody made the judgment. The word table is an authoring
+decision, so a judgment word can be missing from it.
 
 ### Question projection
 

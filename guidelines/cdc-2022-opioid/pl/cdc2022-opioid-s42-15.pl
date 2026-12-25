@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s42-15',ace_sha256(eff0a2cb103dd4ca4b8c406e42993976b0eb90efc591a539ec1a366c51979ac4),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s42-15',ace_sha256(eff0a2cb103dd4ca4b8c406e42993976b0eb90efc591a539ec1a366c51979ac4),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If some MME-units-per-day X are included by an opioid-dosage then the opioid-dosage defines a half-dosage-target that equals some target-MME-units-per-day Y and Y = X * 0.5.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s42-15',1,ref(4),[A,B,C]),'half-dosage-target',countable) :- guideline_entity(actual,A,'MME-unit-per-day',countable), guideline_cardinality(actual,A,na,D,E), guideline_entity(actual,B,'opioid-dosage',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,include), guideline_arg(actual,C,1,B), guideline_arg(actual,C,2,A), guideline_product(D,E,exactly,rational(1,2),_,_).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s42-15',1,ref(4),[A,B,C]),na,eq,1) :- guideline_entity(actual,A,'MME-unit-per-day',countable), guideline_cardinality(actual,A,na,D,E), guideline_entity(actual,B,'opioid-dosage',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,include), guideline_arg(actual,C,1,B), guideline_arg(actual,C,2,A), guideline_product(D,E,exactly,rational(1,2),_,_).

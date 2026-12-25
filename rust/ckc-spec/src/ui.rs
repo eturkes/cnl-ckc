@@ -1310,7 +1310,7 @@ pub open spec fn kind_html(k: Bytes) -> Html {
 
 // --- Word meanings + reading words (contract ur; Decisions `Review UI`): the
 // table-level reading of each strength, evidence, preference, alternative,
-// qualifier, scope and exclusion row — on the guideline page in one table, on a
+// qualifier, scope, exclusion and judgment row — on the guideline page in one table, on a
 // document page behind each ACE token that spells a row's lemma. A reading states
 // how the table reads the word in every document, never that one occurrence
 // compiled that way.
@@ -1337,13 +1337,15 @@ pub open spec fn reading_of(kind: int, v: Bytes) -> Html {
         fixed_bytes(every_recommendation_of_this_guideline())
     } else if kind == 6 {
         fixed_bytes(the_verb_of_a_scope_exclusion())
+    } else if kind == 7 {
+        fixed_bytes(a_word_that_asks_for_a_judgment())
     } else {
         fixed_bytes(not_stated())
     }
 }
 
 // (lemma, reading) per reading row: strength, evidence, preference, alternative,
-// qualifier, scope, exclusion rows, each kind in file order.
+// qualifier, scope, exclusion, judgment rows, each kind in file order.
 pub open spec fn reading_rows(t: Vocabulary) -> Seq<(Bytes, Html)> {
     t.strengths.map_values(|r: (Bytes, Bytes)| (r.0, reading_of(0, r.1))) + t.evidences.map_values(
         |r: (Bytes, Bytes)| (r.0, reading_of(1, r.1)),
@@ -1351,7 +1353,9 @@ pub open spec fn reading_rows(t: Vocabulary) -> Seq<(Bytes, Html)> {
         + t.alternatives.map_values(|a: Bytes| (a, reading_of(3, empty())))
         + t.qualifiers.map_values(|r: (Bytes, Bytes)| (r.0, reading_of(4, r.1)))
         + t.scopes.map_values(|r: (Bytes, Bytes)| (r.0, reading_of(5, empty())))
-        + t.exclusions.map_values(|a: Bytes| (a, reading_of(6, empty())))
+        + t.exclusions.map_values(|a: Bytes| (a, reading_of(6, empty()))) + t.judgments.map_values(
+        |a: Bytes| (a, reading_of(7, empty())),
+    )
 }
 
 // The reading of lemma `l`: its first reading row's.
@@ -1367,7 +1371,13 @@ pub open spec fn first_reading(rs: Seq<(Bytes, Html)>, l: Bytes) -> Html
     }
 }
 
-// Lemmas that read in any sentence: every reading row outside the scope pair.
+// A judgment row names a word whatever else its lemma reads as: the suffix after the first reading.
+pub open spec fn judged_too(t: Vocabulary, l: Bytes) -> bool {
+    t.judgments.contains(l) && reading_rows(t).filter(|r: (Bytes, Html)| r.0 == l).len() > 1
+}
+
+// Lemmas that read as spelled in any sentence: every reading row but the scope pair + the judgment
+// rows, which read a regular form too.
 pub open spec fn plain_lemmas(t: Vocabulary) -> Seq<Bytes> {
     vocabulary::keys(t.strengths) + vocabulary::keys(t.evidences) + t.preferences + t.alternatives
         + vocabulary::keys(t.qualifiers)
@@ -1383,11 +1393,29 @@ pub open spec fn verb_forms(v: Bytes) -> Seq<Bytes> {
     })
 }
 
-// The scope sentence of Word meanings holds only when no plain lemma shadows the pair.
+// The regular spellings of a table word in an ACE text: the forms above + the
+// past participle of a passive (`warranted`, `planned`, `carried`, `mimicked`).
+pub open spec fn word_forms(v: Bytes) -> Seq<Bytes> {
+    verb_forms(v) + seq![v + lit("d"@), v + lit("ed"@)] + (if v.len() > 0 {
+        seq![v.push(v.last()) + lit("ed"@)]
+    } else {
+        Seq::empty()
+    }) + (if v.len() > 0 && v.last() == 121u8 {
+        seq![v.drop_last() + lit("ied"@)]
+    } else {
+        Seq::empty()
+    }) + (if v.len() > 0 && v.last() == 99u8 {
+        seq![v + lit("ked"@)]
+    } else {
+        Seq::empty()
+    })
+}
+
+// The scope sentence of Word meanings holds only when the pair reads in exclusion sentences alone.
 pub open spec fn scope_shown(t: Vocabulary) -> bool {
-    vocabulary::scoped(t) && !plain_lemmas(t).contains(t.scopes[0].0) && verb_forms(
+    vocabulary::scoped(t) && word_lemma(t, t.scopes[0].0, false) is None && verb_forms(
         t.exclusions[0],
-    ).filter(|f: Bytes| plain_lemmas(t).contains(f)).len() == 0
+    ).filter(|f: Bytes| word_lemma(t, f, false) is Some).len() == 0
 }
 
 pub open spec fn meanings_section(t: Option<Bytes>) -> Seq<Html> {
@@ -1603,8 +1631,29 @@ pub open spec fn exclusion_lines(d: Document, key: Bytes) -> Seq<nat> {
     }
 }
 
+// The scope pair of the table: it reads in exclusion sentences alone.
+pub open spec fn of_the_pair(t: Vocabulary, l: Bytes) -> bool {
+    vocabulary::scoped(t) && (l == t.scopes[0].0 || l == t.exclusions[0])
+}
+
+// The judgment word that a spelling reads (contract jdg J6): itself, else the
+// least one with this regular spelling, so the order of the rows counts nowhere.
+pub open spec fn judgment_lemma(t: Vocabulary, w: Bytes) -> Option<Bytes> {
+    let ls = check::sort_bytes(
+        t.judgments.filter(|l: Bytes| !of_the_pair(t, l) && word_forms(l).contains(w)),
+    );
+    if ls.contains(w) {
+        Option::Some(w)
+    } else if ls.len() > 0 {
+        Option::Some(ls[0])
+    } else {
+        Option::None
+    }
+}
+
 // First match: a plain lemma anywhere; inside an exclusion sentence the scope
-// noun, then a form of the exclusion verb (read as the verb's lemma).
+// noun, then a form of the exclusion verb (read as the verb's lemma); then a
+// judgment word anywhere.
 pub open spec fn word_lemma(t: Vocabulary, w: Bytes, exclusion: bool) -> Option<Bytes> {
     if plain_lemmas(t).contains(w) {
         Option::Some(w)
@@ -1613,7 +1662,7 @@ pub open spec fn word_lemma(t: Vocabulary, w: Bytes, exclusion: bool) -> Option<
     } else if exclusion && vocabulary::scoped(t) && verb_forms(t.exclusions[0]).contains(w) {
         Option::Some(t.exclusions[0])
     } else {
-        Option::None
+        judgment_lemma(t, w)
     }
 }
 
@@ -1753,9 +1802,12 @@ pub open spec fn ace_html(g: Guideline, d: Document) -> Html {
 pub open spec fn reading_span(raw: Bytes, t: Vocabulary, l: Bytes) -> Html {
     fixed_bytes(span_data_w()) + attr(l) + fixed_bytes(
         hidden_in_this_guideline_the_compiler_reads(),
-    ) + pl_word(raw, l) + fixed_bytes(sp_as_sp()) + first_reading(reading_rows(t), l) + fixed_bytes(
-        period(),
-    ) + fixed_bytes(span_close())
+    ) + pl_word(raw, l) + fixed_bytes(sp_as_sp()) + first_reading(reading_rows(t), l) + (
+    if judged_too(t, l) {
+        fixed_bytes(comma_and_as_sp()) + reading_of(7, empty())
+    } else {
+        Seq::empty()
+    }) + fixed_bytes(period()) + fixed_bytes(span_close())
 }
 
 // The reserved line under the ACE box: the hint, then one hidden span per lemma.
@@ -1971,7 +2023,7 @@ pub ghost struct Fields {
 
 // at_commit = the shell's attestation (posted commit, review digest of docid
 // there), present only after the commit exists, is the snapshot commit or its
-// ancestor, and bundle v2 derived there names the docid.
+// ancestor, and bundle v3 derived there names the docid.
 pub ghost struct PostDocument {
     pub docid: Bytes,
     pub render_error: Option<Bytes>,
@@ -3179,6 +3231,8 @@ copy_table! {
     sp_line_summary_close = " line)</summary>";
     the_reviewer_name_is_empty_cap = "The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again.";
     the_comment_holds_a_line_break_cap = "The comment holds a line break, a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the comment again on one line, and submit the decision again.";
+    a_word_that_asks_for_a_judgment = "a word that asks for a judgment when it stands in a condition";
+    comma_and_as_sp = ", and as ";
 }
 
 verus! {

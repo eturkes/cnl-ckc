@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s39-17',ace_sha256(cd7cb7643c23580a927c87fd1ee4146668736f07db419bf6c87346930fdfaf69),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s39-17',ace_sha256(cd7cb7643c23580a927c87fd1ee4146668736f07db419bf6c87346930fdfaf69),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every sudden-opioid-discontinuation can possibly precipitate a substantial-opioid-withdrawal.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s39-17',1,box(1),[A]),can) :- guideline_entity(actual,A,'sudden-opioid-discontinuation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s39-17',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s39-17',1,ref(2),[A]),'substantial-opioid-withdrawal',countable) :- guideline_entity(actual,A,'sudden-opioid-discontinuation',countable), guideline_cardinality(actual,A,na,eq,1).

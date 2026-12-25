@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 pub const HINT: &str = "Select a word with a solid underline to see how the compiler reads it.";
 pub const INTRO: &str = "The compiler reads each word in this table as shown, in every document of this guideline. In the ACE text of a document page, select a word with a solid underline to see its reading.";
+pub const JUDGED: &str = "a word that asks for a judgment when it stands in a condition";
 pub const CSS: &str = "button.rw { margin: 0; padding: 0; border: 0; font: inherit; color: inherit; background: none; cursor: pointer; text-decoration: underline solid #1d4ed8 1px; text-underline-offset: 0.35em; }\nbutton.rw[aria-pressed=\"true\"] { text-decoration-thickness: 3px; }\np.reading { min-height: 1.55em; margin: 0.5rem 0 0; overflow-wrap: anywhere; }\np.reading span[data-w=\"\"] { color: #4b5563; }\n";
 pub const PRINT_CSS: &str = "button.rw { text-decoration: none; }\np.reading { display: none; }\n";
 pub const NARROW: &str =
@@ -31,10 +32,11 @@ impl Row {
             "qualifier",
             "scope",
             "exclusion",
+            "judgment",
         ]
         .iter()
         .position(|k| *k == self.kind)
-        .unwrap_or(7)
+        .unwrap_or(8)
     }
 
     pub fn reading(&self) -> String {
@@ -50,6 +52,7 @@ impl Row {
             }),
             "scope" => "every recommendation of this guideline".into(),
             "exclusion" => "the verb of a scope exclusion: when its condition holds, no recommendation of this guideline applies to the patient".into(),
+            "judgment" => JUDGED.into(),
             other => panic!("oracle reading kind {other}"),
         }
     }
@@ -76,7 +79,7 @@ pub fn table(rows: &[Row]) -> String {
 }
 
 pub fn reading_rows(rows: &[Row]) -> Vec<&Row> {
-    let mut result: Vec<_> = rows.iter().filter(|r| r.rank() < 7).collect();
+    let mut result: Vec<_> = rows.iter().filter(|r| r.rank() < 8).collect();
     result.sort_by_key(|r| r.rank());
     result
 }
@@ -99,6 +102,35 @@ pub fn forms(verb: &str) -> Vec<String> {
     forms
 }
 
+/// Contract jdg J6: a judgment word also stands as a past participle.
+pub fn spellings(word: &str) -> Vec<String> {
+    let mut all = forms(word);
+    all.extend([format!("{word}d"), format!("{word}ed")]);
+    if let Some(last) = word.chars().last() {
+        all.push(format!("{word}{last}ed"));
+    }
+    if let Some(stem) = word.strip_suffix('y') {
+        all.push(format!("{stem}ied"));
+    }
+    if word.ends_with('c') {
+        all.push(format!("{word}ked"));
+    }
+    all
+}
+
+/// The judgment rows that read outside the scope pair, the least one first.
+fn judgments(rows: &[Row]) -> Vec<&Row> {
+    let of = |kind: &str| rows.iter().find(|r| r.kind == kind).map(|r| &r.lemma);
+    let pair = of("scope").zip(of("exclusion"));
+    let mut all: Vec<_> = rows
+        .iter()
+        .filter(|r| r.kind == "judgment")
+        .filter(|r| pair.is_none_or(|(n, v)| r.lemma != *n && r.lemma != *v))
+        .collect();
+    all.sort_by(|a, b| a.lemma.as_bytes().cmp(b.lemma.as_bytes()));
+    all
+}
+
 pub fn meanings(rows: &[Row]) -> String {
     let readings = reading_rows(rows);
     if readings.is_empty() {
@@ -113,6 +145,9 @@ pub fn meanings(rows: &[Row]) -> String {
         if !readings
             .iter()
             .any(|r| r.rank() < 5 && collisions.contains(&r.lemma))
+            && !judgments(rows)
+                .iter()
+                .any(|r| spellings(&r.lemma).iter().any(|f| collisions.contains(f)))
         {
             out += &format!(
                 "<p>The words {} and {} have a solid underline only in the sentences that the compiler read as scope exclusions.</p>\n",
@@ -292,13 +327,22 @@ pub fn render(ace: &str, marks: &[Mark], rows: &[Row], exclusions: &[usize]) -> 
         let in_scope = noun.is_some()
             && verb.is_some()
             && exclusions.iter().any(|&(lo, hi)| lo <= a && b <= hi);
-        let found = global.or_else(|| {
-            if !in_scope {
-                return None;
-            }
-            noun.filter(|r| r.lemma == word)
-                .or_else(|| verb.filter(|r| forms(&r.lemma).contains(&word)))
-        });
+        let found = global
+            .or_else(|| {
+                if !in_scope {
+                    return None;
+                }
+                noun.filter(|r| r.lemma == word)
+                    .or_else(|| verb.filter(|r| forms(&r.lemma).contains(&word)))
+            })
+            // Contract jdg J6: last, a judgment word: itself, else the least with this spelling.
+            .or_else(|| {
+                let all = judgments(rows);
+                all.iter()
+                    .find(|r| r.lemma == word)
+                    .or_else(|| all.iter().find(|r| spellings(&r.lemma).contains(&word)))
+                    .copied()
+            });
         if let Some(row) = found {
             words.push((a, b, row.lemma.clone(), word));
         }
@@ -333,8 +377,16 @@ pub fn render(ace: &str, marks: &[Mark], rows: &[Row], exclusions: &[usize]) -> 
                 .iter()
                 .find(|r| r.lemma == *lemma)
                 .expect("oracle lemma row");
+            let judged = rows
+                .iter()
+                .any(|r| r.kind == "judgment" && r.lemma == *lemma);
+            let also = if judged && row.kind != "judgment" {
+                format!(", and as {JUDGED}")
+            } else {
+                String::new()
+            };
             line += &format!(
-                "<span data-w=\"{}\" hidden>In this guideline, the compiler reads {} as {}.</span>",
+                "<span data-w=\"{}\" hidden>In this guideline, the compiler reads {} as {}{also}.</span>",
                 attr(lemma),
                 text(lemma),
                 row.reading()

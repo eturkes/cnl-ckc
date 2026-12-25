@@ -207,6 +207,7 @@ mod m6_group;
 mod m6_hd;
 mod m6_head;
 mod m6_impl;
+mod m6_judgment;
 mod m6_lockstep;
 mod m6_model;
 mod m6_normal;

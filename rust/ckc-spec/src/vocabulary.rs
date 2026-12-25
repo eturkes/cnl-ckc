@@ -1,6 +1,6 @@
 use crate::check::*;
 #[cfg(verus_keep_ghost)]
-use crate::ui::{join, lower, token_byte, token_end, verb_forms};
+use crate::ui::{join, lower, token_byte, token_end, word_forms};
 use crate::v1text::*;
 use vstd::prelude::*;
 use vstd::utf8::*;
@@ -24,6 +24,8 @@ verus! {
 // class of the qualifier it carries; the scope row names the noun that stands
 // for the guideline's recommendations as a whole + the guideline's key, the
 // exclusion row the verb an exclusion denies of that noun (contract cs1 D1);
+// a judgment row marks a lemma that asks for a judgment when it stands in a
+// condition, beside whatever else a row makes of it (contract jdg J1);
 // a supersession row names a superseded document, a superseded row a superseded
 // passage without a document of its own, each with its superseding source
 // (contract sup1 D1: field 2 = a document or passage id, not a lemma).
@@ -50,6 +52,7 @@ pub ghost struct Vocabulary {
     pub exclusions: Seq<Seq<u8>>,  // exclusion verb lemmas (at most one)
     pub supersessions: Seq<(Seq<u8>, Superseding)>,  // superseded docid → its source
     pub superseded: Seq<(Seq<u8>, Superseding)>,  // superseded passage → its source
+    pub judgments: Seq<Seq<u8>>,  // lemmas of any word class
 }
 
 pub open spec fn vocabulary_header() -> Seq<u8> {
@@ -130,13 +133,13 @@ pub open spec fn row_count(t: Vocabulary) -> nat {
     t.units.len() + t.relations.len() + t.spacings.len() + t.windows.len() + t.frequencies.len()
         + t.approximations.len() + t.ranges.len() + t.strengths.len() + t.evidences.len()
         + t.preferences.len() + t.alternatives.len() + t.qualifiers.len() + t.scopes.len()
-        + t.exclusions.len() + t.supersessions.len() + t.superseded.len()
+        + t.exclusions.len() + t.supersessions.len() + t.superseded.len() + t.judgments.len()
 }
 
 // --- The rows that a review decision on a document covers (contract vbd) ---
 // A row is the document's own when it names the document as superseded, or when
 // the ACE spells its word (a spacing or window row: the preposition + the frame
-// noun). An ACE spells a word where a regular form of it (`ui::verb_forms`), in
+// noun). An ACE spells a word where a regular form of it (`ui::word_forms`), in
 // any case, stands on its own: no word of the pages (`ui::token_end`) runs
 // across its ends. So the rows hold each one that a page explains or that typed
 // a clause by a regular spelling; they can hold more. Their order counts nowhere.
@@ -153,7 +156,7 @@ pub open spec fn spelled(low: Seq<u8>, form: Seq<u8>) -> bool {
 
 pub open spec fn spells(low: Seq<u8>, w: Seq<u8>) -> bool {
     exists|k: int|
-        0 <= k < verb_forms(lower(w)).len() && spelled(low, #[trigger] verb_forms(lower(w))[k])
+        0 <= k < word_forms(lower(w)).len() && spelled(low, #[trigger] word_forms(lower(w))[k])
 }
 
 pub open spec fn own_row(line: Seq<u8>, docid: Seq<u8>, low: Seq<u8>) -> bool {
@@ -191,6 +194,7 @@ pub open spec fn empty_table() -> Vocabulary {
         exclusions: Seq::empty(),
         supersessions: Seq::empty(),
         superseded: Seq::empty(),
+        judgments: Seq::empty(),
     }
 }
 
@@ -315,7 +319,8 @@ pub open spec fn grade_row(
 // preposition maps to at most one of relation, frequency and range, and an
 // alternative preposition to no other kind; a lemma is at most one of an
 // approximation, a preference and a qualifier (the three read `property`
-// conditions), each once. The later row of a conflict reports it.
+// conditions), each once; a judgment row conflicts with another judgment row
+// alone. The later row of a conflict reports it.
 pub open spec fn add_row(t: Vocabulary, line: Seq<u8>) -> Result<Vocabulary, Seq<u8>> {
     let f = split_on(line, 0x09);
     if line.len() > 0 && line[0] == 0x23 {
@@ -438,6 +443,14 @@ pub open spec fn add_row(t: Vocabulary, line: Seq<u8>) -> Result<Vocabulary, Seq
             Result::Err(ascii("duplicate exclusion"@))
         } else {
             Result::Ok(Vocabulary { exclusions: t.exclusions.push(f[1]), ..t })
+        }
+    } else if f[0] == ascii("judgment"@) {
+        if f[2] != ascii("clinician"@) {
+            Result::Err(ascii("judgment value"@))
+        } else if t.judgments.contains(f[1]) {
+            Result::Err(ascii("duplicate judgment"@))
+        } else {
+            Result::Ok(Vocabulary { judgments: t.judgments.push(f[1]), ..t })
         }
     } else if f[0] == ascii("supersession"@) {
         if !name_ok(f[1]) {

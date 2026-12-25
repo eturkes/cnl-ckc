@@ -1108,18 +1108,18 @@ fn t5_copy_registry_appends_exact_literal_as_row_286() {
     let source = fs::read_to_string(root().join("rust/ckc-spec/src/ui.rs")).unwrap();
     let rows = copy_rows(&source);
     // SUP4 (contract sup4 D1) appends rows 287–293 after RD's row 286; REV-K (contract rev-k
-    // P2) appends rows 294–297, LDG rows 298 + 299.
+    // P2) appends rows 294–297, LDG rows 298 + 299, JDG rows 300 + 301.
     assert_eq!(
         rows.len(),
-        300,
-        "copy_table row count: RD appends at index 286, SUP4 at 287–293, REV-K at 294–297, LDG at 298–299"
+        302,
+        "copy_table row count: RD appends at index 286, SUP4 at 287–293, REV-K at 294–297, LDG at 298–299, JDG at 300–301"
     );
     assert_eq!(
         rows.iter()
             .map(|(name, _)| name)
             .collect::<BTreeSet<_>>()
             .len(),
-        300,
+        302,
         "unique registry names"
     );
     assert_eq!(

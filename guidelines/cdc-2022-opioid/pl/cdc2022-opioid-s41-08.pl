@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s41-08',ace_sha256('29788e04a9ad418ad95ddfdae6e18023ab6b2d477a25c5ff9a976b93199739b2'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s41-08',ace_sha256('29788e04a9ad418ad95ddfdae6e18023ab6b2d477a25c5ff9a976b93199739b2'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every prescribed-opioid-duration-limitation can minimize an opioid-taper-need for a distressing-or-unpleasant-withdrawal-symptom-prevention.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s41-08',1,box(1),[A]),can) :- guideline_entity(actual,A,'prescribed-opioid-duration-limitation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s41-08',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s41-08',1,ref(2),[A]),'opioid-taper-need',countable) :- guideline_entity(actual,A,'prescribed-opioid-duration-limitation',countable), guideline_cardinality(actual,A,na,eq,1).

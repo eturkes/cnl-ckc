@@ -1,6 +1,9 @@
 // Q13 D1 + c1 D4: generated adjective/preposition aliases + comment rows against an
 // independent row oracle (one vocabulary.tsv law, every kind legal).
 // CKC_UI_TEST_BIN selects the unfixed binary; the UI intake shares the table contract.
+#[path = "support/review_manifest.rs"]
+mod review_manifest;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -98,6 +101,7 @@ fn q13_generated_temporal_alias_law() {
             table.push_str(&format!("{kind}\t{lemma}\t{value}\n"));
         }
         fs::write(&table_path, table).unwrap();
+        review_manifest::derive(&program, &tree.join("guidelines/alpha"));
         let output = Command::new(&program)
             .args(["ui", "check"])
             .arg(&tree)

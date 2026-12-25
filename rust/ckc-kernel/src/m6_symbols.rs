@@ -88,6 +88,7 @@ pub enum Sym {
     GuidelineFrequency,
     GuidelineGrade,
     GuidelineInterval,
+    GuidelineJudgment,
     GuidelineOperator,
     GuidelineOrder,
     GuidelinePp,
@@ -284,6 +285,7 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::GuidelineFrequency => ckc_spec::v1text::ascii("guideline_frequency"@),
         Sym::GuidelineGrade => ckc_spec::v1text::ascii("guideline_grade"@),
         Sym::GuidelineInterval => ckc_spec::v1text::ascii("guideline_interval"@),
+        Sym::GuidelineJudgment => ckc_spec::v1text::ascii("guideline_judgment"@),
         Sym::GuidelineOperator => ckc_spec::v1text::ascii("guideline_operator"@),
         Sym::GuidelineOrder => ckc_spec::v1text::ascii("guideline_order"@),
         Sym::GuidelinePp => ckc_spec::v1text::ascii("guideline_pp"@),
@@ -484,6 +486,7 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::GuidelineFrequency => bytes_guidelinefrequency(),
         Sym::GuidelineGrade => bytes_guidelinegrade(),
         Sym::GuidelineInterval => bytes_guidelineinterval(),
+        Sym::GuidelineJudgment => bytes_guidelinejudgment(),
         Sym::GuidelineOperator => bytes_guidelineoperator(),
         Sym::GuidelineOrder => bytes_guidelineorder(),
         Sym::GuidelinePp => bytes_guidelinepp(),
@@ -1763,6 +1766,20 @@ fn bytes_guidelineinterval() -> (out: Vec<u8>)
         reveal_strlit("guideline_interval");
         reveal(ckc_spec::v1text::ascii);
         vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("guideline_interval"@));
+    }
+    slice_to_vec(b)
+}
+
+fn bytes_guidelinejudgment() -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::v1text::ascii("guideline_judgment"@),
+{
+    let b: &[u8] = b"guideline_judgment";
+    proof {
+        reveal_byteslit(b"guideline_judgment");
+        reveal_strlit("guideline_judgment");
+        reveal(ckc_spec::v1text::ascii);
+        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("guideline_judgment"@));
     }
     slice_to_vec(b)
 }

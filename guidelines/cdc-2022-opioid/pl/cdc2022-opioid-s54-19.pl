@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s54-19',ace_sha256(e469f1cb5ba5a10a89e854f51e29863a77dc7908599d757c6d1065fae67aa8ad),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s54-19',ace_sha256(e469f1cb5ba5a10a89e854f51e29863a77dc7908599d757c6d1065fae67aa8ad),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every practice-level-routine-standardized-toxicology-testing can possibly help a toxicology-testing-destigmatization.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s54-19',1,box(1),[A]),can) :- guideline_entity(actual,A,'practice-level-routine-standardized-toxicology-testing',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s54-19',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s54-19',1,ref(2),[A]),'toxicology-testing-destigmatization',countable) :- guideline_entity(actual,A,'practice-level-routine-standardized-toxicology-testing',countable), guideline_cardinality(actual,A,na,eq,1).

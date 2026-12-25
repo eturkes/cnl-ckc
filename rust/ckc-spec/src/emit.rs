@@ -4372,6 +4372,61 @@ pub open spec fn supersession_pass(tab: Option<Env>, docid: Seq<u8>, s: nat, gs:
     }
 }
 
+// --- judgment words (contract jdg J2: the table's judgment rows) ---
+// A goal states the word w: the noun of an entity, the verb of an event, the
+// adjective of a property, the word of a qualifier.
+pub open spec fn states(t: Term, w: Seq<u8>) -> bool {
+    ||| (is_comp(t, "guideline_entity"@, 4) || is_comp(t, "guideline_event"@, 3) || is_comp(
+        t,
+        "guideline_property"@,
+        4,
+    )) && arg(t, 2) == Term::Atom(w)
+    ||| is_comp(t, "guideline_qualifier"@, 4) && arg(t, 3) == Term::Atom(w)
+}
+
+pub open spec fn goals_state(gs: Seq<Term>, w: Seq<u8>) -> bool {
+    exists|i: int| 0 <= i < gs.len() && states(#[trigger] gs[i], w)
+}
+
+pub open spec fn item_states(it: BodyItem, w: Seq<u8>) -> bool {
+    match it {
+        BodyItem::Pos(t) => states(t, w),
+        BodyItem::Naf(gs) => goals_state(gs, w),
+    }
+}
+
+pub open spec fn group_states(g: Group, w: Seq<u8>) -> bool {
+    exists|i: int, j: int|
+        0 <= i < g.clauses.len() && 0 <= j < g.clauses[i].body.len() && item_states(
+            #[trigger] g.clauses[i].body[j],
+            w,
+        )
+}
+
+pub open spec fn stated(gs: Seq<Group>, w: Seq<u8>) -> bool {
+    exists|k: int| 0 <= k < gs.len() && group_states(#[trigger] gs[k], w)
+}
+
+pub open spec fn judgment_record(docid: Seq<u8>, s: nat, w: Seq<u8>) -> DocClause {
+    fact_clause(
+        lit("guideline_judgment"@, seq![Term::Atom(docid), Term::Int(s as int), Term::Atom(w)]),
+    )
+}
+
+// One ground record per judgment row, in table order, whose word a condition of
+// the sentence states, outside the groups (no obligation, no '$guideline_id'
+// identity).
+pub open spec fn judgment_records(tab: Option<Env>, docid: Seq<u8>, s: nat, gs: Seq<Group>) -> Seq<
+    DocClause,
+> {
+    match tab {
+        Option::None => Seq::empty(),
+        Option::Some(env) => env.tab.judgments.filter(|w: Seq<u8>| stated(gs, w)).map_values(
+            |w: Seq<u8>| judgment_record(docid, s, w),
+        ),
+    }
+}
+
 // --- canonical variable numbering per emitted line ---
 pub open spec fn renumber(t: Term, fs: Seq<nat>) -> Term
     decreases t,
@@ -4415,7 +4470,7 @@ pub ghost struct Projected {
     pub groups: Seq<Group>,
     pub records: Seq<
         DocClause,
-    >,  // sup1 D2: after the groups' clauses, no obligation
+    >,  // sup1 D2 + jdg J2: after the groups' clauses, no obligation
 }
 
 pub open spec fn err_at(s: nat, why: Term) -> Term {
@@ -4467,7 +4522,8 @@ pub open spec fn project_from(
                     match scope_pass(tab, of_sentence(tagged, s as int), gs0) {
                         Result::Err(e) => Result::Err(err_at(s, e)),
                         Result::Ok(gs1) => {
-                            let (gs, records) = supersession_pass(tab, docid, s, gs1);
+                            let (gs, dated) = supersession_pass(tab, docid, s, gs1);
+                            let records = dated + judgment_records(tab, docid, s, gs);
                             match project_from(
                                 tagged,
                                 s + 1,

@@ -106,6 +106,7 @@ pub proof fn reading_of(kind: int, v: u::Bytes, inputs: Seq<u::Bytes>)
     l::f267(inputs);
     l::f268(inputs);
     l::f269(inputs);
+    l::f300(inputs);
     if kind == 4 {
         self::kind(v, inputs);
         b::add(b::f(267), u::kind_html(v), inputs);
@@ -132,6 +133,7 @@ pub proof fn rows_sound(t: Vocabulary, inputs: Seq<u::Bytes>)
         let n3 = n2 + t.alternatives.len();
         let n4 = n3 + t.qualifiers.len();
         let n5 = n4 + t.scopes.len();
+        let n6 = n5 + t.exclusions.len();
         if i < n0 {
             reading_of(0, t.strengths[i].1, inputs);
         } else if i < n1 {
@@ -144,8 +146,10 @@ pub proof fn rows_sound(t: Vocabulary, inputs: Seq<u::Bytes>)
             reading_of(4, t.qualifiers[i - n3].1, inputs);
         } else if i < n5 {
             reading_of(5, u::empty(), inputs);
-        } else {
+        } else if i < n6 {
             reading_of(6, u::empty(), inputs);
+        } else {
+            reading_of(7, u::empty(), inputs);
         }
     }
 }
@@ -353,6 +357,8 @@ proof fn span(raw: u::Bytes, t: Vocabulary, w: u::Bytes, inputs: Seq<u::Bytes>)
     hide(u::pl_word);
     hide(u::first_reading);
     hide(u::reading_rows);
+    hide(u::reading_of);
+    hide(u::judged_too);
     l::f273(inputs);
     l::f274(inputs);
     l::f275(inputs);
@@ -368,8 +374,19 @@ proof fn span(raw: u::Bytes, t: Vocabulary, w: u::Bytes, inputs: Seq<u::Bytes>)
     b::add(open, word, inputs);
     b::add(open + word, b::f(275), inputs);
     b::add(open + word + b::f(275), read, inputs);
-    b::add(open + word + b::f(275) + read, b::f(65), inputs);
-    b::add(open + word + b::f(275) + read + b::f(65), b::f(24), inputs);
+    let more = if u::judged_too(t, w) {
+        l::f301(inputs);
+        reading_of(7, u::empty(), inputs);
+        b::add(b::f(301), u::reading_of(7, u::empty()), inputs);
+        b::f(301) + u::reading_of(7, u::empty())
+    } else {
+        h::empty(inputs, 0);
+        Seq::empty()
+    };
+    let line = open + word + b::f(275) + read;
+    b::add(line, more, inputs);
+    b::add(line + more, b::f(65), inputs);
+    b::add(line + more + b::f(65), b::f(24), inputs);
 }
 
 pub proof fn line(g: u::Guideline, d: u::Document, inputs: Seq<u::Bytes>)

@@ -239,6 +239,9 @@ def rehearse(root, cut):
     viewed = git(repo, env, "rev-parse", "HEAD")
     if "# bundle v3;" not in (reviewed := (repo / MANIFEST).read_text(encoding="utf-8")):
         raise Setup(f"the cut {l0[:12]} predates review bundle v3")
+    words = lambda text: next(r.split("\t")[4] for r in text.splitlines() if r.startswith(A + "\t"))
+    if words(reviewed) != words(show(repo, env, m0, MANIFEST)):
+        raise Setup(f"the table meaning of a word of {A} changed after the cut {l0[:12]}: its decision expires, pick another A")
     refs["ledger_rows"] = [f"{doc}\t{review_digest(reviewed, doc)}\t{viewed}\tapproved\trehearsal\t2026-11-01T00:00:00Z\t"
                            for doc in (A, B)]
     (repo / LEDGER).write_text(HEADER + "".join(r + "\n" for r in refs["ledger_rows"]), encoding="utf-8")

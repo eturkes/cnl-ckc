@@ -43,6 +43,8 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
 guideline_document('ws-w2c',ace_sha256('156e3ff28e125ba5b517b376566712a0dee0796455d225e2d5d9a3aef3dfc378'),ulex(sha256('40231ff2c42f5256e619fdab9666fda53cc5b194c6e0fcf32967076b0e753863')),vocabulary(none)).
 % S1: If an opioid-dosage contains less than 2 oxycodone-milligrams-per-day X and does not provably contain at most 1 oxycodone-milligram-per-day then the opioid-dosage includes some MME-units-per-day Y and Y = X * 1.5.

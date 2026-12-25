@@ -48,9 +48,9 @@ fn terms() -> Vec<String> {
 fn p1_nineteen_declarations_and_exact_block_boundaries() {
     let mut c = Cases::new("P1-declarations");
     let text = document("doc", &["guideline_event(actual,e,wait)".into()]);
-    c.check("22 declarations", &text);
+    c.check("23 declarations", &text);
     let pairs: Vec<_> = INDICATORS.iter().map(|&(n, a)| pair(n, a)).collect();
-    for count in 0..22 {
+    for count in 0..23 {
         c.mutation(
             &format!("{count} declarations"),
             &text,

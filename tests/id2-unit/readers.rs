@@ -9,7 +9,13 @@ pub(super) fn current_document(id: &str, table: bool) -> String {
         "guideline_schema_version(1).",
         "guideline_schema_version(2).",
     );
-    custody(&doc, table)
+    custody(&declared(&doc), table)
+}
+/// The seed predates the judgment record (contract jdg J4): its declaration block gains the pair.
+fn declared(doc: &str) -> String {
+    let last = ":- discontiguous(guideline_evaluation_date/1).\n";
+    let pair = ":- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n";
+    swap_once(doc, last, &format!("{last}{pair}"))
 }
 pub(super) fn current_query(table: bool) -> String {
     let q = seed_file("tests/certify-one/query/pl.txt.in");
@@ -350,11 +356,11 @@ fn p2a_certify_one_old_document_and_question_envelopes() {
         }
         let seed = seed_file(&format!("{base}/pl.txt.in"));
         let current = if mode == "doc" {
-            swap_once(
+            declared(&swap_once(
                 &seed,
                 "guideline_schema_version(1).",
                 "guideline_schema_version(2).",
-            )
+            ))
         } else {
             swap_once(&seed, "'$guideline_query'(v1,", "'$guideline_query'(v2,")
         };

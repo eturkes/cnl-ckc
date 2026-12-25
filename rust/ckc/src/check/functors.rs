@@ -1,8 +1,8 @@
 use super::common::*;
 use super::text::strip;
 use std::path::Path;
-// c1 D2 + D11, s1 D1, s2 D1, nt1 D2, cs1 D2, sup1 D2/D3: the product vocabulary = the 22 indicators of the one declaration block.
-pub(super) const INDICATORS: [&str; 22] = [
+// c1 D2 + D11, s1 D1, s2 D1, nt1 D2, cs1 D2, sup1 D2/D3, jdg J4: the product vocabulary = the 23 indicators of the one declaration block.
+pub(super) const INDICATORS: [&str; 23] = [
     "guideline_schema_version/1",
     "guideline_document/4",
     "guideline_entity/4",
@@ -25,6 +25,7 @@ pub(super) const INDICATORS: [&str; 22] = [
     "guideline_exclusion/1",
     "guideline_supersession/4",
     "guideline_evaluation_date/1",
+    "guideline_judgment/3",
 ];
 pub(super) fn check(root: &Path, id: &str) -> Result {
     let src = corpus_text(

@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s32-21',ace_sha256(a7f0008bcb5112fcf499c0d04039dae8646aac0a234d0c97072fdc0eeae52d05),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s32-21',ace_sha256(a7f0008bcb5112fcf499c0d04039dae8646aac0a234d0c97072fdc0eeae52d05),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient receives an opioid-dosage-increase to at least 50 MME-units-per-day then the patient can often lack a pain-or-function-benefit from the opioid-dosage-increase.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s32-21',1,box(1),[A,B,C,D]),can) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'opioid-dosage-increase',countable), guideline_cardinality(actual,B,na,eq,1), guideline_entity(actual,C,'MME-unit-per-day',countable), guideline_cardinality(actual,C,na,E,F), guideline_satisfies(E,F,geq,50), guideline_event(actual,D,receive), guideline_arg(actual,D,1,A), guideline_arg(actual,D,2,B), guideline_pp(actual,D,to,C).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s32-21',1,box(1),[A,B,C,D]),'$guideline_id'(product,'cdc2022-opioid-s32-21',1,ref(5),[A,B,C,D]),'pain-or-function-benefit',countable) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'opioid-dosage-increase',countable), guideline_cardinality(actual,B,na,eq,1), guideline_entity(actual,C,'MME-unit-per-day',countable), guideline_cardinality(actual,C,na,E,F), guideline_satisfies(E,F,geq,50), guideline_event(actual,D,receive), guideline_arg(actual,D,1,A), guideline_arg(actual,D,2,B), guideline_pp(actual,D,to,C).

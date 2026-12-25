@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s20-18',ace_sha256('6d9b3d6bf70cc3f4d04453cc9586dd45724040c66622505e8a5a33f22b74ef2e'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-s20-18',ace_sha256('6d9b3d6bf70cc3f4d04453cc9586dd45724040c66622505e8a5a33f22b74ef2e'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every triptan is an established-acute-migraine-treatment.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s20-18',1,ref(2),[A]),'established-acute-migraine-treatment',countable) :- guideline_entity(actual,A,triptan,countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s20-18',1,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,triptan,countable), guideline_cardinality(actual,A,na,eq,1).

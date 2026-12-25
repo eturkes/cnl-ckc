@@ -30,6 +30,7 @@ pub struct EVocabulary {
     pub exclusions: Vec<Vec<u8>>,
     pub supersessions: Vec<(Vec<u8>, ESuperseding)>,
     pub superseded: Vec<(Vec<u8>, ESuperseding)>,
+    pub judgments: Vec<Vec<u8>>,
 }
 
 pub open spec fn pairs_view(v: Seq<(Vec<u8>, Vec<u8>)>) -> Seq<(Seq<u8>, Seq<u8>)> {
@@ -61,6 +62,7 @@ impl View for EVocabulary {
             exclusions: lemmas_view(self.exclusions@),
             supersessions: sup_rows(self.supersessions@),
             superseded: sup_rows(self.superseded@),
+            judgments: lemmas_view(self.judgments@),
         }
     }
 }
@@ -842,7 +844,30 @@ pub fn clone_tab(t: &EVocabulary) -> (r: EVocabulary)
         exclusions: clone_lemmas(&t.exclusions),
         supersessions: clone_rows(&t.supersessions),
         superseded: clone_rows(&t.superseded),
+        judgments: clone_lemmas(&t.judgments),
     }
+}
+
+proof fn judgment_literals()
+    ensures
+        b"judgment"@ == ascii("judgment"@),
+        b"judgment value"@ == ascii("judgment value"@),
+        b"clinician"@ == ascii("clinician"@),
+        b"duplicate judgment"@ == ascii("duplicate judgment"@),
+{
+    reveal(ascii);
+    reveal_byteslit(b"judgment");
+    reveal_strlit("judgment");
+    assert(b"judgment"@ =~= ascii("judgment"@));
+    reveal_byteslit(b"judgment value");
+    reveal_strlit("judgment value");
+    assert(b"judgment value"@ =~= ascii("judgment value"@));
+    reveal_byteslit(b"clinician");
+    reveal_strlit("clinician");
+    assert(b"clinician"@ =~= ascii("clinician"@));
+    reveal_byteslit(b"duplicate judgment");
+    reveal_strlit("duplicate judgment");
+    assert(b"duplicate judgment"@ =~= ascii("duplicate judgment"@));
 }
 
 pub fn add_row_exec(t: &EVocabulary, line: &[u8]) -> (r: Result<EVocabulary, Vec<u8>>)
@@ -854,6 +879,7 @@ pub fn add_row_exec(t: &EVocabulary, line: &[u8]) -> (r: Result<EVocabulary, Vec
         literals();
         scope_literals();
         crate::m7_supersession::literals();
+        judgment_literals();
         assert(byte_rows(f@).len() == f@.len());
     }
     if line.len() > 0 && line[0] == 0x23 {
@@ -1069,6 +1095,19 @@ pub fn add_row_exec(t: &EVocabulary, line: &[u8]) -> (r: Result<EVocabulary, Vec
         r.exclusions.push(copy(&f[1]));
         proof {
             assert(lemmas_view(r.exclusions@) =~= lemmas_view(t.exclusions@).push(f@[1]@));
+        }
+        Ok(r)
+    } else if eq(&f[0], b"judgment") {
+        if !eq(&f[2], b"clinician") {
+            return why(b"judgment value");
+        }
+        if seq_in(&t.judgments, &f[1]) {
+            return why(b"duplicate judgment");
+        }
+        let mut r = clone_tab(t);
+        r.judgments.push(copy(&f[1]));
+        proof {
+            assert(lemmas_view(r.judgments@) =~= lemmas_view(t.judgments@).push(f@[1]@));
         }
         Ok(r)
     } else if eq(&f[0], b"supersession") || eq(&f[0], b"superseded") {
@@ -1321,6 +1360,7 @@ pub fn parse_vocabulary_exec(bytes: &[u8]) -> (r: Result<(EVocabulary, usize), V
         exclusions: Vec::new(),
         supersessions: Vec::new(),
         superseded: Vec::new(),
+        judgments: Vec::new(),
     };
     let mut i = 0usize;
     proof {
@@ -1340,6 +1380,7 @@ pub fn parse_vocabulary_exec(bytes: &[u8]) -> (r: Result<(EVocabulary, usize), V
         assert(t@.exclusions =~= Seq::<Seq<u8>>::empty());
         assert(t@.supersessions =~= Seq::<(Seq<u8>, Superseding)>::empty());
         assert(t@.superseded =~= Seq::<(Seq<u8>, Superseding)>::empty());
+        assert(t@.judgments =~= Seq::<Seq<u8>>::empty());
         assert(t@ == e0);
         assert(rows.skip(0) =~= rows);
     }

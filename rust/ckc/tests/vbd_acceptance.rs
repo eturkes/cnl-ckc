@@ -541,12 +541,16 @@ fn p3_post_the_page_across_a_commit() {
         };
         r.change(path, from, to);
         if path == VOC {
-            // An obsolete checked-in manifest still agrees with the old page.
-            // Only a fresh derivation can see the change in this first commit.
+            // The checked-in manifest still pins the old meaning: no page of the document stands,
+            // a decision posted from the old one neither (contract jdg J7).
             r.commit();
-            let stale = submit(&body);
-            assert!(stale.starts_with("HTTP 409\n"));
-            assert!(stale.contains("<!-- ui: verdict: subject changed -->"));
+            let get = ["ui", "request", "GET", PAGE, ".", "--token", "tok"];
+            let page = run(r.ckc().args(get), 0);
+            for answer in [submit(&body), page] {
+                assert!(answer.starts_with("HTTP 500\n"));
+                assert!(answer.contains("<!-- ui: digest mismatch: approved words -->"));
+                assert!(!answer.contains("Decisions on this version"));
+            }
             assert_eq!(r.read(LEDGER), HEADER);
         }
         if !record {
@@ -737,6 +741,7 @@ fn typed<'a>(table: &'a str, pl: &str) -> BTreeSet<&'a str> {
                 "grade" => need(f[2], "", f[3]),
                 "qualifier" => need("qualifier", f[3], f[2]),
                 "supersession" => need("supersession", f[0], ""),
+                "judgment" => need("judgment", f[2], ""),
                 // A negated guard in the body is not an exclusion record.
                 "exclusion" if heads => {
                     need("scope", "", f[0]);
@@ -863,6 +868,7 @@ fn census(src: &Path, id: &str, cdc: bool) -> [usize; 4] {
                                 | "qualifier"
                                 | "scope"
                                 | "exclusion"
+                                | "judgment"
                         )
                     ) && f.next() == Some(*word)
                 })

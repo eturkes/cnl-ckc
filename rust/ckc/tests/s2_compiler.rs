@@ -9,6 +9,8 @@ mod model;
 mod nt_projection;
 #[path = "../../../tests/bf/reorder.rs"]
 mod reorder;
+#[path = "support/review_manifest.rs"]
+mod review_manifest;
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -548,6 +550,7 @@ fn results() -> &'static Results {
                             }
                             Job::Alias(i) => {
                                 let a = &aliases[i]; write(&ui.join(ALIAS_PATH), &a.table);
+                                review_manifest::derive(binary, &ui.join("guidelines/alpha"));
                                 let out = command(binary, &work, &["ui".into(), "check".into(), ui.to_str().unwrap().into()], b"");
                                 let compiled = a.compile.then(|| compiler.compile(&work.join("alias-compiler"), "s2-alias", "doc", "A man sleeps.\n", Some(&a.table)));
                                 let mut r = found.lock().unwrap(); r.aliases.insert(a.id.clone(), out);

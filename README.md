@@ -76,7 +76,8 @@ program, its formal specification, and its proofs.
 - Many conditions need clinical judgment, for example whether the
   benefits of a treatment outweigh its risks. The knowledge base reads
   such a condition as an input that the software must supply. It does
-  not make the judgment.
+  not make the judgment. It marks the words that ask for a judgment, so
+  the software can list them for a clinician.
 - When the loaded facts lack a fact that a condition needs, the rule
   derives nothing, the same as when the fact is false. The exception is
   a condition with "does not provably", described below.

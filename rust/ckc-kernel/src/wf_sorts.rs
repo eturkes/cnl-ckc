@@ -51,6 +51,7 @@ pub fn sorts_of(i: usize) -> (r: &'static [u8])
         18 => b"CIN",
         19 => b"V",
         21 => b"N",
+        22 => b"VSV",
         _ => b"R",
     };
     proof {
@@ -70,6 +71,7 @@ pub fn sorts_of(i: usize) -> (r: &'static [u8])
         reveal_byteslit(b"CIN");
         reveal_byteslit(b"V");
         reveal_byteslit(b"N");
+        reveal_byteslit(b"VSV");
         reveal_byteslit(b"R");
         assert(r@ =~= letters(i as int));
     }
@@ -84,27 +86,27 @@ pub struct ESorts {
 
 impl ESorts {
     pub open spec fn ok(&self) -> bool {
-        &&& self.names@.len() == 22
-        &&& self.arities@.len() == 22
+        &&& self.names@.len() == 23
+        &&& self.arities@.len() == 23
         &&& forall|i: int|
-            0 <= i < 22 ==> ((#[trigger] self.names@[i])@, self.arities@[i] as nat) == indicator(i)
+            0 <= i < 23 ==> ((#[trigger] self.names@[i])@, self.arities@[i] as nat) == indicator(i)
     }
 
     pub fn new() -> (t: ESorts)
         ensures
             t.ok(),
     {
-        let mut names: Vec<Vec<u8>> = Vec::with_capacity(22);
-        let mut arities: Vec<usize> = Vec::with_capacity(22);
+        let mut names: Vec<Vec<u8>> = Vec::with_capacity(23);
+        let mut arities: Vec<usize> = Vec::with_capacity(23);
         let mut i = 0usize;
-        while i < 22
+        while i < 23
             invariant
-                i <= 22,
+                i <= 23,
                 names@.len() == i,
                 arities@.len() == i,
                 forall|q: int|
                     0 <= q < i ==> ((#[trigger] names@[q])@, arities@[q] as nat) == indicator(q),
-            decreases 22 - i,
+            decreases 23 - i,
         {
             let (name, arity) = crate::k2_recursion::indicator_exec(i);
             names.push(name);
@@ -114,21 +116,21 @@ impl ESorts {
         ESorts { names, arities }
     }
 
-    // The schema row of a functor, 22 = none.
+    // The schema row of a functor, 23 = none.
     pub fn slot(&self, name: &Vec<u8>, arity: usize) -> (i: usize)
         requires
             self.ok(),
         ensures
             i == slot_from(name@, arity as nat, 0),
-            i <= 22,
+            i <= 23,
     {
         let mut i = 0usize;
-        while i < 22
+        while i < 23
             invariant
                 self.ok(),
-                i <= 22,
+                i <= 23,
                 slot_from(name@, arity as nat, 0) == slot_from(name@, arity as nat, i as int),
-            decreases 22 - i,
+            decreases 23 - i,
         {
             proof {
                 assert((self.names@[i as int]@, self.arities@[i as int] as nat) == indicator(
@@ -429,7 +431,7 @@ fn literal_ok(t: &ESorts, arena: &ETermArena, root: usize, head: bool, marks: &m
         ENodeKind::Comp { name, child_roots, .. } => {
             let test = crate::compare_impl::is_builtin_exec(name, child_roots.len());
             let i = t.slot(name, child_roots.len());
-            if test && head || !test && i == 22 {
+            if test && head || !test && i == 23 {
                 return false;
             }
             let ghost l = arena.nodes@[root as int].term@;

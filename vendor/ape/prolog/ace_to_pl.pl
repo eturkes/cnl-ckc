@@ -47,6 +47,9 @@
 %   V, less, Date) on every clause of each variant holding a should/must/may
 %   box, roots included, before the scope guard (contracts sup1 + dc; the sup1_
 %   prefix),
+%   with judgment rows one record guideline_judgment(DocId, S, Word) per row
+%   whose word a condition of the sentence states, at the end of its block
+%   (contract jdg; the jdg_ prefix),
 %   and, with or without a table, a rule consequent's formula `Y = E` as a
 %   guideline_product/6 | guideline_quotient/6 chain whose result is Y's
 %   cardinality (contract da2; the da2_ prefix), its operand witnesses the
@@ -861,7 +864,7 @@ read_vocabulary(File, table(Units, Relations, Spacings, Windows, Frequencies,
     ( append(Lines, [0'\n], Body) -> true ; v2_bad(final_newline) ),
     split_lf(Lines, Rows),
     v2_rows(Rows, 1, t([], [], [], [], [], [], [], k([], [], [], [], [], [], []),
-          s([], [])),
+          s([], [], [])),
         t(Units, Relations, Spacings, Windows, Frequencies, Approximations, Ranges,
           Strength, Supersession)),
     v2_pairing(Strength).
@@ -892,8 +895,10 @@ v2_rows([Row|Rows], N, T0, T) :-
    and an alternative preposition to no other kind; a lemma is at most one of
    an approximation, a preference and a qualifier (s1 D2, s2 D2); one scope
    row (a noun that is no unit, frame or grade noun + the guideline key) and
-   one exclusion row (its verb) (cs1 D1). K = k(Strengths, Evidences,
-   Preferences, Alternatives, Qualifiers, Scope, Exclusion). */
+   one exclusion row (its verb) (cs1 D1); a judgment row conflicts with its like
+   alone (jdg J1). K = k(Strengths, Evidences, Preferences, Alternatives,
+   Qualifiers, Scope, Exclusion), Sup = s(Superseded documents, superseded
+   passages, judgment words). */
 v2_row(Row, N, t(U0, R0, S0, W0, F0, A0, G0, K0, Sup0), T) :-
     K0 = k(GS0, GE0, P0, Alt0, Q0, Sc0, Ex0),
     ( Row = [0'#|_] -> v2_bad(row(N, comment)) ; true ),
@@ -1033,16 +1038,22 @@ v2_row(Row, N, t(U0, R0, S0, W0, F0, A0, G0, K0, Sup0), T) :-
     ; Kind == supersession ->
         ( v2_scope_key(L, DocId) -> true ; v2_bad(row(N, supersession_document)) ),
         ( v2_superseding(V, Sup) -> true ; v2_bad(row(N, supersession_value)) ),
-        Sup0 = s(Docs0, Passages0),
+        Sup0 = s(Docs0, Passages0, Words0),
         ( memberchk(DocId-_, Docs0) -> v2_bad(row(N, duplicate_supersession)) ; true ),
         append(Docs0, [DocId-Sup], Docs),
-        T = t(U0, R0, S0, W0, F0, A0, G0, K0, s(Docs, Passages0))
+        T = t(U0, R0, S0, W0, F0, A0, G0, K0, s(Docs, Passages0, Words0))
     ; Kind == superseded ->
         ( v2_superseding(V, Sup) -> true ; v2_bad(row(N, supersession_value)) ),
-        Sup0 = s(Docs0, Passages0),
+        Sup0 = s(Docs0, Passages0, Words0),
         ( memberchk(Lemma-_, Passages0) -> v2_bad(row(N, duplicate_superseded)) ; true ),
         append(Passages0, [Lemma-Sup], Passages),
-        T = t(U0, R0, S0, W0, F0, A0, G0, K0, s(Docs0, Passages))
+        T = t(U0, R0, S0, W0, F0, A0, G0, K0, s(Docs0, Passages, Words0))
+    ; Kind == judgment ->
+        ( atom_codes(clinician, V) -> true ; v2_bad(row(N, judgment_value)) ),
+        Sup0 = s(Docs0, Passages0, Words0),
+        ( memberchk(Lemma, Words0) -> v2_bad(row(N, duplicate_judgment)) ; true ),
+        append(Words0, [Lemma], Words),
+        T = t(U0, R0, S0, W0, F0, A0, G0, K0, s(Docs0, Passages0, Words))
     ; v2_bad(row(N, kind))
     ).
 
@@ -1979,8 +1990,8 @@ vocabulary_record(Record0, Record) :-
    See docs/REFERENCE.md "Compiled Prolog schema". */
 
 /* Uniform declaration block (F2, c1 D2, s1 D1, s2 D1, nt1 D2, cs1 D2, sup1
-   D2/D3): every document declares all 22 indicators regardless of population
-   or table. */
+   D2/D3, jdg J4): every document declares all 23 indicators regardless of
+   population or table. */
 v1_indicators([
     guideline_schema_version/1,
     guideline_document/4,
@@ -2003,7 +2014,8 @@ v1_indicators([
     guideline_unit/3,
     guideline_exclusion/1,
     guideline_supersession/4,
-    guideline_evaluation_date/1
+    guideline_evaluation_date/1,
+    guideline_judgment/3
 ]).
 
 v1_translate_document(Emit, DocId, Bytes, Text, UlexDigest, Sentences, Drs,
@@ -2215,7 +2227,8 @@ v1_translate_groups([S-Group|Groups], DocId, Map0, Dims0,
     ; reject(unsupported, grade_shape(duplicate_dimension, S))
     ),
     cs1_scope_pass(Group, S, SGroups0, SGroups1),
-    sup1_pass(S, DocId, SGroups1, SGroups),
+    sup1_pass(S, DocId, SGroups1, SGroups2),
+    jdg_pass(S, DocId, SGroups2, SGroups),
     v1_translate_groups(Groups, DocId, Map, Dims, Bundles).
 
 /* ---------- cs1 scope exclusions (contract cs1 D2-D5: a table with the
@@ -2423,7 +2436,7 @@ dc_deontic_group(Clauses) :-
    source(Citation, Url), Date) follows as a group of kind supersession, which
    v1_prove_groups skips (no obligation). */
 sup1_superseding(DocId, Sup) :-
-    nb_current(ace_to_pl_vocabulary, table(_, _, _, _, _, _, _, _, s(Docs, _), _)),
+    nb_current(ace_to_pl_vocabulary, table(_, _, _, _, _, _, _, _, s(Docs, _, _), _)),
     memberchk(DocId-Sup, Docs).
 
 sup1_pass(S, DocId, SGroups0, SGroups) :-
@@ -2458,6 +2471,33 @@ sup1_guard(V, Date, clause(Head, Goals0), clause(Head, Goals)) :-
         append(Goals1, [Last], Goals)
     ; append(Goals0, Guard, Goals)
     ).
+
+/* ---------- judgment words (contract jdg J2) ----------
+   After every other pass: per judgment row, in table order, whose word a goal
+   of some clause body states (positive or a member of a NAF conjunction; the
+   word of an entity, event, property or qualifier goal), one record in a last
+   group of kind judgment, which v1_prove_groups skips. */
+jdg_pass(S, DocId, SGroups0, SGroups) :-
+    ( nb_current(ace_to_pl_vocabulary, table(_, _, _, _, _, _, _, _, s(_, _, Words), _)),
+      findall(clause(guideline_judgment(DocId, S, Word), []),
+          ( member(Word, Words), jdg_stated(SGroups0, Word) ),
+          Records),
+      Records \== [] ->
+        append(SGroups0, [group(judgment, 0, [], Records)], SGroups)
+    ; SGroups = SGroups0
+    ).
+
+jdg_stated(SGroups, Word) :-
+    member(group(_, _, _, Clauses), SGroups),
+    member(clause(_, Goals), Clauses),
+    member(Item, Goals),
+    ( Item = naf(_, Conj) -> member(Goal, Conj) ; Goal = Item ),
+    functor(Goal, Name, Arity),
+    memberchk(Name/Arity-Slot, [guideline_entity/4-3, guideline_event/3-3,
+        guideline_property/4-3, guideline_qualifier/4-4]),
+    arg(Slot, Goal, Stated),
+    Stated == Word,
+    !.
 
 v1_groups_clause_count([], 0).
 v1_groups_clause_count([group(_, _, _, Clauses)|Groups], Count) :-
@@ -4816,7 +4856,8 @@ v1_prove_bundles([bundle(S, SGroups)|Bundles], DocId, Payload) :-
     append(Head, Tail, Payload).
 
 v1_prove_groups([], _, _, []).
-v1_prove_groups([group(supersession, _, _, _)|Groups], DocId, S, Obligations) :-
+v1_prove_groups([group(Kind, _, _, _)|Groups], DocId, S, Obligations) :-
+    memberchk(Kind, [supersession, judgment]),
     !,
     v1_prove_groups(Groups, DocId, S, Obligations).
 v1_prove_groups([Group|Groups], DocId, S, [Obligation|Obligations]) :-

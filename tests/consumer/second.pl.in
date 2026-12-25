@@ -47,6 +47,8 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
 guideline_document(second,ace_sha256('9ea978592a8e95ac5e6c5efc361db25f6fda5219c73b71432eacac580ad17411'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256(bf2b8e8fc575ebd30d8eb65490580bf42f2a09a05887af212fb1a521e567845e))).
 % S1: Every patient should sleep.

@@ -33,7 +33,7 @@ pub proof fn semantic_arity(name: Seq<u8>, arity: nat)
         ),
 {
     if is_semantic_pred(name, arity) {
-        let i = choose|i: int| 2 <= i < 22 && indicator(i) == (name, arity);
+        let i = choose|i: int| 2 <= i < 23 && indicator(i) == (name, arity);
     }
 }
 

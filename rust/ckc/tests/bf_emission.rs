@@ -48,7 +48,7 @@ fn text(id: &str, name: &str) -> String {
     assert_eq!(text.matches(anchor).count(), 1);
     text.replacen(
         anchor,
-        &format!("{anchor}:- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n"),
+        &format!("{anchor}:- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n:- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n"),
         1,
     )
 }

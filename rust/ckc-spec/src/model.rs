@@ -227,7 +227,7 @@ pub open spec fn metadata_pred(l: Term) -> bool {
     }
 }
 
-// A literal of one of the 22 schema indicators.
+// A literal of one of the schema indicators.
 pub open spec fn schema_literal(l: Term) -> bool {
     match l {
         Term::Comp(f, a) => exists|i: int|

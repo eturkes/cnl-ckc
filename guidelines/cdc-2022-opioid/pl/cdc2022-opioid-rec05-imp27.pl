@@ -43,8 +43,10 @@
 :- discontiguous(guideline_supersession/4).
 :- multifile(guideline_evaluation_date/1).
 :- discontiguous(guideline_evaluation_date/1).
+:- multifile(guideline_judgment/3).
+:- discontiguous(guideline_judgment/3).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-rec05-imp27',ace_sha256('11fb29ba1b6b8e81d58698c7e85eaa59c7ea82c277a5e1020ce554abd8651a4e'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('364fbfd789648d5106968f45d334ee81e4885c0f9da0774cb8e86103de05f13f'))).
+guideline_document('cdc2022-opioid-rec05-imp27',ace_sha256('11fb29ba1b6b8e81d58698c7e85eaa59c7ea82c277a5e1020ce554abd8651a4e'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient takes an opioid during at least 1 year then a ten-percent-per-month-or-slower-taper can likely outperform a rapid-taper during a tolerability-assessment.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-rec05-imp27',1,ref(5),[A,B,C,D]),'ten-percent-per-month-or-slower-taper',countable) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,opioid,countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,D,take), guideline_arg(actual,D,1,A), guideline_arg(actual,D,2,B), guideline_pp(actual,D,during,C), guideline_cardinality(actual,C,na,E,F), guideline_unit(actual,C,G), guideline_satisfies(E,F,G,geq,1,year), guideline_interval(actual,D,duration,C,G,none).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-rec05-imp27',1,ref(5),[A,B,C,D]),na,eq,1) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,opioid,countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,D,take), guideline_arg(actual,D,1,A), guideline_arg(actual,D,2,B), guideline_pp(actual,D,during,C), guideline_cardinality(actual,C,na,E,F), guideline_unit(actual,C,G), guideline_satisfies(E,F,G,geq,1,year), guideline_interval(actual,D,duration,C,G,none).

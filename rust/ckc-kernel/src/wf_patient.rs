@@ -215,9 +215,9 @@ fn individuals_exec(arena: &ETermArena, root: usize) -> (r: bool)
         ENodeKind::Comp { name, child_roots, .. } => {
             let ghost args = t->Comp_1;
             let mut i = 0usize;
-            while i < 22
+            while i < 23
                 invariant
-                    i <= 22,
+                    i <= 23,
                     arena_ok(arena),
                     t is Comp,
                     t->Comp_0 == name@,
@@ -228,13 +228,13 @@ fn individuals_exec(arena: &ETermArena, root: usize) -> (r: bool)
                     forall|q: int, k: int|
                         0 <= q < i && 0 <= k < args.len() && t->Comp_0 == indicator(q).0
                             && #[trigger] individual_positions(q).contains(k) ==> args[k] != actual,
-                decreases 22 - i,
+                decreases 23 - i,
             {
                 if indicator_named(name, i) {
                     let mut k = 0usize;
                     while k < child_roots.len()
                         invariant
-                            i < 22,
+                            i < 23,
                             arena_ok(arena),
                             args == child_terms(arena.nodes@, child_roots@),
                             child_roots_valid(arena.nodes@, child_roots@),
@@ -271,7 +271,7 @@ fn individuals_exec(arena: &ETermArena, root: usize) -> (r: bool)
 // Every individual position is an argument of its indicator.
 proof fn positions_in(i: int, k: int)
     requires
-        0 <= i < 22,
+        0 <= i < 23,
         individual_positions(i).contains(k),
     ensures
         0 <= k < indicator(i).1,
