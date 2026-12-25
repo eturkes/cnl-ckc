@@ -167,7 +167,7 @@ p.reading { display: none; }
 <nav class="crumbs">cnl-ckc reviewer</nav>
 <main id="main">
 <h1>Bad request</h1>
-<p>The submitted form was not valid. Go back to the document page, reload it, and submit the decision again.</p>
+<p>The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again.</p>
 <!-- ui: verdict: invalid reviewer -->
 </main>
 <footer class="scope"><p>This page reports what the loaded guideline documents state. It does not give clinical advice.</p></footer>

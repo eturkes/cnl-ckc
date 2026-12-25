@@ -215,7 +215,9 @@ original passage? The answer, the reviewer name, and an optional
 comment append to `guidelines/<id>/audit/adjudication.tsv`. The form
 states, between the decision and the name field, that the name and the
 comment are published with the decision in the knowledge base and its
-public repository.
+public repository. The name and the comment are one line each, without
+a tab or a hidden control character. The page that refuses such a text
+says what to change, and `ckc check` refuses a ledger row that holds one.
 
 The pages fit the screen of a phone. Each page sets its layout width
 to the width of the screen. On a screen narrower than 40rem, a table

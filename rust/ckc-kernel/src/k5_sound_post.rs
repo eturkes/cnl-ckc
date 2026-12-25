@@ -130,7 +130,9 @@ pub proof fn bad_form(detail: u::Bytes)
     hide(u::copy_derived);
     l::l188(Seq::empty());
     l::l186(Seq::empty());
-    refusal(400, b::c(188), detail, u::invalid_form_copy());
+    l::l298(Seq::empty());
+    l::l299(Seq::empty());
+    refusal(400, b::c(188), detail, u::invalid_form_copy(detail));
 }
 
 pub proof fn server_error(detail: u::Bytes)

@@ -1,7 +1,7 @@
 use super::base64;
 use super::oracle::{CSS, NARROW, PRINT_CSS};
 use super::pdl_forms::{POSTED, posted};
-use super::{dq10, frm, pdl, rev_k};
+use super::{dq10, frm, ldg, pdl, rev_k};
 use super::support::*;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -29,6 +29,8 @@ const DQ10: &str = ".agent/archive/migrations/dq10-repin.py";
 const PDL: &str = ".agent/archive/migrations/pdl-repin.py";
 // FRM re-pins the referrer policy header; its script runs after PDL.
 const FRM: &str = ".agent/archive/migrations/frm-repin.py";
+// LDG re-pins the pages of a refused name or comment; its script runs after FRM.
+const LDG: &str = ".agent/archive/migrations/ldg-repin.py";
 const PRINT_END: &str =
     ".chip { border: 1px solid #111827; background: none; color: inherit; }\n}\n</style>";
 // Cases added after the pre-unit archive (DQ10: the spaceless supersession citation; dsp: a C1 control).
@@ -396,7 +398,7 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
                     c.require(out.stdout.is_empty(), "P7 empty HTTP output");
                     continue;
                 }
-                let bytes = fs::read(fx.case.join(f[3])).unwrap();
+                let bytes = fs::read(fx.case.join(ldg::twin(f[3]))).unwrap();
                 let rel = label.join(f[3]);
                 if !bytes.starts_with(b"HTTP ") {
                     continue;
@@ -405,7 +407,7 @@ fn p7_every_legacy_render_and_http_body_changes_only_at_d10_sites() {
                 let want = std::str::from_utf8(&want).unwrap();
                 c.equal(
                     std::str::from_utf8(&out.stdout).unwrap(),
-                    &frm::map(&pdl::map(want, true, &fx.tree, route), true),
+                    &ldg::map(&frm::map(&pdl::map(want, true, &fx.tree, route), true), true),
                     &format!("P7 HTTP {}", rel.display()),
                 );
                 requested += 1;
@@ -456,7 +458,7 @@ fn retired_assertion(path: &Path, line: &str, before: &Files) -> bool {
 // a digest of one of the case's `ledgers` names the document's rows in it.
 fn repin(text: &str, ledgers: &[&[u8]], route: &str) -> String {
     let id = route.rsplit('/').next().unwrap().split('.').next().unwrap();
-    let mut out = frm::map(&text.replace(pdl::OLD, pdl::NEW), true);
+    let mut out = ldg::map(&frm::map(&text.replace(pdl::OLD, pdl::NEW), true), true);
     for mark in [POSTED, pdl::FIELD] {
         if let Some((head, tail)) = out.split_once(mark)
             && let Some(ledger) = ledgers.iter().find(|l| tail.starts_with(&pdl::hex(l)))
@@ -524,6 +526,10 @@ fn compare_migration(
                 ),
             );
         } else {
+            let bytes = path
+                .file_name()
+                .and_then(|name| before.get(&path.with_file_name(ldg::twin(name.to_str()?))))
+                .unwrap_or(bytes);
             let expected = pdl_repinned(path, transformed(path, bytes, new_script), before);
             c.require(
                 actual.get(path).is_some_and(|b| *b == expected),
@@ -685,6 +691,19 @@ fn p7_golden_migration_is_complete_bounded_and_idempotent() {
             c.require(
                 out.status.success(),
                 format!("P7 FRM migration pass {pass}: rc={:?}", out.status.code()),
+            );
+            let out = command(
+                Path::new("python3"),
+                &base.0,
+                &[
+                    "-I",
+                    root().join(LDG).to_str().unwrap(),
+                    base.0.to_str().unwrap(),
+                ],
+            );
+            c.require(
+                out.status.success(),
+                format!("P7 LDG migration pass {pass}: rc={:?}", out.status.code()),
             );
             let after = files(&ui);
             compare_migration(

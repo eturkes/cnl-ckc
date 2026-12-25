@@ -70,6 +70,23 @@ pub fn hex(s: &[u8], n: usize) -> (r: bool)
     true
 }
 
+fn hidden(s: &[u8], i: usize) -> (r: bool)
+    requires
+        i < s.len(),
+    ensures
+        r == hidden_at(s@, i as int),
+{
+    let left = s.len() - i;
+    if s[i] == 0xc2 {
+        left > 1 && s[i + 1] >= 0x80 && s[i + 1] <= 0x9f
+    } else if s[i] == 0xe2 && left > 2 {
+        let (b, c) = (s[i + 1], s[i + 2]);
+        (b == 0x80 && c >= 0xaa && c <= 0xae) || (b == 0x81 && c >= 0xa6 && c <= 0xa9)
+    } else {
+        false
+    }
+}
+
 pub fn clean(s: &[u8]) -> (r: bool)
     ensures
         r == text_clean(s@),
@@ -78,10 +95,11 @@ pub fn clean(s: &[u8]) -> (r: bool)
     while i < s.len()
         invariant
             i <= s@.len(),
-            forall|j: int| 0 <= j < i ==> s@[j] >= 0x20 && s@[j] != 0x7f,
+            forall|j: int|
+                0 <= j < i ==> #[trigger] s@[j] >= 0x20 && s@[j] != 0x7f && !hidden_at(s@, j),
         decreases s.len() - i,
     {
-        if s[i] < 0x20 || s[i] == 0x7f {
+        if s[i] < 0x20 || s[i] == 0x7f || hidden(s, i) {
             return false;
         }
         i += 1;

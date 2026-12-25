@@ -2,6 +2,8 @@
 // CKC_UI_TEST_BIN selects the candidate; CKC_RD_MIGRATION selects the replay script.
 #[path = "../../../tests/frozen-pages/dq10.rs"]
 mod dq10;
+#[path = "../../../tests/frozen-pages/ldg.rs"]
+mod ldg;
 #[path = "../../../tests/frozen-pages/pdl.rs"]
 mod pdl;
 #[path = "../../../tests/frozen-pages/pdl_forms.rs"]
@@ -649,7 +651,7 @@ fn t2_only_document_pages_change_including_session_and_refusal_bodies() {
                 assert!(result.stdout.is_empty(), "{label}: empty stdout");
                 continue;
             }
-            let expected = &baseline()[&case.join(fields[3])];
+            let expected = &baseline()[&case.join(ldg::twin(fields[3]))];
             let Some(expected_body) = html_body(expected) else {
                 continue;
             };
@@ -661,7 +663,8 @@ fn t2_only_document_pages_change_including_session_and_refusal_bodies() {
             assert_eq!(head.lines().next(), expected_head.lines().next(), "{label}");
             absent(body, &label);
             assert!(
-                pre_rev_k(pdl::map(text(body), false, &tree, route).as_bytes()) == expected_body,
+                pre_rev_k(ldg::map(&pdl::map(text(body), false, &tree, route), false).as_bytes())
+                    == expected_body,
                 "{label}: changed non-document body"
             );
             statuses.insert(head.lines().next().unwrap().to_owned());
@@ -1102,18 +1105,18 @@ fn t5_copy_registry_appends_exact_literal_as_row_286() {
     let source = fs::read_to_string(root().join("rust/ckc-spec/src/ui.rs")).unwrap();
     let rows = copy_rows(&source);
     // SUP4 (contract sup4 D1) appends rows 287–293 after RD's row 286; REV-K (contract rev-k
-    // P2) appends rows 294–297.
+    // P2) appends rows 294–297, LDG rows 298 + 299.
     assert_eq!(
         rows.len(),
-        298,
-        "copy_table row count: RD appends at index 286, SUP4 at 287–293, REV-K at 294–297"
+        300,
+        "copy_table row count: RD appends at index 286, SUP4 at 287–293, REV-K at 294–297, LDG at 298–299"
     );
     assert_eq!(
         rows.iter()
             .map(|(name, _)| name)
             .collect::<BTreeSet<_>>()
             .len(),
-        298,
+        300,
         "unique registry names"
     );
     assert_eq!(

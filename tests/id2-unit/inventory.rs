@@ -70,9 +70,10 @@ fn required_historical(path: &str) -> bool {
 
 // A page generation after this unit reaches the raw UI cases through its committed script alone, so
 // the seed's cases + those scripts = the committed cases.
-const LATER: [&str; 2] = [
+const LATER: [&str; 3] = [
     ".agent/archive/migrations/pdl-repin.py",
     ".agent/archive/migrations/frm-repin.py",
+    ".agent/archive/migrations/ldg-repin.py",
 ];
 fn current_ui_cases(paths: &[String]) -> Scratch {
     let tree = Scratch::new("ui-cases");

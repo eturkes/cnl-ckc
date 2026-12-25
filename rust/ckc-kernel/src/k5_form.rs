@@ -1,4 +1,4 @@
-use crate::{k5_bytes as b, k5_highlight as bytes, k5_utf8 as utf};
+use crate::{k4_scalar, k5_bytes as b, k5_highlight as bytes, k5_utf8 as utf};
 use ckc_spec::ui as u;
 use vstd::prelude::*;
 use vstd::slice::slice_to_vec;
@@ -337,25 +337,6 @@ pub fn unknown(ps: &Vec<(Vec<u8>, Vec<u8>)>, ns: &Vec<Vec<u8>>) -> (out: Vec<Vec
     out
 }
 
-pub fn clean(s: &[u8]) -> (yes: bool)
-    ensures
-        yes == ckc_spec::check::text_clean(s@),
-{
-    let mut i = 0;
-    while i < s.len()
-        invariant
-            i <= s.len(),
-            forall|j: int| 0 <= j < i ==> #[trigger] s@[j] >= 32 && s@[j] != 127,
-        decreases s.len() - i,
-    {
-        if s[i] < 32 || s[i] == 127 {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
 pub fn hex64(s: &[u8]) -> (yes: bool)
     ensures
         yes == ckc_spec::v1text::hex64(s@),
@@ -460,10 +441,10 @@ pub fn parse_fields(ps: &Vec<(Vec<u8>, Vec<u8>)>) -> (out: Result<Fields, Vec<u8
     ) {
         return Err(b::literal("ui: verdict: invalid verdict"));
     }
-    if f.reviewer.len() == 0 || !clean(&f.reviewer) {
+    if f.reviewer.len() == 0 || !k4_scalar::clean(&f.reviewer) {
         return Err(b::literal("ui: verdict: invalid reviewer"));
     }
-    if !clean(&f.comment) {
+    if !k4_scalar::clean(&f.comment) {
         return Err(b::literal("ui: verdict: invalid comment"));
     }
     if !hex64(&f.review) {

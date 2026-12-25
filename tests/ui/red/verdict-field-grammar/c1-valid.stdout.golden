@@ -1,4 +1,4 @@
-HTTP 403
+HTTP 400
 Content-Type: text/html; charset=utf-8
 Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-tviKvuob1PVK51yhma4eljUQf6go1NNWiWZqPNpsB1I='; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
 X-Content-Type-Options: nosniff
@@ -10,7 +10,7 @@ Cache-Control: no-store
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Forbidden</title>
+<title>Bad request</title>
 <style>
 body { margin: 0 auto; max-width: 72rem; padding: 0 1.5rem 4rem; font-family: system-ui, sans-serif; line-height: 1.55; color: #111827; background: #ffffff; }
 a { color: #1d4ed8; }
@@ -166,9 +166,9 @@ p.reading { display: none; }
 <a class="skip" href="#main">Skip to content</a>
 <nav class="crumbs">cnl-ckc reviewer</nav>
 <main id="main">
-<h1>Forbidden</h1>
-<p>The request was refused. Open the document page again from this site and submit the decision again.</p>
-<!-- ui: verdict: invalid csrf token -->
+<h1>Bad request</h1>
+<p>The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again.</p>
+<!-- ui: verdict: invalid reviewer -->
 </main>
 <footer class="scope"><p>This page reports what the loaded guideline documents state. It does not give clinical advice.</p></footer>
 </body>

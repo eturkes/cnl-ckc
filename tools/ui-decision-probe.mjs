@@ -75,7 +75,12 @@ try {
   await visited;
   await send("Fetch.disable", {}, session);
   expect("hidden origin", [await decide("Sample", "one line"), rows()], [["Forbidden", page], []]);
-  // The page as the server sends it.
+  // The page as the server sends it. Enter in the comment box posts a line break, which the ledger's
+  // one line a row cannot hold: the refusal names it (contract ldg).
+  await visit(site + page);
+  expect("line break", [await decide("Sample", "one\nline"), rows()], [["Bad request", page], []]);
+  expect("its page", (await evaluate("document.querySelector('main p').textContent")).split(". ")[0],
+    "The comment holds a line break, a tab or a hidden control character");
   await visit(site + page);
   const title = await evaluate("document.title");
   expect("decision", await decide("Sample", "one line"), [title, page]);
@@ -86,4 +91,4 @@ try {
 } catch (error) { quit(error.message); }
 for (const line of failures) console.log(`bad: ${line}`);
 if (failures.length) process.exit(1);
-console.log("ui-decision: one decision recorded from the browser; a page that hides its origin is refused");
+console.log("ui-decision: one decision recorded from the browser; a page that hides its origin + a comment of two lines are refused");

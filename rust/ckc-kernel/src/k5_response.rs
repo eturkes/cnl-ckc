@@ -66,14 +66,20 @@ pub fn bad_form(detail: &[u8]) -> (out: EPostOutcome)
     ensures
         out@ == u::bad_form(detail@),
 {
-    refusal(
-        400,
-        &b::literal("Bad request"),
-        detail,
-        &b::literal(
+    let copy = if b::equal(detail, &b::literal("ui: verdict: invalid reviewer")) {
+        b::literal(
+            "The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again.",
+        )
+    } else if b::equal(detail, &b::literal("ui: verdict: invalid comment")) {
+        b::literal(
+            "The comment holds a line break, a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the comment again on one line, and submit the decision again.",
+        )
+    } else {
+        b::literal(
             "The submitted form was not valid. Go back to the document page, reload it, and submit the decision again.",
-        ),
-    )
+        )
+    };
+    refusal(400, &b::literal("Bad request"), detail, &copy)
 }
 
 pub fn server_error(detail: &[u8]) -> (out: EPostOutcome)

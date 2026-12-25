@@ -6750,6 +6750,62 @@ pub proof fn literal_297()
     n::clean_bridge(" line)</summary>"@);
 }
 
+pub open spec fn data_298() -> Seq<nat> {
+    ns![84u32,104,101,32,114,101,118,105,101,119,101,114,32,110,97,109,101,32,105,115,32,101,109,112,116,121,44,32,111,114,32,105,116,32,104,111,108,100,115,32,97,32,116,97,98,32,111,114,32,97,32,104,105,100,100,101,110,32,99,111,110,116,114,111,108,32,99,104,97,114,97,99,116,101,114,46,32,84,104,101,32,100,101,99,105,115,105,111,110,32,119,97,115,32,110,111,116,32,114,101,99,111,114,100,101,100,46,32,71,111,32,98,97,99,107,32,116,111,32,116,104,101,32,100,111,99,117,109,101,110,116,32,112,97,103,101,44,32,116,121,112,101,32,116,104,101,32,110,97,109,101,32,97,103,97,105,110,44,32,97,110,100,32,115,117,98,109,105,116,32,116,104,101,32,100,101,99,105,115,105,111,110,32,97,103,97,105,110,46].map_values(
+    |x: u32| x as nat)
+}
+
+pub proof fn literal_298()
+    ensures
+        u::copy_literal_ok(u::copy_registry()[298]),
+{
+    hide(u::copy_registry);
+    hide(u::copy_derived);
+    hide(u::copy_literal_ok);
+    hide(n::clean);
+    l::l298(Seq::empty());
+    p::all();
+    reveal_strlit(
+        "The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again.",
+    );
+    assert(n::codes(
+        "The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again."@,
+    ) =~= data_298());
+    assert(n::clean(data_298(), p::css_codes(), p::marketing_codes(), p::relative_codes()))
+        by (compute_only);
+    n::clean_bridge(
+        "The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again."@,
+    );
+}
+
+pub open spec fn data_299() -> Seq<nat> {
+    ns![84u32,104,101,32,99,111,109,109,101,110,116,32,104,111,108,100,115,32,97,32,108,105,110,101,32,98,114,101,97,107,44,32,97,32,116,97,98,32,111,114,32,97,32,104,105,100,100,101,110,32,99,111,110,116,114,111,108,32,99,104,97,114,97,99,116,101,114,46,32,84,104,101,32,100,101,99,105,115,105,111,110,32,119,97,115,32,110,111,116,32,114,101,99,111,114,100,101,100,46,32,71,111,32,98,97,99,107,32,116,111,32,116,104,101,32,100,111,99,117,109,101,110,116,32,112,97,103,101,44,32,116,121,112,101,32,116,104,101,32,99,111,109,109,101,110,116,32,97,103,97,105,110,32,111,110,32,111,110,101,32,108,105,110,101,44,32,97,110,100,32,115,117,98,109,105,116,32,116,104,101,32,100,101,99,105,115,105,111,110,32,97,103,97,105,110,46].map_values(
+    |x: u32| x as nat)
+}
+
+pub proof fn literal_299()
+    ensures
+        u::copy_literal_ok(u::copy_registry()[299]),
+{
+    hide(u::copy_registry);
+    hide(u::copy_derived);
+    hide(u::copy_literal_ok);
+    hide(n::clean);
+    l::l299(Seq::empty());
+    p::all();
+    reveal_strlit(
+        "The comment holds a line break, a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the comment again on one line, and submit the decision again.",
+    );
+    assert(n::codes(
+        "The comment holds a line break, a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the comment again on one line, and submit the decision again."@,
+    ) =~= data_299());
+    assert(n::clean(data_299(), p::css_codes(), p::marketing_codes(), p::relative_codes()))
+        by (compute_only);
+    n::clean_bridge(
+        "The comment holds a line break, a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the comment again on one line, and submit the decision again."@,
+    );
+}
+
 } // verus!
 }
 pub mod css {
@@ -12334,7 +12390,7 @@ pub proof fn block_272(i: int)
 
 pub proof fn block_288(i: int)
     requires
-        288 <= i < 298,
+        288 <= i < 300,
     ensures
         u::copy_literal_ok(u::copy_registry()[i]),
 {
@@ -12358,14 +12414,18 @@ pub proof fn block_288(i: int)
         batch_288::literal_295();
     } else if i == 296 {
         batch_288::literal_296();
-    } else {
+    } else if i == 297 {
         batch_288::literal_297();
+    } else if i == 298 {
+        batch_288::literal_298();
+    } else {
+        batch_288::literal_299();
     }
 }
 
 pub proof fn literal(i: int)
     requires
-        0 <= i < 298,
+        0 <= i < 300,
     ensures
         u::copy_literal_ok(u::copy_registry()[i]),
 {
@@ -12414,7 +12474,7 @@ pub proof fn literal(i: int)
 
 pub proof fn registry_size()
     ensures
-        u::copy_registry().len() == 298,
+        u::copy_registry().len() == 300,
 {
     hide(u::lit);
     hide(u::css_text);

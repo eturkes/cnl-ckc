@@ -2060,8 +2060,14 @@ pub open spec fn refused_copy() -> Bytes {
     the_request_was_refused_open_the_cap()
 }
 
-pub open spec fn invalid_form_copy() -> Bytes {
-    the_submitted_form_was_not_valid_cap()
+pub open spec fn invalid_form_copy(detail: Bytes) -> Bytes {
+    if detail == ui_verdict_invalid_reviewer() {
+        the_reviewer_name_is_empty_cap()
+    } else if detail == ui_verdict_invalid_comment() {
+        the_comment_holds_a_line_break_cap()
+    } else {
+        the_submitted_form_was_not_valid_cap()
+    }
 }
 
 pub open spec fn forbidden(detail: Bytes) -> PostOutcome {
@@ -2069,7 +2075,7 @@ pub open spec fn forbidden(detail: Bytes) -> PostOutcome {
 }
 
 pub open spec fn bad_form(detail: Bytes) -> PostOutcome {
-    refusal(400, bad_request_cap(), detail, invalid_form_copy())
+    refusal(400, bad_request_cap(), detail, invalid_form_copy(detail))
 }
 
 pub open spec fn server_error(detail: Bytes) -> PostOutcome {
@@ -3171,6 +3177,8 @@ copy_table! {
     sp_document_in_this_guideline = " document in this guideline.";
     sp_document = " document.";
     sp_line_summary_close = " line)</summary>";
+    the_reviewer_name_is_empty_cap = "The reviewer name is empty, or it holds a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the name again, and submit the decision again.";
+    the_comment_holds_a_line_break_cap = "The comment holds a line break, a tab or a hidden control character. The decision was not recorded. Go back to the document page, type the comment again on one line, and submit the decision again.";
 }
 
 verus! {

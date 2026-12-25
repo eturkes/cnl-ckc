@@ -1174,8 +1174,16 @@ pub open spec fn hex40(h: Seq<u8>) -> bool {
     h.len() == 40 && all_in(h, |b: u8| is_hex_lower_b(b))
 }
 
+// A C1 control (U+0080-U+009F) or a bidirectional control (U+202A-U+202E,
+// U+2066-U+2069) starts at byte i of a UTF-8 text, where C2 + E2 are lead bytes alone.
+pub open spec fn hidden_at(s: Seq<u8>, i: int) -> bool {
+    ||| s[i] == 0xC2 && i + 1 < s.len() && 0x80 <= s[i + 1] <= 0x9F
+    ||| s[i] == 0xE2 && i + 2 < s.len() && s[i + 1] == 0x80 && 0xAA <= s[i + 2] <= 0xAE
+    ||| s[i] == 0xE2 && i + 2 < s.len() && s[i + 1] == 0x81 && 0xA6 <= s[i + 2] <= 0xA9
+}
+
 pub open spec fn text_clean(s: Seq<u8>) -> bool {
-    all_in(s, |b: u8| b >= 0x20 && b != 0x7F)
+    forall|i: int| 0 <= i < s.len() ==> #[trigger] s[i] >= 0x20 && s[i] != 0x7F && !hidden_at(s, i)
 }
 
 // YYYY-MM-DDTHH:MM:SSZ with a real UTC calendar date.

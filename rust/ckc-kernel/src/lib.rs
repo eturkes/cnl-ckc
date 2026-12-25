@@ -174,6 +174,8 @@ mod kca_tests;
 #[cfg(test)]
 mod kcm_tests;
 #[cfg(test)]
+mod ldg_tests;
+#[cfg(test)]
 mod rsm_tests;
 #[cfg(test)]
 mod rsp_tests;

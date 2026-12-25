@@ -93,11 +93,13 @@ fn manifest(b: &[u8]) {
 }
 fn ledger(b: &[u8]) {
     let ids = vec![b"d".to_vec(), b"e".to_vec()];
-    let (rows, issue) = contract::check_ledger(&source(b), &ids);
+    // The law of its characters is the kernel's own, past the UTF-8 check.
+    let source = || crate::v1_cli::review_src(b.to_vec());
+    let (rows, issue) = contract::check_ledger(&source(), &ids);
     match issue {
         Some(issue) => drop(contract::check_render(&issue)),
         None => {
-            let own = contract::ui_own_rows(&source(b), &ids);
+            let own = contract::ui_own_rows(&source(), &ids);
             assert!(rows.is_empty() || own.iter().any(|r| !r.is_empty()), "rows");
         }
     }

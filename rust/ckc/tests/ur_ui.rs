@@ -6,6 +6,8 @@ mod dq10;
 mod frm;
 #[path = "../../../tests/id2-live/adapter.rs"]
 mod id2_live;
+#[path = "../../../tests/frozen-pages/ldg.rs"]
+mod ldg;
 #[path = "../../../tests/ur-ui/legacy.rs"]
 mod legacy;
 #[path = "../../../tests/ur-ui/oracle.rs"]
