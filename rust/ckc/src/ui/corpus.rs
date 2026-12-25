@@ -1,7 +1,9 @@
 use super::common::*;
 use super::fresh;
 use ckc_kernel::EBundle;
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -46,7 +48,9 @@ impl Corpus {
             return Self::worktree(root);
         }
         let absolute = root.canonicalize().map_err(|_| ARCHIVE_ERROR.to_string())?;
-        let reported = PathBuf::from(text(&top.stdout).trim());
+        // The path's own bytes: only git's line end is not the name's.
+        let reported = top.stdout.strip_suffix(b"\n").unwrap_or(&top.stdout);
+        let reported = PathBuf::from(OsStr::from_bytes(reported));
         if reported.canonicalize().ok().as_ref() != Some(&absolute) {
             return Self::worktree(root);
         }

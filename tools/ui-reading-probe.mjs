@@ -90,13 +90,15 @@ const evaluate = async (expression) => {
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
   return result.value;
 };
+// Seen = laid out + painted, its ancestors included: a hidden paragraph shows none of its spans.
 const snap = () => evaluate(`(() => {
+  const seen = (el) => el.getClientRects().length > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const buttons = [...document.querySelectorAll("button.rw")];
   const reading = document.querySelector("p.reading");
   const pre = [...document.querySelectorAll("pre.prose")][1];
   return {
     buttons: buttons.map((b) => ({ w: b.dataset.w, text: b.textContent, pressed: b.getAttribute("aria-pressed") })),
-    spans: reading ? [...reading.querySelectorAll("span[data-w]")].map((s) => ({ w: s.dataset.w, shown: !s.hidden && getComputedStyle(s).display !== "none", text: s.textContent })) : [],
+    spans: reading ? [...reading.querySelectorAll("span[data-w]")].map((s) => ({ w: s.dataset.w, shown: seen(s), text: s.textContent })) : [],
     live: reading?.getAttribute("aria-live") ?? null,
     picked: [...document.querySelectorAll("mark")].map((m) => ({ group: [...m.classList].find((c) => /^t[0-9]+$/.test(c)) ?? "", picked: m.classList.contains("hl-pick") })),
     click: document.querySelector("main")?.classList.contains("hl-click") ?? false,

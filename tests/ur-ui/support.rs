@@ -266,9 +266,7 @@ impl Fixture {
             write(&g.join(format!("ace/{}.ace", doc.id)), &doc.ace);
             write(
                 &g.join(format!("pl/{}.pl", doc.id)),
-                doc.pl
-                    .clone()
-                    .unwrap_or_else(|| doc.canonical(table.as_deref())),
+                doc.pl.as_deref().expect("the caller compiled it"),
             );
             let mut groups = BTreeMap::new();
             let mut payload = String::new();

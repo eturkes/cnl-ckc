@@ -8,9 +8,30 @@ use std::path::PathBuf;
 use std::process::Command;
 
 const PAGE: &str = "#ffffff";
-// Text that can sit on a mark tint: body text + the function-word color (`.kw`, also inside a
-// picked mark).
-const MARK_TEXT: [&str; 2] = ["#111827", "#4b5563"];
+// The other words of a color-bearing declaration: a token outside them + a length is a color that the
+// census cannot read (a name, `rgb(…)`), so it fails.
+const WORDS: [&str; 7] = [
+    "none",
+    "inherit",
+    "solid",
+    "dotted",
+    "underline",
+    "collapse",
+    "currentcolor",
+];
+const COLORED: [&str; 11] = [
+    "color",
+    "background",
+    "border",
+    "outline",
+    "text-decoration",
+    "accent-color",
+    "caret-color",
+    "column-rule",
+    "box-shadow",
+    "text-shadow",
+    "fill",
+];
 const DECORATIVE: [(&str, &str); 5] = [
     ("nav.crumbs", "#e5e7eb"),
     ("th, td", "#e5e7eb"),
@@ -114,9 +135,33 @@ fn ratio(a: &str, b: &str) -> f64 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
+// The tokens of a color-bearing declaration that are no color this census reads.
+fn unread(prop: &str, value: &str) -> Vec<String> {
+    let bears = |p: &&str| prop == *p || prop.starts_with(&format!("{p}-"));
+    if !COLORED.iter().any(bears) {
+        return Vec::new();
+    }
+    let length = |t: &str| {
+        let unit = t.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+        unit.len() < t.len() && ["", "px", "rem"].contains(&unit)
+    };
+    let words = value.split([' ', ',']).filter(|t| !t.is_empty());
+    let known = |t: &str| t.starts_with('#') || length(t) || WORDS.contains(&t);
+    words.filter(|t| !known(t)).map(str::to_owned).collect()
+}
+
 // (failures, classed color count)
 fn census(css: &str) -> (Vec<String>, usize) {
     let rules = rules(css);
+    // Text that can sit on a mark tint: the body's + the function words' (`.kw`, also inside a picked
+    // mark), as the stylesheet colors them.
+    let texts: Vec<&str> = rules
+        .iter()
+        .filter(|(selector, _)| selector == "body" || selector.ends_with(".kw"))
+        .flat_map(|(_, decls)| decls.iter())
+        .filter(|(prop, _)| prop == "color")
+        .flat_map(|(_, value)| colors(value))
+        .collect();
     let tints: Vec<&str> = rules
         .iter()
         .filter(|(selector, _)| selector.contains("mark"))
@@ -131,13 +176,16 @@ fn census(css: &str) -> (Vec<String>, usize) {
         let own = |p: &str| decls.iter().find(|(prop, _)| prop == p).map(|(_, v)| v);
         let background = own("background").and_then(|v| colors(v).first().copied());
         for (prop, value) in decls {
+            for token in unread(prop, value) {
+                bad.push(format!("unread {selector} {{ {prop}: {token} }}"));
+            }
             for color in colors(value) {
                 classed += 1;
                 let (min, grounds): (f64, Vec<&str>) = match prop.as_str() {
                     "color" if mark => (4.5, tints.iter().copied().chain([PAGE]).collect()),
                     "color" => (4.5, vec![background.unwrap_or(PAGE)]),
                     "background" if mark => {
-                        for text in MARK_TEXT {
+                        for text in &texts {
                             if ratio(text, color) < 4.5 {
                                 bad.push(format!(
                                     "{text} text on {selector} {{ {prop}: {color} }}"
@@ -220,6 +268,27 @@ fn every_stylesheet_color_is_classed_and_meets_its_contrast() {
             "plant not caught: {want}\n{planted:#?}"
         );
     }
+    // A color in another notation; the body's text in a color too light for a mark's tint.
+    for (value, tokens) in [
+        ("white", &["white"][..]),
+        ("rgb(255,255,255)", &["rgb(255", "255", "255)"]),
+        ("transparent", &["transparent"]),
+    ] {
+        let (unread, _) = census(&format!("{css}h1 {{ color: {value}; }}"));
+        let want: Vec<String> = tokens
+            .iter()
+            .filter(|t| t.len() > 3)
+            .map(|t| format!("unread h1 {{ color: {t} }}"))
+            .collect();
+        assert_eq!(unread, want, "{value}");
+    }
+    let body = "line-height: 1.55; color: #111827";
+    assert_eq!(css.matches(body).count(), 1, "plant anchor {body}");
+    let (light, _) = census(&css.replace(body, "line-height: 1.55; color: #a16207"));
+    assert!(
+        light.iter().any(|f| f.starts_with("#a16207 text on ")),
+        "{light:#?}"
+    );
     let (unclassed, _) = census(&format!("{css}p.reading {{ caret-color: #111827; }}"));
     assert_eq!(unclassed, ["unclassed p.reading { caret-color: #111827 }"]);
     eprintln!("ui contrast: {classed} colors classed, 0 failures; plants caught");

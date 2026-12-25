@@ -1,7 +1,8 @@
 // Phone-layout probe for reviewer pages (n22): every .html under the given directories loads
 // in a 390x844 mobile-emulated page (mobile viewport, touch, DPR 3); a page fails unless its
 // clientWidth is 390 (the viewport meta applies), it has no page-level sideways scroll, and
-// every table wider than its box brings its last column fully into view at scrollLeft = max.
+// every table wider than its box is one that a finger scrolls (a script also moves a clipped one) and
+// brings its last column fully into view at scrollLeft = max.
 // The browser runs over its DevTools pipe (fds 3 + 4, NUL-delimited JSON; tools/cdp-pipe.mjs),
 // so the probe needs node alone:  node tools/ui-mobile-probe.mjs <headless browser> <dir>...
 //   → rc 0 | 1 (bad pages listed) | 2 (usage, no pages, browser failure, a page not measured once)
@@ -27,7 +28,8 @@ const measure = () => {
     const box = t.getBoundingClientRect();
     const cells = [...t.querySelectorAll("tr > :last-child")];
     const inside = (r) => r.left >= box.left - 1 && r.right <= box.right + 1;
-    if (cells.every((c) => inside(c.getBoundingClientRect()))) reached += 1;
+    const scrolls = ["auto", "scroll"].includes(getComputedStyle(t).overflowX);
+    if (scrolls && cells.every((c) => inside(c.getBoundingClientRect()))) reached += 1;
   }
   return { cw: de.clientWidth, over: de.scrollWidth > de.clientWidth, wide, reached };
 };
@@ -84,7 +86,12 @@ if (first === "--shard" && rest.length === 1) {
       const p = join(d, n);
       return statSync(p).isDirectory() ? walk(p) : p.endsWith(".html") ? [p] : [];
     });
-  const files = rest.flatMap(walk).sort();
+  let files;
+  try {
+    files = rest.flatMap(walk).sort();
+  } catch (e) {
+    fail(e.message);
+  }
   if (files.length === 0) fail("no .html pages under the given directories");
   const results = await sharded(files, Math.min(8, availableParallelism()), process.execPath, [
     fileURLToPath(import.meta.url),

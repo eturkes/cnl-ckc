@@ -4,10 +4,13 @@
 // Linux only: waiter state = /proc/locks. CKC_UI_TEST_BIN selects a prebuilt ckc.
 #![cfg(target_os = "linux")]
 
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
+use copy_tree::copy_tree;
 use std::fs::{self, File, OpenOptions};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, Output};
 use std::time::{Duration, Instant};
 
 #[path = "support/locks.rs"]
@@ -21,19 +24,6 @@ fn root() -> PathBuf {
         .join("../..")
         .canonicalize()
         .unwrap()
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), &target).unwrap();
-        }
-    }
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -68,24 +58,38 @@ impl Drop for Scratch {
     }
 }
 
-struct Writer(Option<Child>);
+// Its streams go to files: a pipe that nobody reads would stop it once full.
+struct Writer {
+    child: Child,
+    dir: PathBuf,
+}
 impl Writer {
+    fn start(command: &mut Command, dir: &Path) -> Self {
+        let stream = |name: &str| File::create(dir.join(name)).unwrap();
+        let command = command.stdout(stream("stdout")).stderr(stream("stderr"));
+        Self {
+            child: command.spawn().unwrap(),
+            dir: dir.to_owned(),
+        }
+    }
     fn pid(&self) -> u32 {
-        self.0.as_ref().unwrap().id()
+        self.child.id()
     }
     // Some(output) once the child has exited.
     fn exited(&mut self) -> Option<Output> {
-        let child = self.0.as_mut().unwrap();
-        child.try_wait().unwrap()?;
-        Some(self.0.take().unwrap().wait_with_output().unwrap())
+        let status = self.child.try_wait().unwrap()?;
+        let stream = |name: &str| fs::read(self.dir.join(name)).unwrap();
+        Some(Output {
+            status,
+            stdout: stream("stdout"),
+            stderr: stream("stderr"),
+        })
     }
 }
 impl Drop for Writer {
     fn drop(&mut self) {
-        if let Some(mut child) = self.0.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -170,7 +174,7 @@ fn schedule(docid: &str, status: &str) {
     let program = std::env::var_os("CKC_UI_TEST_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ckc")));
-    let mut writer = Writer(Some(
+    let mut writer = Writer::start(
         Command::new(program)
             .arg("ui")
             .args(post_args(&case, &tree))
@@ -178,12 +182,9 @@ fn schedule(docid: &str, status: &str) {
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_SYSTEM", "/dev/null")
-            .env("TMPDIR", &scratch.0)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    ));
+            .env("TMPDIR", &scratch.0),
+        &scratch.0,
+    );
     wait_for("S2 A queued on ino1", &mut writer, |pid| {
         waits_on(pid, ino1)
     });

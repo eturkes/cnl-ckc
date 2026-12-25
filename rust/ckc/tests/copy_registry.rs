@@ -171,6 +171,11 @@ fn table(source: &str) -> (Vec<Row<'_>>, Range<usize>) {
                 at += 1;
             }
         } else {
+            let line = block[at..].lines().next().unwrap().trim();
+            assert!(
+                line.is_empty() || line.starts_with("//"),
+                "a table line that is no row: {line}"
+            );
             at += block[at..].find('\n').map_or(block.len() - at, |n| n + 1);
         }
     }

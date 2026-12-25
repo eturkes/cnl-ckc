@@ -54,7 +54,8 @@ export const open = (browser, prefix, fail) => {
     } catch (e) {
       return quit(`browser: ${e.message}`);
     }
-    if (m === null || typeof m !== "object") return quit(`browser: malformed frame ${frame.slice(0, 80)}`);
+    // An answer carries its request's id, an event its method.
+    if (m?.id === undefined && typeof m?.method !== "string") return quit(`browser: malformed frame ${frame.slice(0, 80)}`);
     if (m.id !== undefined) {
       const request = pending.get(m.id);
       if (!request) return quit(`browser: unexpected CDP id ${m.id}`);
@@ -80,7 +81,8 @@ export const open = (browser, prefix, fail) => {
     for (const x of [chrome, chrome.stdio[3], chrome.stdio[4]]) x.removeAllListeners("error").on("error", () => {});
     chrome.removeAllListeners("exit");
     const exited = new Promise((ok) => chrome.once("exit", ok));
-    await send("Browser.close").catch(() => {});
+    // A browser that ends without the answer leaves nothing else to wait for.
+    await Promise.race([send("Browser.close").catch(() => {}), exited]);
     await timed(exited, "browser close").catch(() => chrome.kill("SIGKILL"));
     stopped = true;
     rmSync(profile, { recursive: true, force: true });

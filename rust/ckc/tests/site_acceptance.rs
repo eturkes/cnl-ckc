@@ -1,4 +1,5 @@
-// Contract rsm P2/P3/P6: snapshot isolation + archives, first fault and render rollback.
+// Contract rsm P2/P3/P6: snapshot isolation + archives, first fault and render rollback. No admitted tree
+// gives P3's dangling link (a page links what the same inventory renders): `ui/pages.rs`'s own tests rank it.
 // CKC_RSM_TEST_BIN selects a prebuilt ckc. CKC_JOBS is set per child.
 #![cfg(target_os = "linux")]
 

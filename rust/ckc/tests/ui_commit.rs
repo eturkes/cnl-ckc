@@ -2,10 +2,16 @@
 // Each case owns its copied corpus, git history, loopback port, and temp paths.
 #![cfg(target_os = "linux")]
 
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
+#[path = "support/site.rs"]
+mod site;
+use copy_tree::copy_tree;
+use site::{GIT_ENV, inventory, run};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -14,18 +20,6 @@ const LEDGER: &str = "guidelines/alpha/audit/adjudication.tsv";
 const REFUSAL: &str = "commit does not hold the reviewed bundle";
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const NOW: &str = "2026-01-01T00:00:00Z";
-const GIT_ENV: [(&str, &str); 9] = [
-    ("GIT_CONFIG_GLOBAL", "/dev/null"),
-    ("GIT_CONFIG_SYSTEM", "/dev/null"),
-    ("GIT_AUTHOR_NAME", "fixture"),
-    ("GIT_AUTHOR_EMAIL", "fixture@localhost"),
-    ("GIT_COMMITTER_NAME", "fixture"),
-    ("GIT_COMMITTER_EMAIL", "fixture@localhost"),
-    ("GIT_AUTHOR_DATE", "2026-01-01T00:00:00+00:00"),
-    ("GIT_COMMITTER_DATE", "2026-01-01T00:00:00+00:00"),
-    ("GIT_DEFAULT_HASH", "sha1"),
-];
-
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -37,52 +31,6 @@ fn program() -> PathBuf {
     std::env::var_os("CKC_UI_TEST_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ckc")))
-}
-
-fn run(argv: &[&str], cwd: &Path, tmp: &Path) -> Vec<u8> {
-    let out = Command::new(argv[0])
-        .args(&argv[1..])
-        .current_dir(cwd)
-        .envs(GIT_ENV)
-        .env("TMPDIR", tmp)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{argv:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    out.stdout
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let path = entry.unwrap().path();
-        let target = to.join(path.file_name().unwrap());
-        if path.is_dir() {
-            copy_tree(&path, &target);
-        } else {
-            fs::copy(&path, &target).unwrap();
-        }
-    }
-}
-
-fn inventory(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                out.push((path.clone(), fs::read(&path).unwrap()));
-            }
-        }
-    }
-    out.sort();
-    out
 }
 
 struct Scratch(PathBuf);
@@ -524,6 +472,17 @@ fn p1a_git_page_carries_rendered_commit() {
     let commit = case.init();
     let server = Server::start(&case);
     assert_page_commit(&server.page().body, &commit);
+}
+
+// The name's last character is a space, which is the name's own: git's answer ends in one line end more.
+#[test]
+fn p1a_a_checkout_keeps_every_character_of_its_name() {
+    let mut case = Case::new("p1a-space");
+    let spaced = case.work.0.join("tree ");
+    fs::rename(&case.tree, &spaced).unwrap();
+    case.tree = spaced;
+    let commit = case.init();
+    assert_page_commit(&case.page(None).body, &commit);
 }
 
 #[test]

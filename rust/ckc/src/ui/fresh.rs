@@ -1,6 +1,5 @@
 use super::common::*;
-use ckc_kernel::{EBundle, EFileSrc};
-use std::collections::BTreeSet;
+use ckc_kernel::EBundle;
 use std::fs;
 use std::path::Path;
 
@@ -18,21 +17,6 @@ fn regular(path: &Path, category: &str) -> Result<Vec<u8>> {
         return Err(fail(category, format!("missing: {}", path.display())));
     }
     fs::read(path).map_err(|_| fail(category, format!("unreadable {}", path.display())))
-}
-fn source(path: &Path) -> EFileSrc {
-    if path.is_symlink() {
-        return EFileSrc::Symlink;
-    }
-    if !path.is_file() {
-        return EFileSrc::Missing;
-    }
-    match fs::read(path) {
-        Err(_) => EFileSrc::Unreadable,
-        Ok(b) => match std::str::from_utf8(&b) {
-            Ok(_) => EFileSrc::Bytes(b),
-            Err(e) => EFileSrc::Bad(e.valid_up_to()),
-        },
-    }
 }
 pub(super) fn derive(root: &Path) -> Result<Vec<EBundle>> {
     let root = root
@@ -85,17 +69,8 @@ pub(super) fn derive(root: &Path) -> Result<Vec<EBundle>> {
     let raw = regular(&path, "coverage")?;
     let decoded = std::str::from_utf8(&raw)
         .map_err(|_| fail("coverage", format!("invalid_utf8 {}", path.display())))?;
-    let mut seen = BTreeSet::new();
-    let mut files = Vec::new();
-    for line in decoded.split('\n').filter(|l| !l.starts_with('#')) {
-        let fields = line.split('\t').collect::<Vec<_>>();
-        if fields.len() == 5 {
-            let file = fields[1];
-            if file.starts_with("source/") && !file.contains("..") && seen.insert(file) {
-                files.push((file.as_bytes().to_vec(), source(&root.join(file))));
-            }
-        }
-    }
+    let files = crate::check::sources(&root, decoded)
+        .map_err(|refused| text(&refused.out).trim().to_owned())?;
     let coverage =
         ckc_kernel::contract::check_coverage(&raw, &ids, &files, root.to_string_lossy().as_bytes())
             .map_err(|v| {
