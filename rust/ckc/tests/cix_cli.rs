@@ -153,6 +153,10 @@ fn every_pin_has_one_row_and_every_row_gives_it() {
         assert_eq!(row.pin, pin, "{row:?}");
         assert!(query.is_some() || row.mode == "aggregate-check", "{row:?}");
     }
+    // The contract's lanes: a row that leaves with its pin still shows here.
+    let lane = |mode: &str| rows.iter().filter(|r| r.mode == mode).count();
+    let lanes = ["aggregate-check", "answer", "trace"].map(lane);
+    assert_eq!((lanes, rows.len()), ([3, 24, 23], 50));
     let binary = program();
     for row in rows {
         run(&row, &binary);

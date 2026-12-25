@@ -241,6 +241,8 @@ fn mutate(t: &Path, name: &str) {
             b"| PubMed; Immunize.org ACIP index |",
         ),
         "agent-law-ignore" => replace(t, ".gitignore", b"/CLAUDE.local.md\n", b""),
+        // One file of a directory: every other one would be tracked.
+        "agent-law-ignore-file" => replace(t, ".gitignore", b"/.scratch/\n", b"/.scratch/x\n"),
         // A later line takes the pattern back: the file still holds it.
         "agent-law-unignore" => append(t, ".gitignore", b"!/CLAUDE.local.md\n"),
         "agent-law-header" => replace(t, ".claude/rules/vendor.md", b"---\npaths:\n", b"---\npaths: [\n"),
@@ -261,6 +263,12 @@ fn mutate(t: &Path, name: &str) {
             t,
             "guidelines/cdc-2022-opioid/ace/cdc2022-opioid-rec01.ace",
             b"If there is a clinician then the clinician should not prescribe an opioid.\n",
+        ),
+        // An adverb that ends otherwise: the guideline's table types it, so the sentence compiles.
+        "ace-wording-adverb" => append(
+            t,
+            "guidelines/cdc-2022-opioid/ace/cdc2022-opioid-rec01.ace",
+            b"If there is a clinician then the clinician should always avoid an opioid.\n",
         ),
         "agent-law-import" => replace(
             t,
@@ -608,7 +616,7 @@ fn check_mutant_battery() {
     let parts = count("release-part-");
     assert_eq!(
         rows.len() - files - c1 - dq - cy - parts,
-        80,
+        82,
         "tests/check-mutants repository row count"
     );
     assert_eq!(dq, 3, "tests/check-mutants derived-entity plant count");

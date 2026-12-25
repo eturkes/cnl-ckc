@@ -15,6 +15,7 @@ compendium-sweep-count	check_compendium_rows	1
 compendium-source-owner	check_compendium_orgs	1
 compendium-source-id	check_compendium_orgs	1
 agent-law-ignore	check_agent_law	1
+agent-law-ignore-file	check_agent_law	1
 agent-law-import	check_agent_law	1
 agent-law-deferred	check_agent_law	1
 agent-law-glob	check_agent_law	1
@@ -131,3 +132,4 @@ agent-law-inline-import	check_agent_law	1
 agent-law-empty-check	check_agent_law	1
 agent-law-help	check_agent_law	1
 ace-wording	check_wording	1
+ace-wording-adverb	check_wording	1

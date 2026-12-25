@@ -1,4 +1,5 @@
 // Contract wfc P1, P5, P6 (public), P7 and P10: the load's static gate.
+// CKC_WF_GATE_TEST_BIN selects a prebuilt binary.
 use ckc_kernel::{
     EAsk, EMcInput, EV1Verdict, EWfOutcome, contract,
     contract::{wf_call as call, wf_load as load},

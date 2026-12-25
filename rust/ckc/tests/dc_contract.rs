@@ -1,4 +1,5 @@
 // DC P1–P6: CLI contract tests; oracle inputs = ACE scenes + APE DRS, never implementation.
+// CKC_DC_TEST_BIN selects a prebuilt binary.
 #[path = "../../../tests/cs1-surface/model.rs"]
 mod base;
 #[path = "../../../tests/bf/reorder.rs"]

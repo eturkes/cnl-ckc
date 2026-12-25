@@ -1,5 +1,6 @@
 // Contract ws P1–P7. Oracles use the contract's rational cells + finite joins;
 // implementation modules stay behind the compiler/certify/replay process boundary.
+// CKC_WS_TEST_BIN selects a prebuilt binary; default = release ckc.
 #[path = "ws-unit/controls.rs"]
 mod controls;
 #[path = "ws-unit/harness.rs"]

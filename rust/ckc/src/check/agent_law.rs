@@ -8,15 +8,16 @@ use std::process::Command;
 // human docs + command help carry no filler word, one queue entry is in progress at a time.
 const IGNORED: [&str; 7] = [
     "CLAUDE.local.md",
-    ".scratch/x",
-    ".release/x",
-    ".drafts/x",
-    ".toolchain/x",
-    "dist/x",
-    "rust/target/x",
+    ".scratch/",
+    ".release/",
+    ".drafts/",
+    ".toolchain/",
+    "dist/",
+    "rust/target/",
 ];
 // The first of them that git would track, by its own reading of the whole file: a later `!` line
-// takes an earlier one back. The machine's own ignore list counts for nothing.
+// takes an earlier one back. The machine's own ignore list counts for nothing. A directory is asked
+// as itself: a pattern for one file in it answers for that file alone.
 fn tracked() -> Result<Option<&'static str>> {
     let bare = ["-c", "core.excludesFile=/dev/null"];
     for path in IGNORED {

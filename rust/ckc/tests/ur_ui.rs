@@ -1,5 +1,6 @@
 // UR P1–P7: contract-only renderer oracle + frozen pre-unit fixture census.
-// CKC_UR_TEST_BIN selects the binary for seed/base replay; default = release ckc.
+// CKC_UR_TEST_BIN selects the binary for seed/base replay; default = release ckc. CKC_UR_MIGRATION =
+// another copy of the script that re-pins the goldens.
 #[path = "../../../tests/frozen-pages/dq10.rs"]
 mod dq10;
 #[path = "../../../tests/frozen-pages/frm.rs"]

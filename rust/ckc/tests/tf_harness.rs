@@ -274,24 +274,51 @@ fn headless(text: &str) -> bool {
     !text.starts_with("// ")
 }
 
-// The variables a suite reads, each named in that comment; `CKC_TOOLCHAIN` = the project's own.
-fn unnamed(text: &str) -> Vec<String> {
-    let first: String = text
-        .lines()
-        .take_while(|l| l.starts_with("//"))
-        .flat_map(|l| [l, "\n"])
-        .collect();
+// The variables that a suite's own files read: a name handed to a call or a constant. One set for a
+// child (`.env("CKC_…"`, a list of pairs) is no input of the suite.
+fn variables(text: &str) -> Vec<String> {
     let code: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let word = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
     let mut out = Vec::new();
-    for read in ["env::var(\"CKC_", "env::var_os(\"CKC_"] {
-        for (at, _) in code.match_indices(read) {
-            let name = &code[at + read.len() - 4..];
-            let name = &name[..name.find('"').unwrap()];
-            if name != "CKC_TOOLCHAIN" && !first.contains(name) {
-                out.push(name.to_owned());
+    for (at, _) in code.match_indices("\"CKC_") {
+        let name = &code[at + 1..];
+        let (name, rest) = name.split_at(name.find(|c| !word(c)).unwrap());
+        let read = match code[..at].strip_suffix('(') {
+            Some(call) => {
+                call.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                    && ![".env", ".env_remove"]
+                        .iter()
+                        .any(|set| call.ends_with(set))
             }
+            None => code[..at].ends_with('='),
+        };
+        if read && rest.starts_with('"') {
+            out.push(name.to_owned());
         }
     }
+    out
+}
+// A suite + the files its `#[path]` modules name, theirs too.
+fn parts(suite: &Path, out: &mut Vec<PathBuf>) {
+    if out.iter().any(|p| p == suite) {
+        return;
+    }
+    out.push(suite.to_owned());
+    let text = fs::read_to_string(suite).unwrap();
+    for (_, rest) in text
+        .match_indices("#[path = \"")
+        .map(|(i, m)| (i, &text[i + m.len()..]))
+    {
+        let file = suite.with_file_name(&rest[..rest.find('"').unwrap()]);
+        parts(&file.canonicalize().unwrap(), out);
+    }
+}
+// Each of them named in the suite's first comment; `CKC_TOOLCHAIN` = the project's own.
+fn unnamed(first: &str, read: Vec<String>) -> Vec<String> {
+    let comment = first.lines().take_while(|l| l.starts_with("//"));
+    let comment: String = comment.flat_map(|l| [l, "\n"]).collect();
+    let mut out = read;
+    out.retain(|n| n != "CKC_TOOLCHAIN" && !comment.contains(n.as_str()));
     out
 }
 
@@ -316,8 +343,17 @@ fn every_suite_opens_with_its_contract_and_has_its_area() {
     let krate = Path::new(env!("CARGO_MANIFEST_DIR"));
     let map = fs::read_to_string(krate.join("../../.claude/rules/harness.md")).unwrap();
     let read = "std::env::var_os(\n    \"CKC_X_BIN\")";
-    assert_eq!(unnamed(&format!("// Contract x.\n{read}")), ["CKC_X_BIN"]);
-    assert!(unnamed(&format!("// CKC_X_BIN = a program.\n{read}")).is_empty());
+    assert_eq!(variables(read), ["CKC_X_BIN"]);
+    assert_eq!(variables("const BIN: &str = \"CKC_X_BIN\";"), ["CKC_X_BIN"]);
+    let set = "c.env(\"CKC_A\", \"1\").env_remove(\"CKC_B\").envs([(\"CKC_C\", \"1\")])";
+    assert!(variables(set).is_empty());
+    let bin = || variables(read);
+    assert_eq!(unnamed("// Contract x.\n", bin()), ["CKC_X_BIN"]);
+    assert!(unnamed("// CKC_X_BIN = a program.\n", bin()).is_empty());
+    let mut files = Vec::new();
+    parts(&krate.join("tests/nt1_acceptance.rs"), &mut files);
+    let relation = Path::new("nt1/relation.rs");
+    assert!(files.iter().any(|f| f.ends_with(relation)), "{files:?}");
     let mut suites = 0;
     let (mut bare, mut homeless, mut silent) = (Vec::new(), Vec::new(), Vec::new());
     for entry in fs::read_dir(krate.join("tests")).unwrap() {
@@ -328,7 +364,13 @@ fn every_suite_opens_with_its_contract_and_has_its_area() {
             if headless(&text) {
                 bare.push(path.clone());
             }
-            silent.extend(unnamed(&text).into_iter().map(|n| (path.clone(), n)));
+            let mut files = Vec::new();
+            parts(&path, &mut files);
+            let read = files.iter().map(|f| fs::read_to_string(f).unwrap());
+            let mut read: Vec<_> = read.flat_map(|t| variables(&t)).collect();
+            read.sort();
+            read.dedup();
+            silent.extend(unnamed(&text, read).into_iter().map(|n| (path.clone(), n)));
             if no_area(&map, path.file_stem().unwrap().to_str().unwrap()) {
                 homeless.push(path);
             }
@@ -342,33 +384,66 @@ fn every_suite_opens_with_its_contract_and_has_its_area() {
 
 // The manual tier (`.claude/rules/harness.md`): these tests + no others run on request alone. One more
 // takes its `.agent/deferred.md` row + its line here.
-const MANUAL: [(&str, usize); 2] = [
-    ("rust/ckc-kernel/src/cix3_tests.rs", 5),
-    ("tests/id2-unit/migration.rs", 3),
+const MANUAL: [(&str, &[&str]); 2] = [
+    (
+        "rust/ckc-kernel/src/cix3_tests.rs",
+        &[
+            "cix3_t1_probe_classes",
+            "cix3_t2_probe_predicates",
+            "cix3_probe_open",
+            "cix3_probe_keyed",
+            "cix3_probe_wide",
+        ],
+    ),
+    (
+        "tests/id2-unit/migration.rs",
+        &[
+            "p5_identifier_migration_two_seed_copies_and_rerun_are_byte_identical",
+            "p6_churn_oracle_accepts_migration_and_fires_on_each_self_plant",
+            "p7_nonempty_ledger_stays_immutable_current_label_stales_and_old_row_attests",
+        ],
+    ),
 ];
-fn ignored(text: &str) -> usize {
-    let marks = |l: &&str| l.trim_start().starts_with("#[ignore");
-    text.lines().filter(marks).count()
+// The test that follows each mark, wherever the mark stands on its line.
+fn ignored(text: &str) -> Vec<&str> {
+    let lines = text.lines().map(|l| l.split("//").next().unwrap_or(""));
+    let code: Vec<&str> = lines.collect();
+    let marks = (0..code.len()).filter(|&i| {
+        ["#[ignore]", "#[ignore ="]
+            .iter()
+            .any(|m| code[i].contains(m))
+    });
+    let named = marks.map(|i| code[i..].iter().find_map(|l| l.split_once("fn ")));
+    let name = |rest: &'_ str| rest.find('(').unwrap_or(rest.len());
+    named
+        .map(|f| f.map_or("no test", |(_, rest)| &rest[..name(rest)]))
+        .collect()
 }
 
 #[test]
 fn only_the_manual_tier_is_ignored() {
-    assert_eq!(ignored("#[test]\n    #[ignore = \"x\"]\nfn f() {}\n"), 1);
+    let plant =
+        "#[test]\n    #[ignore = \"x\"]\nfn f() {}\n#[test] #[ignore]\nfn g() {}\n// #[ignore]\n";
+    assert_eq!(ignored(plant), ["f", "g"]);
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     for dir in ["rust/ckc", "rust/ckc-spec", "rust/ckc-kernel", "tests"] {
         rs_files(&root.join(dir), &mut files);
     }
-    let mut found: Vec<(String, usize)> = files
-        .iter()
-        .filter_map(|f| {
-            let n = ignored(&fs::read_to_string(f).ok()?);
-            let name = f.strip_prefix(&root).ok()?.to_str()?.to_owned();
-            (n > 0).then_some((name, n))
-        })
-        .collect();
+    // This file's own planted text apart.
+    files.retain(|f| !f.ends_with("tf_harness.rs"));
+    let mut found: Vec<(String, String)> = Vec::new();
+    for f in &files {
+        let name = f.strip_prefix(&root).unwrap().to_str().unwrap();
+        let text = fs::read_to_string(f).unwrap();
+        found.extend(ignored(&text).into_iter().map(|t| (name.into(), t.into())));
+    }
     found.sort();
-    let want: Vec<(String, usize)> = MANUAL.iter().map(|(f, n)| (f.to_string(), *n)).collect();
+    let mut want: Vec<(String, String)> = Vec::new();
+    for (file, tests) in MANUAL {
+        want.extend(tests.iter().map(|t| (file.into(), t.to_string())));
+    }
+    want.sort();
     assert_eq!(found, want);
 }
 

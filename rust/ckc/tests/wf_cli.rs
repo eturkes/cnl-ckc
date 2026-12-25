@@ -1,4 +1,5 @@
-// Contract wfc P7–P10. The CLI and the Prolog program are separate black boxes.
+// Contract wfc P7–P10. The CLI and the Prolog program are separate black boxes, each replaced by
+// CKC_WF_CLI_BIN | CKC_WF_CLI_PRODUCER; the suite sets CKC_MODEL_DEADLINE_S for the commands it runs.
 use ckc_kernel::{
     EAsk, EMcInput, EV1Verdict, EWfOutcome, contract,
     contract::{wf_call as call, wf_load as load},
