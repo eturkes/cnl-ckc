@@ -433,8 +433,6 @@ enum Defect {
     Ace,
     Payload,
     Index,
-    Document,
-    Records,
     Title,
 }
 impl Defect {
@@ -454,23 +452,15 @@ impl Defect {
             // Reading absent from the ACE → only the guideline index contains it.
             Self::Index => write(
                 &file("vocabulary.tsv"),
-                "# format: kind\tlemma\tvalue\nqualifier\ttabindex\tfocus\n",
+                "# format: kind\tlemma\tvalue\nqualifier\tsha256\tfocus\n",
             ),
-            Self::Document => write(&file(&format!("pl/{doc}.pl")), "style=\n"),
-            Self::Records => {
-                let row = fs::read_to_string(file(LEDGER)).unwrap();
-                write(
-                    &file(LEDGER),
-                    format!("{}tabindex\n", row.strip_suffix('\n').unwrap()),
-                );
-            }
-            // A title reaches the root index as well as the guideline pages.
-            Self::Title => write(&file("README.md"), "# title tabindex\n"),
+            // A title reaches every page of the guideline + the root index; doc/ sorts first.
+            Self::Title => write(&file("README.md"), "# title sha256\n"),
         }
     }
 }
 
-// Lines pinned on the pre-rsm program. A page invariant grades check only.
+// The order = the pre-rsm program's. A page invariant grades check only.
 fn check_order(plants: &[(&str, Defect)], line: &str) {
     let site = Site::new();
     for &(id, defect) in plants {
@@ -531,21 +521,43 @@ fn p3_page_faults_in_path_byte_order() {
     use Defect::*;
     // Guideline ids sort a before a-2; page paths sort g/a-2/ before g/a/.
     check_order(
-        &[("a", Index), ("b", Document)],
-        "ui: page invariant failed: g/a/index.html tabindex",
+        &[("a", Index), ("b", Title)],
+        "ui: page invariant failed: g/a/index.html copy-sha256",
     );
     check_order(
-        &[("a", Document), ("a-2", Index), ("b", Records)],
-        "ui: page invariant failed: g/a-2/index.html tabindex",
+        &[("a", Title), ("a-2", Index), ("b", Title)],
+        "ui: page invariant failed: g/a-2/index.html copy-sha256",
     );
     check_order(
-        &[("a", Index), ("a-2", Records), ("b", Document)],
-        "ui: page invariant failed: g/a-2/records.html tabindex",
+        &[("a", Index), ("a-2", Title), ("b", Index)],
+        "ui: page invariant failed: g/a-2/doc/shared.html copy-sha256",
     );
     check_order(
-        &[("a", Document), ("b", Title)],
-        "ui: page invariant failed: g/a/doc/a10-doc.html inline-style",
+        &[("a", Title), ("b", Title)],
+        "ui: page invariant failed: g/a/doc/a10-doc.html copy-sha256",
     );
+}
+
+// A reviewer writes any text (contract ldg): no word of a name or a comment is the program's copy,
+// and compiled Prolog is a file's text. Both once failed the check of the whole site.
+#[test]
+fn p3_data_fires_no_page_invariant() {
+    let site = Site::new();
+    let words = "See SHA256 0123456789abcdef a1b2c3d ace(x) style=APA tabindex=0 bundle differs";
+    let ledger = site.file("a-2", LEDGER);
+    let row = fs::read_to_string(&ledger).unwrap();
+    write(
+        &ledger,
+        format!("{}{words}\n", row.strip_suffix('\n').unwrap()),
+    );
+    write(&site.file("a", "pl/a10-doc.pl"), format!("{words}\n"));
+    let out = site
+        .ui("1", false)
+        .args(["check", "tree"])
+        .output()
+        .unwrap();
+    assert_eq!(success(out), format!("{METERS}ui: check ok\n"));
+    assert!(site.get("/g/a-2/records.html", 200).contains(words));
 }
 
 fn rollback(site: &Site, limit: bool) {

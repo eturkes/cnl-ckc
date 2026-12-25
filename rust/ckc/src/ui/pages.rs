@@ -382,6 +382,22 @@ fn has_functor(s: &str) -> bool {
             .any(|(i, _)| s[..i].chars().next_back().is_none_or(|c| !word(c)))
     })
 }
+// A reviewer's name + comment are data (contract ldg): the cells of a record row that hold
+// them leave the copy scan, whose words are the program's.
+fn without_reviewer_text(page: &str) -> String {
+    let mut parts = page.split("<table class=\"records\">");
+    let mut out = parts.next().unwrap_or("").to_owned();
+    for part in parts {
+        let (table, tail) = part.split_once("</table>").unwrap_or((part, ""));
+        for row in table.split("<tr>") {
+            // Cells: decision, name, date, version, comment; part 0 stands before the first one.
+            let cells = row.split("<td>").enumerate();
+            out.extend(cells.filter(|(at, _)| ![2, 5].contains(at)).map(|(_, c)| c));
+        }
+        out.push_str(tail);
+    }
+    out
+}
 fn visible_violation(s: &str) -> Option<&'static str> {
     let lower = s.to_lowercase();
     if lower.contains("sha256") {
@@ -410,19 +426,14 @@ fn visible_violation(s: &str) -> Option<&'static str> {
     }
     None
 }
-// Corpus text and quoted attribute values are data, not resource attributes.
-fn resource_tag(tag: &str) -> bool {
+// The name of a tag + its attributes' names: corpus text and quoted attribute values are data.
+fn tag_names(tag: &str) -> (&str, Vec<&str>) {
+    let mut names = vec![];
     let tag = tag.trim_start();
     let end = tag
         .find(|c: char| !c.is_ascii_alphanumeric() && c != '-')
         .unwrap_or(tag.len());
-    let (name, mut rest) = tag.split_at(end);
-    if ["img", "link", "iframe", "object"]
-        .iter()
-        .any(|n| name.eq_ignore_ascii_case(n))
-    {
-        return true;
-    }
+    let (element, mut rest) = tag.split_at(end);
     while !rest.trim_start().is_empty() {
         rest = rest.trim_start();
         let end = rest
@@ -432,9 +443,7 @@ fn resource_tag(tag: &str) -> bool {
             break;
         }
         let (name, tail) = rest.split_at(end);
-        if name.eq_ignore_ascii_case("src") {
-            return true;
-        }
+        names.push(name);
         rest = tail.trim_start();
         if let Some(value) = rest.strip_prefix('=') {
             rest = value.trim_start();
@@ -449,16 +458,25 @@ fn resource_tag(tag: &str) -> bool {
             }
         }
     }
-    false
+    (element, names)
 }
-fn resource_reference(page: &str) -> bool {
+fn some_tag(page: &str, found: impl Fn(&str, &[&str]) -> bool) -> bool {
     let page = strip_between(page, "<style>", "</style>");
     let page = strip_between(&page, "<script>", "</script>");
     let page = strip_between(&page, "<!--", "-->");
     page.split('<')
         .skip(1)
-        .filter_map(|p| p.split_once('>').map(|(tag, _)| tag))
-        .any(resource_tag)
+        .filter_map(|p| p.split_once('>'))
+        .map(|(tag, _)| tag_names(tag))
+        .any(|(element, names)| found(element, &names))
+}
+fn has(names: &[&str], name: &str) -> bool {
+    names.iter().any(|n| n.eq_ignore_ascii_case(name))
+}
+fn resource_reference(page: &str) -> bool {
+    some_tag(page, |element, names| {
+        has(&["img", "link", "iframe", "object"], element) || has(names, "src")
+    })
 }
 // contract sup4 D6: a source link = the attribute-escaped url of a `supersession` or
 // `superseded` row of the page's own guideline table (the intake already checked its grammar).
@@ -518,8 +536,8 @@ fn invariant(page: &str, sources: &BTreeSet<String>) -> Result<Option<&'static s
     if page.matches("<script").count() != scripts || scripts > 1 {
         return Ok(Some("script"));
     }
-    for (needle, label) in [("tabindex", "tabindex"), ("style=", "inline-style")] {
-        if page.contains(needle) {
+    for (name, label) in [("tabindex", "tabindex"), ("style", "inline-style")] {
+        if some_tag(page, |_, names| has(names, name)) || canonical.script.contains(name) {
             return Ok(Some(label));
         }
     }
@@ -535,7 +553,7 @@ fn invariant(page: &str, sources: &BTreeSet<String>) -> Result<Option<&'static s
     if !page.contains(&format!("<style>{}</style>", canonical.css)) {
         return Ok(Some("palette"));
     }
-    Ok(visible_violation(&visible(page)))
+    Ok(visible_violation(&visible(&without_reviewer_text(page))))
 }
 pub(super) fn check(root: &Path) -> Result<()> {
     let corpus = Corpus::worktree(root)?;
@@ -648,6 +666,35 @@ mod tests {
         let planted = page.replacen("</main>", "<a href=\"https://b.test/\">x</a></main>", 1);
         assert!(href_fired(invariant(&planted, &sources)));
         assert!(href_fired(invariant(&page, &BTreeSet::new())));
+    }
+
+    // Attributes + the program's copy fire; the same words from a reviewer or in a value pass.
+    #[test]
+    fn a_word_fires_as_markup_or_copy_and_passes_as_data() {
+        const WORDS: &str = "SHA256 0123456789abcdef a1b2c3d ace(x) style=APA tabindex=0";
+        let mut g = sample();
+        g.ledger = ESrc::Bytes(
+            format!("# format: docid<TAB>review_sha256<TAB>ace_commit<TAB>verdict<TAB>reviewer<TAB>date<TAB>comment\nx\t{}\t\tapproved\t{WORDS}\t2026-01-01T00:00:00Z\t{WORDS}\n", "0".repeat(64))
+                .into_bytes(),
+        );
+        let p = ckc_kernel::contract::ui_prepare(g);
+        let page = text(&ckc_kernel::contract::ui_render_records(&p));
+        let verdict = |page: &str| invariant(page, &BTreeSet::new()).unwrap();
+        assert_eq!(page.matches(WORDS).count(), 2);
+        assert_eq!(verdict(&page), None);
+        for (planted, label) in [
+            ("<td>SHA256</td>", "copy-sha256"),
+            ("<p title=\"style=x tabindex=0\">x</p>", ""),
+            ("<p tabindex=\"0\">x</p>", "tabindex"),
+            ("<p class=\"y\" STYLE='color: red'>x</p>", "inline-style"),
+            ("<p style>x</p>", "inline-style"),
+        ] {
+            let page = page.replacen("</main>", &format!("{planted}</main>"), 1);
+            assert_eq!(verdict(&page).unwrap_or_default(), label, "{planted}");
+        }
+        // The decision, date + version cells stay the program's.
+        let page = page.replacen("<td>Approved</td>", "<td>Approved SHA256</td>", 1);
+        assert_eq!(verdict(&page), Some("copy-sha256"));
     }
 
     // Two rounds over a loader whose second one differs by `change` (contract rsm P4).
