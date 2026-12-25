@@ -268,28 +268,30 @@ pub(super) fn swipl() -> Result<PathBuf> {
             format!("not executable: {}", swipl_value().to_string_lossy()),
         )
     })?;
-    let out = Command::new(&path).arg("--version").output().map_err(|_| {
+    version(Command::new(&path).arg("--version"), &path, WALL)?;
+    Ok(path)
+}
+fn version(probe: &mut Command, path: &Path, wall: Duration) -> Result {
+    let failed = || {
         fail(
             "swipl-version",
-            format!("version probe failed: {}", show(&path)),
+            format!("version probe failed: {}", show(path)),
         )
-    })?;
-    if !out.status.success() {
-        return Err(fail(
-            "swipl-version",
-            format!("version probe failed: {}", show(&path)),
-        ));
+    };
+    let (timed, out) = walled(probe, None, wall).map_err(|_| failed())?;
+    if timed || out.rc != 0 {
+        return Err(failed());
     }
-    if !version_guard(&out.stdout) {
+    if !version_guard(&out.out) {
         return Err(fail(
             "swipl-version",
             format!(
                 "expected 11.0.4, found: {}",
-                super::text::strip(&String::from_utf8_lossy(&out.stdout))
+                super::text::strip(&String::from_utf8_lossy(&out.out))
             ),
         ));
     }
-    Ok(path)
+    Ok(())
 }
 pub(super) fn write(path: &Path, bytes: &[u8]) -> Result {
     fs::write(path, bytes).map_err(|e| fail("scratch", e.to_string()))
@@ -314,6 +316,20 @@ mod tests {
             "timed {timed}, elapsed {:?}",
             start.elapsed()
         );
+    }
+
+    #[test]
+    fn a_version_probe_that_hangs_is_a_failed_probe() {
+        let start = Instant::now();
+        let mut probe = Command::new("/bin/sh");
+        let ended = version(
+            probe.args(["-c", "sleep 5"]),
+            Path::new("/bin/sh"),
+            Duration::from_secs(1),
+        );
+        let said = String::from_utf8(ended.unwrap_err().err).unwrap();
+        assert!(said.contains("version probe failed: /bin/sh"), "{said}");
+        assert!(start.elapsed() < Duration::from_secs(4));
     }
 
     // A run past its wall whose kill is refused, or kills nothing: each its own failure, seconds
@@ -362,8 +378,15 @@ mod tests {
             c
         };
         let mut others: Vec<_> = (0..3)
-            .map(|_| bash("while :; do :; done").spawn().unwrap())
+            .map(|_| {
+                let mut spin = bash("echo; while :; do :; done");
+                spin.stdout(Stdio::piped()).spawn().unwrap()
+            })
             .collect();
+        // Each one spins once its line is out: on a loaded host their start can outlast the run.
+        for o in &mut others {
+            o.stdout.as_mut().unwrap().read_exact(&mut [0]).unwrap();
+        }
         // Fields 14 + 15 of its own stat line = its CPU time in 1/100 s.
         let work =
             "while read -r -a s < /proc/$BASHPID/stat; do (( s[13] + s[14] < 50 )) || exit 7; done";

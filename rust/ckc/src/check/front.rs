@@ -316,11 +316,11 @@ impl From<Fault> for Failure {
 // environment and the sources of the tree. The system's shared libraries stay out: a host's package
 // update can change them.
 fn base(swipl: &Path) -> Option<Base> {
-    let probe = program(swipl)
-        .arg("--dump-runtime-variables")
-        .output()
-        .ok()?;
-    let home = String::from_utf8(probe.stdout)
+    let (timed, probe) = walled(program(swipl).arg("--dump-runtime-variables"), None, WALL).ok()?;
+    if timed {
+        return None;
+    }
+    let home = String::from_utf8(probe.out)
         .ok()?
         .lines()
         .find_map(|l| Some(l.strip_prefix("PLBASE=\"")?.split('"').next()?.to_owned()))?;
