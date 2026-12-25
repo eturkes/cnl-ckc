@@ -33,7 +33,7 @@ ci unit:
     cd "{{ ROOT }}"
     unit="{{ unit }}"
     [[ "$unit" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "ci: unit must match [A-Za-z0-9._-]+" >&2; exit 2; }
-    status=$(git status --porcelain)
+    status=$(git status --porcelain --untracked-files=all)
     [ -z "$status" ] || { echo "ci: working tree differs from HEAD (commit first)" >&2; exit 2; }
     b="ci/{{ unit }}"; sha=$(git rev-parse HEAD); tree=$(git rev-parse "HEAD^{tree}")
     date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -120,7 +120,7 @@ ci-shards:
 _timed steps:
     #!/usr/bin/env bash
     set -uo pipefail
-    start=$SECONDS rc=0 verdict=ok tree=- ledger=${CKC_GATE_LEDGER:-}
+    start=$SECONDS rc=0 verdict=ok kept=yes tree=- ledger=${CKC_GATE_LEDGER:-}
     date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     if [ -z "$ledger" ] && d=$(git -C "{{ ROOT }}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
         ledger=$d/ckc-gate-ledger.tsv
@@ -138,7 +138,7 @@ _timed steps:
     if [ -z "$ledger" ]; then
         echo "ledger: off (no git repository; CKC_GATE_LEDGER names a ledger file)"
     elif [ ! -s "$ledger" ]; then
-        printf 'date\ttree\tstep\tseconds\tverdict\tclass\tnote\n' > "$ledger"
+        printf 'date\ttree\tstep\tseconds\tverdict\tclass\tnote\n' > "$ledger" || kept=no
     fi
     steps=({{ steps }})
     for s in "${steps[@]}"; do
@@ -149,11 +149,15 @@ _timed steps:
         echo "time: $s $v $secs s"
         row=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t-' "$date" "$tree" "$s" "$secs" "$v" "$c")
         printf 'gate-ledger\t%s\n' "$row"
-        if [ -n "$ledger" ]; then { flock 9; printf '%s\n' "$row" >> "$ledger"; } 9>> "$ledger.lock"; fi
+        if [ -n "$ledger" ]; then { flock 9 && printf '%s\n' "$row" >> "$ledger"; } 9>> "$ledger.lock" || kept=no; fi
         [ "$rc" -eq 0 ] || break
     done
+    # A run without its rows is no record of its steps.
+    if [ "$kept" = no ]; then
+        echo "ledger: $ledger took no row" >&2; verdict=red; [ "$rc" -ne 0 ] || rc=2
+    fi
     echo "time: total $verdict $((SECONDS - start)) s"
-    if [ -n "$ledger" ]; then
+    if [ "$kept" = yes ] && [ -n "$ledger" ]; then
         n=$(awk -F'\t' '$5 == "red" && $6 == "unclassified"' "$ledger" | wc -l)
         [ "$n" -eq 0 ] || echo "ledger: $n unclassified red rows (just ledger)"
     fi
@@ -238,7 +242,8 @@ tools:
     }
     # $T/<tool>/.pin = the lock row's sha256 at install; any other value reinstalls.
     pinned() { [ "$(cat "$1/.pin" 2>/dev/null)" = "$2" ]; }
-    while IFS=$'\t' read -r tool _ asset sha url; do
+    # A last row without its line end counts too, here + at the lock's other readers.
+    while IFS=$'\t' read -r tool _ asset sha url || [ -n "$tool" ]; do
         [ "$tool" = tool ] && continue
         if [ "$tool" = rustup-init ]; then
             [ -x "$T/cargo/bin/rustup" ] && pinned "$T/$tool" "$sha" && continue
@@ -664,7 +669,7 @@ release-kb $identifier $dest="dist":
 
 [doc("Run the trust audit: escape tokens, dependency set, trusted-surface pins.")]
 trust: build
-    cd "{{ ROOT }}/rust" && ./target/release/ckc trust-audit
+    cd "{{ ROOT }}" && rust/target/release/ckc trust-audit
 
 # Summary lines only: totals + the 5 slowest test binaries; a failing run also prints each failed
 # binary, each binary that started without a result line, its panics + failure lists and cargo's
@@ -685,10 +690,13 @@ test:
         /^test result/{t=$NF; sub(/s$/, "", t); printf "%s %s %s %s %s\n", t, n, $4, $6, $8}' "$log" > "$log.t"
     grep -v '^start ' "$log.t" | awk '{b++; p+=$3; f+=$4; i+=$5} END {printf "test: %d binaries, %d passed, %d failed, %d ignored\n", b, p, f, i}'
     grep -v '^start ' "$log.t" | sort -rn | head -5 | awk '{printf "test: slowest %s s %s (%d tests)\n", $1, $2, $3 + $4 + $5}'
+    # A binary that ended without its result line ran no test that counts, whatever status it gave.
+    lost=$(awk '$1 == "start" {if (n != "" && !d) print "test: no result line: " n; n = $2; d = 0; next} {d = 1}
+        END {if (n != "" && !d) print "test: no result line: " n}' "$log.t")
+    if [ "$rc" -eq 0 ] && [ -n "$lost" ]; then rc=1; fi
     if [ "$rc" -ne 0 ]; then
         awk '$1 != "start" && $4 > 0 {print "test: failed: " $2 " (" $4 " failed)"}' "$log.t"
-        awk '$1 == "start" {if (n != "" && !d) print "test: no result line: " n; n = $2; d = 0; next} {d = 1}
-            END {if (n != "" && !d) print "test: no result line: " n}' "$log.t"
+        [ -z "$lost" ] || printf '%s\n' "$lost"
         grep -E -B2 -A12 'panicked|^failures:' "$log" | head -200
         grep -E "^error|process didn't exit successfully" "$log" | head -40
         echo "test: rc $rc, log kept at rust/$log"
@@ -702,21 +710,50 @@ deny:
     cd "{{ ROOT }}/rust" && cargo-deny -L warn check
     @echo "gate: deny ok"
 
-# Secret scan: full history, then unstaged and staged changes (.gitleaks.toml).
+# Secret scan: full history, then unstaged and staged changes (.gitleaks.toml). Red input first: a made-up
+# access token, written into a scratch repository alone, that each of the three scans must report.
+[doc("Scan the history, the working files and the index for secrets.")]
 secrets:
-    cd "{{ ROOT }}" && gitleaks git --no-banner --redact -c .gitleaks.toml . >/dev/null
-    cd "{{ ROOT }}" && gitleaks git --no-banner --redact -c .gitleaks.toml --pre-commit . >/dev/null
-    cd "{{ ROOT }}" && gitleaks git --no-banner --redact -c .gitleaks.toml --staged . >/dev/null
-    @echo "gate: secrets ok"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ ROOT }}"
+    scan() { gitleaks git --no-banner --redact -c "{{ ROOT }}/.gitleaks.toml" "$@" > /dev/null; }
+    w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
+    fixture() { GIT_CONFIG_GLOBAL=/dev/null git -C "$w" -c user.name=fixture -c user.email=fixture@localhost "$@"; }
+    token() { printf 'token = "ghp_%s"\n' "$(printf '%s' "$1" | sha256sum | cut -c1-36)"; }
+    fixture init -q; echo x > "$w/kept"; fixture add kept; fixture commit -q -m base
+    red() { # name scan-option...: the scan reports the token that stands there
+        local rc=0; scan "${@:2}" "$w" 2> /dev/null || rc=$?
+        [ "$rc" = 1 ] || { echo "secrets: the red input passed: $1 (rc $rc)" >&2; exit 2; }
+    }
+    token working > "$w/kept"; red working --pre-commit
+    fixture add kept; red index --staged
+    fixture commit -q -m token; echo x > "$w/kept"; red history
+    scan .; scan --pre-commit .; scan --staged .
+    echo "gate: secrets ok"
 
-# Workflow scan: zizmor's auditor persona over .github/ (offline audits; online audits too when GH_TOKEN is set).
+# Workflow scan: zizmor's auditor persona over .github/ (offline audits; online audits too when GH_TOKEN is
+# set). Red input first: a workflow that splices an issue's title into its shell.
+[doc("Scan the workflows with zizmor (its online audits too when GH_TOKEN is set).")]
 workflows:
-    cd "{{ ROOT }}" && if [ -n "${GH_TOKEN:-}" ]; then zizmor --no-progress --color never --persona auditor .github; else zizmor --no-progress --color never --persona auditor --offline .github; fi
-    @echo "gate: workflows ok"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ ROOT }}"
+    scan() { zizmor --no-progress --color never --persona auditor "$@"; }
+    w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
+    mkdir -p "$w/.github/workflows"
+    # shellcheck disable=SC2016 # the red input's expression stays literal on purpose
+    printf '%s\n' 'on: issues' 'jobs: {red: {runs-on: ubuntu-latest, steps: [{run: "echo ${{{{ github.event.issue.title }}"}]}}' > "$w/.github/workflows/red.yml"
+    if out=$(scan --offline "$w/.github" 2>&1) || ! grep -q 'template-injection' <<< "$out"; then
+        printf '%s\n' "$out" >&2; echo "workflows: the red input passed" >&2; exit 2
+    fi
+    if [ -n "${GH_TOKEN:-}" ]; then scan .github; else scan --offline .github; fi
+    echo "gate: workflows ok"
 
 # Shell scan: ShellCheck over every recipe body (tools/shell-recipes.awk renders `just --dump`; an
-# interpolation renders as one word) + the repository's shell scripts; its own red input runs every
-# time: an unquoted expansion must be flagged.
+# interpolation renders as one word) + the repository's shell scripts = each tracked file that opens with a
+# shell's `#!`, the archive + vendored sources apart; its own red input runs every time: an unquoted
+# expansion must be flagged.
 [doc("Check the recipe bodies and the shell scripts with ShellCheck.")]
 shellcheck:
     #!/usr/bin/env bash
@@ -725,7 +762,11 @@ shellcheck:
     w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
     mkdir "$w/recipes"
     just --justfile "{{ justfile() }}" --dump | awk -v DIR="$w/recipes" -f tools/shell-recipes.awk
-    shellcheck "$w"/recipes/*.sh rust/kani/bootstrap.sh rust/verus-canary/run.sh .agent/spec-lint tools/sb-run-manifest tools/sb-run-manifest-rerun tools/sb-series
+    git ls-files -z -- ':!.agent/archive' ':!vendor' ':!rust/vendor' > "$w/files"
+    xargs -0 awk 'FNR == 1 && /^#!.*[\/ ](ba)?sh$/ {print FILENAME} {nextfile}' < "$w/files" > "$w/scripts"
+    mapfile -t scripts < "$w/scripts"
+    [ "${#scripts[@]}" -gt 0 ] || { echo "shellcheck: no tracked script" >&2; exit 2; }
+    shellcheck "$w"/recipes/*.sh "${scripts[@]}"
     # shellcheck disable=SC2016 # the red input's `$x` stays literal on purpose
     printf '#!/usr/bin/env bash\nx="a b"\nrm -- $x\n' > "$w/red.sh"
     if shellcheck "$w/red.sh" > /dev/null; then echo "shellcheck: the unquoted red input passed" >&2; exit 2; fi
@@ -861,7 +902,7 @@ outdated:
         hub=$(get "https://hub.docker.com/v2/repositories/library/swipl/tags/$sl" | jq -r '.digest // empty') || hub=
     fi
     report swipl-image "${img:-?}" "${hub:+$sl@$hub}"
-    while IFS=$'\t' read -r tool version _ _ url; do
+    while IFS=$'\t' read -r tool version _ _ url || [ -n "$tool" ]; do
         [ "$tool" = tool ] && continue
         case "$url" in
             https://github.com/*) latest=$(latest_tag "$(cut -d/ -f4-5 <<< "$url")" | sed 's/^v//') ;;
@@ -873,21 +914,31 @@ outdated:
         report "tool:$tool" "$version" "$latest"
     done < "$R/tools.lock"
     # Fixable = what `cargo update` would move: a dry run per workspace from cwd `/` with an
-    # empty CARGO_HOME, so neither the vendored-source config nor a user config applies.
+    # empty CARGO_HOME, so neither the vendored-source config nor a user config applies. Unpinned =
+    # what it would move over a copy whose members' own `=` requirements are carets: a pin can hold a
+    # crate that every other requirement would let go.
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-    fixable=
-    for m in {,ckc-kani-harness/,ckc-fuzz/}Cargo.toml; do
-        if out=$(cd / && CARGO_HOME="$tmp/cargo" CARGO_TERM_COLOR=never RUSTUP_TOOLCHAIN="$(lockval verus.lock rustc_toolchain)" \
-            cargo update --dry-run --manifest-path "$R/$m" 2>&1); then
-            # A row cargo would change: `name version to <v>` (Updating, Downgrading) or
-            # `name version removed` (Removing = consolidated into another locked version).
-            fixable+=$(sed -n -e 's/^ *\(Updating\|Downgrading\) \([^ ]*\) v\([^ ]*\) -> v\([^ ]*\).*/\2 \3 to \4/p' \
-                -e 's/^ *Removing \([^ ]*\) v\([^ ]*\).*/\1 \2 removed/p' <<< "$out")$'\n'
-        else
-            errors=$((errors + 1)); printf 'cargo-update:%s\t-\t?\terror\n' "$m"
-            # shellcheck disable=SC2001 # a per-line prefix has no parameter-expansion form
-            sed 's/^/  /' <<< "$out" >&2
-        fi
+    mkdir "$tmp/free"
+    if ! { tar -C "$R" --exclude=./target --exclude=./vendor --exclude='./*/target' -cf - . | tar -C "$tmp/free" -xf - &&
+        find "$tmp/free" -name Cargo.toml -exec sed -i 's/"=\( *[0-9]\)/"^\1/g' {} +; }; then
+        errors=$((errors + 1)); printf 'unpinned-copy\t-\t?\terror\n'
+    fi
+    fixable='' unpinned=''
+    for tree in "$R" "$tmp/free"; do
+        for m in {,ckc-kani-harness/,ckc-fuzz/}Cargo.toml; do
+            if out=$(cd / && CARGO_HOME="$tmp/cargo" CARGO_TERM_COLOR=never RUSTUP_TOOLCHAIN="$(lockval verus.lock rustc_toolchain)" \
+                cargo update --dry-run --manifest-path "$tree/$m" 2>&1); then
+                # A row cargo would change: `name version to <v>` (Updating, Downgrading) or
+                # `name version removed` (Removing = consolidated into another locked version).
+                rows=$(sed -n -e 's/^ *\(Updating\|Downgrading\) \([^ ]*\) v\([^ ]*\) -> v\([^ ]*\).*/\2 \3 to \4/p' \
+                    -e 's/^ *Removing \([^ ]*\) v\([^ ]*\).*/\1 \2 removed/p' <<< "$out")$'\n'
+                if [ "$tree" = "$R" ]; then fixable+=$rows; else unpinned+=$rows; fi
+            else
+                errors=$((errors + 1)); printf 'cargo-update:%s\t-\t?\terror\n' "$m"
+                # shellcheck disable=SC2001 # a per-line prefix has no parameter-expansion form
+                sed 's/^/  /' <<< "$out" >&2
+            fi
+        done
     done
     # Requirements the workspace members declare (`member version crate req`, tab-separated, from
     # cargo metadata without resolution): own `=` pins follow upstream (user ruling), so a crate
@@ -920,13 +971,15 @@ outdated:
             vstd|verus_*) printf 'crate:%s\t%s\t-\tfollows verus\n' "$name" "$version"; continue ;;
         esac
         latest=$(get "https://crates.io/api/v1/crates/$name" | jq -r '.crate.max_stable_version // empty') || latest=
-        fix=$(awk -v n="$name" -v v="$version" '$1==n && $2==v {$1 = $2 = ""; sub(/^ +/, ""); print; exit}' <<< "$fixable")
-        # Own pin = every direct dependent is a member whose requirement on the crate starts `=`.
-        pin=$(awk -F'\t' -v n="$name" -v v="$version" '
+        moves() { awk -v n="$name" -v v="$version" '$1==n && $2==v {$1 = $2 = ""; sub(/^ +/, ""); print; exit}' <<< "$1"; }
+        fix=$(moves "$fixable") free=$(moves "$unpinned")
+        # Own pin = a member's requirement on the crate that starts `=`: it holds the crate where every
+        # direct dependent is such a member, or where the unpinned run would move it.
+        pin=$(awk -F'\t' -v n="$name" -v v="$version" -v free="$free" '
             FILENAME == ARGV[1] { if ($4 ~ /^=/) req[$1 " " $2 " " $3] = $4; next }
             { split($0, e, " ") }
             e[1] == n && e[2] == v { d++; r = req[e[3] " " e[4] " " n]; if (r != "") { k++; s = s (s != "" ? ", " : "") e[3] " " e[4] " (" r ")" } }
-            END { if (d && k == d) print s }' <(printf '%s' "$reqs") <(printf '%s\n' "$edges"))
+            END { if (k && (k == d || free != "")) print s }' <(printf '%s' "$reqs") <(printf '%s\n' "$edges"))
         if [ -n "$fix" ]; then report "crate:$name" "$version" "$latest" drift "$fix"
         elif [ -n "$pin" ]; then report "crate:$name" "$version" "$latest" drift "pinned by $pin"
         else
@@ -983,7 +1036,7 @@ fuzz seconds="300" *targets:
     kill "${pids[@]}" 2> /dev/null || true
     wait || true
     if [ -z "$found" ]; then
-        tail -n 20 "$W/planted-1/log" >&2; echo "fuzz: the planted panic was not found in $S s" >&2; exit 2
+        tail -n 20 "$W/planted-1/log" >&2; echo "fuzz: no run of the planted target reached its panic (limit $S s)" >&2; exit 2
     fi
     for t in "${targets[@]}"; do
         # A `wait -n` can also return the status of a stopped control.
@@ -1029,18 +1082,18 @@ kani:
 [doc("Replay the late ckc check mutants (one full check each).")]
 late-mutants:
     #!/usr/bin/env bash
-    set -uo pipefail
-    cd "{{ ROOT }}" || exit 2
+    set -euo pipefail
+    cd "{{ ROOT }}"
     bin="${CKC_BIN:-}"
     if [ -z "$bin" ]; then just build >/dev/null; bin="{{ ROOT }}/rust/target/release/ckc"; fi
-    bin=$(readlink -f "$bin")
+    bin=$(readlink -e "$bin")
     head=$(git rev-parse HEAD)
     table=tests/check-mutants/late.tsv
     [ "$(awk -F'\t' 'NR > 1 && NF == 2' "$table")" ] || { echo "late-mutants: no rows in $table" >&2; exit 2; }
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     fails=0 ran=0
-    while IFS=$'\t' read -r name rc; do
+    while IFS=$'\t' read -r name rc || [ -n "$name" ]; do
         [ "$name" = name ] && continue
         tree="$work/$name"
         git clone -q --shared --no-checkout "{{ ROOT }}" "$tree"
@@ -1054,8 +1107,9 @@ late-mutants:
                 "$tree/tests/red/ape_messages--definite-no-antecedent.ace" ;;
             *) echo "late-mutants: unknown row $name" >&2; exit 2 ;;
         esac
-        [ -z "$(git -C "$tree" status --porcelain)" ] && { echo "late-mutants: $name mutation missed" >&2; exit 2; }
-        (cd "$tree" && "$bin" check > "$work/$name.out" 2> "$work/$name.err"); got=$?
+        changed=$(git -C "$tree" status --porcelain)
+        [ -n "$changed" ] || { echo "late-mutants: $name mutation missed" >&2; exit 2; }
+        got=0; (cd "$tree" && "$bin" check > "$work/$name.out" 2> "$work/$name.err") || got=$?
         if [ -s "$work/$name.err" ]; then first=$(cat "$work/$name.err"); else first=$(tail -n 1 "$work/$name.out"); fi
         ran=$((ran + 1))
         if [ "$got" = "$rc" ] && [ "$first" = "$(cat "tests/check-mutants/late/$name.expect")" ]; then
@@ -1104,8 +1158,9 @@ mutants target +files:
 # tests/ui/green/superseded-spaceless-citation loads at 390 px in the pinned headless browser
 # (tools/ui-mobile-probe.mjs under the pinned node). The recipe's own red inputs run every time:
 # the render with its viewport meta stripped must fail on every page, with its narrow-screen
-# table rule stripped on at least one, and the spaceless-citation pages without the notice wrap
-# rule on at least one. Then the reading words (tools/ui-reading-probe.mjs) + one decision that the
+# table rule stripped, or that rule clipping its table, on at least one, and the spaceless-citation pages
+# without the notice wrap rule on at least one. Then the reading words (tools/ui-reading-probe.mjs, red
+# without their handler and with their line hidden) + one decision that the
 # browser submits to `ckc ui serve` (tools/ui-decision-probe.mjs, its red input inside). CKC_BIN names a
 # prebuilt binary.
 [doc("Check the phone layout, the reading words and the decision form in the pinned browser.")]
@@ -1133,11 +1188,11 @@ mobile:
     "$bin" ui render "$w/citation-pages" "$w/citation-tree" >/dev/null
     probe "$w/citation-pages"
     n=$(find "$w/pages" -name '*.html' | wc -l)
-    red() { # name pages anchor min-bad: the anchor sits on every page; stripped, ≥ min-bad pages fail (rc 1)
+    red() { # name pages anchor min-bad [other]: the anchor sits on every page; stripped, or replaced, ≥ min-bad pages fail (rc 1)
         local m; m=$(find "$2" -name '*.html' | wc -l)
         cp -a "$2" "$w/$1"
         [ "$(grep -rlF -- "$3" "$w/$1" | wc -l)" = "$m" ] || { echo "mobile: $1: anchor missing from a page" >&2; exit 2; }
-        find "$w/$1" -name '*.html' -exec sed -i "s|$3||" {} +
+        find "$w/$1" -name '*.html' -exec sed -i "s|$3|${5:-}|" {} +
         ! grep -rqF -- "$3" "$w/$1" || { echo "mobile: $1: anchor left on a page" >&2; exit 2; }
         rc=0; out=$(probe "$w/$1") || rc=$?
         bad=$(sed -n 's/^ui-mobile: [0-9]* pages, \([0-9]*\) bad.*/\1/p' <<< "$out")
@@ -1148,20 +1203,28 @@ mobile:
     }
     red no-viewport-meta "$w/pages" '<meta name="viewport" content="width=device-width, initial-scale=1">' "$n"
     red no-narrow-table-rule "$w/pages" '@media screen and (max-width: 40rem) { table { display: block; overflow-x: auto; } }' 1
+    # A script still scrolls a clipped table; a finger does not.
+    red clipped-table "$w/pages" 'table { display: block; overflow-x: auto; }' 1 'table { display: block; overflow-x: hidden; }'
     # The green case's z page cites a 120-character run without a space (DQ10).
     red no-superseded-wrap "$w/citation-pages" 'section.superseded p { overflow-wrap: anywhere; }' 1
     tree tests/ur-ui/browser/tree reading-tree
     "$bin" ui render "$w/reading-pages" "$w/reading-tree" >/dev/null
     reading() { "{{ TOOLCHAIN }}/bin/node" tools/ui-reading-probe.mjs "{{ TOOLCHAIN }}/bin/chrome-headless-shell" "$1"; }
     reading "$w/reading-pages"
+    red_reading() { # name: the pages of $w/<name> show no reading where one is due (rc 1)
+        rc=0; out=$(reading "$w/$1") || rc=$?
+        bad=$(sed -n 's/^ui-reading: [0-9]* transitions, \([0-9]*\) failures$/\1/p' <<< "$out")
+        if ! { [ "$rc" = 1 ] && [ "${bad:-0}" -gt 0 ] && grep -qF 'visible reading' <<< "$out"; }; then
+            printf '%s\n' "$out" >&2
+            echo "mobile: $1: rc $rc, $bad failed transitions (rc 1 + reading failures expected)" >&2; exit 1
+        fi
+        echo "mobile: red input $1: $bad failed transitions"
+    }
     "{{ TOOLCHAIN }}/bin/node" tools/ui-reading-probe.mjs --strip-handler "$w/reading-pages" "$w/no-reading-handler"
-    rc=0; out=$(reading "$w/no-reading-handler") || rc=$?
-    bad=$(sed -n 's/^ui-reading: [0-9]* transitions, \([0-9]*\) failures$/\1/p' <<< "$out")
-    if ! { [ "$rc" = 1 ] && [ "${bad:-0}" -gt 0 ] && grep -qF 'visible reading' <<< "$out"; }; then
-        printf '%s\n' "$out" >&2
-        echo "mobile: no-reading-handler: rc $rc, $bad failed transitions (rc 1 + reading failures expected)" >&2; exit 1
-    fi
-    echo "mobile: red input no-reading-handler: $bad failed transitions"
+    red_reading no-reading-handler
+    cp -a "$w/reading-pages" "$w/hidden-reading"
+    find "$w/hidden-reading" -name '*.html' -exec sed -i 's|</style>|p.reading { display: none; }</style>|' {} +
+    red_reading hidden-reading
     cp -a tests/ui/red/verdict-ok-create/tree "$w/decision-tree"
     fixture() { GIT_CONFIG_GLOBAL=/dev/null git -C "$w/decision-tree" -c user.name=fixture -c user.email=fixture@localhost "$@"; }
     fixture init -q; fixture add -A; fixture commit -q -m fixture
@@ -1188,8 +1251,16 @@ check:
         "$bin" compile "$(basename "$g")"
         "$bin" queries "$(basename "$g")"
     done
-    git diff --quiet -- guidelines/
+    just _guidelines-unchanged
     echo "gate: check ok"
+
+# A fresh compile + its queries wrote what the index holds: no tracked file changed, none came beside.
+_guidelines-unchanged:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ ROOT }}"
+    changed=$(git diff --name-only -- guidelines/; git ls-files --others --exclude-standard -- guidelines/)
+    [ -z "$changed" ] || { printf 'guidelines/ differs from the index:\n%s\n' "$changed" >&2; exit 1; }
 
 # Emission certification (M6, R83/R86): every committed document + query certifies
 # against rust/ckc-spec/src/emit.rs through the upstream APE parser, then the
@@ -1223,11 +1294,12 @@ guideline id:
     "$bin" check guideline "$id"
     "$bin" compile "$id"
     "$bin" queries "$id"
-    git diff --quiet -- guidelines/
+    just _guidelines-unchanged
     "$bin" certify "$id"
     echo "gate: guideline ok"
 
 [doc("Check what spans the guidelines (every id named): laws, archive, pages, fixtures, probes.")]
+[positional-arguments]
 combination +ids:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -1237,14 +1309,14 @@ combination +ids:
     echo "spec-lint: ok"
     bin="${CKC_BIN:-}"
     if [ -z "$bin" ]; then just build >/dev/null; bin="{{ ROOT }}/rust/target/release/ckc"; fi
-    "$bin" check combination {{ ids }}
+    "$bin" check combination "$@"
     "$bin" ui check
     "$bin" certify --cases tests/certify/cases.tsv
     echo "gate: combination ok"
 
 # `ckc release-manifest` digests HEAD's release inputs (guidelines/, the fork, clex, NOTICE, the
 # REFERENCE schema section) without a commit id, so a commit touching them carries its own manifest.
-# Release manifest (one file a guideline): refresh it from HEAD, amend it into HEAD when it changed. CKC_BIN = prebuilt binary.
+# Release manifest (one file a shipped guideline): refresh it from HEAD, amend it into HEAD when it changed. CKC_BIN = prebuilt binary.
 amend-manifest:
     #!/usr/bin/env bash
     set -euo pipefail

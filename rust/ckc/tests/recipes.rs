@@ -1371,6 +1371,9 @@ ws=main
 case "$*" in *ckc-kani-harness/Cargo.toml*) ws=harness ;; *ckc-fuzz/Cargo.toml*) ws=fuzz ;; esac
 case "$*" in
     *metadata*) [ ! -e "$MOCK_DATA/metadata-fails" ] || exit 101; cat "$MOCK_DATA/metadata-$ws.json" ;;
+    *"update --dry-run"*"/free/"*) # the copy without the members' own pins
+        [ "$ws" != main ] || ! grep -rq '"=' "$(dirname "${*: -1}")" || { echo "a pin is left" >&2; exit 1; }
+        cat "$MOCK_DATA/update-free-$ws.txt" >&2 2> /dev/null || cat "$MOCK_DATA/update-$ws.txt" >&2 ;;
     *"update --dry-run"*) cat "$MOCK_DATA/update-$ws.txt" >&2 ;;
 esac
 "#;
@@ -1595,6 +1598,39 @@ crate:zlib-x\t1.0.0\t2.0.0\theld\tby ckc 0.1.0
         format!(
             "{head}crate:sha2\t0.11.0\t0.11.1\tdrift\tpinned by ckc 0.1.0 (=0.11.0), ckc-fuzz 0.0.0 (=0.11.0)\n{tail}outdated: 11 pins, 1 drift, 2 held, 0 errors\n"
         )
+    );
+    // A pin beside another requirement: held as long as that one holds the crate too, drift once an
+    // unpinned run would move it.
+    let shared = |name: &str, moves: bool| {
+        let fx = outdated_fixture(&s, name, &text, false, current());
+        put(
+            &fx.data.join("metadata-fuzz.json"),
+            r#"{"packages": [{"name": "ckc-fuzz", "version": "0.0.0", "dependencies": [{"name": "sha2", "req": "^0.11"}]}]}"#,
+        );
+        if moves {
+            put(
+                &fx.data.join("update-free-main.txt"),
+                "    Updating sha2 v0.11.0 -> v0.11.1\n",
+            );
+        }
+        let out = fx.run("outdated", &[]);
+        let row = String::from_utf8_lossy(&out.stdout).into_owned();
+        let row = row.lines().find(|l| l.starts_with("crate:sha2\t"));
+        (out.status.code(), row.unwrap_or_default().to_owned())
+    };
+    let row = |status: &str| format!("crate:sha2\t0.11.0\t0.11.1\t{status}");
+    let held = row("held\tby ckc 0.1.0, ckc-fuzz 0.0.0");
+    assert_eq!(shared("shared-held", false), (Some(0), held));
+    let drift = row("drift\tpinned by ckc 0.1.0 (=0.11.0)");
+    assert_eq!(shared("shared-pin", true), (Some(1), drift));
+    // The last row of the tool lock counts without its line end.
+    let fx = outdated_fixture(&s, "no-line-end", &text, false, current());
+    let lock = fx.root.join("rust/tools.lock");
+    let rows = fs::read_to_string(&lock).unwrap();
+    put(&lock, rows.trim_end());
+    assert_eq!(
+        String::from_utf8_lossy(&fx.run("outdated", &[]).stdout),
+        String::from_utf8_lossy(&out.stdout)
     );
     // An unreadable member requirement set is an error, never a silent `held`.
     let out = outdated_case(&s, "metadata-fails", &text, true, current());
@@ -1916,10 +1952,7 @@ fn test_recipe_names_a_binary_that_dies_without_a_result() {
     let planted = plant(
         &text,
         &[
-            (
-                "        awk '$1 == \"start\" {if (n != \"\" && !d) print \"test: no result line: \" n; n = $2; d = 0; next} {d = 1}\n            END {if (n != \"\" && !d) print \"test: no result line: \" n}' \"$log.t\"\n",
-                "",
-            ),
+            ("        [ -z \"$lost\" ] || printf '%s\\n' \"$lost\"\n", ""),
             (
                 "        grep -E \"^error|process didn't exit successfully\" \"$log\" | head -40\n",
                 "",
@@ -1939,6 +1972,38 @@ fn test_recipe_names_a_binary_that_dies_without_a_result() {
         show(&out)
     );
     assert!(!fx.root.join("rust/target/test.log").exists());
+}
+
+// A binary that ends well without its result line: no test of it counts.
+#[test]
+fn test_recipe_fails_on_a_binary_without_a_result_whatever_cargo_says() {
+    let s = scratch("test-silent");
+    let text = justfile();
+    let silent = CARGO_TEST
+        .split_once("error: test failed")
+        .unwrap()
+        .0
+        .to_owned()
+        + "LOG\nexit 0\n";
+    let case = |name: &str, justfile: &str| {
+        let fx = Fixture::new(&s, name, justfile);
+        put_exec(&fx.mock.join("cargo"), &silent);
+        fs::create_dir_all(fx.root.join("rust")).unwrap();
+        fx.run("test", &[])
+    };
+    let out = case("control", &text);
+    assert_eq!(out.status.code(), Some(1), "{}", show(&out));
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("test: no result line: aaa_abort\n"), "{said}");
+    let planted = plant(
+        &text,
+        &[(
+            "    if [ \"$rc\" -eq 0 ] && [ -n \"$lost\" ]; then rc=1; fi\n",
+            "",
+        )],
+    );
+    let out = case("planted", &planted);
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
 }
 
 // Mock cargo with two failing binaries, honoring `--no-fail-fast` as cargo does: without it,
@@ -2370,6 +2435,53 @@ fn recipe_list_gives_every_recipe_a_sentence() {
     );
 }
 
+// The Rust chain as ruled (`.claude/rules/rust.md`): its steps, their order (a build stands before what
+// reads its program), + what the proof step runs: the canary, both crates cleaned, the workspace without a
+// selector + under `--no-cheating`, no warning. Written out here, because the parts of `ci-shards` come
+// from the recipe's own list.
+const CHAIN: &str =
+    "fmt-check clippy verify build trust test deny secrets workflows shellcheck eslint";
+
+#[test]
+fn the_rust_chain_and_its_proof_step_are_the_ruled_ones() {
+    let s = scratch("chain");
+    let text = justfile();
+    let chain = |text: &str| {
+        let steps = text.lines().find_map(|l| l.strip_prefix("RUST_STEPS := "));
+        steps.map(|l| l.trim_matches('"').to_owned())
+    };
+    assert_eq!(chain(&text).as_deref(), Some(CHAIN));
+    let gate = "\ngate: (_timed RUST_STEPS + \" mobile check certify\")\n";
+    let rust = "\nrust: (_timed RUST_STEPS)\n";
+    assert!(text.contains(gate) && text.contains(rust));
+    let run = |case: &str, text: &str, says: &str| {
+        let fx = Fixture::new(&s, case, text);
+        put_exec(
+            &fx.mock.join("cargo"),
+            &format!(
+                "#!/usr/bin/env bash\necho \"cargo $*\" >> \"$MOCK_DATA/log\"\necho '{says}'\n"
+            ),
+        );
+        put_exec(
+            &fx.root.join("rust/verus-canary/run.sh"),
+            "#!/usr/bin/env bash\necho canary >> \"$MOCK_DATA/log\"\n",
+        );
+        let out = fx.run("verify", &[]);
+        let log = fs::read_to_string(fx.data.join("log")).unwrap();
+        (out.status.success(), log)
+    };
+    let want = "canary
+cargo clean -p ckc-spec -p ckc-kernel --locked --offline
+cargo verus verify --workspace --locked --offline --fwd-verus-args-to roots -- --no-cheating
+";
+    let ok = "verification results:: 9 verified, 0 errors";
+    assert_eq!(run("control", &text, ok), (true, want.to_owned()));
+    let warned = run("warning", &text, "warning: unused proof");
+    assert_eq!(warned, (false, want.to_owned()));
+    let planted = plant(&text, &[(" roots -- --no-cheating 2>&1", " roots 2>&1")]);
+    assert_ne!(run("planted", &planted, ok).1, want);
+}
+
 // The gate prints each step's wall-clock + verdict and the run's total (.agent/law/late.md `Gate`):
 // `_timed` over two steps (each a mocked nested `just`) prints both step lines + total; each line
 // is kept without its trailing `<s> s`.
@@ -2378,13 +2490,9 @@ fn time_lines(out: &Output) -> Vec<String> {
         .lines()
         .filter(|l| l.starts_with("time: "))
         .map(|l| {
-            l.rsplit_once(' ')
-                .unwrap()
-                .0
-                .rsplit_once(' ')
-                .unwrap()
-                .0
-                .to_owned()
+            let (what, seconds) = l.strip_suffix(" s").unwrap().rsplit_once(' ').unwrap();
+            seconds.parse::<u64>().expect("whole seconds");
+            what.to_owned()
         })
         .collect()
 }
@@ -2483,6 +2591,7 @@ fn gate_steps_append_ledger_rows() {
         rows.iter()
             .map(|r| {
                 assert_eq!(r.len(), 7, "row {r:?}");
+                r[3].parse::<u64>().expect("whole seconds");
                 (
                     r[1].clone(),
                     r[2].clone(),
@@ -2520,6 +2629,13 @@ fn gate_steps_append_ledger_rows() {
         rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>(),
         "printed rows"
     );
+    for r in &rows {
+        let line = format!("\ntime: {} {} {} s\n", r[2], r[4], r[3]);
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(&line),
+            "{line}"
+        );
+    }
     // A dirty tree (an untracked file) + a red step: one red row, unclassified, counted.
     put(&fx.root.join("extra.txt"), "extra\n");
     let out = run(&fx, 7);
@@ -2540,6 +2656,27 @@ fn gate_steps_append_ledger_rows() {
     fx.git(&["add", "extra.txt"]);
     fx.git(&["commit", "-q", "-m", "extra"]);
     assert_eq!(fx.git(&["rev-parse", "HEAD^{tree}"]).trim(), dirty);
+    // A ledger that takes no row: the run is red though its steps are green, + a red step keeps its rc.
+    for (rc, want) in [(0, 2), (7, 7)] {
+        let fx = Fixture::new(&s, &format!("unwritable-{rc}"), &text);
+        put_exec(
+            &fx.mock.join("just"),
+            &format!("#!/usr/bin/env bash\nexit {rc}\n"),
+        );
+        let mut command = fx.command(&just());
+        command
+            .arg("--justfile")
+            .arg(fx.root.join("justfile"))
+            .args(["_timed", "fmt-check"])
+            .env("CKC_GATE_LEDGER", fx.root.join("absent/ledger.tsv"));
+        let out = command.output().unwrap();
+        assert_eq!(out.status.code(), Some(want), "unwritable: {}", show(&out));
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("time: total red "),
+            "unwritable: {}",
+            show(&out)
+        );
+    }
     // Planted: the append removed (rows printed, none kept); the tree read from HEAD alone.
     let fx = ledger_fixture(
         &s,
@@ -2547,7 +2684,7 @@ fn gate_steps_append_ledger_rows() {
         &plant(
             &text,
             &[(
-                "        if [ -n \"$ledger\" ]; then { flock 9; printf '%s\\n' \"$row\" >> \"$ledger\"; } 9>> \"$ledger.lock\"; fi\n",
+                "        if [ -n \"$ledger\" ]; then { flock 9 && printf '%s\\n' \"$row\" >> \"$ledger\"; } 9>> \"$ledger.lock\" || kept=no; fi\n",
                 "",
             )],
         ),
@@ -2704,7 +2841,9 @@ fn gate_and_parts(s: &Scratch, case: &str, text: &str) -> (Parts, Parts) {
     for id in ["alpha", "beta"] {
         put(&fx.root.join(format!("guidelines/{id}/ace/doc.ace")), "x");
     }
+    // Stable output is measured against the index.
     fx.git(&["init", "-q"]);
+    fx.git(&["add", "guidelines"]);
     let start = |recipe: &str, args: &[&str], memo: Option<&str>| {
         fs::remove_file(fx.data.join("ckc.log")).ok();
         let mut command = fx.command(&just());
@@ -2795,6 +2934,132 @@ fn gate_and_parts(s: &Scratch, case: &str, text: &str) -> (Parts, Parts) {
     (gate, parts)
 }
 
+// The byte-stability of the corpus recipes covers the file inventory: a compiler that changes a tracked
+// product or writes one more file reds both, whatever an untracked file means to `git diff`.
+#[test]
+fn corpus_recipes_refuse_changed_and_new_products() {
+    let s = scratch("stable");
+    let text = justfile();
+    let run = |case: &str, text: &str, recipe: &[&str], write: &str| {
+        let fx = Fixture::new(&s, case, text);
+        let ckc = format!(
+            "#!/usr/bin/env bash\n[ \"$1\" != compile ] || echo new > 'guidelines/alpha/{write}'\n"
+        );
+        put_exec(&fx.mock.join("ckc"), &ckc);
+        put_exec(&fx.root.join(".agent/spec-lint"), "#!/usr/bin/env bash\n");
+        put(&fx.root.join("guidelines/alpha/pl/a.pl"), "new\n");
+        put(&fx.root.join("guidelines/alpha/ace/a.ace"), "old\n");
+        fx.git(&["init", "-q"]);
+        fx.git(&["add", "guidelines"]);
+        fx.run(recipe[0], &recipe[1..]).status.code()
+    };
+    for (name, recipe) in [("check", &["check"][..]), ("part", &["guideline", "alpha"])] {
+        for (kind, write, rc) in [
+            ("same", "pl/a.pl", 0),
+            ("changed", "ace/a.ace", 1),
+            ("new", "pl/b.pl", 1),
+        ] {
+            let case = format!("{name}-{kind}");
+            assert_eq!(run(&case, &text, recipe, write), Some(rc), "{case}");
+        }
+    }
+    let planted = plant(
+        &text,
+        &[(
+            "; git ls-files --others --exclude-standard -- guidelines/)",
+            ")",
+        )],
+    );
+    assert_eq!(run("planted", &planted, &["check"], "pl/b.pl"), Some(0));
+}
+
+// One argument = one guideline id: a name that holds a space reaches the check whole, which refuses it.
+#[test]
+fn combination_passes_each_id_whole() {
+    let s = scratch("combination-ids");
+    let text = justfile();
+    let ids = |case: &str, text: &str| {
+        let fx = Fixture::new(&s, case, text);
+        let log = "[ \"$1\" != check ] || printf '%s\\n' \"${@:3}\" > \"$MOCK_DATA/ids\"";
+        put_exec(
+            &fx.mock.join("ckc"),
+            &format!("#!/usr/bin/env bash\n{log}\n"),
+        );
+        put_exec(&fx.root.join(".agent/spec-lint"), "#!/usr/bin/env bash\n");
+        let out = fx.run("combination", &["alpha beta", "gamma"]);
+        assert!(out.status.success(), "{case}: {}", show(&out));
+        fs::read_to_string(fx.data.join("ids")).unwrap()
+    };
+    assert_eq!(ids("control", &text), "alpha beta\ngamma\n");
+    let planted = plant(
+        &text,
+        &[(
+            "check combination \"$@\"\n",
+            "check combination {{ ids }}\n",
+        )],
+    );
+    assert_eq!(ids("planted", &planted), "alpha\nbeta\ngamma\n");
+}
+
+// The late mutants grade the program of this tree: a build that fails ends the recipe before a stale
+// binary answers for it.
+#[test]
+fn late_mutants_stop_at_a_failed_build() {
+    let s = scratch("late-build");
+    let text = justfile();
+    let run = |case: &str, text: &str| {
+        let fx = Fixture::new(&s, case, text);
+        put_exec(
+            &fx.mock.join("just"),
+            "#!/usr/bin/env bash\n[ \"$1\" != build ] || exit 23\n",
+        );
+        put_exec(
+            &fx.root.join("rust/target/release/ckc"),
+            "#!/usr/bin/env bash\necho run >> \"$MOCK_DATA/stale\"\nexit 1\n",
+        );
+        put(
+            &fx.root.join("tests/check-mutants/late.tsv"),
+            "name\trc\nnonfinite-anchor\t1\n",
+        );
+        put(
+            &fx.root
+                .join("tests/check-mutants/late/nonfinite-anchor.expect"),
+            "x\n",
+        );
+        put(
+            &fx.root
+                .join("tests/queries/green/trace-direct-rejects/trace-reject/result-shape.answers"),
+            "result(bogus)\n",
+        );
+        fx.git(&["init", "-q"]);
+        fx.git(&["add", "tests"]);
+        fx.git(&["commit", "-q", "-m", "fixture"]);
+        let mut command = fx.command(&just());
+        command
+            .arg("--justfile")
+            .arg(fx.root.join("justfile"))
+            .arg("late-mutants")
+            .env_remove("CKC_BIN");
+        let out = command.output().unwrap();
+        (
+            out.status.code(),
+            fx.data.join("stale").exists(),
+            show(&out),
+        )
+    };
+    let (rc, ran, said) = run("control", &text);
+    assert!(rc != Some(0) && !ran, "{said}");
+    let planted = plant(
+        &text,
+        &[(
+            "late-mutants:\n    #!/usr/bin/env bash\n    set -euo",
+            "late-mutants:\n    #!/usr/bin/env bash\n    set -uo",
+        )],
+    );
+    let (_, ran, said) = run("planted", &planted);
+    assert!(ran, "a stale binary no longer slips through: {said}");
+}
+
 #[test]
 fn ci_parts_run_what_the_gate_runs() {
     let text = justfile();
@@ -2812,8 +3077,8 @@ fn ci_parts_run_what_the_gate_runs() {
         ("certifier", "    \"$bin\" certify \"$id\"\n", ""),
         (
             "pages",
-            "    \"$bin\" check combination {{ ids }}\n    \"$bin\" ui check\n",
-            "    \"$bin\" check combination {{ ids }}\n",
+            "    \"$bin\" check combination \"$@\"\n    \"$bin\" ui check\n",
+            "    \"$bin\" check combination \"$@\"\n",
         ),
         ("step", "grep -vx verify", "grep -vxE 'verify|deny'"),
     ] {
@@ -2876,6 +3141,21 @@ fn ci_gaps(ci: &str) -> Vec<String> {
                 out.push(format!("{id}: {tolerated}"));
             }
         }
+        // A step or job that a condition skips leaves its job green.
+        let conditions = job(id);
+        let conditions = conditions
+            .lines()
+            .map(|l| l.trim_start().trim_start_matches("- "))
+            .filter(|l| l.starts_with("if:"));
+        for condition in conditions {
+            let allowed = [
+                "if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'",
+                "if: steps.swipl-cache.outputs.cache-hit != 'true'",
+            ];
+            if !allowed.contains(&condition) {
+                out.push(format!("{id}: {condition}"));
+            }
+        }
     }
     out
 }
@@ -2895,6 +3175,11 @@ fn ci_starts_every_part() {
             "      matrix:\n        shard: ${{ fromJSON(needs.setup.outputs.corpus) }}\n",
             "      matrix:\n        shard: ${{ fromJSON(needs.setup.outputs.corpus) }}\n    continue-on-error: true\n",
             "corpus: continue-on-error",
+        ),
+        (
+            "      - name: Rust chain part\n",
+            "      - name: Rust chain part\n        if: false\n",
+            "rust: if: false",
         ),
     ] {
         assert_eq!(ci.matches(from).count(), 1, "{from}");
@@ -3257,4 +3542,41 @@ fn toolchain_defaults_stay_project_local() {
         !local(&planted, &bootstrap),
         "a toolchain outside the project slipped through"
     );
+}
+
+// The verifier canary runs every committed regression: a case file without its row, as a row without
+// its file, is a broken set (rc 2), never a shorter run that passes.
+#[test]
+fn the_canary_names_every_case_file() {
+    let s = scratch("canary");
+    let from = root().join("rust/verus-canary");
+    let verus = s.0.join("verus");
+    put_exec(
+        &verus,
+        "#!/bin/sh\necho 'verification results:: 1 verified, 0 errors'",
+    );
+    let run = |name: &str, cases: &str, files: &[&str]| {
+        let dir = s.0.join(name);
+        put(&dir.join("cases.tsv"), cases);
+        put(&dir.join("run.sh"), fs::read(from.join("run.sh")).unwrap());
+        for file in files {
+            put(&dir.join(file), "// case\n");
+        }
+        let out = Command::new("bash")
+            .arg(dir.join("run.sh"))
+            .arg(&verus)
+            .output()
+            .unwrap();
+        (out.status.code(), show(&out))
+    };
+    let head = "case\texpect\tdiagnostic\tupstream_pr\n";
+    let (one, two) = ("one\tverify\t-\t-\n", "two\tverify\t-\t-\n");
+    let whole = format!("{head}{one}{two}");
+    let (rc, out) = run("whole", &whole, &["one.rs", "two.rs"]);
+    assert_eq!(rc, Some(0), "{out}");
+    let (rc, out) = run("row", &format!("{head}{one}"), &["one.rs", "two.rs"]);
+    assert_eq!(rc, Some(2), "{out}");
+    assert!(out.contains("two.rs has no cases.tsv row"), "{out}");
+    let (rc, out) = run("file", &whole, &["one.rs"]);
+    assert_eq!(rc, Some(2), "{out}");
 }
