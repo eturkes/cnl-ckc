@@ -2,7 +2,8 @@
 #![allow(unused_imports)]
 // Trusted surface. Certification = read this crate (+ the manifest-pinned
 // kernel binding files) + run `cargo verus verify --workspace --locked
-// --offline -- --no-cheating` + `ckc trust-audit`. Nothing else is human-read.
+// --offline --fwd-verus-args-to roots -- --no-cheating` + `ckc trust-audit`. Nothing else is
+// human-read.
 pub mod align;
 pub mod answers;
 pub mod arith;

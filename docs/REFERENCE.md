@@ -296,9 +296,11 @@ uncommitted guideline changes, the pages render the last commit
 instead. Three consequences follow. An uncommitted edit is not
 reviewable, and it does not outdate an existing decision. A document
 that was never committed is not listed. A page reads the files of its own
-guideline only. A fault in the files of one guideline therefore stops the
-pages of that guideline and the list of guidelines, and the pages of the
-other guidelines stay available. Every recorded decision names
+guideline only. When the files of one guideline do not load, the
+pages of that guideline and the list of guidelines stop, and the pages
+of the other guidelines stay available. A fault in one document, for
+example a digest that does not match, stops the page of that document
+alone. Every recorded decision names
 a commit that holds the reviewed bundle. The page carries the commit
 that it was rendered from, and the form sends that commit back with the
 decision. The interface derives the bundle at the posted commit again
@@ -1869,7 +1871,7 @@ result. Every check runs, whatever the others report.
 | Check | A line other than `ok` means |
 |---|---|
 | `recursion` | `refused`: `ckc v1 recursion-check` refuses the set. `ckc v1 model` then refuses it for every patient. |
-| `aggregate` | `found`: a proof obligation of one document no longer holds in the set. Each such obligation has its own line. |
+| `aggregate` | `found`: the engine did not derive a proof obligation of one document in the set. The document can lose a result in the set, or a bound of the engine ended the search. Each such obligation has its own line. |
 | `formula-cycles` | `found`: a condition of a formula can reach the result of the same formula. Plain search without tabling can then run without end. |
 | `derived-entities` | `found`: a document makes an entity whose noun the conditions of a guideline read. The line names the document, its sentence, the noun, the guideline and the number of documents that read the noun. |
 
@@ -2078,8 +2080,9 @@ The build is deterministic: one commit yields byte-identical archives on
 any machine. `ckc check` rebuilds the archive twice, compares the
 bytes, and re-verifies the checksums on every run. A file of
 `release-manifest/` that is stale, missing or unknown fails the check.
-The build writes the archive as it reads the files, so its memory does
-not grow with the size of the files.
+The build holds one file at a time while it writes the archive. Its
+memory therefore grows with the largest file, not with the size of the
+archive.
 
 The reviewer interface runs locally on loopback. Web hosting is out of
 scope.

@@ -3050,6 +3050,18 @@ fn ci_waits_for_every_job_end_before_its_timings() {
         Some(0),
         "a detached push of a short name slipped through"
     );
+    let names = "jq -r '.[][].name' <<< \"$shards\"";
+    let (out, _) = case(
+        "planted-names",
+        &plant(&text, &[(names, "false")]),
+        true,
+        (0, 0),
+    );
+    assert!(
+        !out.status.success() && !show(&out).contains("gate: ci ok"),
+        "an unread list of the expected jobs passed: {}",
+        show(&out)
+    );
     let append = "        { flock 9; printf '%s\\n' \"$row\" >> \"$l\"; } 9>> \"$l.lock\"\n";
     let (out, fx) = case(
         "planted-ledger",

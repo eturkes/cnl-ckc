@@ -136,15 +136,31 @@ impl Memo {
             .ok();
         Some(out)
     }
-    // Entries that no run used for 30 days answer inputs that are gone.
+    // Entries that no run used for 30 days answer inputs that are gone. The caller names the directory:
+    // a name that neither `entry` nor `store` gives is not ours, + no link is followed.
     pub fn prune(&self) {
         let limit = SystemTime::now() - Duration::from_secs(30 * 86_400);
         let within = |dir: &Path| fs::read_dir(dir).into_iter().flatten().flatten();
-        for entry in within(&self.0).flat_map(|dir| within(&dir.path())) {
-            if entry
-                .metadata()
-                .and_then(|m| m.modified())
-                .is_ok_and(|t| t < limit)
+        let hex = |name: &str, digits: usize| {
+            name.len() == digits && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        };
+        let number = |s: &&str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        // An entry, or the part file <key>.<process>.<count> of a write that never ended.
+        let stored = |name: &str| match name.split('.').collect::<Vec<_>>()[..] {
+            [key] => hex(key, 62),
+            [key, process, count] => hex(key, 62) && [process, count].iter().all(number),
+            _ => false,
+        };
+        let name = |entry: &fs::DirEntry| entry.file_name().into_string().unwrap_or_default();
+        let shards =
+            within(&self.0).filter(|d| hex(&name(d), 2) && d.file_type().is_ok_and(|t| t.is_dir()));
+        for entry in shards.flat_map(|dir| within(&dir.path())) {
+            if stored(&name(&entry))
+                && entry.file_type().is_ok_and(|t| t.is_file())
+                && entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|t| t < limit)
             {
                 fs::remove_file(entry.path()).ok();
             }
@@ -278,5 +294,42 @@ mod tests {
         let keys = [("a", "bc"), ("ab", "c"), ("a", "c"), ("b", "bc")];
         let keys = keys.map(|(gid, commit)| history_key(gid, commit).unwrap());
         assert_eq!(std::collections::BTreeSet::from(keys).len(), 4);
+    }
+
+    #[test]
+    fn only_old_entries_go() {
+        let dir = std::env::temp_dir().join(format!("ckc-memo-prune-{}", std::process::id()));
+        let memo = Memo(dir.join("memo"));
+        let key = "01ab".repeat(16);
+        memo.store(&key, 1, b"out");
+        let entry = memo.entry(&key);
+        let part = entry.with_extension("7.0");
+        let shard = entry.parent().unwrap();
+        let own = entry.file_name().unwrap();
+        // Names that hold a key + more, each under a directory + a file name.
+        let beside = ["txt", "7", "7.0.txt", "7.x"].map(|end| entry.with_extension(end));
+        let shards = ["no", "01.notes", "0a1", "AB"].map(|d| dir.join("memo").join(d).join(own));
+        let upper = shard.join(own.to_str().unwrap().to_uppercase());
+        let linked = dir.join("elsewhere").join(own);
+        let foreign: Vec<_> = [&beside[..], &shards, &[upper, linked]].concat();
+        for file in foreign.iter().chain([&part]) {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "x").unwrap();
+        }
+        std::os::unix::fs::symlink(dir.join("elsewhere"), dir.join("memo/ab")).unwrap();
+        let age = |file: &Path, days: u64| {
+            let then = SystemTime::now() - Duration::from_secs(days * 86_400);
+            let file = fs::File::options().append(true).open(file).unwrap();
+            file.set_modified(then).unwrap();
+        };
+        let all = || foreign.iter().chain([&entry, &part]);
+        let left = || all().filter(|f| f.exists()).cloned().collect::<Vec<_>>();
+        all().for_each(|f| age(f, 29));
+        memo.prune();
+        assert_eq!(left().len(), foreign.len() + 2);
+        all().for_each(|f| age(f, 31));
+        memo.prune();
+        assert_eq!(left(), foreign);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -55,7 +55,8 @@ pub fn clone_head(repo: &Path, ckc: &Path, dir: &Path, name: &str) -> (PathBuf, 
     }
     let identity = ["-c", "user.name=ckc", "-c", "user.email=ckc@localhost"];
     git(&tree, &["read-tree", &head]);
-    let mut remove = vec!["rm", "-r", "-q", "--cached", "--"];
+    // A restricted guideline has no part in the manifest.
+    let mut remove = vec!["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"];
     remove.extend(others.iter().map(String::as_str));
     git(&tree, &remove);
     let one = git(&tree, &["write-tree"]);

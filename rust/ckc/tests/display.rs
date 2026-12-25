@@ -161,6 +161,23 @@ fn p1_one_planted_file_is_enough() {
         &dir.ckc(&["v1", "aggregate-check", "manifest.tsv"]),
         "payload",
     );
+    // The other commands ask only that a payload is readable (REFERENCE): no word about one they use.
+    dir.write("answers.pl", &answers);
+    for (args, want) in [
+        (&answer[..], &answers[..]),
+        (&trace[..], &traces[..]),
+        (&["v1", "recursion-check", "manifest.tsv"][..], &b""[..]),
+        (&["v1", "model", "manifest.tsv"][..], &b""[..]),
+    ] {
+        let out = dir.ckc(args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        assert!(out.stderr.is_empty(), "{args:?}: {out:?}");
+        assert!(want.is_empty() || out.stdout == want, "{args:?}: {out:?}");
+        assert!(
+            !String::from_utf8(out.stdout).unwrap().contains(hidden),
+            "{args:?}"
+        );
+    }
     // A cell that names a file: the refusal of a missing one prints the name.
     composition(&dir, &[]);
     dir.write("manifest.tsv", "d\u{9b}2J.pl\tpayload.pl\n");

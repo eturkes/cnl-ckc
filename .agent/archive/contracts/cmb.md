@@ -17,7 +17,7 @@ A composition = documents + at most one patient's facts. Per-guideline green say
 
 - P1 Fixtures `tests/combination/<case>/<guideline>/`: each guideline alone compiles + gives 4 `ok` lines, rc 0; the union gives the case's pinned stdout:
   `defeat` (a fact defeats a `does not provably`) → aggregate found; `entity` (a rule builds what a condition reads) → derived-entities found; `formula` (a formula's result feeds its own condition through the other guideline) → recursion refused `growth_cycle` + formula-cycles found; `loop` (a loop through a negation) → recursion refused `negative_cycle`; green: `apart` (no shared noun), `scope` (an exclusion of one guideline beside a should condition of the other, the retired `scope_condition` refusal).
-- P2 The report does not depend on the manifest's order beyond the order of its lines.
+- P2 The report does not depend on the manifest's order beyond the order of its lines, + beyond the aggregate's lines where a search meets a bound: the engine tries clauses in the manifest's order (contract `agg`).
 - P3 A ruled row silences the readers of its own group alone.
 - P4 Unusable inputs → rc 2, stdout empty: a missing file, a non-canonical document, a truncated payload, a document named twice.
 - P5 `ckc obligations`: `aggregate-check` over its manifest = `ckc check`'s obligation count; a non-empty target, an unknown guideline → refused; the committed files untouched.

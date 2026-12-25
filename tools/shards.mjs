@@ -35,7 +35,8 @@ export const sharded = async (items, count, command, args) => {
   for (const { value } of ended) {
     if (!Array.isArray(value)) throw new Error("shard: no list of results");
     for (const pair of value) {
-      const i = Array.isArray(pair) ? pair[0] : undefined;
+      if (!Array.isArray(pair) || pair.length !== 2) throw new Error("shard: no [index, result] pair");
+      const [i] = pair;
       if (!Number.isInteger(i) || i < 0 || i >= items.length) throw new Error(`shard: foreign result ${i}`);
       if (results.has(i)) throw new Error(`shard: two results for ${items[i]}`);
       results.set(i, pair[1]);

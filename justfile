@@ -85,10 +85,11 @@ ci unit:
         printf 'gate-ledger\t%s\n' "$row"
         { flock 9; printf '%s\n' "$row" >> "$l"; } 9>> "$l.lock"
     done <<< "$jobs"
+    names=$(echo setup; jq -r '.[][].name' <<< "$shards")
     while read -r name; do
         n=$(awk -F'\t' -v name="$name" '$1 == name && $2 == "success"' <<< "$jobs" | wc -l)
         [ "$n" = 1 ] || { echo "ci: run $id: $n green jobs named \"$name\", 1 expected" >&2; rc=1; }
-    done < <(echo setup; jq -r '.[][].name' <<< "$shards")
+    done <<< "$names"
     if [ "$rc" -ne 0 ]; then
         gh run view "$id" --log-failed | tail -80
         echo "ci: run $id red, branch $b kept" >&2; exit 1

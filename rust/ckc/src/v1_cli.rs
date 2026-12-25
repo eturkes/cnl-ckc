@@ -68,19 +68,25 @@ pub(crate) fn review_src(b: Vec<u8>) -> ESrc {
         Ok(_) => ESrc::Bytes(b),
     }
 }
-pub(crate) fn read_src(path: &[u8]) -> ESrc {
+fn regular(path: &[u8]) -> Option<Vec<u8>> {
     let p = OsStr::from_bytes(path);
-    if !std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false) {
-        return ESrc::Missing;
-    }
-    let Ok(bytes) = std::fs::read(p) else {
+    let file = std::fs::metadata(p).is_ok_and(|m| m.is_file());
+    file.then(|| std::fs::read(p).ok()).flatten()
+}
+// A payload cell, where the command asks only that its file is readable.
+pub(crate) fn read_unparsed(path: &[u8]) -> ESrc {
+    regular(path).map_or(ESrc::Missing, src_of)
+}
+pub(crate) fn read_src(path: &[u8]) -> ESrc {
+    let Some(bytes) = regular(path) else {
         return ESrc::Missing;
     };
     // The kernel's refusal of a Bad text names its place alone, or calls it no UTF-8.
     if let Some((at, c)) = crate::display::hidden(&bytes) {
         eprintln!(
-            "ckc: hidden control U+{:04X} at byte {at} of {p:?}",
-            c as u32
+            "ckc: hidden control U+{:04X} at byte {at} of {:?}",
+            c as u32,
+            OsStr::from_bytes(path)
         );
     }
     src_of(bytes)
@@ -122,7 +128,7 @@ fn run_trace(mpath: &str, query: &str, answers: &str, trace: Option<&str>) -> Ex
         Err(o) => return emit(o),
     };
     let pls: Vec<ESrc> = rows.iter().map(|r| read_src(&r.pl)).collect();
-    let pys: Vec<ESrc> = rows.iter().map(|r| read_src(&r.payload)).collect();
+    let pys: Vec<ESrc> = rows.iter().map(|r| read_unparsed(&r.payload)).collect();
     let qs = read_src(query.as_bytes());
     let qsha = sha_of(&qs);
     let ans = read_src(answers.as_bytes());
@@ -155,16 +161,16 @@ fn run_mode(mode: &str, mpath: &str, query: Option<&str>) -> ExitCode {
         Err(o) => return emit(o),
     };
     let pls: Vec<ESrc> = rows.iter().map(|r| read_src(&r.pl)).collect();
-    let pys: Vec<ESrc> = rows.iter().map(|r| read_src(&r.payload)).collect();
+    let aggregate = mode == "aggregate-check";
+    let payload = if aggregate { read_src } else { read_unparsed };
+    let pys: Vec<ESrc> = rows.iter().map(|r| payload(&r.payload)).collect();
     emit(match query {
         Some(q) => {
             let qs = read_src(q.as_bytes());
             let qsha = sha_of(&qs);
             ckc_kernel::contract::v1_answer(mp, &m, &pls, &pys, &qs, qsha.as_bytes())
         }
-        None if mode == "aggregate-check" => {
-            ckc_kernel::contract::v1_aggregate_check(mp, &m, &pls, &pys)
-        }
+        None if aggregate => ckc_kernel::contract::v1_aggregate_check(mp, &m, &pls, &pys),
         None => ckc_kernel::contract::v1_recursion_check(mp, &m, &pls, &pys),
     })
 }

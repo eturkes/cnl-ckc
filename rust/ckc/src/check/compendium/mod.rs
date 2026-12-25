@@ -495,6 +495,7 @@ mod tests {
             ("excluded(a (b (c)) d)", false, false, false),
             ("excluded(a) b(c)", false, false, false),
             ("excluded(a (b)", false, false, false),
+            ("excluded(a (b (c) d)", false, false, false),
             ("provisional", false, false, false),
             ("blocked(no index)", false, true, true),
             ("-", false, false, true),

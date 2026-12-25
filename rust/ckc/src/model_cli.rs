@@ -6,7 +6,7 @@
 // main holds it only around one short step at a time: a spawn, a wait for a killed leader, a name it
 // makes in the scratch.
 use crate::check::process::{kill_group, locate_swipl, version_guard};
-use crate::v1_cli::{read_src, sha_of};
+use crate::v1_cli::{read_src, read_unparsed, sha_of};
 use ckc_kernel::contract;
 use ckc_kernel::{EAsk, EOut, EProducerKind, EResource, ERow, ESrc};
 use std::ffi::OsStr;
@@ -208,7 +208,7 @@ fn cells(mpath: &str) -> Result<Cells, EOut> {
     let m = read_src(mp);
     let rows = contract::v1_manifest(mp, &m)?;
     let pls: Vec<ESrc> = rows.iter().map(|r| read_src(&r.pl)).collect();
-    let pys: Vec<ESrc> = rows.iter().map(|r| read_src(&r.payload)).collect();
+    let pys: Vec<ESrc> = rows.iter().map(|r| read_unparsed(&r.payload)).collect();
     Ok(Cells { m, rows, pls, pys })
 }
 

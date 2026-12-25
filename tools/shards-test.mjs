@@ -13,6 +13,7 @@ if (mode !== undefined) {
     if (mode === "skip") pairs.shift();
     if (mode === "repeat") pairs.push(pairs[0]);
     if (mode === "foreign") pairs.push([99, "X"]);
+    if (mode === "bare") pairs[0] = [0];
     if (mode === "garbage") process.stdout.write("not JSON ");
     if (mode === "status") process.exitCode = 1;
     if (mode === "killed") process.kill(process.pid, "SIGKILL");
@@ -30,6 +31,7 @@ if (mode !== undefined) {
     ["skip", "no result for a"],
     ["repeat", "two results for a"],
     ["foreign", "foreign result 99"],
+    ["bare", "no [index, result] pair"],
     ["garbage", "JSON"],
     ["status", "ended (1)"],
     ["killed", "ended (SIGKILL)"],
@@ -38,6 +40,6 @@ if (mode !== undefined) {
     if (!got.includes(want)) bad.push(`${kind}: ${got}`);
   }
   for (const line of bad) console.log(`bad: ${line}`);
-  console.log(`shards: 10 cases, ${bad.length} bad`);
+  console.log(`shards: 11 cases, ${bad.length} bad`);
   process.exit(bad.length === 0 ? 0 : 1);
 }

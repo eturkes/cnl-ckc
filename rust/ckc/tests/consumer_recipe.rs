@@ -236,13 +236,22 @@ fn warning_lines_fail_the_load_gate() {
     assert!(quiet(&run(&s, &files[..1], "true")).is_ok(), "schema alone");
 }
 
-// Three corpora in one load. Its file list no longer fits one exec argument (E2BIG, os error 7).
+// So many corpora in one load, three or more, that the file list fits no exec argument (E2BIG, os error
+// 7): how many that takes follows from the length of the checkout's path.
 #[test]
 fn a_tripled_corpus_loads() {
     let s = Scratch::new("tripled");
     let mut files = load(&s, Mode::Plain, &corpus(), &[]);
-    for copy in ["second", "third"] {
-        let dir = s.0.join(copy);
+    let refused = |files: &[PathBuf]| {
+        let list: Vec<String> = files.iter().map(|p| quote(p)).collect();
+        let spawned = Command::new("true").arg(list.join(",")).status();
+        spawned.err().and_then(|e| e.raw_os_error()) == Some(7)
+    };
+    for copy in 2..10 {
+        if copy > 3 && refused(&files) {
+            break;
+        }
+        let dir = s.0.join(format!("copy-{copy}"));
         fs::create_dir(&dir).unwrap();
         for document in corpus() {
             let to = dir.join(document.file_name().unwrap());
@@ -250,10 +259,7 @@ fn a_tripled_corpus_loads() {
             files.push(to);
         }
     }
-    let list: Vec<String> = files.iter().map(|p| quote(p)).collect();
-    let spawned = Command::new("true").arg(list.join(",")).status();
-    let refused = spawned.err().and_then(|e| e.raw_os_error());
-    assert_eq!(refused, Some(7), "the list fits one argument");
+    assert!(refused(&files), "the list fits one argument");
     swipl(&s, &files, "true");
 }
 

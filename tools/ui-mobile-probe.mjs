@@ -91,6 +91,12 @@ if (first === "--shard" && rest.length === 1) {
     "--shard",
     first,
   ]).catch((e) => fail(e.message.replace(/^ui-mobile: /, "")));
+  // Two counts that a page did not report, or that no page can have, are equal too.
+  const count = (n) => Number.isSafeInteger(n) && n >= 0;
+  const whole = (m) =>
+    [m?.cw, m?.wide, m?.reached].every(count) && m.reached <= m.wide && typeof m.over === "boolean";
+  const torn = results.findIndex((m) => !whole(m));
+  if (torn !== -1) fail(`${files[torn]}: not measured`);
   let bad = 0, wide = 0;
   results.forEach((m, i) => {
     wide += m.wide;

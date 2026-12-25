@@ -15,7 +15,7 @@ An atom of a composition can hold a C1 control (U+0080–U+009F: U+009B opens a 
 
 ## Predicates
 
-- P1 A planted atom holding U+009B + U+202E through `check`, `render`, `answer`, `trace`, `trace-check`, `aggregate-check`, `recursion-check`, `combination-check`, `model`, `model-check`: rc 2, empty stdout, no such character on stderr; `check` = `noncanonical(<line>,<column>)` of the character's first byte. In the question, the answers file, the trace file or a manifest cell alone: the same.
+- P1 A planted atom holding U+009B + U+202E through `check`, `render`, `answer`, `trace`, `trace-check`, `aggregate-check`, `recursion-check`, `combination-check`, `model`, `model-check`: rc 2, empty stdout, no such character on stderr; `check` = `noncanonical(<line>,<column>)` of the character's first byte. In the question, the answers file, the trace file, a document or (for `aggregate-check` + `combination-check`, the two commands that read a payload's text) a payload alone: the same. The other commands ask only that a payload is readable, + say nothing about its text.
 - P2 Exactly the 41 listed code points are refused; U+00A0, U+00AD, U+200F, U+2028, U+2029, U+202F, U+2065, U+206A + every other character pass.
 - P3 `certify-one` refuses each input by its role: `hidden_control(<role>)`; `ckc compile` names the file + the byte. `ckc check` names the vocabulary table: `hidden control U+009B in <path>`.
 - P4 The pages + `align-check` refuse C1 as they refuse the bidirectional controls.
