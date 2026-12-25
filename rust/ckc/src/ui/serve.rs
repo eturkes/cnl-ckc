@@ -237,6 +237,9 @@ fn answer(stream: &TcpStream, root: &Path, config: &Config) -> Result<()> {
         Outcome::Response(response) => response,
         Outcome::Crash => return Err("ui: unexpected serve fault".into()),
     };
+    if !response.cause.is_empty() {
+        eprintln!("{}", response.cause);
+    }
     send(stream, &response)
 }
 pub(super) fn run(root: &Path, port: u16) -> Result<()> {

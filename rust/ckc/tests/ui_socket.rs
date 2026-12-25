@@ -810,6 +810,51 @@ fn gate_answers_before_the_snapshot() {
     assert!(out.starts_with(b"HTTP 500\n"), "the cookie passes the gate");
 }
 
+// A "Server error" page names no cause: the terminal of its server does.
+#[test]
+fn a_server_error_names_its_cause_in_the_terminal() {
+    let (work, tree, tmp) = fixture("cause");
+    let run_dir = private_dir(&work.0.join("run"));
+    let port = free_port();
+    let [stdout_path, stderr_path] = ["cause.stdout", "cause.stderr"].map(|p| work.0.join(p));
+    let _server = Server(
+        serve(port, &tree, &work.0, &tmp, &run_dir)
+            .stdout(File::create(&stdout_path).unwrap())
+            .stderr(File::create(&stderr_path).unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    let signin = printed_address(&stdout_path, port);
+    let cookie = format!("ckc-session-{port}={}", signin.rsplit('/').next().unwrap());
+    let path = "/g/alpha/doc/a-10.html";
+    let jar = [("Cookie", cookie.as_str())];
+    let page = http(port, "GET", path, &jar, b"").unwrap();
+    // The text changes while the page is open, its review manifest does not: the decision's answer
+    // comes from the kernel, the next page's from the shell.
+    let ace = tree.join("guidelines/alpha/ace/a-10.ace");
+    let text = fs::read_to_string(&ace).unwrap();
+    fs::write(&ace, text + "A dog runs.\n").unwrap();
+    run(&["git", "commit", "-qam", "text"], &tree, &tmp);
+    let hidden = ["review_sha256", "ledger_sha256", "csrf", "commit"];
+    let body = form(&hidden.map(|name| (name, field(&page.body, name))), "r");
+    let origin = format!("http://127.0.0.1:{port}");
+    let post = [
+        ("Content-Type", "application/x-www-form-urlencoded"),
+        ("Origin", origin.as_str()),
+        ("Cookie", cookie.as_str()),
+    ];
+    let decided = http(port, "POST", path, &post, body.as_bytes()).unwrap();
+    std::os::unix::fs::symlink("README.md", tree.join("guidelines/alpha/link.md")).unwrap();
+    run(&["git", "add", "guidelines"], &tree, &tmp);
+    run(&["git", "commit", "-q", "-m", "symlink"], &tree, &tmp);
+    let index = http(port, "GET", "/", &jar, b"").unwrap();
+    assert_eq!([decided.status, index.status], [500, 500]);
+    assert_eq!(
+        fs::read_to_string(&stderr_path).unwrap(),
+        "ui: digest mismatch: a_10 ace\nui: corpus: cannot read the committed guideline files\n"
+    );
+}
+
 // A body past the cap is never read: the decision is refused at once.
 #[test]
 fn oversized_body_is_refused_unread() {

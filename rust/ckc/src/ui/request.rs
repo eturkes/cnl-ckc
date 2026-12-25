@@ -44,6 +44,8 @@ pub(super) struct Response {
     allow: Vec<u8>,
     location: Vec<u8>,
     set_cookie: Vec<u8>,
+    /// What a "Server error" page leaves out: the server's terminal names it.
+    pub cause: String,
 }
 impl Response {
     fn page(body: Vec<u8>) -> Self {
@@ -54,6 +56,7 @@ impl Response {
             allow: Vec::new(),
             location: Vec::new(),
             set_cookie: Vec::new(),
+            cause: String::new(),
         }
     }
     // A request the parser could not read: an empty 400 under the shared headers.
@@ -100,7 +103,13 @@ impl Response {
 }
 impl From<EResponse> for Response {
     fn from(r: EResponse) -> Self {
+        // The kernel's own error page holds its cause in its one comment, `_` for each sign but `:` + `.`.
+        let page = (r.status == 500).then(|| text(&r.body)).unwrap_or_default();
+        let cause = page
+            .split_once("<!-- ")
+            .and_then(|(_, t)| t.split_once(" -->"));
         Self {
+            cause: cause.map_or_else(String::new, |(c, _)| c.to_owned()),
             status: r.status,
             body: r.body,
             allow: r.allow,
@@ -134,7 +143,8 @@ fn empty_request(method: &[u8], path: &[u8]) -> ERequest {
 }
 pub(super) fn server_error(detail: String) -> Result<Response> {
     // Shell I/O errors use the same verified error-page branch as model errors.
-    kernel_response(
+    let cause = detail.clone();
+    let page = kernel_response(
         &empty_request(b"GET", b"/"),
         &EPostState {
             port: 8377,
@@ -144,7 +154,8 @@ pub(super) fn server_error(detail: String) -> Result<Response> {
             now: Vec::new(),
             commit: Vec::new(),
         },
-    )
+    )?;
+    Ok(Response { cause, ..page })
 }
 fn not_found() -> Result<Response> {
     kernel_response(
