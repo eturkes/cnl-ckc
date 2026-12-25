@@ -12,7 +12,7 @@ use crate::trust::sha256_hex;
 use ckc_kernel::{EAsk, ESrc, EWarm, EWfOutcome, contract};
 use std::fmt::Display;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf, absolute};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::sync::Arc;
@@ -61,10 +61,14 @@ fn line(text: &str) -> String {
 }
 
 struct Instance {
+    root: PathBuf,
     dir: PathBuf,
-    // Every document in load order; the instance's own patient = those that no copy holds.
+    // Every document as listed, in load order; the instance's own patient = those that no
+    // directory `copies` holds.
+    names: Vec<String>,
     all: Vec<PathBuf>,
     own: Vec<PathBuf>,
+    composition: String,
 }
 impl Instance {
     fn read(root: &Path, dir: &Path) -> Run<Self> {
@@ -73,28 +77,49 @@ impl Instance {
         let names = list
             .lines()
             .filter(|l| !l.is_empty() && !l.starts_with('#'));
-        let mut files = Vec::new();
-        let (mut all, mut own) = (Vec::new(), Vec::new());
-        for name in names {
-            let path = root.join(name);
-            let bytes = fs::read(&path).map_err(|e| format!("{name}: {e}"))?;
-            files.push((name, bytes.len() as u64, sha256_hex(&bytes)));
-            if !name.contains("/copies/") {
-                own.push(path.clone());
-            }
-            all.push(path);
-        }
+        let names: Vec<_> = names.map(String::from).collect();
+        let all: Vec<_> = names.iter().map(|n| root.join(n)).collect();
+        // Below the instance where it holds the file: a directory above it can be named `copies` too.
+        let copied = |(name, path): (&String, &PathBuf)| {
+            let below = path.strip_prefix(&dir).unwrap_or(Path::new(name));
+            below.iter().any(|part| part == "copies")
+        };
+        let pairs = names.iter().zip(&all);
+        let own: Vec<_> = pairs.filter(|p| !copied(*p)).map(|p| p.1.clone()).collect();
         if own.is_empty() || own.len() == all.len() {
             return Err("an instance = documents under /copies/ + a patient's".into());
         }
+        let mut read = Self {
+            root,
+            dir,
+            names,
+            all,
+            own,
+            composition: String::new(),
+        };
+        read.composition = read.identity()?;
+        let name = read.dir.file_name().unwrap_or_default().to_string_lossy();
+        println!("instance\t{name}\t{}\t{}", read.composition, read.all.len());
+        Ok(read)
+    }
+    fn identity(&self) -> Run<String> {
+        let mut files = Vec::new();
+        for name in &self.names {
+            let bytes = fs::read(self.root.join(name)).map_err(|e| format!("{name}: {e}"))?;
+            files.push((name.as_str(), bytes.len() as u64, sha256_hex(&bytes)));
+        }
         let schema = contract::schema_file();
-        let composition = identity_frame(
+        Ok(identity_frame(
             (schema.len() as u64, &sha256_hex(&schema)),
             files.iter().map(|(n, size, sha)| (*n, *size, sha.as_str())),
-        );
-        let name = dir.file_name().unwrap_or_default().to_string_lossy();
-        println!("instance\t{name}\t{composition}\t{}", files.len());
-        Ok(Self { dir, all, own })
+        ))
+    }
+    // After the clocks: the files that both programs read are still the composition the log names.
+    fn unchanged(&self) -> Run<()> {
+        match self.identity()? == self.composition {
+            true => Ok(()),
+            false => Err("the instance changed during the run".into()),
+        }
     }
     fn question(&self, kind: &str) -> Option<PathBuf> {
         let file = || self.dir.join(format!("queries/{kind}.pl"));
@@ -121,21 +146,31 @@ fn harness() -> Run<PathBuf> {
     Ok(swipl)
 }
 
+// The producer in its serve mode (contract wfc D11): `ok` + LF once loaded, one line a request; any
+// other byte on its stdout or stderr ends its use.
 struct Prolog {
     child: Child,
     to: Option<ChildStdin>,
     from: BufReader<ChildStdout>,
+    errors: PathBuf,
 }
 impl Prolog {
     fn start(swipl: &Path, work: &Path) -> Run<Self> {
+        let errors = work.join("producer.err");
         let mut command = producer(swipl, work, "serve");
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(File::create(&errors)?)
             .spawn()?;
         let from = BufReader::new(child.stdout.take().ok_or("no stdout")?);
         let to = child.stdin.take();
-        Ok(Self { child, to, from })
+        Ok(Self {
+            child,
+            to,
+            from,
+            errors,
+        })
     }
     fn ask(&mut self, request: &str) -> Run<()> {
         let to = self.to.as_mut().ok_or("no stdin")?;
@@ -144,21 +179,37 @@ impl Prolog {
         self.ready()
     }
     fn ready(&mut self) -> Run<()> {
-        let mut reply = String::new();
-        self.from.read_line(&mut reply)?;
-        match reply.as_str() {
-            "ok\n" => Ok(()),
-            "" => Err(Stop(3, "producer ended".into())),
-            _ => Err(Stop(3, format!("producer {}", line(&reply)))),
+        let mut reply = Vec::new();
+        self.from.read_until(b'\n', &mut reply)?;
+        self.quiet()?;
+        match &reply[..] {
+            b"ok\n" => Ok(()),
+            b"" => Err(Stop(3, "producer ended".into())),
+            _ => Err(said(&reply)),
+        }
+    }
+    fn quiet(&self) -> Run<()> {
+        match fs::read(&self.errors)? {
+            none if none.is_empty() => Ok(()),
+            bytes => Err(said(&bytes)),
         }
     }
     fn stop(&mut self) -> Run<()> {
         drop(self.to.take());
-        match self.child.wait()? {
-            s if s.success() => Ok(()),
-            s => Err(Stop(3, format!("producer {s}"))),
+        let mut rest = Vec::new();
+        self.from.read_to_end(&mut rest)?;
+        let status = self.child.wait()?;
+        self.quiet()?;
+        match () {
+            () if !rest.is_empty() => Err(said(&rest)),
+            () if !status.success() => Err(Stop(3, format!("producer {status}"))),
+            () => Ok(()),
         }
     }
+}
+fn said(bytes: &[u8]) -> Stop {
+    let text = String::from_utf8_lossy(bytes);
+    Stop(3, format!("producer {}", line(&text)))
 }
 impl Drop for Prolog {
     fn drop(&mut self) {
@@ -260,6 +311,7 @@ fn warm_run(instance: &Instance, spec: &str, work: &Path) -> Run<usize> {
     }
     prolog.stop()?;
     sampler.end();
+    instance.unchanged()?;
     // After the clocks: the bytes each closed file holds.
     for i in 0..calls.len() {
         digest(work, i)?;
@@ -285,6 +337,11 @@ fn one(
     };
     let question = instance.question(call.kind);
     let (answer, list) = (work.join(format!("answers/{i}")), work.join("list"));
+    // The call's own list or none: an earlier call's file would read as this one's.
+    match fs::remove_file(&list) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
     let tasks = ["thread-self".to_string(), prolog.child.id().to_string()];
     let before = tasks.each_ref().map(|t| procfs::waited(t));
     sampler.take();
@@ -386,6 +443,7 @@ fn cold_run(instance: &Instance, kind: &str, work: &Path) -> Run<usize> {
     );
     println!("host\t{}", procfs::host());
     sampler.end();
+    instance.unchanged()?;
     if status.success() {
         digest(work, 0)?;
     }

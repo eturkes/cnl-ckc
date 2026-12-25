@@ -1,6 +1,7 @@
 // Contract sb2 D4 (P1, P3): `ckc bench grade` over a synthetic run of the committed plan. The good
 // series passes; each rule planted alone gives the run + the series the verdict D4 names. The
 // schedule, the pins + the statistics' expected values are written out here, never read from the code.
+// CKC_BENCH_GRADE_TEST_BIN = another program.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,6 +38,11 @@ const SAID: usize = 10;
 fn root() -> PathBuf {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     here.join("../..").canonicalize().unwrap()
+}
+fn sha(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 fn program() -> PathBuf {
     let given = std::env::var_os("CKC_BENCH_GRADE_TEST_BIN").map(PathBuf::from);
@@ -207,6 +213,11 @@ impl Run {
         self.log.retain(|l| !l.starts_with(&head));
         assert!(self.log.len() < n, "{name}");
     }
+    fn before(&mut self, name: &str, line: &str) {
+        let head = format!("{name}\t");
+        let at = self.log.iter().position(|l| l.starts_with(&head));
+        self.log.insert(at.unwrap(), line.into());
+    }
     fn cell(&mut self, call: usize, at: usize, value: &str) {
         let line = self.at(&format!("call\t{call}"));
         let mut c = line.split('\t').collect::<Vec<_>>();
@@ -357,7 +368,21 @@ const FAULTS: &[(&str, &str, Edit, i32, i32)] = &[
     ("a refusal in a truncated run", "f2", |r| (r.cell(3, SAID, "refused x"), r.cut(6), r.unit = "rc=2\n".into()).2, MISS, MISS),
     ("a refusal under another cap", "f2", |r| (r.cell(3, SAID, "refused x"), r.set("capsule", "memory 1 swap 0 cpus 2-3,6-7 prolog 2-3,6-7")).1, MISS, MISS),
     ("a refusal outside the shield", "f2", |r| (r.cell(3, SAID, "refused x"), r.shield.clear()).1, MISS, MISS),
+    ("a refusal beside a number below zero", "f2", |r| (r.cell(3, SAID, "refused x"), r.cell(3, WAIT_S, "-1")).1, MISS, MISS),
+    ("a refusal beside a time that is no number", "f2", |r| (r.cell(3, SAID, "refused x"), r.cell(3, CALL_S, "x")).1, MISS, MISS),
+    // A record that stands twice hides nothing.
+    ("two maxima past 32 GB, then others", "f2", |r| r.before("memory", "memory\t32000000001\t2"), MISS, MISS),
+    ("a load past 32 GB, then another", "f2", |r| r.before("ready", "ready\t120\t100\t32000000001"), MISS, MISS),
+    ("a failed producer, then a whole end", "f2", |r| r.before("end", "end\tproducer x"), MISS, MISS),
+    ("another list, then the oracle's", "c3", |r| r.before("digest\t0", &format!("digest\t0\t{OTHER}")), MISS, MISS),
     // The evidence's defects.
+    ("two memory records", "f2", |r| r.before("memory", "memory\t1\t1"), VOID, VOID),
+    ("two load records", "f2", |r| r.before("ready", "ready\t1\t1\t1"), VOID, VOID),
+    ("two instances", "f2", |r| r.before("instance", "instance\tx\ty\t1"), VOID, VOID),
+    ("two programs", "f2", |r| r.before("harness", "harness\tckc 33cc\tswipl 22bb"), VOID, VOID),
+    ("two capsules", "f2", |r| r.before("capsule", "capsule\tx"), VOID, VOID),
+    ("two ends", "f2", |r| r.before("end", "end\tcomplete 1"), VOID, VOID),
+    ("one digest twice", "f2", |r| r.before("digest\t0", &format!("digest\t0\t{OTHER}")), VOID, VOID),
     ("never started", "f2", |r| (r.log.clear(), r.unit = "rc=1\n".into()).1, VOID, VOID),
     ("the memory cap before the first line", "f2", |r| (r.log.clear(), r.unit = OOM.into()).1, VOID, VOID),
     ("the time limit during the load", "f2", |r| (r.log.truncate(5), r.unit = TIMEOUT.into()).1, VOID, VOID),
@@ -529,6 +554,30 @@ fn a_broken_plan_has_its_own_exit() {
     fs::remove_dir_all(repo).unwrap();
 }
 
+// The frozen bytes (`.claude/rules/bench.md`): the annex, the semantics + every committed run, as one
+// digest over `sha256sum`'s line of each file in path order. The grade reads their meaning alone, so a
+// changed byte would pass it.
+#[test]
+fn the_frozen_files_keep_their_bytes() {
+    let base = root().join("bench/sb");
+    let mut files = Vec::new();
+    let mut dirs = vec![base.join("annex"), base.join("acceptance/runs")];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let place = if path.is_dir() { &mut dirs } else { &mut files };
+            place.push(path);
+        }
+    }
+    files.push(base.join("semantics.md"));
+    let name = |p: &PathBuf| p.strip_prefix(root()).unwrap().to_str().unwrap().to_owned();
+    files.sort_by_key(name);
+    let line = |p: &PathBuf| format!("{}  {}\n", sha(&fs::read(p).unwrap()), name(p));
+    let lines: String = files.iter().map(line).collect();
+    let want = "b4f370bf4a87b71404a358f041262a835f3a76ae44a2c001c66d249b7305590e";
+    assert_eq!((files.len(), sha(lines.as_bytes()).as_str()), (138, want));
+}
+
 // P4: the committed record gives the committed report, byte for byte, + passes; one call 1 ms longer
 // gives another. A run's directory holds the three files its verdict reads: no other file can carry a
 // path or a slice's name in.
@@ -570,31 +619,23 @@ fn the_committed_record_gives_the_committed_report() {
     assert!(rc == PASS && text != report, "{text}");
 }
 
-// P1: every call that has an oracle is compared with it, every knowledge base with its identity.
+// P1: every call of every run that has an oracle is compared with it, every knowledge base with its
+// identity.
 #[test]
 fn every_pinned_answer_is_compared() {
     let s = Series::good("pins");
-    let mut seen = 0;
+    let (mut calls, mut seen) = (0, 0);
     for row in &s.plan.rows {
-        // The launches of the ratio repeat two instances.
-        if ["base", "full"].contains(&row.role.as_str()) && !["r1a", "r1"].contains(&&*row.id) {
-            continue;
-        }
         let good = s.run(&row.id);
-        let mut kinds = BTreeMap::new();
-        for (i, c) in good
+        let said: Vec<Vec<&str>> = good
             .log
             .iter()
             .filter(|l| l.starts_with("call\t"))
-            .enumerate()
-        {
-            let c = c.split('\t').collect::<Vec<_>>();
-            kinds
-                .entry((c[KIND].to_string(), c[PATIENT].to_string()))
-                .or_insert(i);
-        }
-        for ((kind, patient), i) in kinds {
-            let pinned = s.plan.pin(&row.instance, &kind, &patient).is_some();
+            .map(|l| l.split('\t').collect())
+            .collect();
+        for (i, c) in said.iter().enumerate() {
+            let (kind, patient) = (c[KIND], c[PATIENT]);
+            let pinned = s.plan.pin(&row.instance, kind, patient).is_some();
             // The plan's own calls all have one; a call between them can lack it.
             let planned = format!(",{}", row.calls).contains(&format!(",{kind}:{patient}:"));
             assert!(pinned || !planned, "{} {kind} {patient}", row.id);
@@ -602,16 +643,10 @@ fn every_pinned_answer_is_compared() {
             bad.set(&format!("digest\t{i}"), OTHER);
             s.put(&row.id, &bad);
             let (rc, text) = s.grade(Some(&row.id));
-            assert_eq!(
-                rc,
-                if pinned { MISS } else { PASS },
-                "{kind} {patient}: {text}"
-            );
-            assert_eq!(
-                text.contains("the answer is not the oracle's"),
-                pinned,
-                "{text}"
-            );
+            let want = (if pinned { MISS } else { PASS }, pinned);
+            let refused = text.contains("the answer is not the oracle's");
+            assert_eq!((rc, refused), want, "{} call {i}: {text}", row.id);
+            calls += 1;
             seen += usize::from(pinned);
         }
         for name in [row.instance.clone(), "F9-g100-s1-dc".into()] {
@@ -622,9 +657,8 @@ fn every_pinned_answer_is_compared() {
         }
         s.put(&row.id, &good);
     }
-    // 2 ratio instances: q-one for three patients. 13 budget rows: a list, q-one for three, q-patient;
-    // f1a: the excluded patient's list too. 3 cold commands.
-    assert_eq!(seen, 2 * 3 + 13 * 5 + 1 + 3);
+    // Contract sb2 D2's own count: the other 104 rest on the kernel's verdict.
+    assert_eq!((calls, seen), (1_115, 1_011));
 }
 
 #[test]
@@ -702,6 +736,24 @@ fn the_series_states_its_own_conditions() {
             assert!(text.contains(&format!("- void: {name}: ")), "{text}");
         }
     }
+    // A key that stands twice says neither value.
+    s.record("ok", "");
+    let path = s.dir.join("series.tsv");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("clean\tchanged\n{text}")).unwrap();
+    assert_eq!(s.grade(None).0, VOID);
+    // No program is named: equal silence on both sides is no identity.
+    fs::write(&path, text.replace("harness\t", "x\t")).unwrap();
+    for row in &s.plan.rows {
+        let mut run = s.run(&row.id);
+        run.drop("harness");
+        s.put(&row.id, &run);
+    }
+    assert_eq!((s.grade(Some("f2")).0, s.grade(None).0), (VOID, VOID));
+    for row in &s.plan.rows {
+        s.put(&row.id, &s.run(&row.id));
+    }
+    s.record("", "clean");
     // A miss outranks a missing verdict.
     let mut miss = s.run("f3");
     miss.cell(3, SAID, "refused x");

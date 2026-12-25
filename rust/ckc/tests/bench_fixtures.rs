@@ -1,11 +1,15 @@
 // SB1 source fixtures: pure ACE emissions certify; the one rational intake is
 // explicit. Full-CDC probes pin the F4 endpoint and F5 co-prescription joins.
+// CKC_SB_FIXTURE_BIN = another program.
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 #[path = "../../../tests/singletons/anonymize.rs"]
 mod spelling;
+#[path = "support/swi_load.rs"]
+mod swi_load;
+use swi_load::{consult_goal, quote};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -253,16 +257,6 @@ fn rational_intake_changes_only_the_authorized_cardinality() {
     assert_eq!(complete.matches("rational(75,2)").count(), 1);
 }
 
-fn quote(path: &Path) -> String {
-    format!(
-        "'{}'",
-        path.to_str()
-            .unwrap()
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'")
-    )
-}
-
 fn recipe_blocks() -> Vec<String> {
     let reference = fs::read_to_string(root().join("docs/REFERENCE.md")).unwrap();
     let section = reference
@@ -302,11 +296,6 @@ fn world(s: &Scratch, extra: &[PathBuf], goal: &str) -> String {
     ];
     files.extend(corpus());
     files.extend_from_slice(extra);
-    let files = files
-        .iter()
-        .map(|path| quote(path))
-        .collect::<Vec<_>>()
-        .join(",");
     let identifier = identifier.trim().strip_suffix('.').unwrap();
     let out = Command::new("timeout")
         .args([
@@ -320,7 +309,7 @@ fn world(s: &Scratch, extra: &[PathBuf], goal: &str) -> String {
             "none",
             "-g",
         ])
-        .arg(format!("consult([{files}]),{identifier},{goal}"))
+        .arg(consult_goal(&s.0, &files, &format!("{identifier},{goal}")))
         .args(["-t", "halt"])
         .env("LC_ALL", "C.UTF-8")
         .stdin(Stdio::null())

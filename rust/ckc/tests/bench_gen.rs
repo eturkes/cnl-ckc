@@ -1,4 +1,5 @@
 // Contract sb D4/P1: small family mechanisms + semantic-transform controls.
+// CKC_BENCH_GEN_TEST_BIN = another program.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -215,17 +216,25 @@ fn q_all_marker_is_checked_before_writing_a_composition() {
     assert!(!s.0.join("bad-marker").exists());
 }
 
+// `v1 check` accepts a question + an answers file too; a document alone holds one document record.
+fn canonical_document(path: &Path) {
+    let file = path.display().to_string();
+    quiet(&run(&["v1".into(), "check".into(), file.clone()]));
+    let text = fs::read_to_string(path).unwrap();
+    let records = text
+        .lines()
+        .filter(|l| l.starts_with("guideline_document("));
+    assert_eq!(records.count(), 1, "{file}");
+}
+
 #[test]
 fn each_listed_source_is_one_canonical_document() {
     let s = Scratch::new("canonical-files");
     quiet(&s.generate("F3", 2, "f3", &assembly_args("F3")));
     let composition = fs::read_to_string(s.0.join("f3/composition.tsv")).unwrap();
+    assert_eq!(composition.lines().count(), 15);
     for path in composition.lines() {
-        quiet(&run(&[
-            "v1".into(),
-            "check".into(),
-            root().join(path).display().to_string(),
-        ]));
+        canonical_document(&root().join(path));
     }
 }
 
@@ -473,11 +482,7 @@ fn family_composition_is_canonical_and_keeps_schema_values() {
         assert!(paths.iter().all(|p| !Path::new(p).is_absolute()));
         assert!(root().join(paths.last().unwrap()).is_file());
         for path in &paths {
-            quiet(&run(&[
-                "v1".into(),
-                "check".into(),
-                root().join(path).display().to_string(),
-            ]));
+            canonical_document(&root().join(path));
         }
         let copy = shard_text(&s, family, 2);
         for kept in [

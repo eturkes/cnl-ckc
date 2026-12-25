@@ -31,12 +31,16 @@ sb_oracle_run :-
     setup_call_cleanup(open(Status, write, S, [encoding(utf8), newline(posix)]),
         format(S, "mode\t~w\nundefined\t0\nmodel_facts\t~d\n", [Mode, Count]), close(S)).
 
+% Every predicate that a loaded document declares, each one tabled by the recipe.
 sb_indicators(Indicators) :-
+    sb_schema(multifile, Declared), sb_schema(tabled, Indicators),
+    ( Indicators \== [], Declared == Indicators -> true
+    ; throw(error(oracle_indicators(Declared, Indicators), _)) ).
+sb_schema(Property, Indicators) :-
     findall(N/A,
         (current_predicate(N/A), sub_atom(N, 0, _, _, guideline_),
-         functor(G, N, A), predicate_property(G, tabled)), Raw),
-    sort(Raw, Indicators),
-    ( length(Indicators, 22) -> true ; throw(error(oracle_indicators(Indicators), _)) ).
+         functor(G, N, A), predicate_property(G, Property)), Raw),
+    sort(Raw, Indicators).
 
 sb_defined_call(G) :-
     call_delays(G, D),
@@ -46,7 +50,7 @@ sb_defined_call(G) :-
 sb_answers(Queries, Out, Model) :-
     empty_assoc(Empty), sb_payload_index(Model, Empty, Payloads),
     findall(box(C, O, Ps),
-        (member(guideline_operator(actual, C, O), Model), memberchk(O, [should, must, may]),
+        (member(guideline_operator(_, C, O), Model), memberchk(O, [should, must, may]),
          (get_assoc(C, Payloads, Raw) -> sort(Raw, Ps) ; Ps = [])), Boxes0),
     sort(Boxes0, Boxes),
     directory_file_path(Out, 'q-all.out', All), sb_write_terms(All, Boxes),

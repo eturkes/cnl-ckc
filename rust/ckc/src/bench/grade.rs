@@ -50,15 +50,21 @@ impl Verdict {
     }
 }
 
+// A number that cannot be read is None: the outcome beside it still counts.
 struct Timed {
-    i: usize,
+    i: Option<usize>,
     kind: String,
     patient: String,
     part: String,
-    call_s: f64,
-    wait_s: f64,
-    peak: u64,
+    call_s: Option<f64>,
+    wait_s: Option<f64>,
+    peak: Option<u64>,
     said: String,
+}
+impl Timed {
+    fn whole(&self) -> bool {
+        self.i.is_some() && self.call_s.is_some() && self.wait_s.is_some() && self.peak.is_some()
+    }
 }
 #[derive(Default)]
 struct Log {
@@ -69,29 +75,44 @@ struct Log {
     // Seconds + the load's largest live sum.
     ready: Option<(f64, u64)>,
     calls: Vec<Timed>,
-    digests: BTreeMap<usize, String>,
+    digests: Vec<(usize, String)>,
     own: Option<(u64, u64)>,
     end: String,
+    // The names of the records a run writes once, as often as they stand here.
+    once: Vec<String>,
 }
 impl Log {
     fn parse(text: &str) -> Self {
         let mut log = Self::default();
+        let most = |a: Option<(u64, u64)>, b: Option<(u64, u64)>| match (a, b) {
+            (Some(a), Some(b)) => Some((a.0.max(b.0), a.1.max(b.1))),
+            _ => a.or(b),
+        };
         for line in text.lines() {
             let (name, rest) = line.split_once('\t').unwrap_or((line, ""));
             let cells = rest.split('\t').collect::<Vec<_>>();
+            if !["host", "call", "digest"].contains(&name) {
+                log.once.push(name.into());
+            }
             match (name, &cells[..]) {
                 ("start", _) => log.started = true,
                 ("harness", _) => log.harness = rest.into(),
                 ("instance", [name, sha, _]) => log.composition = format!("{name} {sha}"),
                 ("capsule", _) => log.capsule = rest.into(),
-                ("ready", [s, _, peak]) => log.ready = s.parse().ok().zip(peak.parse().ok()),
+                ("ready", [s, _, peak]) => {
+                    let (s, peak) = (s.parse().ok(), peak.parse::<u64>().ok());
+                    let largest = peak.max(log.ready.map(|r| r.1));
+                    log.ready = s.zip(largest);
+                }
                 ("call", c) => log.calls.extend(timed(c)),
                 ("digest", [i, sha]) => {
                     log.digests
                         .extend(i.parse().ok().map(|i| (i, sha.to_string())));
                 }
-                ("memory", [k, p]) => log.own = k.parse().ok().zip(p.parse().ok()),
-                ("end", _) => log.end = rest.into(),
+                ("memory", [k, p]) => {
+                    log.own = most(log.own, k.parse().ok().zip(p.parse().ok()));
+                }
+                ("end", _) if !failed(&log.end) => log.end = rest.into(),
                 _ => {}
             }
         }
@@ -103,14 +124,23 @@ impl Log {
         let load = self.ready.map_or(0, |r| r.1);
         self.calls
             .iter()
-            .map(|c| c.peak)
+            .filter_map(|c| c.peak)
             .fold(own.max(load), u64::max)
     }
-    fn block(&self, kind: &str, patient: &str, part: &str, of: fn(&Timed) -> f64) -> Vec<f64> {
+    // The seconds of a block's calls.
+    fn block(&self, kind: &str, patient: &str, part: &str) -> Vec<f64> {
         let those = self.calls.iter();
         let those = those.filter(|c| (&*c.kind, &*c.patient, &*c.part) == (kind, patient, part));
-        those.map(of).collect()
+        those.filter_map(|c| c.call_s).collect()
     }
+    // A record that stands twice, or a call whose numbers cannot be read: the log is no run's.
+    fn odd(&self) -> bool {
+        let twice = |i: usize| self.once[..i].contains(&self.once[i]);
+        (0..self.once.len()).any(twice) || !self.calls.iter().all(Timed::whole)
+    }
+}
+fn failed(end: &str) -> bool {
+    end.starts_with("load ") || end.starts_with("producer ")
 }
 // `<number> <kind> <patient> <part> <prolog s> <check s> <call s> <wait s> <peak bytes> <outcome>`
 fn timed(c: &[&str]) -> Option<Timed> {
@@ -119,13 +149,13 @@ fn timed(c: &[&str]) -> Option<Timed> {
     };
     let seconds = |x: &str| x.parse().ok().filter(|s: &f64| s.is_finite() && *s >= 0.0);
     Some(Timed {
-        i: i.parse().ok()?,
+        i: i.parse().ok(),
         kind: kind.to_string(),
         patient: patient.to_string(),
         part: part.to_string(),
-        call_s: seconds(call)?,
-        wait_s: seconds(wait)?,
-        peak: peak.parse().ok()?,
+        call_s: seconds(call),
+        wait_s: seconds(wait),
+        peak: peak.parse().ok(),
         said: said.to_string(),
     })
 }
@@ -165,24 +195,25 @@ fn verdict(
     harness: &str,
 ) -> (Verdict, String) {
     let cold = row.role == "cold";
-    let mut odd = log.calls.len() != want.len();
+    let mut odd = log.calls.len() != want.len() || log.odd();
     for (i, c) in log.calls.iter().enumerate() {
         let name = format!("call {i} ({} {} {})", c.kind, c.patient, c.part);
-        odd |= c.i != i || want.get(i) != Some(&(&*c.kind, &*c.patient, &*c.part));
+        odd |= c.i != Some(i) || want.get(i) != Some(&(&*c.kind, &*c.patient, &*c.part));
         if !c.said.starts_with("verified ") {
             return (Miss, format!("{name}: {}", c.said));
         }
-        if c.call_s > BUDGET_S && !cold {
-            return (Miss, format!("{name}: {:.1} s", c.call_s));
+        if let Some(s) = c.call_s.filter(|s| *s > BUDGET_S && !cold) {
+            return (Miss, format!("{name}: {s:.1} s"));
         }
         let pin = plan.pin(&row.instance, &c.kind, &c.patient);
-        if let (Some(got), Some(pin)) = (log.digests.get(&c.i), pin)
-            && got != pin
+        let mut answers = log.digests.iter().filter(|d| Some(d.0) == c.i);
+        if let Some(pin) = pin
+            && answers.any(|(_, got)| got != pin)
         {
             return (Miss, format!("{name}: the answer is not the oracle's"));
         }
     }
-    if log.end.starts_with("load ") || log.end.starts_with("producer ") {
+    if failed(&log.end) {
         return (Miss, log.end.clone());
     }
     let rc = ended(unit);
@@ -211,7 +242,9 @@ fn verdict(
         return void("the harness never started");
     }
     let complete = log.end == format!("complete {}", want.len());
-    let digests = log.digests.keys().copied().eq(0..want.len());
+    let mut digests = log.digests.iter().map(|d| d.0).collect::<Vec<_>>();
+    digests.sort_unstable();
+    let digests = digests.into_iter().eq(0..want.len());
     if rc != Some("0") || !complete || !digests {
         return (
             Void,
@@ -233,7 +266,7 @@ fn verdict(
     {
         return void("another composition");
     }
-    if log.harness != harness || log.capsule != CAPSULE {
+    if harness.is_empty() || log.harness != harness || log.capsule != CAPSULE {
         return void("another program or capsule");
     }
     let covered = |(r, end): (&Vec<&str>, &str)| {
@@ -313,10 +346,16 @@ fn settled(row: &Row, tries: &[(String, Verdict, String, Log)]) -> Verdict {
     }
 }
 
+// A key that stands twice says neither of its values.
 fn record(runs: &Path) -> Res<BTreeMap<String, String>> {
     let text = plan::text(&runs.join("series.tsv"))?;
-    let pairs = text.lines().filter_map(|l| l.split_once('\t'));
-    Ok(pairs.map(|(k, v)| (k.to_string(), v.to_string())).collect())
+    let mut rows = BTreeMap::<String, String>::new();
+    for (k, v) in text.lines().filter_map(|l| l.split_once('\t')) {
+        let row = rows.entry(k.into());
+        row.and_modify(|had| *had += &format!(" | {v}"))
+            .or_insert_with(|| v.into());
+    }
+    Ok(rows)
 }
 
 fn report(plan: &Plan, runs: &Path) -> Res<(Verdict, String)> {
@@ -334,8 +373,8 @@ fn report(plan: &Plan, runs: &Path) -> Res<(Verdict, String)> {
         for (id, v, why, log) in &tries {
             let mut cells = Vec::new();
             for (kind, patient) in blocks(&wanted(row)?) {
-                let xs = log.block(kind, patient, "graded", |c| c.call_s);
-                let first = log.block(kind, patient, "first", |c| c.call_s);
+                let xs = log.block(kind, patient, "graded");
+                let first = log.block(kind, patient, "first");
                 let max = xs.iter().copied().fold(0.0, f64::max);
                 let first = first.first().copied().unwrap_or(f64::NAN);
                 cells.push(format!(
@@ -348,12 +387,11 @@ fn report(plan: &Plan, runs: &Path) -> Res<(Verdict, String)> {
                 cells.extend(log.calls.first().map(|c| c.kind.clone()));
             }
             let ready = log.ready.map_or("-".into(), |r| format!("{:.1}", r.0));
-            let first = log
-                .calls
-                .first()
-                .map_or("-".into(), |c| format!("{:.3}", c.call_s));
+            let first = log.calls.first().and_then(|c| c.call_s);
+            let first = first.map_or("-".into(), |s| format!("{s:.3}"));
             let waits = log.calls.iter().filter(|c| c.part == "graded");
-            let wait = waits.map(|c| c.wait_s / c.call_s).fold(0.0, f64::max) * 100.0;
+            let shares = waits.filter_map(|c| Some(c.wait_s? / c.call_s?));
+            let wait = shares.fold(0.0, f64::max) * 100.0;
             let gb = log.peak() as f64 / 1e9;
             let (n, cells) = (log.calls.len(), cells.join("<br>"));
             out += &format!(
@@ -363,8 +401,8 @@ fn report(plan: &Plan, runs: &Path) -> Res<(Verdict, String)> {
             );
             if row.role != "cold" {
                 for (i, c) in log.calls.iter().enumerate() {
-                    if c.call_s > longest.0 {
-                        longest = (c.call_s, format!("{id} call {i}, {} {}", c.kind, c.patient));
+                    if let Some(s) = c.call_s.filter(|s| *s > longest.0) {
+                        longest = (s, format!("{id} call {i}, {} {}", c.kind, c.patient));
                     }
                 }
                 if log.peak() > largest.0 {
@@ -378,7 +416,7 @@ fn report(plan: &Plan, runs: &Path) -> Res<(Verdict, String)> {
     let q_one = |i: usize| {
         last[i]
             .as_ref()
-            .map(|l| median(l.block("q-one", "own", "graded", |c| c.call_s)).ln())
+            .map(|l| median(l.block("q-one", "own", "graded")).ln())
     };
     let role = |i: usize| plan.rows[i].role.as_str();
     let (mut each, mut sides) = (Vec::new(), [Vec::new(), Vec::new()]);
@@ -469,7 +507,7 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     });
     match said {
         Ok((v, text)) => {
-            print!("{text}");
+            crate::say(text.as_bytes());
             v.rc()
         }
         Err(why) => {

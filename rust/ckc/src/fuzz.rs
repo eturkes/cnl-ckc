@@ -52,11 +52,11 @@ fn source(bytes: &[u8]) -> ESrc {
 }
 fn prolog(b: &[u8]) -> bool {
     let accepts = |b: &[u8]| matches!(contract::v1_check(b), EV1Verdict::Ok);
-    if accepts(b) {
-        let text = contract::v1_read(b);
-        assert!(accepts(&text), "read text refused");
+    let accepted = accepts(b);
+    if accepted {
+        assert!(accepts(&contract::v1_read(b)), "read text refused");
     }
-    accepts(b)
+    accepted
 }
 fn composition(b: &[u8]) -> bool {
     contract::v1_manifest(b"manifest.tsv", &source(b)).is_ok_and(|rows| !rows.is_empty())

@@ -12,6 +12,8 @@
 # rc=<n>), shield.tsv (how many slices + scopes stood outside, their CPU sets: no names); the checks
 # the grade requires: <runs>/series.tsv.
 set -euo pipefail
+# A failed probe inside $(…) ends the series; without this option bash forgets -e there.
+shopt -s inherit_errexit
 usage() {
   sed -n '2,8p' "$0" >&2
   exit 2
@@ -36,8 +38,11 @@ stamp() {
 allowed() { systemctl show "$1" -p AllowedCPUs --value; }
 allow() { sudo -n systemctl set-property --runtime "$1" AllowedCPUs="$2"; }
 remember() {
-  local t
-  for t in $(targets); do printf '%s\t%s\n' "$t" "$(allowed "$t")"; done >"$1/cpus-before"
+  local t was
+  for t in $(targets); do
+    was=$(allowed "$t")
+    printf '%s\t%s\n' "$t" "$was"
+  done >"$1/cpus-before"
 }
 restore() {
   local t was
@@ -77,7 +82,7 @@ unit() {
 say() { printf '%s\t%s\n' "$1" "$2" | tee -a "$runs/series.tsv"; }
 digests() {
   local sums
-  sums=$(sha256sum "$ckc" "$(readlink -f -- "$(command -v swipl)")" | cut -d' ' -f1 | paste -sd' ')
+  sums=$(sha256sum "$ckc" "$(readlink -f -- "$(command -v swipl)")" | cut -d' ' -f1 | paste -sd' ') || return
   printf 'ckc %s\tswipl %s' "${sums% *}" "${sums#* }"
 }
 # The units of SB_PAUSE as systemd reads them now; the grade asks for one that stands still.
@@ -95,18 +100,21 @@ back() {
   [[ ${#paused[@]} == 0 ]] || systemctl --user start "${paused[@]}"
 }
 series() {
-  local id role instance calls a v u
+  local id role instance calls a v u commit dirty programs now
   cd "$repo"
   [[ -x $ckc ]] || die "no release build"
-  [[ -z $(git status --porcelain) ]] || die "the tree is not clean"
+  dirty=$(git status --porcelain) || die "git status failed"
+  [[ -z $dirty ]] || die "the tree is not clean"
+  commit=$(git rev-parse HEAD) || die "git rev-parse failed"
+  programs=$(digests) || die "no digest of ckc + swipl"
   # systemd reads a unit that does not exist as inactive.
   for u in ${SB_PAUSE:-}; do
     [[ $(systemctl --user show -p LoadState --value "$u") == loaded ]] || die "SB_PAUSE: no such unit"
   done
   mkdir "$runs"
-  say commit "$(git rev-parse HEAD)"
+  say commit "$commit"
   say clean ok
-  say harness "$(digests)"
+  say harness "$programs"
   remember "$runs"
   paused=()
   for u in ${SB_PAUSE:-}; do
@@ -128,7 +136,8 @@ series() {
     done
   done 3<bench/sb/acceptance/series.tsv
   say held "$(state)"
-  if grep -qxF "harness"$'\t'"$(digests)" "$runs/series.tsv"; then say same ok; else say same changed; fi
+  now=$(digests) || now=
+  if [[ $now == "$programs" ]]; then say same ok; else say same changed; fi
   v=0
   "$ckc" bench grade "$runs" >"$runs/report.md" || v=$?
   tail -n 1 "$runs/report.md"

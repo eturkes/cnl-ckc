@@ -49,6 +49,14 @@ manifest_error() {
     done
 } < "$dir/cases.tsv"
 [[ ${#names[@]} -gt 0 ]] || manifest_error 2
+# A row that is gone would leave its regression unrun behind a green end.
+for case in "$dir"/*.rs; do
+    name=${case##*/}
+    [[ -n ${seen[${name%.rs}]+set} ]] || {
+        printf 'canary: error: %s has no cases.tsv row\n' "$name" >&2
+        exit 2
+    }
+done
 
 logs=$(mktemp -d "${TMPDIR:-/tmp}/ckc-verus-canary.XXXXXXXX") || exit 2
 trap 'rm -rf -- "$logs"' EXIT

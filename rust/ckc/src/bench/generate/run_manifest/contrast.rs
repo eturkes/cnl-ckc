@@ -30,7 +30,7 @@ fn facts(path: &Path) -> Result<BTreeSet<String>, String> {
     Ok(string(path)?.lines().map(str::to_owned).collect())
 }
 fn boxed(fact: &str) -> bool {
-    fact.starts_with("guideline_operator(actual,")
+    fact.starts_with("guideline_operator(")
         && [",should).", ",must).", ",may)."]
             .iter()
             .any(|o| fact.ends_with(o))

@@ -774,8 +774,8 @@ fn composition_identity(
     ))
 }
 /// The run manifest's composition identity: sha256 over the schema's size + digest, then per
-/// composition line (root-relative path) its size + digest; `ckc bench grade` recomputes it from a
-/// run's `identities.tsv`.
+/// composition line (root-relative path) its size + digest; a run logs it, `ckc bench grade` compares
+/// it with the plan's.
 pub(super) fn identity_frame<'a>(
     schema: (u64, &str),
     files: impl IntoIterator<Item = (&'a str, u64, &'a str)>,

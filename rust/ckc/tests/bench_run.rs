@@ -1,6 +1,7 @@
 // Contract sb2 D1 + D2 (P2): `ckc bench run` + `cold` over a small knowledge base, SWI-Prolog 11.0.4.
 // The shipped command `ckc v1 model` is the oracle of every answer; the composition's identity + the
 // order of calls are written out here.
+// CKC_BENCH_RUN_TEST_BIN = another program.
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -149,6 +150,10 @@ fn end(log: &[Vec<String>]) -> String {
     let last = log.last().unwrap();
     assert_eq!(last[0], "end");
     last[1..].join("\t")
+}
+// One word of a shell script.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.to_str().unwrap().replace('\'', "'\\''"))
 }
 fn number(cell: &str) -> f64 {
     cell.parse().unwrap()
@@ -305,7 +310,7 @@ fn a_producer_that_fails_is_never_an_answer() {
     let give = |file: &str| {
         format!(
             "echo ok; while IFS=$'\\t' read -r out rest; do cp {} \"$out\"; echo ok; done",
-            kb.0.join(file).display()
+            quoted(&kb.0.join(file))
         )
     };
     let ends = [
@@ -332,14 +337,35 @@ fn a_producer_that_fails_is_never_an_answer() {
         assert_eq!((rc, end(&log).as_str()), (3, why), "{body}");
         assert_eq!(rows(&log, "call").len(), calls, "{body}");
     }
-    // It answers every call + fails at its close.
-    let bad = give("list") + "; exit 3";
-    let (rc, log) = kb.bench("run", "model:own:1", Some(&kb.mock(&bad)));
-    let why = "producer exit status: 3";
-    assert_eq!((rc, end(&log).as_str()), (3, why));
+    // Each of a producer's other bytes ends its use (contract wfc D11); the calls before it stand.
+    let once =
+        "echo ok; IFS=$'\\t' read -r out rest; cp LIST \"$out\"; echo ok; read -r x; echo ok";
+    let list_is = |body: &str| body.replace("LIST", &quoted(&kb.0.join("list")));
+    let noise = [
+        (
+            list_is(once),
+            "producer list: No such file or directory (os error 2)",
+            1,
+        ),
+        (give("list") + "; exit 3", "producer exit status: 3", 2),
+        (give("list") + "; echo more", "producer more", 2),
+        (
+            format!("echo '[WARNING: x]' >&2; {}", give("list")),
+            "producer [WARNING: x]",
+            0,
+        ),
+        (give("list") + "; echo late >&2", "producer late", 2),
+        ("printf '\\xff\\n'".into(), "producer \u{FFFD}", 0),
+    ];
+    for (body, why, calls) in noise {
+        let (rc, log) = kb.bench("run", "model:own:1", Some(&kb.mock(&body)));
+        assert_eq!((rc, end(&log).as_str()), (3, why), "{body}");
+        assert_eq!(rows(&log, "call").len(), calls, "{body}");
+        assert!(rows(&log, "digest").is_empty(), "{body}");
+    }
     // It answers wrong + stays: the harness leaves no process behind.
     let pid = kb.0.join("pid");
-    let bad = format!("echo $$ > {}; echo no; exec sleep 60", pid.display());
+    let bad = format!("echo $$ > {}; echo no; exec sleep 60", quoted(&pid));
     let (rc, log) = kb.bench("run", "model:own:1", Some(&kb.mock(&bad)));
     assert_eq!((rc, end(&log).as_str()), (3, "producer no"));
     let left = Path::new("/proc").join(fs::read_to_string(pid).unwrap().trim());
@@ -361,8 +387,10 @@ fn a_producer_that_fails_is_never_an_answer() {
     assert_eq!(rows(&log, "digest"), [["1", &sum], ["3", &sum]]);
     // The own patient's list without its last line.
     let (rc, log) = kb.bench("run", "model:own:1", Some(&kb.mock(&give("short"))));
-    assert_eq!(rc, 0);
-    assert!(rows(&log, "call").iter().all(|c| refused(&c[9])), "{log:?}");
+    assert_eq!((rc, end(&log).as_str()), (0, "complete 2"));
+    let said = rows(&log, "call");
+    assert_eq!(said.len(), 2);
+    assert!(said.iter().all(|c| refused(&c[9])), "{log:?}");
     assert!(rows(&log, "digest").is_empty());
 }
 
@@ -463,6 +491,192 @@ fn a_run_records_its_conditions() {
         let free = cell(3, "available");
         assert!(number(free.strip_suffix(" kB").unwrap()) > 0.0, "{h:?}");
     }
+}
+
+// The composition the log names = the bytes both programs read: a file that changes under the run ends
+// it before any digest.
+#[test]
+fn a_changed_instance_ends_the_run() {
+    let kb = Kb::new("changed", &guideline()[..1]);
+    let changes = format!(
+        "printf '%s\\n' '% x' >> {}; exec swipl \"$@\"",
+        quoted(&kb.0.join("own.pl"))
+    );
+    let own = fs::read(kb.0.join("own.pl")).unwrap();
+    for (mode, what) in [("run", "model:cancer:1"), ("cold", "model")] {
+        let (rc, log) = kb.bench(mode, what, Some(&kb.mock(&changes)));
+        let why = "the instance changed during the run";
+        assert_eq!((rc, end(&log).as_str()), (2, why), "{mode}");
+        assert!(rows(&log, "digest").is_empty(), "{mode}");
+        fs::write(kb.0.join("own.pl"), &own).unwrap();
+    }
+}
+
+// The patient's documents = the ones that no directory `copies` of the instance holds, wherever the
+// instance itself lies.
+#[test]
+fn an_instance_can_lie_below_a_directory_named_copies() {
+    let kb = Kb::new("below-copies", &guideline()[..1]);
+    let inst = kb.0.join("copies/mini");
+    fs::create_dir_all(inst.join("copies")).unwrap();
+    let doc = kb.paths().remove(0);
+    fs::rename(kb.0.join(&doc), inst.join("copies/a.pl")).unwrap();
+    fs::rename(kb.0.join("own.pl"), inst.join("patient.pl")).unwrap();
+    let list = "copies/mini/copies/a.pl\ncopies/mini/patient.pl\n";
+    fs::write(inst.join("composition.tsv"), list).unwrap();
+    let out = Command::new(program())
+        .args(["bench", "run"])
+        .args([&kb.0, &inst])
+        .arg("model:own:1")
+        .arg(kb.0.join("work"))
+        .current_dir(root())
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.ends_with("end\tcomplete 2\n"), "{text}");
+}
+
+// A probe of the series tool that fails ends the series before it records anything: a failed
+// `git status` prints as little as a clean tree does. Mocks stand for git, sudo + systemd.
+#[test]
+fn a_series_whose_probe_fails_never_starts() {
+    let kb = Kb::new("series", &guideline()[..1]);
+    let (tools, bin) = (kb.0.join("tools"), kb.0.join("bin"));
+    let release = kb.0.join("rust/target/release");
+    for dir in [&tools, &bin, &release] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    fs::copy(root().join("tools/sb-series"), tools.join("sb-series")).unwrap();
+    std::os::unix::fs::symlink(program(), release.join("ckc")).unwrap();
+    let mock = |name: &str, body: &str| {
+        let path = bin.join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    mock("systemctl", "exit 0");
+    mock("sudo", "exit 2");
+    let runs = kb.0.join("runs");
+    let series = || {
+        let path = std::env::var("PATH").unwrap();
+        let out = Command::new("bash")
+            .arg(tools.join("sb-series"))
+            .arg("run")
+            .args([&kb.0, &runs])
+            .env("PATH", format!("{}:{path}", bin.display()))
+            .env_remove("SB_PAUSE")
+            .output()
+            .unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        let said = fs::read_to_string(runs.join("series.tsv")).unwrap_or_default();
+        let _ = fs::remove_dir_all(&runs);
+        (out.status.code(), err, said)
+    };
+    let failing = |command: &str| format!("[ \"$1\" != {command} ] || exit 128; echo x");
+    for (name, body, why) in [
+        ("git", failing("status"), "sb-series: git status failed\n"),
+        ("git", "echo x".into(), "sb-series: the tree is not clean\n"),
+        (
+            "git",
+            "[ \"$1\" != rev-parse ] || exit 128".into(),
+            "sb-series: git rev-parse failed\n",
+        ),
+    ] {
+        mock(name, &body);
+        assert_eq!(series(), (Some(2), why.into(), String::new()), "{body}");
+    }
+    mock("git", "[ \"$1\" != rev-parse ] || echo c0");
+    mock("sha256sum", "exit 1");
+    let why = "sb-series: no digest of ckc + swipl\n";
+    assert_eq!(series(), (Some(2), why.into(), String::new()));
+    // The control: every probe answers, so the series starts + meets the mocked sudo.
+    fs::remove_file(bin.join("sha256sum")).unwrap();
+    let (_, _, said) = series();
+    assert!(
+        said.starts_with("commit\tc0\nclean\tok\nharness\tckc "),
+        "{said}"
+    );
+}
+
+// The run manifest's independent oracle (contract sb D2) under the published recipe: its model = the
+// command's list; `q-all` = one line a should, must or may context, a nested one included.
+#[test]
+fn the_oracle_lists_what_the_command_lists() {
+    let kb = Kb::new("oracle", &guideline());
+    let (_, list, _) = kb.command("own", "model");
+    let reference = repo("docs/REFERENCE.md");
+    let section = reference
+        .split("### Loading a whole knowledge base\n")
+        .nth(1)
+        .unwrap();
+    let section = section.split("\n### ").next().unwrap();
+    let blocks: Vec<_> = section
+        .split("```prolog\n")
+        .skip(1)
+        .map(|b| b.split("```\n").next().unwrap())
+        .collect();
+    let [declaration, table, .., check] = &blocks[..] else {
+        panic!("{blocks:?}")
+    };
+    let recipe = kb.0.join("recipe.pl");
+    let text = format!("{declaration}{table}\nsb_manifest_identifier_check :- {check}");
+    fs::write(&recipe, text).unwrap();
+    let paths = kb.paths();
+    let paths = paths
+        .iter()
+        .map(|p| format!("{}\n", kb.0.join(p).display()));
+    fs::write(kb.0.join("list.tsv"), paths.collect::<String>()).unwrap();
+    let driver = |goal: &str, recipe: &Path, mode: &str| {
+        let out = kb.0.join(mode);
+        fs::create_dir_all(&out).unwrap();
+        let said = Command::new("swipl")
+            .args(["-q", "-f", "none", "-F", "none", "-s"])
+            .arg(root().join("tools/sb-run-manifest-oracle.pl.in"))
+            .args(["-g", goal, "-t", "halt(9)", "--"])
+            .args([&root(), &kb.0.join("list.tsv"), &kb.0.join("inst/queries")])
+            .args([&out, recipe])
+            .arg(mode)
+            .output()
+            .unwrap();
+        (said, out)
+    };
+    for mode in ["recipe", "wfs"] {
+        let (said, out) = driver("sb_manifest_oracle", &recipe, mode);
+        assert!(said.status.success() && said.stderr.is_empty(), "{said:?}");
+        assert_eq!(fs::read(out.join("model.out")).unwrap(), list, "{mode}");
+        for q in ["q-one", "q-patient"] {
+            let got = fs::read(out.join(format!("{q}.out"))).unwrap();
+            assert_eq!(got, kb.command("own", q).1, "{mode} {q}");
+        }
+    }
+    // A recipe that leaves a declared predicate untabled computes another model → no answer.
+    let short = kb.0.join("short.pl");
+    let text = fs::read_to_string(&recipe).unwrap();
+    let cut = text.replacen(", guideline_judgment/3.", ".", 1);
+    assert_ne!(cut, text);
+    fs::write(&short, cut).unwrap();
+    let (said, _) = driver("sb_manifest_oracle", &short, "recipe");
+    let err = String::from_utf8_lossy(&said.stderr).into_owned();
+    assert!(
+        !said.status.success() && err.contains("oracle_indicators"),
+        "{err}"
+    );
+    let id = |n: u8| format!("'$guideline_id'(context,t,1,box({n}),[])");
+    let (outer, inner) = (id(1), id(2));
+    let model = format!(
+        "[guideline_operator(actual,{outer},should),guideline_operator({outer},{inner},must),guideline_event({inner},e,act)]"
+    );
+    let goal = "use_module(library(assoc)),current_prolog_flag(argv,[_,_,Q,Out|_]),";
+    let own = kb.0.join("own.pl");
+    let goal = format!(
+        "{goal}consult('{}'),sb_answers(Q,Out,{model}),halt",
+        own.display()
+    );
+    let (said, out) = driver(&goal, &recipe, "nested");
+    assert!(said.status.success(), "{said:?}");
+    let want = format!(
+        "box({outer},should,[guideline_operator({outer},{inner},must)]).\nbox({inner},must,[guideline_event({inner},e,act)]).\n"
+    );
+    assert_eq!(fs::read_to_string(out.join("q-all.out")).unwrap(), want);
 }
 
 #[test]

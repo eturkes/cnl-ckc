@@ -1,6 +1,6 @@
 // Contract sb D5 + P2 (sb-oracle/manifest.md, a frozen domain): the exhaustive finite-program oracle of
 // the well-founded model against SWI-Prolog, family by family; `wf_unit` reads the same domain.
-// CKC_SB_ORACLE_CASE runs one case; CKC_SB_ORACLE_PLANT=<family>|all plants a wrong model, which must red.
+// CKC_SB_ORACLE_SWIPL = another SWI-Prolog, CKC_SB_ORACLE_SCHEMA = a mutant of `guidelines/schema.pl`.
 #[path = "sb-oracle/domain.rs"]
 mod domain;
 #[path = "sb-oracle/model.rs"]
@@ -229,7 +229,7 @@ fn planted_model(
     Some((kind, wrong))
 }
 
-fn compare_batch(programs: &[Program], outcomes: &[Outcome], plant: bool) {
+fn compare_batch(programs: &[Program], outcomes: &[Outcome]) {
     let mut observations = swi::models(programs);
     for (program, expected) in programs.iter().zip(outcomes) {
         for mode in if program.refused {
@@ -240,20 +240,6 @@ fn compare_batch(programs: &[Program], outcomes: &[Outcome], plant: bool) {
             let observed = observations
                 .remove(&(program.id(), mode.to_owned()))
                 .expect("model for every declared case/mode");
-            let observed = if plant && mode == "wfs" {
-                if let Some((kind, wrong)) = planted_model(program, &observed) {
-                    eprintln!(
-                        "sb-oracle: planted wrong model family={} case={} kind={kind}",
-                        program.family,
-                        program.id()
-                    );
-                    wrong
-                } else {
-                    observed
-                }
-            } else {
-                observed
-            };
             swi::compare(program, expected, &observed).unwrap_or_else(|e| panic!("{mode}: {e}"));
         }
     }
@@ -264,15 +250,8 @@ fn run_family(family: &'static str) {
     let mut programs = Vec::new();
     let mut outcomes = Vec::new();
     let mut count = 0;
-    let mut seen = 0;
     let mut max = Statistics::default();
-    let selected = std::env::var("CKC_SB_ORACLE_CASE").ok();
-    let plant = std::env::var("CKC_SB_ORACLE_PLANT").is_ok_and(|s| s == "all" || s == family);
     domain::enumerate(family, |program| {
-        seen += 1;
-        if selected.as_ref().is_some_and(|id| *id != program.id()) {
-            return;
-        }
         let outcome = oracle::evaluate(&program);
         check_properties(&program, &outcome);
         maxima(&mut max, &outcome.statistics);
@@ -280,18 +259,17 @@ fn run_family(family: &'static str) {
         outcomes.push(outcome);
         count += 1;
         if programs.len() == 256 {
-            compare_batch(&programs, &outcomes, plant);
+            compare_batch(&programs, &outcomes);
             programs.clear();
             outcomes.clear();
         }
     });
     if !programs.is_empty() {
-        compare_batch(&programs, &outcomes, plant);
+        compare_batch(&programs, &outcomes);
     }
-    assert_eq!(seen, model::family_counts()[family]);
-    assert_eq!(count, if selected.is_some() { 1 } else { seen });
+    assert_eq!(count, model::family_counts()[family]);
     eprintln!(
-        "sb-oracle: {family} exact={count}/{seen} modes={} property-pairs={count} maxima={max:?}",
+        "sb-oracle: {family} exact={count} modes={} property-pairs={count} maxima={max:?}",
         if family == "NC" {
             "tnot; refused"
         } else {
