@@ -162,11 +162,15 @@ fn p1_frozen_transform_classification_and_historical_byte_identity() {
     let protected: Vec<_> = paths
         .iter()
         .filter(|p| required_historical(p) || frozen.iter().any(|pat| glob(pat, p)))
-        // code that names the live page generation: one more script or value a generation
+        // sidecars that no harness read: gone
+        .filter(|p| !(p.starts_with("tests/ui/red/") && p.ends_with("/stdout-assertions.tsv")))
+        // the suites' own code, + code that names the live page generation: one more script or value a
+        // generation
         .filter(|p| {
             ![
                 "tests/ur-ui/legacy.rs",
                 "tests/ur-ui/oracle.rs",
+                "tests/ur-ui/support.rs",
                 "tests/sup4-ui/cases.rs",
                 "tests/sup4-ui/oracle.rs",
                 "tests/sup4-ui/support.rs",

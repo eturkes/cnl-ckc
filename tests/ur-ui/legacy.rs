@@ -576,9 +576,13 @@ fn p7_golden_migration_is_complete_bounded_and_idempotent() {
         "P7 post-unit case census"
     );
     live.retain(|p, _| !added.iter().any(|case| p.starts_with(case)));
+    // Sidecars that no harness read left the live cases.
+    let mut kept = before.clone();
+    kept.retain(|p, _| !p.ends_with("stdout-assertions.tsv"));
+    assert_eq!(before.len() - kept.len(), 7, "P7 sidecars gone");
     compare_migration(
         &live,
-        &before,
+        &kept,
         &new_script,
         "P7 committed goldens",
         &mut c,

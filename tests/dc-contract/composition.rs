@@ -82,7 +82,7 @@ fn boolean(checks: &mut Checks, dir: &Path, label: &str, goal: &str, holds: bool
         if want_naf {
             checks.require(
                 tr.stdout
-                    .contains(&format!("naf(guideline_exclusion({KEY}))")),
+                    .contains(&format!("naf({})", model::exclusion())),
                 format!("{label}/scope NAF child absent"),
             );
         }
@@ -511,7 +511,7 @@ fn p3_p6_superseded_exclusion_variant_dated_whole_without_self_guard() {
         let members = [policy.clone(), donor.clone(), date_member(date)];
         install(&dir.0, &members);
         let yes = date.is_some_and(|d| d < DATE);
-        let q = "guideline_exclusion(fx)";
+        let q = &model::exclusion();
         boolean(
             &mut checks,
             &dir.0,
@@ -555,9 +555,9 @@ fn p4_scope_naf_caller_continuation_keeps_answers_and_pins_both_first_proofs() {
         let body = format!(
             "guideline_event(actual,call,probe) :- guideline_entity(actual,p,patient,countable), guideline_cardinality(actual,p,na,eq,1){}",
             if guarded {
-                ", \\+ guideline_exclusion(fx)"
+                format!(", \\+ {}", model::exclusion())
             } else {
-                ""
+                String::new()
             }
         );
         // The event belongs to a deontic variant: the sibling may edge causes D2's group guard.
@@ -589,7 +589,7 @@ fn p4_scope_naf_caller_continuation_keeps_answers_and_pins_both_first_proofs() {
             model::node("patient", &pats[1], &[]),
         ];
         if guarded {
-            children.push("naf(guideline_exclusion(fx))".into());
+            children.push(format!("naf({})", model::exclusion()));
         }
         let roots = [
             model::node("alternatives", &alt[edge], &[]),
@@ -663,7 +663,10 @@ fn p4_asserted_consequent_in_deontic_group_is_blocked_with_its_box() {
     };
     let exclusion = Member::raw(
         "exclusion",
-        &["guideline_exclusion(fx) :- guideline_property(actual,p,excluded,pos)"],
+        &[&format!(
+            "{} :- guideline_property(actual,p,excluded,pos)",
+            model::exclusion()
+        )],
     );
     for excluded in [false, true] {
         let condition = Member::raw(
@@ -743,7 +746,7 @@ fn p6_compiled_size_case_stays_finite_and_warning_free() {
     checks.require(
         lines
             .iter()
-            .all(|l| l.ends_with("\\+ guideline_exclusion(fx).")),
+            .all(|l| l.ends_with(&format!("\\+ {}.", model::exclusion()))),
         "64 statements: every emitted clause guarded",
     );
     checks.finish("P6 64-statement size case");

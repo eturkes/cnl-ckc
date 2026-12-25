@@ -399,8 +399,8 @@ fn a_relative_program_path_works() {
     }
 }
 
-// The program is no staged copy: once another one stands in its place, no run of the command counts as
-// a run of the first.
+// The program is no staged copy: once another one stands in its place, no run of it counts as a run of
+// the first.
 #[test]
 fn a_program_replaced_during_a_command_is_not_stored() {
     let fx = Fixture::new("replaced");
@@ -420,7 +420,10 @@ fn a_program_replaced_during_a_command_is_not_stored() {
     let seen = fx.see("compile", Some(&fx.memo), &[("CKC_JOBS", "1")]);
     assert_eq!(seen.rc, Some(0), "{}{}", seen.out, seen.err);
     assert_ne!(fs::read(&swipl).unwrap(), before);
-    assert_eq!(fx.entries(), Vec::<PathBuf>::new());
+    // The first program again: a run stored as its own would not run now.
+    fs::remove_file(fx.dir.join("on-fork")).unwrap();
+    fs::write(&swipl, &before).unwrap();
+    fx.same("the first program", "compile", &[], [2, 2, 2]);
 }
 
 #[test]
@@ -485,6 +488,10 @@ fn the_parts_of_check_name_every_guideline() {
         &[&all[..], &all[..1]].concat(),
         &[&all[..], &["nope"]].concat(),
     ] {
+        // One guideline alone: no list leaves it out.
+        if named.is_empty() {
+            continue;
+        }
         let mut args = vec!["combination"];
         args.extend(named);
         let refused = run(&args);

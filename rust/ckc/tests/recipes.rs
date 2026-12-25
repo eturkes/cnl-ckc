@@ -129,10 +129,14 @@ src=$(awk -F'\t' -v u="$url" '$1 == u {print $2; exit}' "$MOCK_DATA/routes.tsv")
 if [ -n "$out" ]; then cp "$MOCK_DATA/$src" "$out"; else cat "$MOCK_DATA/$src"; fi
 "#;
 
-// Mock nested `just`: logs its arguments.
+// Mock nested `just`: logs its arguments; a recipe's own check of its products runs for real.
 const JUST: &str = r#"#!/usr/bin/env bash
 echo "$*" >> "$MOCK_DATA/just.log"
-case "$1" in tools | _relock) exit 0 ;; *) exit 96 ;; esac
+case "$1" in
+    tools | _relock) exit 0 ;;
+    _guidelines-unchanged) exec "$REAL_JUST" --justfile justfile "$@" ;;
+    *) exit 96 ;;
+esac
 "#;
 
 struct Scratch(PathBuf);
@@ -192,6 +196,7 @@ impl Fixture {
             .env("CKC_TOOLCHAIN", &self.toolchain)
             .env("CKC_BIN", self.mock.join("ckc"))
             .env("MOCK_DATA", &self.data)
+            .env("REAL_JUST", just())
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             // A fixture root sits inside this repository's rust/target: git stops at the root, so
@@ -2629,12 +2634,10 @@ fn gate_steps_append_ledger_rows() {
         rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>(),
         "printed rows"
     );
+    let printed = format!("\n{}", String::from_utf8_lossy(&out.stdout));
     for r in &rows {
         let line = format!("\ntime: {} {} {} s\n", r[2], r[4], r[3]);
-        assert!(
-            String::from_utf8_lossy(&out.stdout).contains(&line),
-            "{line}"
-        );
+        assert!(printed.contains(&line), "{line}");
     }
     // A dirty tree (an untracked file) + a red step: one red row, unclassified, counted.
     put(&fx.root.join("extra.txt"), "extra\n");

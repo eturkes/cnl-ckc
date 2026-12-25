@@ -652,7 +652,11 @@ fn e00_reference_baselines_and_oracle_properties() {
     let cases = cases();
     assert_eq!(cases.len(), 88, "contract probe census");
     // A row that no test reads would leave its predicate ungraded.
-    let read = |row: &str| include_str!("s1_compiler.rs").contains(&format!("_row(\"{row}\""));
+    let read = |row: &str| {
+        ["_row", "Checks::new"]
+            .iter()
+            .any(|call| include_str!("s1_compiler.rs").contains(&format!("{call}(\"{row}\"")))
+    };
     for c in &cases {
         assert!(read(&c.row), "{}: row {} has no test", c.id, c.row);
     }

@@ -156,12 +156,19 @@ fn row(input: &str) -> Option<(Row<'_>, usize)> {
 }
 
 fn table(source: &str) -> (Vec<Row<'_>>, Range<usize>) {
+    let (rows, span, stray) = scan(source);
+    assert_eq!(stray, Vec::<&str>::new(), "table lines that are no rows");
+    (rows, span)
+}
+
+// The rows, their place + the lines that are neither a row, blank nor a comment.
+fn scan(source: &str) -> (Vec<Row<'_>>, Range<usize>, Vec<&str>) {
     let marker = "copy_table! {";
     let start = source.find(marker).expect("copy_table! marker");
     let body = start + marker.len();
     let end = body + source[body..].find("\n}\n").expect("copy_table! end");
     let block = &source[body..end];
-    let mut rows = Vec::new();
+    let (mut rows, mut stray) = (Vec::new(), Vec::new());
     let mut at = 0;
     while at < block.len() {
         if let Some((row, size)) = row(&block[at..]) {
@@ -172,14 +179,13 @@ fn table(source: &str) -> (Vec<Row<'_>>, Range<usize>) {
             }
         } else {
             let line = block[at..].lines().next().unwrap().trim();
-            assert!(
-                line.is_empty() || line.starts_with("//"),
-                "a table line that is no row: {line}"
-            );
+            if !line.is_empty() && !line.starts_with("//") {
+                stray.push(line);
+            }
             at += block[at..].find('\n').map_or(block.len() - at, |n| n + 1);
         }
     }
-    (rows, start..end + 3)
+    (rows, start..end + 3, stray)
 }
 
 fn raw_end(source: &str, start: usize) -> Option<usize> {
@@ -337,11 +343,12 @@ fn retired(row: &Row<'_>) -> bool {
 #[test]
 fn registry_shape() {
     let input = "copy_table! {\n    bare;\n    words = \"line one\nline two\";\n    // hidden;\n    Uppercase;\n    no_space=\"text\";\n    trailing; \n}\n";
-    let (rows, _) = table(input);
+    let (rows, _, stray) = scan(input);
     assert_eq!(
         rows.iter().map(|row| row.name).collect::<Vec<_>>(),
         ["bare", "words"]
     );
+    assert_eq!(stray, ["Uppercase;", "no_space=\"text\";", "trailing;"]);
     assert_eq!(rows[0].literal, None);
     assert_eq!(rows[1].literal.as_deref(), Some("line one\nline two"));
     let source = source();

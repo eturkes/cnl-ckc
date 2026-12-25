@@ -158,8 +158,9 @@ fn p5_guard_added_to_no_box_exclusion_variant_and_metadata_records() {
     let changed = doc.replacen(
         line,
         &format!(
-            "{} :- \\+ guideline_exclusion({KEY}).",
-            line.trim_end_matches('.')
+            "{} :- \\+ {}.",
+            line.trim_end_matches('.'),
+            model::exclusion()
         ),
         1,
     );

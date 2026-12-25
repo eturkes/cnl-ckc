@@ -232,11 +232,15 @@ fn an_archive_attribute_neither_drops_nor_rewrites_a_member() {
         let kept = tracked(&repo);
         put(&repo, ".gitattributes", format!("{document} {attribute}\n"));
         commit(&repo);
-        for args in [&["release-manifest"][..], &["dist", "build", "../out"]] {
+        let line = format!("dist: {why}\n");
+        for (args, said) in [
+            (&["release-manifest"][..], [&format!("ckc: {line}"), ""]),
+            (&["dist", "build", "../out"], ["", &line]),
+        ] {
             let out = ckc(&repo, args);
-            let said = format!("dist: {why}\n");
             assert_eq!(out.status.code(), Some(1), "{attribute}: {out:?}");
-            assert_eq!(String::from_utf8_lossy(&out.stderr), said, "{attribute}");
+            let got = [&out.stdout, &out.stderr].map(|b| String::from_utf8_lossy(b));
+            assert_eq!(got, said, "{attribute} {args:?}");
         }
         assert_eq!(tracked(&repo), kept, "{attribute}");
     }

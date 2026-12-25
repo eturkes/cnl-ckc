@@ -5,6 +5,10 @@ use super::{binding_first, singletons};
 use std::collections::BTreeMap;
 
 pub use super::base::KEY;
+/// The record that an exclusion derives, as the compiler writes it.
+pub fn exclusion() -> String {
+    c("guideline_exclusion", vec![a(KEY)]).render()
+}
 pub const DATE: u32 = 20221229;
 pub const URL: &str = "https://example.org/replacement";
 pub const CITATION: &str = "Replacement guidance";
