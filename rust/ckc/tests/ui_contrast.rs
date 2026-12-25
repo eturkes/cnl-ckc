@@ -91,7 +91,7 @@ fn rules(css: &str) -> Vec<Rule> {
             let body = rest[open + 1..close]
                 .split(';')
                 .filter_map(|d| d.split_once(':'));
-            let decls = body.map(|(p, v)| (p.trim().to_owned(), v.trim().to_owned()));
+            let decls = body.map(|(p, v)| (p.trim().to_ascii_lowercase(), v.trim().to_owned()));
             out.push((head.to_owned(), decls.collect()));
             rest = &rest[close + 1..];
         }
@@ -100,22 +100,20 @@ fn rules(css: &str) -> Vec<Rule> {
     out
 }
 
-// Every `#` of the stylesheet opens a six-digit lowercase color (ui.md palette law).
+// The `#` words of a value; a color = `#` + six lowercase hex digits (ui.md palette law).
+fn hashes(value: &str) -> impl Iterator<Item = &str> {
+    let word = |c: char| !c.is_ascii_alphanumeric();
+    value.match_indices('#').map(move |(i, _)| {
+        let end = value[i + 1..].find(word).map_or(value.len(), |n| i + 1 + n);
+        &value[i..end]
+    })
+}
+fn six(word: &str) -> bool {
+    let digit = |b| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+    word.len() == 7 && word[1..].bytes().all(digit)
+}
 fn colors(value: &str) -> Vec<&str> {
-    value
-        .match_indices('#')
-        .map(|(i, _)| {
-            let hex = value.get(i..i + 7).unwrap_or_default();
-            assert!(
-                hex.len() == 7
-                    && hex[1..]
-                        .bytes()
-                        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
-                "unparsed color in {value:?}"
-            );
-            hex
-        })
-        .collect()
+    hashes(value).filter(|h| six(h)).collect()
 }
 
 fn luminance(hex: &str) -> f64 {
@@ -135,18 +133,20 @@ fn ratio(a: &str, b: &str) -> f64 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
-// The tokens of a color-bearing declaration that are no color this census reads.
+// The tokens of a color-bearing declaration that are no color this census reads, + any other
+// declaration's `#` words in another notation.
 fn unread(prop: &str, value: &str) -> Vec<String> {
     let bears = |p: &&str| prop == *p || prop.starts_with(&format!("{p}-"));
     if !COLORED.iter().any(bears) {
-        return Vec::new();
+        let strange = hashes(value).filter(|h| !six(h));
+        return strange.map(str::to_owned).collect();
     }
     let length = |t: &str| {
         let unit = t.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
         unit.len() < t.len() && ["", "px", "rem"].contains(&unit)
     };
     let words = value.split([' ', ',']).filter(|t| !t.is_empty());
-    let known = |t: &str| t.starts_with('#') || length(t) || WORDS.contains(&t);
+    let known = |t: &str| (t.starts_with('#') && six(t)) || length(t) || WORDS.contains(&t);
     words.filter(|t| !known(t)).map(str::to_owned).collect()
 }
 
@@ -273,6 +273,8 @@ fn every_stylesheet_color_is_classed_and_meets_its_contrast() {
         ("white", &["white"][..]),
         ("rgb(255,255,255)", &["rgb(255", "255", "255)"]),
         ("transparent", &["transparent"]),
+        ("#00000000", &["#00000000"]),
+        ("#FFFFFF", &["#FFFFFF"]),
     ] {
         let (unread, _) = census(&format!("{css}h1 {{ color: {value}; }}"));
         let want: Vec<String> = tokens

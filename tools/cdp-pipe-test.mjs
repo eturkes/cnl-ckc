@@ -26,6 +26,7 @@ fs.createReadStream(null, { fd: 3, encoding: "utf8" }).on("data", (text) => {
     "null-frame": () => out.write("null\\0"),
     "no-message": () => out.write("{}\\0"),
     "no-object": () => out.write("[]\\0"),
+    "no-answer": () => out.write(JSON.stringify({ id }) + "\\0"),
     "unknown-id": () => out.write(JSON.stringify({ id: id + 7, result: {} }) + "\\0"),
     "split-utf8": () => {
       const bytes = Buffer.from(JSON.stringify({ id, result: { v: "é" } }) + "\\0");
@@ -42,7 +43,7 @@ writeFileSync(browser, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JS
 
 const profiles = (prefix) => readdirSync(tmpdir()).filter((n) => n.startsWith(prefix));
 const bad = [];
-const cases = ["invalid-json", "null-frame", "no-message", "no-object", "unknown-id", "split-utf8"];
+const cases = ["invalid-json", "null-frame", "no-message", "no-object", "no-answer", "unknown-id", "split-utf8"];
 for (const name of cases) {
   process.env.CDP_CASE = name;
   const prefix = `cdp-pipe-${name}-${process.pid}-`;

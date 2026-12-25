@@ -979,7 +979,7 @@ outdated:
             /^dependencies = \[/ { f = 1; next }
             f && /^\]/ { f = 0; next }
             f { d = $0; gsub(/^[ \t]*"|",?[ \t]*$/, "", d); split(d, a, " "); print a[1], (a[2] != "" ? a[2] : only[a[1]]), n " " v }
-        ' "$lock" "$lock"
+        ' "$lock" "$lock" || exit
     done | sort -u)
     while read -r name version; do
         case "$name" in
@@ -1274,7 +1274,7 @@ _guidelines-unchanged:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{ ROOT }}"
-    changed=$(git diff --name-only -- guidelines/; git ls-files --others --exclude-standard -- guidelines/)
+    changed=$(git diff --name-only -- guidelines/ && git ls-files --others --exclude-standard -- guidelines/)
     [ -z "$changed" ] || { printf 'guidelines/ differs from the index:\n%s\n' "$changed" >&2; exit 1; }
 
 # Emission certification (M6, R83/R86): every committed document + query certifies

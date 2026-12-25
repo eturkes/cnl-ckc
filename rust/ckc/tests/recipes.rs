@@ -2945,6 +2945,13 @@ fn corpus_recipes_refuse_changed_and_new_products() {
     let text = justfile();
     let run = |case: &str, text: &str, recipe: &[&str], write: &str| {
         let fx = Fixture::new(&s, case, text);
+        if case.ends_with("unread") {
+            let git = "[ \"$1\" != diff ] || exit 128; exec /usr/bin/git \"$@\"";
+            put_exec(
+                &fx.mock.join("git"),
+                &format!("#!/usr/bin/env bash\n{git}\n"),
+            );
+        }
         let ckc = format!(
             "#!/usr/bin/env bash\n[ \"$1\" != compile ] || echo new > 'guidelines/alpha/{write}'\n"
         );
@@ -2961,6 +2968,8 @@ fn corpus_recipes_refuse_changed_and_new_products() {
             ("same", "pl/a.pl", 0),
             ("changed", "ace/a.ace", 1),
             ("new", "pl/b.pl", 1),
+            // A comparison that git cannot make is none.
+            ("unread", "pl/a.pl", 128),
         ] {
             let case = format!("{name}-{kind}");
             assert_eq!(run(&case, &text, recipe, write), Some(rc), "{case}");
@@ -2969,7 +2978,7 @@ fn corpus_recipes_refuse_changed_and_new_products() {
     let planted = plant(
         &text,
         &[(
-            "; git ls-files --others --exclude-standard -- guidelines/)",
+            " && git ls-files --others --exclude-standard -- guidelines/)",
             ")",
         )],
     );
@@ -3144,19 +3153,33 @@ fn ci_gaps(ci: &str) -> Vec<String> {
                 out.push(format!("{id}: {tolerated}"));
             }
         }
-        // A step or job that a condition skips leaves its job green.
-        let conditions = job(id);
-        let conditions = conditions
-            .lines()
-            .map(|l| l.trim_start().trim_start_matches("- "))
-            .filter(|l| l.starts_with("if:"));
-        for condition in conditions {
-            let allowed = [
-                "if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'",
-                "if: steps.swipl-cache.outputs.cache-hit != 'true'",
-            ];
-            if !allowed.contains(&condition) {
-                out.push(format!("{id}: {condition}"));
+        // A step or job that a condition skips leaves its job green: the job's own trigger + the one
+        // step that a cache hit makes needless.
+        let allowed = [
+            (
+                String::new(),
+                "github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'",
+            ),
+            (
+                "Install SWI-Prolog build dependencies".into(),
+                "steps.swipl-cache.outputs.cache-hit != 'true'",
+            ),
+        ];
+        let mut step = String::new();
+        for line in job(id).lines() {
+            let entry = line.trim_start();
+            if let Some(head) = entry
+                .strip_prefix("- ")
+                .filter(|_| line.starts_with("      - "))
+            {
+                step = head.strip_prefix("name: ").unwrap_or(head).into();
+            }
+            let key = entry.trim_start_matches("- ").split_once(':');
+            let key = key.map(|(k, v)| (k.trim_matches(['"', '\'']), v.trim()));
+            if let Some(("if", condition)) = key
+                && !allowed.contains(&(step.clone(), condition))
+            {
+                out.push(format!("{id}: {step}: if: {condition}"));
             }
         }
     }
@@ -3182,7 +3205,17 @@ fn ci_starts_every_part() {
         (
             "      - name: Rust chain part\n",
             "      - name: Rust chain part\n        if: false\n",
-            "rust: if: false",
+            "rust: Rust chain part: if: false",
+        ),
+        (
+            "      - name: Rust chain part\n",
+            "      - name: Rust chain part\n        if: steps.swipl-cache.outputs.cache-hit != 'true'\n",
+            "rust: Rust chain part: if: steps.swipl-cache.outputs.cache-hit != 'true'",
+        ),
+        (
+            "      - name: Corpus part\n",
+            "      - name: Corpus part\n        \"if\": false\n",
+            "corpus: Corpus part: if: false",
         ),
     ] {
         assert_eq!(ci.matches(from).count(), 1, "{from}");

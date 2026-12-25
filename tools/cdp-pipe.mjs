@@ -54,11 +54,12 @@ export const open = (browser, prefix, fail) => {
     } catch (e) {
       return quit(`browser: ${e.message}`);
     }
-    // An answer carries its request's id, an event its method.
+    // An answer carries its request's id + either a result or an error, an event its method.
     if (m?.id === undefined && typeof m?.method !== "string") return quit(`browser: malformed frame ${frame.slice(0, 80)}`);
     if (m.id !== undefined) {
       const request = pending.get(m.id);
       if (!request) return quit(`browser: unexpected CDP id ${m.id}`);
+      if (("result" in m) === ("error" in m)) return quit(`browser: malformed frame ${frame.slice(0, 80)}`);
       pending.delete(m.id);
       const [ok, ko, method] = request;
       m.error ? ko(new Error(`${method}: ${m.error.message}`)) : ok(m.result);

@@ -26,8 +26,12 @@ def main():
         "derived-entity-stale": len((root / G / "audit/derived-entities.tsv").read_bytes().splitlines()) + 1,
     }
     bad = 0
-    said = re.search(r"^check mutants: (\d+) of \d+ failed:$", log, re.M)
-    listed = log[said.end():].splitlines()[1:int(said.group(1)) + 1] if said else []
+    said = list(re.finditer(r"^check mutants: (\d+) of \d+ failed:$", log, re.M))
+    if len(said) != 1:
+        sys.exit(f"check-mutant-repin: {len(said)} failure lists in the log, 1 expected")
+    listed = log[said[0].end():].splitlines()[1:int(said[0].group(1)) + 1]
+    if len(listed) != int(said[0].group(1)):
+        sys.exit(f"check-mutant-repin: {len(listed)} of {said[0].group(1)} failures listed: the log is cut")
     for line in listed:
         failure = re.fullmatch(r'([a-z0-9-]+): rc Some\(1\) expected 1, first violation "(.*)\\n"', line)
         if failure is None:
