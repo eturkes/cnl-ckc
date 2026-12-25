@@ -180,7 +180,7 @@ base:
   two renders, and checks page invariants and link closure. The
   kernel's copy theorem covers every fixed string of the interface; the
   passages, the ACE texts and the names in them are corpus text outside
-  it. ``cargo test` replays the reviewer fixture corpus against pinned
+  it. `cargo test` replays the reviewer fixture corpus against pinned
   pages, pinned refusals, and the clinician copy register.
 
 ## Running

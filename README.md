@@ -187,8 +187,9 @@ Run each command in the repository root. The examples call the program
 - `just gate` runs the full acceptance gate: format, lint,
   verification, tests, dependency audit, secret scan, workflow scan,
   shell and script checks, phone layout, repository checks, and
-  certification. CI runs the same steps on each push, with a static
-  build of `ckc` in the pinned SWI-Prolog container. Once a week, CI also
+  certification. CI runs the same steps on each push to `main`. Its
+  repository checks and its certification use a static build of `ckc` in
+  the pinned SWI-Prolog container. Once a week, CI also
   looks for new security advisories (`just deny`, `just image-scan`,
   `just kani-advisories`) and for newer versions (`just outdated`), scans
   the workflows with the online audits (`just workflows`), and runs
