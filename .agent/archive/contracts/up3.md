@@ -26,6 +26,7 @@ Request (user, MAINTAIN): upgrade every dependency + toolchain pin to its latest
 | trivy | 0.76.1 | 0.77.0 | UP3a |
 | gitleaks, cargo-mutants, cargo-fuzz | 8.30.1, 27.1.0, 0.13.2 | same | ok |
 | autocfg, block-buffer, cpufeatures, crc32fast, flate2, getrandom, hashbrown, hybrid-array, indexmap, libc, rand, regex-syntax, sha2 | 1.5.1, 0.12.1, 0.3.1, 1.5.3, 1.1.10, 0.4.3, 0.17.1, 0.4.15, 2.14.2, 0.2.191, 0.10.3, 0.8.11, 0.11.1 | 1.5.2, 0.12.3, 0.3.2, 1.5.6, 1.1.11, 0.4.4, 0.17.2, 0.4.16, 2.15.0, 0.2.192, 0.10.5, 0.8.12, 0.11.3 | UP3a |
+| cc (fuzz workspace; released during the upgrade) | 1.15.0 | 1.16.0 | own commit |
 | r-efi (through getrandom) | 6.0.0 | 7.2.0 (major) | UP3a |
 | eslint; its locked packages | 10.13.0; 77 | 10.17.0; newest each requirement admits | UP3a; the rest held: ESLint row |
 | eslint-plugin-no-unsanitized | 4.1.5 | same | ok |
@@ -50,7 +51,7 @@ UP3b SWI-Prolog 11.0.4
 - P2 every MODIFIED | COMPAT entry V10.0.2..V11.0.4 (core + the packages loaded here) ruled against the call sites.
 - P3 byte stability: compile + queries leave `guidelines/` unchanged; every expected byte of the suites unchanged except version pins, each exception ruled here: `consumer_recipe` `a_negation_waits_for_the_table_it_reads` + `wf_cli` `call_loop_once_and_serve` expect SWI-Prolog's error where they expected its wrong list (upstream ebcaef9c1, in 11.0.2: a cut over an incomplete table is an error; the published recipe + the producer never cut there). A zero code keeps its canonical spelling `\u0000` in every writer (compiler, DRS driver, producer), whatever SWI-Prolog's own writer prints.
 - P4 the image scan's ignore list = the new image's fixed HIGH + CRITICAL CVEs alone.
-- P5 the row "SWI-Prolog hang at halt" is ruled by its acceptance check (10,000 reader runs at this pin).
+- P5 the row "SWI-Prolog hang at halt" is ruled by its acceptance check (10,000 reader runs at this pin): 0 hangs → the row left the queue.
 - P6 text naming the runtime's version or behavior (README, REFERENCE, rules, spec) states 11.0.4's.
 
 ## Gate identity
