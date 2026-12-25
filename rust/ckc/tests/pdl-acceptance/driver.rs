@@ -1,4 +1,5 @@
 // Private fixture, CLI, loopback and flock drivers. The ledger oracle stays in the suite.
+use super::copy_tree::copy_tree;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -18,19 +19,6 @@ fn root() -> PathBuf {
         .join("../..")
         .canonicalize()
         .unwrap()
-}
-
-fn copy(src: &Path, dst: &Path) {
-    fs::create_dir_all(dst).unwrap();
-    for entry in fs::read_dir(src).unwrap() {
-        let e = entry.unwrap();
-        let dest = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy(&e.path(), &dest);
-        } else {
-            fs::copy(e.path(), dest).unwrap();
-        }
-    }
 }
 
 fn poll<T>(label: &str, mut ready: impl FnMut() -> Option<T>) -> T {
@@ -78,7 +66,7 @@ impl Case {
             audit,
             head: String::new(),
         };
-        copy(&root().join(format!("tests/ui/{fixture}/tree")), &case.tree);
+        copy_tree(&root().join(format!("tests/ui/{fixture}/tree")), &case.tree);
         case
     }
 
@@ -115,7 +103,7 @@ impl Case {
     }
 
     pub fn change_subject(&self) {
-        copy(
+        copy_tree(
             &root().join("tests/ui/green/git-uncommitted-edit/worktree"),
             &self.tree,
         );

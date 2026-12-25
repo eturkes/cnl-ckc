@@ -2,6 +2,8 @@
 // real requests, locks and loopback threads. CKC_PDL_TEST_BIN selects a prebuilt ckc.
 #![cfg(target_os = "linux")]
 
+#[path = "support/copy_tree.rs"]
+mod copy_tree;
 #[path = "pdl-acceptance/driver.rs"]
 mod driver;
 #[path = "../../../tests/frozen-pages/frm.rs"]
