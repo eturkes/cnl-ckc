@@ -1,6 +1,6 @@
 # SB finite-program oracle — enumeration manifest v1
 
-Status = proposed; main freezes/amends this manifest through `LEAD-DIRECTIVES.txt` before oracle implementation. Scope = contract `sb` D5-2 + P2: finite whole-model semantics, not the producer/checker algorithm. Exhaustive = the parameter domains below, not every admitted program up to these maxima.
+Status = frozen (the counts below are `sb_oracle.rs`'s own pins). Scope = contract `sb` D5-2 + P2: finite whole-model semantics, not the producer/checker algorithm. Exhaustive = the parameter domains below, not every admitted program up to these maxima.
 
 Semantic sources: `bench/sb/semantics.md`; `.agent/spec.md` Decisions Patient answers; `docs/REFERENCE.md` Comparison conditions + Arithmetic built-ins. Loading a whole knowledge base supplies the schema indicators + SWI comparison recipe. Producer, checker, kernel + `guidelines/schema.pl` implementation remain unread.
 
@@ -200,7 +200,7 @@ NC never enters the accepted-positive denominator, even where a negative-cycle p
 5. Seen-red comparison controls per family: a correct-model positive control + a planted unequal model must exercise the real comparison path. Plants include omitted/added schema facts, wrong arithmetic output, mismatched identity Deps, flattened correlated NAF + collapsed undefined status. Record commands + output; no implementation test is credited before its required red evidence.
 6. The suite asserts family counts, bounds + exclusions before claiming exhaustive completion. Batch/process layout may optimize transport only; every declared case remains compared and gets a stable id for failure replay.
 
-## Freeze question — local arithmetic outputs
+## Local arithmetic outputs
 
 `semantics.md` Meaning says a NAF fails when any local valuation witnesses its whole conjunction. Its U sentence names closure through head terms, but a NAF can generate an output that appears in no head/source term:
 
@@ -208,7 +208,7 @@ NC never enters the accepted-positive denominator, even where a negative-cycle p
 r(a) :- \+ guideline_quotient(exactly,1,exactly,2,S,N).
 ```
 
-The witness `S=exactly,N=rational(1,2)` must make r(a) false. Proposed conservative grounding closure includes arithmetic outputs inside NAF, not only head terms. Main must affirm/amend this point at freeze. Enumeration counts do not depend on the answer; correct finite grounding does.
+The witness `S=exactly,N=rational(1,2)` must make r(a) false. The grounding closure includes arithmetic outputs inside NAF, not head terms alone (`oracle.rs` `head_universe`). The enumeration counts do not depend on it; correct finite grounding does.
 
 ## Coverage limits
 

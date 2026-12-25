@@ -129,7 +129,7 @@ kernel (`ckc-spec` `model.rs` trimmed + `wfm.rs` new = the human-read part; `ckc
 | `TABLES` | `12g` | the same run; with the kernel's 7.4 GB both processes stay inside 32 GB |
 | `LIST_CAP` | 1,073,741,824 B | six times the longest ×100 list (177,411,655 B) |
 
-Kernel bounds (D5; per load + per call): `resource(work)` past 400,000,000 candidate reads + finder turns, 20,000,000 facts, 10,000,000 instances (a kept instance = a whole match of a rule with a `\+`; a match of any other rule adds its head + is not kept) or 50,000,000 partial matches (a match of a proper prefix of a rule's positive goals); `resource(number_size)` past 512 decimal digits; `resource(term_size)` past 1,048,576 written bytes or 1,000 levels.
+Kernel bounds (D5; per load + per call): `resource(work)` past 400,000,000 reads of the negation checks, the witnesses + the question + finder turns, 20,000,000 facts, 10,000,000 instances (a kept instance = a whole match of a rule with a `\+`; a match of any other rule adds its head + is not kept) or 50,000,000 partial matches (a match of a proper prefix of a rule's positive goals; a candidate that fails to match is no match + is not counted, so the deadline alone ends a join of such reads); `resource(number_size)` past 512 decimal digits; `resource(term_size)` past 1,048,576 written bytes or 1,000 levels.
 
 ## Rulings
 

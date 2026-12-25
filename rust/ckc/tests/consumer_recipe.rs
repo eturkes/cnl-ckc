@@ -90,9 +90,11 @@ fn identifier_check() -> String {
 }
 
 fn sorted(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|it| it.map(|e| e.unwrap().path()).collect())
-        .unwrap_or_default();
+    let mut v: Vec<PathBuf> = match fs::read_dir(dir) {
+        Ok(entries) => entries.map(|e| e.unwrap().path()).collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(e) => panic!("{}: {e}", dir.display()),
+    };
     v.retain(|p| p.extension().is_some_and(|e| e == "pl"));
     v.sort();
     v

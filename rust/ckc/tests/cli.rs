@@ -148,7 +148,7 @@ fn check_and_render_reject_non_regular_paths() {
                     let _ = child.kill();
                     let _ = child.wait();
                     let _ = std::fs::remove_dir_all(&dir);
-                    panic!("{mode} {path}: still running after 20 s");
+                    panic!("{mode} {path}: still running after 120 s");
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }

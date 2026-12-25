@@ -810,6 +810,21 @@ image-scan:
     if scan --format json --output "$w/red.json" "$red" 2> /dev/null || ! grep -q '"VulnerabilityID"' "$w/red.json"; then
         echo "image-scan: the known-vulnerable red input passed" >&2; exit 2
     fi
+    # An entry names its purls + reason and expires at most 30 days from today; prints each that does not.
+    short() {
+        awk -v last="$(date -u -d '+30 days' +%F)" '
+            function entry() { if (id != "" && !(purls && why && day != "" && day <= last)) print id }
+            $1 == "-" { entry(); id = $3; if ($2 != "id:" || id == "") id = "(an entry without an id)"; purls = why = 0; day = "" }
+            $1 == "purls:" { purls = 1 }
+            $1 == "statement:" && NF > 1 { why = 1 }
+            $1 == "expired_at:" { day = $2 }
+            END { entry() }' "$1"
+    }
+    row() { printf -- '- id: %s\n  purls: [p]\n  statement:%s\n  expired_at:%s\n' "$@"; }
+    { row good " why" " $(date -u +%F)"; row mute "" " $(date -u +%F)"; row late " why" " 9999-01-01"; row open " why" ""; } > "$w/short.yaml"
+    [ "$(short "$w/short.yaml" | xargs)" = "mute late open" ] || { echo "image-scan: an ignore entry without a reason or an expiry passed" >&2; exit 2; }
+    bad=$(short .trivyignore.yaml)
+    [ -z "$bad" ] || { echo "image-scan: .trivyignore.yaml: no purls, reason or expiry within 30 days: ${bad//$'\n'/ }" >&2; exit 2; }
     ids=$(awk '$1 == "-" && $2 == "id:" {print $3}' .trivyignore.yaml)
     if [ -n "$ids" ]; then
         sed 's/^\( *expired_at:\).*/\1 2000-01-01/' .trivyignore.yaml > "$w/expired.yaml"

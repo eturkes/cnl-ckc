@@ -251,7 +251,7 @@ fn mutate(t: &Path, name: &str) {
             b"    - \"vendor/**\"\n",
         ),
         "agent-law-inline-import" => append(t, "CLAUDE.md", b"\nSee @README.md too.\n"),
-        "agent-law-empty-check" => append(t, ".agent/deferred.md", b"- x Accept:  \n"),
+        "agent-law-empty-check" => append(t, ".agent/deferred.md", b"- x Accept: \n"),
         "agent-law-help" => {
             let old = b"[doc(\"Build the release ckc program.\")]";
             replace(t, "justfile", old, b"[doc(\"Simply build the release ckc program.\")]")

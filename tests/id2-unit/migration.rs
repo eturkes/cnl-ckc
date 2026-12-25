@@ -437,7 +437,7 @@ fn p5_projection_and_seed_reset_track_bytes_modes_paths_and_code_exclusions() {
 }
 
 #[test]
-#[ignore = "one-time ID2 migration rerun through the current compiler: user ruling, run once at the ID2 commit, then manual (.agent/deferred.md, ID2 migration reruns)"]
+#[ignore = "one-time ID2 migration rerun through the current compiler: user ruling, run once at the ID2 commit, then manual (contract id2 P5-P7)"]
 fn p5_identifier_migration_two_seed_copies_and_rerun_are_byte_identical() {
     let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
     let s = Scratch::new("idempotence");
@@ -573,7 +573,7 @@ fn closing_bridge(s: &Scratch, pre: &PreMigration, c: &mut Cases) {
 }
 
 #[test]
-#[ignore = "one-time ID2 migration rerun through the current compiler: user ruling, run once at the ID2 commit, then manual (.agent/deferred.md, ID2 migration reruns)"]
+#[ignore = "one-time ID2 migration rerun through the current compiler: user ruling, run once at the ID2 commit, then manual (contract id2 P5-P7)"]
 fn p6_churn_oracle_accepts_migration_and_fires_on_each_self_plant() {
     let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
     let s = Scratch::new("churn");
@@ -741,7 +741,7 @@ fn page(repo: &Path, id: &str) -> Out {
     )
 }
 #[test]
-#[ignore = "one-time ID2 migration rerun through the current compiler: user ruling, run once at the ID2 commit, then manual (.agent/deferred.md, ID2 migration reruns)"]
+#[ignore = "one-time ID2 migration rerun through the current compiler: user ruling, run once at the ID2 commit, then manual (contract id2 P5-P7)"]
 fn p7_nonempty_ledger_stays_immutable_current_label_stales_and_old_row_attests() {
     let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
     let s = Scratch::new("custody");
