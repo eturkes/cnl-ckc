@@ -335,9 +335,13 @@ fn p5_malformed_before_shadow() {
         "a(x,'°').",
         "a(x,'¿').",
     ] {
+        // a violation line spells a carriage return, which would hide its start on a terminal
         assert_eq!(
             lex(&r, row),
-            format!("ckc: lexicon-entry: malformed entry: {row}")
+            format!(
+                "ckc: lexicon-entry: malformed entry: {}",
+                row.replace('\r', r"\r")
+            )
         );
     }
 }
