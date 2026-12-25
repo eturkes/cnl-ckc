@@ -3,14 +3,18 @@ use super::inventories::Guideline;
 // The ruled spelling of prohibitions + denials (corpus.md Prohibitions; spec Decisions): each of these
 // compiles + certifies, yet states less than its passage or reads to a clinician as the other of the two,
 // so no later check can tell. A text = its sentences, whatever its line breaks.
-fn unruled(ace: &str) -> Option<&'static str> {
+fn unruled(ace: &str, table: &str) -> Option<&'static str> {
     let words = ace.split_whitespace().collect::<Vec<_>>().join(" ");
     words
         .to_lowercase()
         .split_inclusive(['.', '?'])
-        .find_map(form)
+        .find_map(|s| form(s, table))
 }
-fn form(sentence: &str) -> Option<&'static str> {
+// A clause compiles with an adverb that the table types (`always`) or that ends as one.
+fn adverb(word: &str, table: &str) -> bool {
+    word.ends_with("ly") || table.lines().any(|l| l.split('\t').nth(1) == Some(word))
+}
+fn form(sentence: &str, table: &str) -> Option<&'static str> {
     if sentence.contains("it is not recommended that ") {
         return Some("it is not recommended that");
     }
@@ -20,7 +24,7 @@ fn form(sentence: &str) -> Option<&'static str> {
     }
     // `avoid` as the action itself, an adverb before it included; not a later verb (`should help … avoid`).
     sentence.split(" should ").skip(1).find_map(|after| {
-        let mut verb = after.split(' ').skip_while(|w| w.ends_with("ly"));
+        let mut verb = after.split(' ').skip_while(|w| adverb(w, table));
         match verb.next()?.trim_end_matches('.') {
             "not" => Some("should not"),
             "avoid" => Some("should avoid"),
@@ -29,7 +33,9 @@ fn form(sentence: &str) -> Option<&'static str> {
     })
 }
 pub(super) fn check(g: &Guideline, id: &str) -> Result {
-    unruled(&corpus_text(&g.ace(id), "wording")?).map_or(Ok(()), |form| {
+    let table = g.vocabulary.as_ref().map(|t| corpus_text(t, "vocabulary"));
+    let table = table.transpose()?.unwrap_or_default();
+    unruled(&corpus_text(&g.ace(id), "wording")?, &table).map_or(Ok(()), |form| {
         let detail = format!("{id}: `{form}` is no ruled form of a prohibition or a denial");
         Err(violation("wording", detail))
     })
@@ -41,6 +47,7 @@ mod tests {
 
     #[test]
     fn each_unruled_form_is_named() {
+        let table = "# format: kind\tlemma\tvalue\nqualifier\talways\tusuality\n";
         for (ace, form) in [
             (
                 "The clinician should not prescribe an opioid.",
@@ -59,8 +66,13 @@ mod tests {
                 "it is false that every … should",
             ),
             ("A nurse should especially avoid a drug.", "should avoid"),
+            ("A nurse should always avoid a drug.", "should avoid"),
+            (
+                "A nurse should always clearly avoid a drug.",
+                "should avoid",
+            ),
         ] {
-            assert_eq!(unruled(ace), Some(form), "{ace}");
+            assert_eq!(unruled(ace, table), Some(form), "{ace}");
         }
         for ace in [
             "It is recommended that the clinician does not prescribe an opioid.",
@@ -68,8 +80,9 @@ mod tests {
             "It is false that every clinician waits. A nurse should wait.",
             "A nurse should wait. A clinician avoids a drug.",
             "A nurse should help a patient avoid a risk.",
+            "A nurse should always wait.",
         ] {
-            assert_eq!(unruled(ace), None, "{ace}");
+            assert_eq!(unruled(ace, table), None, "{ace}");
         }
     }
 }
