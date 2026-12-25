@@ -46,12 +46,13 @@ the first class to implement. Each class is a separate feature unit.
 
 Strength status: the table's grade nouns give the 12 recommendation
 documents 24 grade records, one strength and one evidence value each.
-15 documents type 29 preferences: `preferred` and `first-line` copulas
+15 documents type 31 preferences: `preferred` and `first-line` copulas
 and `instead-of` alternatives. Two of them, `cdc2022-opioid-s22-02` and
 `cdc2022-opioid-s37-09`, are new documents for regions that earlier
-restated a recommendation without its preference. The table's 67
-qualifier rows type the hedges of 204 documents on the actions that
-they qualify, in seven classes: manner, applicability, possibility,
+restated a recommendation without its preference. The table's 70
+qualifier rows type the hedges of 225 documents on the actions that
+they qualify (182 of them in a statement, the others in a condition
+alone), in seven classes: manner, applicability, possibility,
 usuality, focus, ideality and force. A "might" claim compiles under "can" with "possibly". An
 applicability hedge ("as appropriate", "when feasible") compiles as a
 condition. 36 new documents formalize regions that earlier restated a

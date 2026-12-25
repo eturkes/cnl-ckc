@@ -3,7 +3,7 @@ usage: scan.py <pl-dir> → TSV docid S kind noun readers"""
 import re, sys
 from pathlib import Path
 d = Path(sys.argv[1])
-head = re.compile(r"^guideline_entity\(actual,'\$guideline_id'\(product,'([^']+)',(\d+),ref\(\d+\),\[([^\]]*)\]\),'?([^',]+)'?,\w+\)( :- |\.$)")
+head = re.compile(r"^guideline_entity\(actual,'\$guideline_id'\(product,'?([^',]+)'?,(\d+),ref\(\d+\),\[([^\]]*)\]\),'?([^',]+)'?,\w+\)( :- |\.$)")
 body = re.compile(r"guideline_entity\(actual,[A-Z_][A-Za-z0-9_]*,'?([^',)]+)'?,\w+\)")
 readers, made = {}, set()
 for p in sorted(d.glob('*.pl')):

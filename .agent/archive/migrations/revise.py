@@ -8,7 +8,7 @@ tests/s2-compiler/ --frozen tests/s2-codec/ --label s2`).
 Usage: python3 -I <this> <repo-root> <ckc-binary> --add NAME/ARITY [--add …] --after NAME/ARITY
        [--frozen PREFIX …] [--label TEXT] [--dry] [--semantic [--recompile QUERY-CASE …]]
        python3 -I <this> <repo-root> <ckc-binary> --identifier 2 [--frozen PREFIX …] [--dry]
-Toolchain PATH = the reference swipl (10.0.2); repo-root carries the revised compiler, whose `v1_indicators`
+Toolchain PATH = the pinned swipl of the tree it runs on; repo-root carries the revised compiler, whose `v1_indicators`
 list = the old block with the added indicators after the anchor (checked). --dry computes
 Phase A without writing. Scope = tracked guidelines/, tests/, the Kani harness, minus each
 --frozen prefix (suite-owned byte snapshots).
@@ -20,7 +20,7 @@ ids, Kani DOC + its byte-sized bounds, certify swap-lines operands past the inse
 Phase B: regenerate tests/v1 streams, red/green pins, changed UI manifests + goldens,
 certify-one fixtures through their generators; recompile the corpus + its queries and
 review manifests, requiring byte equality with Phase A's output after each command.
-The caller amends release-manifest.tsv after committing the migrated release inputs
+The caller amends release-manifest/ after committing the migrated release inputs
 (`just amend-manifest`, ops.md).
 
 Predicted churn: R9 offsets past the insertion point +2 lines per indicator; UI

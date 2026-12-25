@@ -184,12 +184,15 @@ Run each command in the repository root. The examples call the program
   `ckc ui render <directory>` writes the same pages to a directory.
 - `ckc release-manifest` refreshes `release-manifest/`, and
   `ckc dist build` writes the release archive to `dist/`.
-- `just gate` runs every check that CI runs on each push: format, lint,
+- `just gate` runs the full acceptance gate: format, lint,
   verification, tests, dependency audit, secret scan, workflow scan,
   shell and script checks, phone layout, repository checks, and
-  certification. Once a week, CI also looks for new security advisories
-  (`just deny`, `just image-scan`, `just kani-advisories`) and for newer
-  versions (`just outdated`), and runs `just kani`.
+  certification. CI runs the same steps on each push, with a static
+  build of `ckc` in the pinned SWI-Prolog container. Once a week, CI also
+  looks for new security advisories (`just deny`, `just image-scan`,
+  `just kani-advisories`) and for newer versions (`just outdated`), scans
+  the workflows with the online audits (`just workflows`), and runs
+  `just kani` and `just fuzz`.
 
 ## Configure
 

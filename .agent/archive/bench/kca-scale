@@ -10,7 +10,7 @@ answers, a flat proof of n / 256 conjuncts.
 corpus: renamed copies of the CDC guideline (documents + the payloads of `ckc obligations`), every
 content word renamed a copy; the first copy's six questions must give the bytes that copy gives alone,
 each command <= 1.5 x copies x its time over one copy. `model-check` (contract kcm P4) reads the list
-`ckc v1 model` prints (SWI-Prolog 10.0.2 on PATH), up to 10 copies: a producer's memory bounds it. <work> = a new
+`ckc v1 model` prints (the pinned swipl on PATH), up to 10 copies: a producer's memory bounds it. <work> = a new
 directory. rc 1 = a bound or a byte missed.
 """
 import os

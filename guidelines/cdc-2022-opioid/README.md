@@ -60,12 +60,12 @@ that it was published with.
   to the extraction to judge coverage.
 - `ace/cdc2022-opioid-recNN-impKK.ace` (NN = 01–05) — one ACE document per
   formalized implementation-consideration payload region of
-  recommendations 1–5 (67 documents). `rec02-imp12` is intentionally
+  recommendations 1–5. `rec02-imp12` is intentionally
   absent: its region was a phantom duplicate removed from the evidence.
   Other skipped KK ordinals mark impl-list regions ruled `restates(...)`
   or `uncovered(...)` in `coverage.tsv`; their ordinals stay reserved.
   Each document holds one or more knowledge sentences — typically
-  universal rules (17 documents hold a single sentence, the rest 2 to 28).
+  universal rules.
   The sentences project the region's directive, per
   `audit/projection-notes.tsv`. For a region that states a benefit or a
   possibility rather than an imperative, they state the claim under
@@ -79,8 +79,8 @@ that it was published with.
     health professionals are its examples).
 - `ace/cdc2022-opioid-<region-id>.ace` — one ACE document per formalized
   front-matter or recommendation 1–5 supporting-rationale region outside
-  the implementation-consideration lists (127 documents; docid = the
-  region id lowercased, S25-04 → `s25-04`). These documents follow the
+  the implementation-consideration lists (docid = the region id
+  lowercased, S25-04 → `s25-04`). These documents follow the
   same knowledge-only projection contract and
   `audit/projection-notes.tsv` discipline as the implementation
   documents. Non-clinician actor classes ruled in:
@@ -95,8 +95,8 @@ that it was published with.
   recommendation itself as rule subject.
 - `ace/` recommendation 6–12 documents — one ACE document per formalized
   recommendation 6–12 body or implementation-consideration region,
-  special-populations region, and conclusion region (176 documents;
-  docid rules unchanged: reserved-ordinal `recNN-impKK` for
+  special-populations region, and conclusion region (docid rules
+  unchanged: reserved-ordinal `recNN-impKK` for
   implementation lists, the region id lowercased otherwise). These
   documents follow the same knowledge-only projection contract and
   `audit/projection-notes.tsv` discipline. Additional actor classes
@@ -107,8 +107,8 @@ that it was published with.
   - `clinical-practice-organization` and `health-system` carry the
     organization-level naloxone-access and care-coordination duties.
 - `ace/` extraction-census documents — one ACE document per formalized
-  region that the extraction census added (110 documents; docid = the
-  region id lowercased, S57-05 → `s57-05`). They follow the same
+  region that the extraction census added (docid = the region id
+  lowercased, S57-05 → `s57-05`). They follow the same
   knowledge-only contract and `audit/projection-notes.tsv` discipline. An
   example item uses an example-only noun (`a sleep-apnea-example`), and an
   option claim keeps its option inside `it is possible that`, so that no
@@ -158,13 +158,8 @@ correctly: the human review checks that.
 - Formalization covers Box 3 at one document per recommendation: twelve
   documents, each preserving its recommendation's exact category/evidence
   parenthetical and simplified action rules. It adds one document per
-  formalized recommendation 1–5 implementation-consideration region
-  (67 documents). It adds one document per formalized front-matter and
-  recommendation 1–5 rationale region (127 documents). It adds one
-  document per formalized recommendation 6–12 body,
-  implementation-consideration, special-populations, and conclusion
-  region (176 documents). It adds one document per formalized region that
-  the extraction census added (110 documents). The rules encode
+  formalized region outside Box 3: 494 documents in total, one for each
+  `ace` row of `coverage.tsv` below. The rules encode
   deontic modality ("should"), conditions, and negation where the source
   region states them. `audit/projection-notes.tsv` (kept/dropped columns)
   and `coverage.tsv` record each document's remaining simplifications per

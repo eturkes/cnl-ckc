@@ -81,8 +81,10 @@ base:
   names the document as superseded. The compiled clauses are not part of
   the digest: `ckc certify` ties them to the ACE text. A new compiler
   version or schema revision therefore leaves a decision current. The
-  reviewer interface reads committed files only, so what a reviewer
-  approves is what the repository holds.
+  reviewer interface shows committed ACE texts and passages only, so what
+  a reviewer approves is what the repository holds. It reads the
+  decisions from the ledger in the working tree, so a new decision shows
+  before its commit.
   "Reviewer interface" below states the workflow.
 - **The compiler base is closed and named.** One vendored fork performs
   the ACE compilation, and a human must read only its upstream parser.
@@ -101,7 +103,7 @@ base:
   lines. The notice must be dated where the tree's license is a GPL
   family (§5(a)) and undated where it is Apache-2.0 (§4(b)). Every
   untouched file must carry none. Declared first-party files are
-  exempt; they state origin and license in their own headers. A third
+  exempt; they state origin and license in their own headers. The second
   vendored tree, `vendor/clex/` — the COMLEX-derived general-English
   base lexicon consulted beneath every per-guideline `lexicon.ulex` —
   is not a fork. Its `PROVENANCE` declares `Pristine: yes`, so the same
@@ -121,7 +123,8 @@ base:
   `tests/v1/`, `tests/align/`, `tests/align-probes/`,
   `tests/check-mutants/`, and `tests/dist/` hold the clause-file,
   alignment, `ckc check`, and export batteries that `cargo test`
-  replays. Every case pins exact output bytes. `tests/consumer/` holds
+  replays. A case pins exact output bytes; an export case that fails pins
+  the start of its error message. `tests/consumer/` holds
   the patient worlds and drivers of the consumer-recipe check
   ("Loading a whole knowledge base"). `just gate` is the full
   acceptance gate: the Rust chain, the phone layout, `just check` and
@@ -175,8 +178,9 @@ base:
 
   `ckc ui check` renders every reviewer page twice, byte-compares the
   two renders, and checks page invariants and link closure. The
-  kernel's copy theorem covers every string the interface can emit,
-  and `cargo test` replays the reviewer fixture corpus against pinned
+  kernel's copy theorem covers every fixed string of the interface; the
+  passages, the ACE texts and the names in them are corpus text outside
+  it. ``cargo test` replays the reviewer fixture corpus against pinned
   pages, pinned refusals, and the clinician copy register.
 
 ## Running
@@ -204,7 +208,7 @@ ckc ui render <outdir>              # static page export
 ckc ui check                        # interface self-check
 ckc release-manifest                # refresh release-manifest/
 ckc dist build [<outdir>]           # release archive
-just gate                           # every per-push CI check
+just gate                           # full acceptance gate
 ```
 
 ## Reviewer interface
@@ -243,7 +247,9 @@ One link can join several places in each text, and a link can cover
 part of a hyphenated ACE term. Text without a recorded link stays
 plain. The palette holds twelve muted tints, so colors repeat on
 pages with many links. A pointer over a highlight emphasizes that
-link exactly. A click on a highlight dims the rest of both texts, so
+link exactly. The first 48 links of a document, in the order of the ACE
+text, have a color and respond to the pointer and to a click. A later
+link has one plain tint and does not respond. A click on a highlight dims the rest of both texts, so
 one link reads alone. A second click, or the pointer leaving the
 highlight, restores the pointer behavior. A checkbox above the texts
 turns the highlighting off; it starts on. ACE function words render
@@ -312,8 +318,10 @@ decision. The interface derives the bundle at the posted commit again
 and accepts the decision only when that bundle carries the reviewed
 digest. The posted commit must be the current commit or one of its
 ancestors. `ckc check` derives the bundle again at the recorded commit
-and requires the recorded digest. The decision ledger is the one file
-the interface writes, so its own writes are not uncommitted work.
+and requires the recorded digest. Outside a git checkout, a decision
+names no commit, and `ckc check` refuses it. The decision ledger is the
+one file that the interface writes and the one file that it reads from
+the working tree, so a decision shows before its commit.
 `ckc check` is the exception: it reads the working tree, because it is
 the gate you run before you commit.
 
@@ -488,7 +496,12 @@ an existential context variable — `guideline_operator(Outer, V, Op)`
 plus payload goals that share `V`. Matching is Horn-monotone structure
 satisfaction over whatever documents are loaded. Extra clauses under a
 producer context therefore never block a match, and two body boxes may
-bind one producer context whose payload satisfies both. A consumer that
+bind one producer context whose payload satisfies both. Under a negation
+this is too permissive: a denial with a detail also meets the condition
+without that detail. For example, the fact `the patient does not receive
+an opioid at a hospital` meets the condition `the patient does not
+receive an opioid`. State a denial of a patient with such a detail only
+if the denial also holds without it. A consumer that
 wants unwrapped content only keeps `Context = actual`. An
 operator-aware consumer adds one recursive walk over
 `guideline_operator/3` edges (a `ctx_desc/2` descendant relation) to
@@ -547,9 +560,10 @@ document's proof obligations and discharges them before it emits
 anything. Appending `proof` to the invocation prints the derivation
 payload in place of the document. The payload is one
 `'$guideline_proof'(DocId, S, variant(K), witness(Facts), prove(Heads))`
-term per fact group and per rule variant. `Facts` is that group's own
-positive body under a witness substitution; NAF boxes contribute
-nothing, by design. `Heads` is that group's clause heads under the same
+term per fact group and per rule variant; a supersession record and a
+judgment record have none. `Facts` is that group's own positive body
+under a witness substitution, without its comparisons and its
+arithmetic. NAF boxes contribute nothing, by design. `Heads` is that group's clause heads under the same
 substitution. The compiler asserts each witness ahead of the document's
 rule clauses, proves every head under bounded search, then retracts.
 The bounds are depth 4000 inside 1,000,000 inferences; a search that
@@ -585,9 +599,10 @@ makes three checks, in this order:
 
 1. No clause head unifies with its own leftmost body goal. The check
    renames the goal apart first, the way SLD renames a clause. A match
-   rejects as `proof, left_recursive(Site, Name, Arity)`, where `Site`
-   is the offending clause's own `sentence(DocId, S)` when it carries
-   one.
+   rejects as `proof, left_recursive(Site, Name, Arity)`. `Site` is the
+   `sentence(DocId, S)` of the first identity in the clause, head first,
+   or `unattributed` when the clause holds none. A clause that refers to
+   an entity of an earlier sentence can therefore name that sentence.
 2. Each clause has the form that the check of a patient's answers admits.
    Each argument position takes one sort of value: a context or an
    individual, a vocabulary atom, an integer, or a part of an amount (a
@@ -636,10 +651,10 @@ replay proves any head, four conditions must hold:
 - A nonempty payload file must end in the newline that its last term
   wrote (`check_load, payload_term(…)`).
 
-An emptied, truncated, repeated, or misattributed payload therefore
-fails the replay instead of shrinking it. Manifest rows bind product to
-payload for provenance; replay soundness rests on that composition-wide
-coverage. One residue is open by construction: dropping the LAST
+An emptied, truncated or repeated payload therefore fails the replay
+instead of shrinking it. The replay reads the payloads of all rows as one
+set. It does not check that a row pairs a document with its own payload:
+two payload files that trade places pass. One residue is open by construction: dropping the LAST
 variant of a multi-variant sentence leaves coverage complete and
 variant numbering contiguous. The schema carries no per-sentence
 variant count to check it against.
@@ -835,7 +850,7 @@ table maps source words onto closed identifiers, so no annotation names
 a source word:
 
 ```
-# format: kind<TAB>lemma<TAB>value
+# format: kind	lemma	value
 unit	day	day
 relation	before	before
 spacing	at	interval
@@ -924,7 +939,8 @@ broken law and, for a row law, ends with `at row <n>`. The compiler, and
 so `ckc compile`, rejects it with class `vocabulary_load` (below). A
 guideline folder that holds a file named `temporal.tsv` is refused by every command that
 reads the table: rename the file to `vocabulary.tsv` and replace its
-header with the one line above.
+header with the first line of the example above. The fields are separated
+by one tab character.
 
 The compiler takes the table from an explicit argument. `-` in a file
 slot means no file:
@@ -959,9 +975,12 @@ A document compiled without a table never carries an annotation.
 
 The compiler reads these patterns from the parsed sentence. A time
 quantity is a referent whose noun is a `unit` lemma. Its cardinality
-clause carries the comparison and the count. The patterns read
-referents by their noun anywhere in the document. A referent whose noun
-is no unit and no frame noun is a plain referent.
+clause carries the comparison and the count. The interval and the
+recurrence patterns read a referent in the same context: an anchor that
+an earlier sentence introduces counts as a plain referent there, also
+when its noun is a unit. The other patterns read referents by their noun
+anywhere in the document. A referent whose noun is no unit and no frame
+noun is a plain referent.
 
 - Interval: the event carries a `relation` preposition whose object is
   a time quantity. The anchor is the single `of` object of that
@@ -1010,7 +1029,7 @@ patterns rejects with class `unsupported` as `temporal_shape(Why, S)`:
 | `anchor_count` | an interval quantity has two or more `of` objects, a frame does not have exactly one, or a recurrence quantity has one |
 | `shared_quantity` | two patterns claim one quantity or one frame |
 | `frame_shape` | the frame is not exactly one count noun, or its `of` object is not a time quantity |
-| `anchor_shape` | the anchor is itself a time quantity or a frame |
+| `anchor_shape` | the anchor is itself a time quantity or a frame of the same context |
 | `frequency_shape` | a count per period breaks its pattern |
 | `window_shape` | a time window breaks its pattern |
 | `approximate_bound` | an approximate quantity states no exact count |
@@ -1306,8 +1325,11 @@ A formula must obey these rules:
   a space, `)`, `*`, `/` or the final period.
 
 The compiler emits one arithmetic built-in for each operation of the
-expression, inner operations first. The built-ins stand after all other
-conditions of the rule. The count of the target takes the result of the
+expression, inner operations first. It adds them after the other
+conditions of the sentence. The written body follows the binding-first
+order (section "Compiled Prolog schema"), so a goal that waits on a value
+can stand after them, and the date guard and the scope guard come last.
+The count of the target takes the result of the
 last built-in:
 
 ```
@@ -1406,8 +1428,9 @@ If a patient receives a hospital-care and the patient does not provably receive 
 The consequent must hold exactly one negation, and the negation must
 hold exactly the following conditions: the scope noun as a plain
 indefinite (`a recommendation`), the exclusion verb without an object,
-and prepositional phrases whose objects come from the condition. The
-condition of the rule can be any rule antecedent. A `does not provably`
+and prepositional phrases whose objects stand outside the negation: in
+the condition, or in an earlier sentence. Such a phrase adds no condition
+to the exclusion. The condition of the rule can be any rule antecedent. A `does not provably`
 condition states an exception to the exclusion, as the discharge
 prescription in the second example does.
 
@@ -1490,8 +1513,9 @@ supersession	cdc2022-opioid-rec12-imp08	20221229 https://www.govinfo.gov/content
 
 A `superseded` row has the same value and names a passage without a
 document of its own, for example a passage that reports third-party
-policy. It changes no compiled document. The guideline page of the
-reviewer interface lists it under "Superseded passages".
+policy. It changes no statement of a document. Each compiled document
+records the digest of the table, so compile the guideline again after
+every change of the table. The guideline page of the reviewer interface lists it under "Superseded passages".
 
 | Predicate | Meaning |
 | --- | --- |
@@ -1662,7 +1686,7 @@ must name readable files, and the mode never parses payload terms. A
 indicators and solves against no clauses. `<query-pl>` must read
 as exactly two terms in order: the ground `'$guideline_query'/5`
 record, then the `'$guideline_query_projection'/2` term. A query names
-any of the 20 semantic predicates, the comparison built-ins and the
+any of the 21 semantic predicates, the comparison built-ins and the
 arithmetic built-ins, and it runs against any composition. The mode
 reads the query file as data and never consults it. The file must hold canonical bytes, as `ckc queries` writes them: an added comment or a layout change rejects as `query_file(noncanonical)`. As in a document, a `_` reads as the letter of a new variable; `ckc queries` writes letters.
 
@@ -1728,8 +1752,8 @@ first.
 Committed query artifacts live under `guidelines/<id>/queries/`:
 `<qid>.ace` sources at the root, compiled queries under `pl/`, answer
 artifacts under `answers/`, and proof traces under `traces/`.
-`ckc queries <id>` derives every artifact in memory and writes only
-after every derivation succeeds. `check`
+`ckc queries <id>` derives every artifact in a private directory and
+replaces the committed files only after every derivation succeeds. `check`
 re-derives each file per query twice and compares the bytes. A
 committed answer must be `yes` or nonempty `solutions(...)`;
 committed queries stay demonstrations. The `queries` and `check`
@@ -1931,7 +1955,7 @@ result. Every check runs, whatever the others report.
 
 | Check | A line other than `ok` means |
 |---|---|
-| `recursion` | `refused`: `ckc v1 recursion-check` refuses the set. `ckc v1 model` then refuses it for every patient. |
+| `recursion` | `refused`: `ckc v1 recursion-check` refuses the set. Do not load it. `ckc v1 model` also refuses it for every patient, except after `left_recursive`: tabling can finish such a set, but plain left-to-right search can run without end. |
 | `aggregate` | `found`: the engine did not derive a proof obligation of one document in the set. The document can lose a result in the set, or a bound of the engine ended the search. Each such obligation has its own line. |
 | `formula-cycles` | `found`: a condition of a formula can reach the result of the same formula. Plain search without tabling can then run without end. |
 | `derived-entities` | `found`: a document makes an entity whose noun the conditions of a guideline read. The line names the document, its sentence, the noun, the guideline and the number of documents that read the noun. |
@@ -1966,7 +1990,7 @@ at the repository root. Paste this prompt as the first message of the
 session:
 
 ```
-Process American clinical guidelines through the pipeline as described in docs/REFERENCE.md "Operating", with teammates per the round roles in .claude/rules/corpus.md: work the in-progress source document to full coverage before fetching the next. When the user asks to stop or wind down, start nothing new, state where work stands, and stop — the request alone ends the run at any point, even mid-round with the worklist unfinished; a pasted pause prompt runs its own wind-down instead. Met when: every fetched guideline is complete, every remaining .agent/queue.md entry is a recorded blocker, and the compendium exhaustion clause in .agent/compendium.md "Protocol" holds: every guideline row of .agent/compendium.tsv done, blocked, or excluded, and every organization row terminal.
+Process American clinical guidelines through the pipeline as described in docs/REFERENCE.md "Operating", with teammates per the round roles in .claude/rules/corpus.md: work the in-progress source document to full coverage before fetching the next. When the user asks to stop or wind down, start nothing new, state where work stands, and stop — the request alone ends the run at any point, even mid-round with the worklist unfinished; a pasted pause prompt runs its own wind-down instead. Met when: every fetched guideline is complete, every remaining .agent/queue.md entry is a recorded blocker, and the compendium exhaustion clause at the top of .agent/compendium.md holds: every guideline row of .agent/compendium.tsv done, blocked, or excluded, and every organization row terminal.
 ```
 
 The session works until the `Met when` condition holds or the user
@@ -2000,8 +2024,8 @@ Reviewer verdicts live in each guideline's `audit/adjudication.tsv`,
 pinned to content digests in `audit/review-manifest.tsv`. When an ACE
 document, its passage, its coverage row or the word table changes,
 regenerate the manifest with `ckc review-manifest <id>`. Commit the round
-before you open the reviewer interface, because the interface reads
-committed files and shows nothing else. Commit the ledger and
+before you open the reviewer interface, because the interface shows
+committed ACE texts and passages only. Commit the ledger and
 the manifest together after each review batch; git history is the
 verdict history. Rejected and stale counts in the adjudication meter
 are worklist entries, not check failures. Live rejected documents
@@ -2014,9 +2038,11 @@ conditions hold:
 
 - Every normative statement in it is extracted verbatim into `source/`
   evidence.
-- Every extracted statement is either authored as knowledge-only ACE,
-  compiled, and aligned to its passage, or recorded in the guideline
-  README as uncovered with a reason. Compiled means that the
+- Every extracted region has its final status in `coverage.tsv`:
+  `ace(<docid>)` when a knowledge-only ACE document states it,
+  `restates(<region>)` when it repeats another region and adds no
+  condition, or `uncovered(<class>: <reason>)`. Each ACE document is
+  compiled and aligned to its passage. Compiled means that the
   obligations discharge alone and in aggregate.
 - `ckc check` is green, with the guideline's
   coverage meter reading `pending=0`.
@@ -2081,8 +2107,9 @@ Acquire the document and persist it immutably under
 `guidelines/<id>/source/` before any generative processing. Record URL,
 retrieval date, SHA-256, byte length, and a rights quote in
 `guidelines/<id>/README.md` (model: `guidelines/cdc-2022-opioid/`).
-Commit the source record on its own, so that it survives any halt. Ids
-follow `[a-z0-9-]+`; choose an id once per source. An already-fetched
+Commit the source record on its own, so that it survives any halt. An id
+holds lowercase letters, digits and hyphens, at most 250 of them, and does
+not start with a hyphen; choose an id once per source. An already-fetched
 URL keeps its recorded id. Changed remote content becomes a new
 versioned id, while every recorded source stays immutable. A paywall or
 rights gate becomes a recorded queue blocker, and the round moves on.
@@ -2120,7 +2147,8 @@ committed repository license, copied unchanged. The profile in each guideline's
 `rights.tsv` controls what ships. A `redistributable` guideline ships
 whole. A `reconstructable` guideline ships without its `source/` files;
 the manifest lists them as `source` rows with fetch URLs. A `restricted`
-guideline is held back and appears as a document count alone.
+guideline is held back: the archive holds none of its files, and states
+its id, its rights record and its number of documents.
 
 The repository holds the rows of `release-manifest.tsv` in one file for
 each guideline: `release-manifest/guidelines/<id>.tsv` lists the files,
@@ -2133,15 +2161,16 @@ The manifest carries a review label for every shipped document. A label
 states the decisions about the ACE text and its passage; `ckc certify`
 checks the compiled Prolog against the ACE text. A
 rejected or contested verdict blocks the build. A document id names one
-document across all guidelines: `ckc check` and the build refuse an id that two
-guidelines share. Each shipped guideline includes
-its decision ledger `audit/adjudication.tsv`, with the name and the
-comment of each reviewer. The decision form states this to every
-reviewer.
+document across all guidelines: `ckc check` refuses an id that two
+guidelines share, and the build refuses one that two shipped guidelines
+share. A shipped guideline with recorded decisions includes its decision
+ledger `audit/adjudication.tsv`, with the name and the comment of each
+reviewer. The decision form states this to every reviewer.
 
 The build is deterministic: one commit yields byte-identical archives on
-any machine. `ckc check` rebuilds the archive twice, compares the
-bytes, and re-verifies the checksums on every run. A file of
+any machine. When no document is rejected or contested, `ckc check`
+builds the archive twice, compares the bytes, and verifies the checksums;
+otherwise it prints `dist blocked`. A file of
 `release-manifest/` that is stale, missing or unknown fails the check.
 The build holds one file at a time while it writes the archive. Its
 memory therefore grows with the largest file, not with the size of the
@@ -2155,10 +2184,18 @@ scope.
 A release is a dated snapshot of the knowledge base. A release line
 takes the snapshot from `main` to its publication. Development
 continues on `main` while the line exists. The line receives only
-four kinds of commits: review decisions, corrections of rejected
-documents, changes to the development tooling or the operating
-procedures that the maintainer requests, and the release record. A
-change of the third kind leaves the knowledge base unchanged.
+these kinds of commits:
+
+- review decisions;
+- corrections of rejected documents;
+- changes to the development tooling or the operating procedures that
+  the maintainer requests; they leave the knowledge base unchanged;
+- corrections of public text that leave the ACE and every compiled file
+  unchanged;
+- corrections of the published loading instructions ("Loading a whole
+  knowledge base"); the page of each published candidate with the defect
+  gets a warning;
+- the release record.
 
 A release line has the identifier `kb-YYYY-MM-DD`, the date when it
 leaves `main`. A second line that leaves `main` on the same date adds
@@ -2166,7 +2203,8 @@ leaves `main`. A second line that leaves `main` on the same date adds
 
 - `release/kb-YYYY-MM-DD` is its branch.
 - `kb-YYYY-MM-DD-rc.1`, `kb-YYYY-MM-DD-rc.2`, and so on are its release
-  candidates, as signed annotated tags. A candidate is not reviewed.
+  candidates, as signed annotated tags. A candidate does not need a
+  complete review. Its notes state the review status.
 - `kb-YYYY-MM-DD` is its release, as a signed annotated tag on the
   commit that the release archive comes from. The release notes and `CITATION.cff` state the
   date of the release.
@@ -2182,8 +2220,7 @@ record outside the archive binds the identifier to the archive bytes. Every docu
 with its review label; the build blocks a rejected or a contested
 document only. A line freezes the schema identifier that it carries: a
 later change of the predicate set or of a predicate meaning on `main`
-takes the next identifier. The first release line is the first
-publication of schema `1`.
+takes the next identifier.
 
 Each tag carries the SSH signature of a key in `docs/allowed_signers`,
 and its message is the notes of the candidate or the release. The notes
@@ -2284,12 +2321,14 @@ To release the line:
     its cut, and `main` can carry a later one. The merge therefore keeps
     the compiled files of neither side: the compiler of `main` writes
     them again.
-    1. On `main`, run `git merge --no-ff release/kb-YYYY-MM-DD`.
-    2. If an ACE file conflicts, decide which text is correct. Keep that
+    1. On `main`, run
+       `git merge --no-ff --no-commit release/kb-YYYY-MM-DD`.
+    2. If an ACE file of a document or a question conflicts, decide
+       which text is correct. Keep that
        text, and record the decision in the message of the merge commit.
        If the decided text moves a term that the alignment table of the
        document links, author the alignment again (`ckc align`).
-    3. If a compiled product (`pl/`, `queries/`),
+    3. If a compiled product (`pl/`, `queries/{pl,answers,traces}/`),
        `audit/review-manifest.tsv` or `release-manifest/` conflicts,
        keep the side of `main`. Step 4 writes the compiled products and
        the review manifest again, and step 6 writes the release
@@ -2343,5 +2382,5 @@ LGPL-3.0-or-later, `vendor/clex` GPL-3.0-or-later. Rust dependencies
 under `rust/vendor/` keep their own permissive licenses
 (`rust/trust/deps-allowlist.tsv`, `rust/deny.toml`).
 Distribution of the full repository combination conveys under GPLv3.
-First-party work remains Apache-2.0 WITH LLVM-exception and
-independently reusable. See `NOTICE`.
+First-party work outside `vendor/` remains Apache-2.0 WITH
+LLVM-exception and independently reusable. See `NOTICE`.

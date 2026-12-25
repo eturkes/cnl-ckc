@@ -263,13 +263,14 @@ def rehearse(root, cut):
     git(repo, env, "commit", "-q", "-am", "main: edit C")
     refs["main"] = git(repo, env, "rev-parse", "HEAD")
     # The runbook (REFERENCE § Releasing step 14), with main's binary.
-    run(["git", "merge", "--no-ff", "--no-edit", "line"], repo, env, ok=(0, 1))
+    run(["git", "merge", "--no-ff", "--no-commit", "line"], repo, env, ok=(0, 1))
     rulings = []
     for p in git(repo, env, "diff", "--name-only", "--diff-filter=U").splitlines():
-        if p.startswith(f"guidelines/{GID}/ace/"):
+        if p.startswith(f"guidelines/{GID}/") and p.endswith(".ace"):
             git(repo, env, "checkout", "--theirs" if RULING_C == "line" else "--ours", "--", p)
             rulings.append(f"ACE ruling (scripted stand-in for the user's): {p} keeps the {RULING_C} text.")
-        elif p.startswith(("release-manifest/", f"guidelines/{GID}/pl/", f"guidelines/{GID}/queries/")) \
+        elif p.startswith(("release-manifest/", f"guidelines/{GID}/pl/",
+                           *(f"guidelines/{GID}/queries/{d}/" for d in ("pl", "answers", "traces")))) \
                 or p == MANIFEST:
             git(repo, env, "checkout", "--ours", "--", p)  # regenerated below: neither side's bytes survive
         else:
