@@ -149,35 +149,6 @@ pub(super) fn path_text(bytes: &[u8]) -> Result<String> {
     }
     Ok(s.to_owned())
 }
-fn date(s: &str) -> bool {
-    let b = s.as_bytes();
-    if b.len() != 10
-        || b[4] != b'-'
-        || b[7] != b'-'
-        || !b
-            .iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-    {
-        return false;
-    }
-    let y: u32 = s[..4].parse().unwrap_or(0);
-    let m: u32 = s[5..7].parse().unwrap_or(0);
-    let d: u32 = s[8..].parse().unwrap_or(0);
-    let days = match m {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => {
-            if y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400)) {
-                29
-            } else {
-                28
-            }
-        }
-        _ => 0,
-    };
-    y > 0 && d > 0 && d <= days
-}
 fn staged(stage: &Path, gid: &str, path: &str) -> Option<Vec<u8>> {
     let path = stage.join("guidelines").join(gid).join(path);
     path.is_file().then(|| fs::read(path).ok()).flatten()
@@ -217,7 +188,7 @@ fn rights(gid: &str, stage: &Path) -> Result<Rights> {
         if fields[2].is_empty() {
             return Err(fail_row("url"));
         }
-        if !date(&fields[3]) {
+        if !iso_day(&fields[3]) {
             return Err(fail_row("retrieved"));
         }
         if !fields.iter().all(|s| clean(s)) {
@@ -448,15 +419,30 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
         return Err(error("no-input archive"));
     }
     fs::remove_file(&tar).map_err(|_| error("no-input archive"))?;
+    // An archive attribute can leave a tracked file out or rewrite it: each member = HEAD's blob.
+    let archived = |path: &str| stage.0.join(path);
+    if let Some((_, path)) = inventory.iter().find(|(_, p)| !archived(p).is_file()) {
+        return Err(error(format!("member-not-archived {path}")));
+    }
+    let listed = inventory.iter().map(|(_, p)| show(&archived(p)) + "\n");
+    let (timed, hashed) = process::walled(
+        Command::new("git")
+            .args(["hash-object", "--no-filters", "--stdin-paths"])
+            .current_dir(root),
+        Some(listed.collect::<String>().as_bytes()),
+        process::WALL,
+    )?;
+    if timed || hashed.rc != 0 {
+        return Err(error("no-input archive"));
+    }
     let mut members = Vec::new();
-    for (_, path) in &inventory {
-        let archived = stage.0.join(path);
-        // Archive attributes may omit an otherwise valid tracked member.
-        if archived.is_file() {
-            let bytes = fs::read(&archived).map_err(|_| error("no-input archive"))?;
-            schema_identifier(path, &bytes)?;
-            members.push(member(path, &bytes));
+    for ((meta, path), id) in inventory.iter().zip(hashed.out.split(|b| *b == b'\n')) {
+        if !meta.ends_with(id) || id.is_empty() {
+            return Err(error(format!("member-rewritten {path}")));
         }
+        let bytes = fs::read(archived(path)).map_err(|_| error("no-input archive"))?;
+        schema_identifier(path, &bytes)?;
+        members.push(member(path, &bytes));
     }
     let compiler = head_file(root, "vendor/ape/prolog/ace_to_pl.pl")?;
     let lexicon = head_file(root, "vendor/clex/clex_lexicon.pl")?;

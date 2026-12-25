@@ -4,8 +4,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-#[test]
-fn recurrence_frame_guard_refuses_without_binding() {
+fn probe(name: &str) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let compiler = std::env::var_os("CKC_COMPILER_GUARDS_COMPILER")
         .map(PathBuf::from)
@@ -22,7 +21,7 @@ fn recurrence_frame_guard_refuses_without_binding() {
             "none",
             "-s",
         ])
-        .arg(root.join("tests/compiler-guards/frame-nonbinding.pl.in"))
+        .arg(root.join("tests/compiler-guards").join(name))
         .args(["-g", "probe_main", "-t", "halt(9)", "--"])
         .arg(&compiler)
         .env("LC_ALL", "C.UTF-8")
@@ -35,4 +34,14 @@ fn recurrence_frame_guard_refuses_without_binding() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+#[test]
+fn recurrence_frame_guard_refuses_without_binding() {
+    probe("frame-nonbinding.pl.in");
+}
+
+#[test]
+fn a_prenumbered_term_is_never_written() {
+    probe("writer-prenumbered.pl.in");
 }

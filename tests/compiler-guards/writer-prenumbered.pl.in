@@ -1,0 +1,13 @@
+% The writer's guard on a term that holds a '$VAR'/1 of its own: `numbervars` + the writer would print it
+% as a variable, so validate_emittable/1 refuses it wherever it stands; the same term without it passes.
+% swipl -f none -F none -s <this> -g probe_main -t 'halt(9)' -- <ace_to_pl.pl>
+probe_main :-
+    current_prolog_flag(argv, [Compiler]),
+    use_module(Compiler),
+    forall(member(Term, ['$VAR'(1), f(a, '$VAR'(x)), [a, g('$VAR'(_))]]),
+        ( verdict(Term, V), V == refused(ace_to_pl_reject(unsupported, unserializable_term)) )),
+    forall(member(Term, [f(a, 1), f('$VAR'(1, 2), '$VAR'), [a, 0.5]]),
+        ( verdict(Term, V), V == accepted )),
+    halt(0).
+verdict(Term, V) :-
+    catch((ace_to_pl:validate_emittable(Term) -> V = accepted ; V = failed), E, V = refused(E)).

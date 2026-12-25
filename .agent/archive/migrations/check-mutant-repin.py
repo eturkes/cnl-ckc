@@ -8,7 +8,8 @@ line count + 1 on), `derived-entity-stale` appends a row to `audit/derived-entit
 (pin = that row). A corpus change that moves either count fails these mutants with the
 same message at moved positions. For each such failure in the log (`cargo test --test
 check_mutants` output), the new first violation must equal the old pin with every position
-shifted by the count's change; then it replaces the pin. Any other failure is refused.
+shifted by the count's change; then it replaces the pin. Any other failure is refused, one whose
+line this script cannot read included: the suite's own count of failures says how many there are.
 """
 import pathlib
 import re
@@ -25,7 +26,13 @@ def main():
         "derived-entity-stale": len((root / G / "audit/derived-entities.tsv").read_bytes().splitlines()) + 1,
     }
     bad = 0
-    for name, line in re.findall(r'^([a-z0-9-]+): rc Some\(1\) expected 1, first violation "(.*)\\n"$', log, re.M):
+    said = re.search(r"^check mutants: (\d+) of \d+ failed:$", log, re.M)
+    listed = log[said.end():].splitlines()[1:int(said.group(1)) + 1] if said else []
+    for line in listed:
+        failure = re.fullmatch(r'([a-z0-9-]+): rc Some\(1\) expected 1, first violation "(.*)\\n"', line)
+        if failure is None:
+            print(f"check-mutant-repin: no positional failure: {line}", file=sys.stderr); bad += 1; continue
+        name, line = failure.groups()
         family = next((k for k in base if name.startswith(k)), None)
         pin = root / f"tests/check-mutants/{name}.expect"
         old = pin.read_text(encoding="utf-8").rstrip("\n")

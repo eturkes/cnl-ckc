@@ -143,8 +143,12 @@ fn ledger(t: &Path, commit: &[u8], date: &[u8], digest: Option<&[u8]>) {
         date.to_vec(),
         Vec::new(),
     ]);
+    put_ledger(t, &row);
+}
+// One row in place of the ledger, which a review can have filled.
+fn put_ledger(t: &Path, row: &[u8]) {
     let header = b"# format: docid<TAB>review_sha256<TAB>ace_commit<TAB>verdict<TAB>reviewer<TAB>date<TAB>comment\n";
-    new_file(t, LEDGER, &[header.as_slice(), &row].concat());
+    fs::write(t.join(LEDGER), [header.as_slice(), row].concat()).unwrap();
 }
 
 const LEDGER_DATE: &[u8] = b"2026-09-14T00:00:00Z";
@@ -237,6 +241,27 @@ fn mutate(t: &Path, name: &str) {
             b"| PubMed; Immunize.org ACIP index |",
         ),
         "agent-law-ignore" => replace(t, ".gitignore", b"/CLAUDE.local.md\n", b""),
+        // A later line takes the pattern back: the file still holds it.
+        "agent-law-unignore" => append(t, ".gitignore", b"!/CLAUDE.local.md\n"),
+        "agent-law-header" => replace(t, ".claude/rules/vendor.md", b"---\npaths:\n", b"---\npaths: [\n"),
+        "agent-law-indent" => replace(
+            t,
+            ".claude/rules/vendor.md",
+            b"  - \"vendor/**\"\n",
+            b"    - \"vendor/**\"\n",
+        ),
+        "agent-law-inline-import" => append(t, "CLAUDE.md", b"\nSee @README.md too.\n"),
+        "agent-law-empty-check" => append(t, ".agent/deferred.md", b"- x Accept:  \n"),
+        "agent-law-help" => {
+            let old = b"[doc(\"Build the release ckc program.\")]";
+            replace(t, "justfile", old, b"[doc(\"Simply build the release ckc program.\")]")
+        }
+        // The clauses of both spellings are the same, so nothing after the text can tell.
+        "ace-wording" => append(
+            t,
+            "guidelines/cdc-2022-opioid/ace/cdc2022-opioid-rec01.ace",
+            b"If there is a clinician then the clinician should not prescribe an opioid.\n",
+        ),
         "agent-law-import" => replace(
             t,
             "CLAUDE.md",
@@ -346,6 +371,21 @@ fn mutate(t: &Path, name: &str) {
         "product-functor" => append(t, DOC, b"parity_mutant(x).\n"),
         "coverage-status" => set_field(t, COVERAGE, 4, b"invalid"),
         "coverage-file-outside" => set_field(t, COVERAGE, 1, b"elsewhere.txt"),
+        // A second spelling of one file would count its regions beside a second census.
+        "coverage-file-alias" => set_field(t, COVERAGE, 1, b"source/./box3-extraction.txt"),
+        "coverage-hidden-control" => {
+            set_field(t, COVERAGE, 3, "BOX 3 > \u{202e}Recommendation".as_bytes())
+        }
+        "coverage-evidence-hidden-control" => append(t, EVIDENCE, "\u{9b}2J\n".as_bytes()),
+        "census-hidden-control" => set_field(t, CENSUS, 2, "mapped\u{202e}".as_bytes()),
+        // Without the lexicon each of its rulings is stale.
+        "lexicon-ruling-alone" => remove(t, ULEX),
+        "compendium-org-pipe" => replace(
+            t,
+            ".agent/compendium.md",
+            b"\n## Guidelines\n",
+            b"\n| A | b\n\n## Guidelines\n",
+        ),
         "coverage-self-restatement" => {
             let id = fields(&first_row(t, COVERAGE))[0].clone();
             set_field(t, COVERAGE, 4, &[b"restates(".as_slice(), &id, b")"].concat());
@@ -367,9 +407,9 @@ fn mutate(t: &Path, name: &str) {
             let own = lines(&manifest).into_iter();
             let own = own.map(|r| fields(&r)).find(|f| f[0] == b"cdc2022-opioid-s26-07").unwrap();
             let row = [b"cdc2022-opioid-s26-07\t", own[5].as_slice(), b"\ta1bcb8cd328cd54d04aa3597bd05dfaa57719341\tapproved\tparity\t2026-09-14T00:00:00Z\t\n"].concat();
-            let header = b"# format: docid<TAB>review_sha256<TAB>ace_commit<TAB>verdict<TAB>reviewer<TAB>date<TAB>comment\n";
-            new_file(t, LEDGER, &[header.as_slice(), &row].concat());
+            put_ledger(t, &row);
         }
+        "ledger-commit-blank" => ledger(t, b"", LEDGER_DATE, None),
         "ledger-date" => ledger(t, b"", b"2026-02-30T00:00:00Z", None),
         "ledger-bad-digest" => ledger(t, b"", LEDGER_DATE, Some(&[b'g'; 64])),
         "lexicon-duplicate" => {
@@ -518,6 +558,16 @@ fn program() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ckc")))
 }
 
+// A SWI-Prolog of the pinned version that ends a run at the APE stage build, the first step past the
+// repository's laws.
+fn stage_stop(dir: &Path) -> PathBuf {
+    let swipl = dir.join("swipl");
+    let script = "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n";
+    fs::write(&swipl, script).unwrap();
+    fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();
+    swipl
+}
+
 fn clone_head(dir: &Path, name: &str) -> (PathBuf, String) {
     head::clone_head(&root(), &program(), dir, name)
 }
@@ -535,6 +585,19 @@ fn check_mutant_battery() {
         .filter(|l| !l.starts_with('#'))
         .map(|l| l.split('\t').collect())
         .collect();
+    // One row a pin: a repeated row leaves another plant without a run. `s2.tsv` = `s2_compiler`'s rows.
+    let theirs = fs::read_to_string(suite.join("s2.tsv")).unwrap();
+    let theirs = theirs.lines().filter(|l| !l.starts_with('#'));
+    let theirs = theirs.map(|l| l.split('\t').nth(1).unwrap());
+    let mut named: Vec<_> = rows.iter().map(|r| r[0]).chain(theirs).collect();
+    named.sort();
+    let mut pins: Vec<_> = fs::read_dir(&suite)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter_map(|n| Some(n.strip_suffix(".expect")?.to_owned()))
+        .collect();
+    pins.sort();
+    assert_eq!(named, pins);
     let count = |prefix: &str| rows.iter().filter(|r| r[0].starts_with(prefix)).count();
     let (files, c1, dq) = (
         count("temporal-v3-"),
@@ -545,7 +608,7 @@ fn check_mutant_battery() {
     let parts = count("release-part-");
     assert_eq!(
         rows.len() - files - c1 - dq - cy - parts,
-        66,
+        80,
         "tests/check-mutants repository row count"
     );
     assert_eq!(dq, 3, "tests/check-mutants derived-entity plant count");
@@ -622,13 +685,7 @@ fn colleague_ledger_rows_join_the_line() {
     )));
     let _ = fs::remove_dir_all(&scratch.0);
     fs::create_dir_all(&scratch.0).unwrap();
-    let swipl = scratch.0.join("swipl");
-    fs::write(
-        &swipl,
-        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
-    )
-    .unwrap();
-    fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();
+    let swipl = stage_stop(&scratch.0);
     let (joined, head) = clone_head(&scratch.0, "joined");
     ledger(&joined, head.as_bytes(), LEDGER_DATE, None);
     let out = check(&program(), &joined, Some(&swipl)).unwrap();
@@ -889,13 +946,7 @@ fn old_identifier_products_stop_check_at_the_release_stage() {
     )));
     let _ = fs::remove_dir_all(&scratch.0);
     fs::create_dir_all(&scratch.0).unwrap();
-    let swipl = scratch.0.join("swipl");
-    fs::write(
-        &swipl,
-        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
-    )
-    .unwrap();
-    fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();
+    let swipl = stage_stop(&scratch.0);
     let first = |dir: &str| {
         let mut names: Vec<_> = fs::read_dir(root().join(dir))
             .unwrap()
@@ -1014,13 +1065,7 @@ fn check_scratch_leftover() {
     for name in [format!(".goal.tmp.{gone}"), format!(".goal.tmp.{gone}.0")] {
         new_file(&tree, &format!("{name}/ape-stage/leftover"), b"x");
     }
-    let swipl = scratch.0.join("swipl");
-    fs::write(
-        &swipl,
-        "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'SWI-Prolog version 11.0.4 for x86_64-linux'; exit 0; }\necho 'fake swipl: stage build' >&2\nexit 3\n",
-    )
-    .unwrap();
-    fs::set_permissions(&swipl, fs::Permissions::from_mode(0o755)).unwrap();
+    let swipl = stage_stop(&scratch.0);
     let out = check(&program(), &tree, Some(&swipl)).unwrap();
     assert_eq!(
         (out.status.code(), String::from_utf8_lossy(&out.stderr)),

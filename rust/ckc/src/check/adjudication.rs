@@ -192,11 +192,11 @@ struct History {
 impl History {
     fn read(gid: &str, rows: &[EDecision]) -> Result<Self> {
         let named: BTreeSet<&[u8]> = rows.iter().map(|r| r.commit.as_slice()).collect();
-        let line = if named.iter().any(|c| !c.is_empty()) {
+        let line = if named.is_empty() {
+            vec![]
+        } else {
             // A repository without a history leaves each row to `on_the_line`.
             git(&["rev-list", "HEAD"]).unwrap_or_default()
-        } else {
-            vec![]
         };
         let known: Vec<&[u8]> = line
             .split(|b| *b == b'\n')
@@ -298,9 +298,12 @@ fn ledger(path: &Path, bundles: &Vec<EBundle>, label: &str, odb: bool) -> Result
     if odb {
         let mut history = History::read(label, &decisions)?;
         for (i, row) in decisions.iter().enumerate() {
-            if !row.commit.is_empty() {
-                commit_row(label, i + 2, row, &mut history)?;
+            // Only a site outside a repository leaves the cell empty; nothing here could attest it.
+            if row.commit.is_empty() {
+                let detail = format!("ledger row {} names no commit", i + 2);
+                return Err(violation("adjudication", detail));
             }
+            commit_row(label, i + 2, row, &mut history)?;
         }
     }
     // Earlier valid rows retain their commit checks before a later grammar error.
@@ -354,7 +357,7 @@ pub(super) fn check(g: &inventories::Guideline, c: &ECoverage) -> Result {
             format!("manifest stale: {}{hint}", show(&path)),
         ));
     }
-    coverage::meter(&ledger(
+    crate::say(&ledger(
         &g.path.join("audit/adjudication.tsv"),
         &bundles,
         &name(&g.path),

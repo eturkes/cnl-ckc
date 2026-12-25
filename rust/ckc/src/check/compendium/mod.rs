@@ -170,8 +170,12 @@ impl Tables {
         let mut seen_header = false;
         let mut orgs = vec![];
         for line in section.split('\n').map(strip) {
+            if line.is_empty() {
+                continue;
+            }
+            // The section is rewritten from its rows alone: a line that is no row would go.
             let inner = line.strip_prefix('|').and_then(|s| s.strip_suffix('|'));
-            let Some(inner) = inner else { continue };
+            let inner = inner.ok_or_else(|| org_table(format!("line is no table row: {line}")))?;
             let cells: Vec<String> = inner.split('|').map(|c| strip(c).to_owned()).collect();
             if !seen_header {
                 if cells != ORG_HEADER {

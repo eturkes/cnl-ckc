@@ -117,3 +117,17 @@ release-part-missing	dist	1
 release-part-obsolete	dist	1
 release-part-foreign	dist	1
 release-part-link	dist	1
+ledger-commit-blank	check_ledger_commit_row	1
+coverage-file-alias	check_coverage	1
+coverage-hidden-control	check_coverage	1
+coverage-evidence-hidden-control	check_coverage	1
+census-hidden-control	check_census_map	1
+lexicon-ruling-alone	check_lexicon	1
+compendium-org-pipe	check_compendium_orgs	1
+agent-law-unignore	check_agent_law	1
+agent-law-header	check_agent_law	1
+agent-law-indent	check_agent_law	1
+agent-law-inline-import	check_agent_law	1
+agent-law-empty-check	check_agent_law	1
+agent-law-help	check_agent_law	1
+ace-wording	check_wording	1

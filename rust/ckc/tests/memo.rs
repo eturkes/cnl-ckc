@@ -244,6 +244,9 @@ fn a_changed_input_runs_again() {
     for language in ["eo", "fr"] {
         fx.same("locale", "compile", &[("LANGUAGE", language)], [2, 2, 2]);
     }
+    // `SWIPL` = a script here, whose programs PATH finds.
+    let path = format!("{}:/nonexistent", std::env::var("PATH").unwrap());
+    fx.same("programs", "compile", &[("PATH", &path)], [2, 2, 2]);
     // One document's text: its own runs + the composition's; the other document keeps its.
     let before = fx.entries().len();
     fs::write(fx.fx("ace/two.ace"), "A nurse waits.\n").unwrap();
@@ -381,6 +384,45 @@ fn an_input_edited_during_its_run_is_not_stored() {
     }
 }
 
+// SWIPL = the same program under any spelling of its path, whichever directory a run starts in.
+#[test]
+fn a_relative_program_path_works() {
+    let fx = Fixture::new("relative");
+    let memo = Some(fx.memo.as_path());
+    let relative = [("SWIPL", "../swipl")];
+    for command in ["compile", "queries", "certify"] {
+        let want = fx.see(command, None, &[]);
+        assert_eq!(want.rc, Some(0), "{command}: {}{}", want.out, want.err);
+        assert_eq!(fx.see(command, None, &relative), want, "{command}");
+        assert_eq!(fx.see(command, memo, &relative), want, "{command}: cold");
+        assert_eq!(fx.see(command, memo, &relative), want, "{command}: warm");
+    }
+}
+
+// The program is no staged copy: once another one stands in its place, no run of the command counts as
+// a run of the first.
+#[test]
+fn a_program_replaced_during_a_command_is_not_stored() {
+    let fx = Fixture::new("replaced");
+    let swipl = fx.dir.join("swipl");
+    let edit = format!(
+        "sed '$a # another program' '{0}' > '{0}.new' && chmod 755 '{0}.new' && mv '{0}.new' '{0}'\n",
+        swipl.display()
+    );
+    fs::write(fx.dir.join("on-stage"), edit).unwrap();
+    let before = fs::read(&swipl).unwrap();
+    let seen = fx.see("compile", Some(&fx.memo), &[]);
+    let changed = "ckc: ape-stage: its sources changed while the run copied them\n";
+    assert_eq!((seen.rc, seen.err.as_str()), (Some(2), changed));
+    fs::write(&swipl, &before).unwrap();
+    fs::rename(fx.dir.join("on-stage"), fx.dir.join("on-fork")).unwrap();
+    // One run at a time: the first one starts the replacement.
+    let seen = fx.see("compile", Some(&fx.memo), &[("CKC_JOBS", "1")]);
+    assert_eq!(seen.rc, Some(0), "{}{}", seen.out, seen.err);
+    assert_ne!(fs::read(&swipl).unwrap(), before);
+    assert_eq!(fx.entries(), Vec::<PathBuf>::new());
+}
+
 #[test]
 fn two_runs_that_differ_are_reported() {
     let fx = Fixture::new("drift");
@@ -410,7 +452,14 @@ fn two_runs_that_differ_are_reported() {
 
 #[test]
 fn the_parts_of_check_name_every_guideline() {
-    let present = "cdc-2022-opioid";
+    let mut present: Vec<String> = fs::read_dir(repo().join("guidelines"))
+        .unwrap()
+        .map(|e| e.unwrap())
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().into_string().unwrap())
+        .collect();
+    present.sort();
+    let all: Vec<&str> = present.iter().map(String::as_str).collect();
     let run = |args: &[&str]| {
         let out = Command::new(program())
             .arg("check")
@@ -430,7 +479,12 @@ fn the_parts_of_check_name_every_guideline() {
     let unknown = run(&["guideline", "nope"]);
     assert_eq!(unknown.0, Some(1));
     assert_eq!(unknown.1, "ckc: shards: no such guideline: nope");
-    for named in [&["nope"][..], &[present, present], &[present, "nope"]] {
+    for named in [
+        &["nope"][..],
+        &all[1..],
+        &[&all[..], &all[..1]].concat(),
+        &[&all[..], &["nope"]].concat(),
+    ] {
         let mut args = vec!["combination"];
         args.extend(named);
         let refused = run(&args);
@@ -438,13 +492,17 @@ fn the_parts_of_check_name_every_guideline() {
         assert_eq!(
             refused.1,
             format!(
-                "ckc: shards: guidelines named: {}; guidelines present: {present}",
-                named.join(" ")
+                "ckc: shards: guidelines named: {}; guidelines present: {}",
+                named.join(" "),
+                all.join(" ")
             )
         );
     }
     // The right names pass that point: each part goes on to its SWI-Prolog runs.
-    for args in [["guideline", present], ["combination", present]] {
+    for args in [
+        vec!["guideline", all[0]],
+        [&["combination"], &all[..]].concat(),
+    ] {
         let (rc, _, err) = run(&args);
         assert_eq!(rc, Some(2), "{args:?}: {err}");
         assert!(err.starts_with("ckc: swipl-version: "), "{args:?}: {err}");

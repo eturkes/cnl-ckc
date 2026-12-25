@@ -27,7 +27,17 @@ enum T {
 }
 enum Goal {
     Plain(T),
-    Naf,
+    Naf(Vec<Goal>),
+}
+impl Goal {
+    // The goal reads a time quantity, a negated condition included.
+    fn timed(&self) -> bool {
+        match self {
+            Goal::Plain(T::C(f, _)) => f == "guideline_unit",
+            Goal::Plain(_) => false,
+            Goal::Naf(goals) => goals.iter().any(Goal::timed),
+        }
+    }
 }
 struct Clause {
     doc: usize,
@@ -93,10 +103,7 @@ pub(super) fn scan(sources: &[Source]) -> std::result::Result<usize, String> {
         let path = &sources[c.doc].path;
         // corpus.md Dose arithmetic: a formula stays out of any rule with a time condition (its
         // converted time quantity counts before its event in written order); kept as a red case.
-        if c.body
-            .iter()
-            .any(|g| matches!(g, Goal::Plain(T::C(f, _)) if f == "guideline_unit"))
-        {
+        if c.body.iter().any(Goal::timed) {
             return Err(format!(
                 "{path}:{}: a formula condition holds a time quantity",
                 c.line
@@ -169,7 +176,7 @@ impl<'a> Search<'a> {
         let terms = clauses.iter().flat_map(|c| {
             let body = c.body.iter().filter_map(|g| match g {
                 Goal::Plain(t) => Some(t),
-                Goal::Naf => None,
+                Goal::Naf(_) => None,
             });
             body.chain([&c.head])
         });
@@ -436,18 +443,19 @@ impl P<'_> {
     }
     fn goal(&mut self) -> Option<Goal> {
         if self.eat("\\+ ") {
+            let mut goals = Vec::new();
             if self.eat("(") {
                 loop {
-                    self.goal()?;
+                    goals.push(self.goal()?);
                     if !self.eat(", ") {
                         break;
                     }
                 }
                 self.eat(")").then_some(())?;
             } else {
-                self.term()?;
+                goals.push(Goal::Plain(self.term()?));
             }
-            return Some(Goal::Naf);
+            return Some(Goal::Naf(goals));
         }
         Some(Goal::Plain(self.term()?))
     }
@@ -611,6 +619,27 @@ mod tests {
         r.map_or_else(|why| why, |n| format!("ok {n}"))
     }
 
+    // corpus.md Dose arithmetic: the clause's own condition or one under `does not provably`.
+    #[test]
+    fn a_time_condition_is_found_under_a_negation_too() {
+        let unit = "guideline_unit(actual,A,week)";
+        for (goal, found) in [
+            (unit.to_owned(), true),
+            (format!("\\+ {unit}"), true),
+            (format!("\\+ (q0(actual,A,B), {unit})"), true),
+            (format!("\\+ (q0(actual,A,B), \\+ ({unit}, r(A)))"), true),
+            ("\\+ (q0(actual,A,B), r(A))".to_owned(), false),
+        ] {
+            let text = format!(
+                "guideline_cardinality(actual,'$guideline_id'(product,p,1,ref(1),[A]),C,na,geq,1) :- q1(actual,A,B), {goal}, guideline_product(B,na,2,na,C,na).\n"
+            );
+            let want = match found {
+                true => "p.pl:1: a formula condition holds a time quantity",
+                false => "ok 1",
+            };
+            assert_eq!(line(scan(&[plant(&text)])), want, "{goal}");
+        }
+    }
     #[test]
     fn a_cycle_of_any_length_is_found() {
         for edges in [2, 6, 7, 12, 3000] {

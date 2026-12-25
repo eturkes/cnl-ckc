@@ -12,8 +12,17 @@ pub(super) fn args(probe: &Path, id: &str) -> Result<Vec<Arg>> {
     let forced = probe.with_extension("argv");
     let lexicon = probe.with_extension("ulex");
     if forced.is_file() {
-        return Ok(text(&forced, "red-probe")?
-            .split_whitespace()
+        // One line, one space between words: what the file shows is the argv.
+        let tail = text(&forced, "red-probe")?;
+        let words = tail.strip_suffix('\n').unwrap_or_default().split(' ');
+        if words
+            .clone()
+            .any(|w| w.is_empty() || w.contains(char::is_whitespace))
+        {
+            let detail = format!("argv is not one space-separated line: {}", show(&forced));
+            return Err(violation("red-probe", detail));
+        }
+        return Ok(words
             .map(|t| match t {
                 "@TREE@" => Arg::Tree,
                 "@ID@" => Arg::word(id),
@@ -92,4 +101,33 @@ pub(super) fn run(front: &Front, probe: &RedProbe) -> Result {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_forced_argv_is_one_line_of_single_spaces() {
+        let dir = std::env::temp_dir().join(format!("ckc-red-argv-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let probe = dir.join("x.ace");
+        let accepted = |tail: &str| {
+            std::fs::write(probe.with_extension("argv"), tail).unwrap();
+            args(&probe, "red-probe").is_ok()
+        };
+        assert!(accepted("v1 @TREE@ red-probe - -\n"));
+        for tail in [
+            "v1\n@TREE@ red-probe - -\n",
+            "v1\t@TREE@ red-probe - -\n",
+            "v1  @TREE@ red-probe - -\n",
+            "v1 @TREE@ red-probe - - \n",
+            "v1 @TREE@ red-probe - -",
+            "\n",
+            "",
+        ] {
+            assert!(!accepted(tail), "{tail:?}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

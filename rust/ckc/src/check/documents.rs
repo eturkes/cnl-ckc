@@ -66,14 +66,23 @@ pub(super) fn load(path: &Path) -> Result {
     Ok(())
 }
 pub(super) fn write_manifest(path: &Path, pairs: &[(PathBuf, PathBuf)]) -> Result {
-    process::write(
-        path,
-        pairs
-            .iter()
-            .map(|(pl, payload)| format!("{}\t{}\n", show(pl), show(payload)))
-            .collect::<String>()
-            .as_bytes(),
-    )
+    let row = |(pl, payload): &(PathBuf, PathBuf)| -> Result<String> {
+        Ok(format!("{}\t{}\n", cell(pl)?, cell(payload)?))
+    };
+    let rows = pairs.iter().map(row).collect::<Result<String>>()?;
+    process::write(path, rows.as_bytes())
+}
+// A path as a manifest cell: a row has no escape for a TAB or a line end, and its reader refuses a
+// hidden character.
+fn cell(path: &Path) -> Result<String> {
+    let plain = |c: char| !c.is_control() && !crate::display::control(c);
+    match path.to_str() {
+        Some(text) if text.chars().all(plain) => Ok(show(path)),
+        _ => Err(fail(
+            "manifest",
+            format!("no row can name the path {path:?}"),
+        )),
+    }
 }
 pub(super) fn aggregate(mode: &str, path: &Path, count: usize) -> Result<String> {
     let out = queries::kernel(
@@ -151,6 +160,8 @@ fn document(
 pub(super) fn obligations(gid: &str, dir: &str) -> Result {
     let g = inventories::collect(&pipeline::guideline_path(gid, false)?)?;
     let dir = Path::new(dir);
+    // Before the documents' minutes of work.
+    cell(dir)?;
     let refused = |e: std::io::Error| fail("obligations", format!("{}: {e}", show(dir)));
     if !dir.is_dir() {
         std::fs::create_dir_all(dir).map_err(refused)?;

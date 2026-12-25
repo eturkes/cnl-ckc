@@ -4,9 +4,11 @@ use super::common::*;
 use super::memo::{self, Key, Memo, Sample};
 use super::process::{Output, Scratch, WALL, walled};
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Program {
@@ -56,8 +58,8 @@ impl Arg {
     }
 }
 
-// The caller's variables a run sees, and no others, so that its key can name them all. PATH alone
-// stays out of the key: it finds the programs of a wrapper script that `SWIPL` names.
+// The caller's variables a run sees, and no others, so that its key can name them all. PATH counts
+// only where `SWIPL` names a script, whose programs it finds; SWI-Prolog itself reads none of it.
 const ENVIRONMENT: [&str; 7] = [
     "PATH",
     "LANG",
@@ -96,7 +98,37 @@ pub(crate) struct Front {
     built: Mutex<Option<std::result::Result<(), StageFault>>>,
     memo: Option<Memo>,
     // What every run reads: SWI-Prolog, the fork's sources + the environment. None = no key.
-    base: Option<String>,
+    base: Option<Base>,
+    // SWI-Prolog's own files were replaced under the command: no key names its runs any more.
+    moved: AtomicBool,
+}
+#[derive(PartialEq)]
+struct Base {
+    key: String,
+    home: PathBuf,
+    // The files SWI-Prolog runs from, no copy of which the command holds.
+    stamp: Stamp,
+}
+// Each file's inode, size + times of change: a look too cheap to leave out after any run.
+type Stamp = Vec<(PathBuf, [i64; 6])>;
+fn stamp(swipl: &Path, home: &Path) -> std::io::Result<Stamp> {
+    let (mut dirs, mut files) = (vec![home.to_owned()], vec![swipl.to_owned()]);
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            let place = if path.is_dir() { &mut dirs } else { &mut files };
+            place.push(path);
+        }
+    }
+    files.sort();
+    let of = |path: PathBuf| {
+        let m = fs::metadata(&path)?;
+        let (inode, size) = (m.ino() as i64, m.size() as i64);
+        let times = [m.mtime(), m.mtime_nsec(), m.ctime(), m.ctime_nsec()];
+        let [a, b, c, d] = times;
+        Ok((path, [inode, size, a, b, c, d]))
+    };
+    files.into_iter().map(of).collect()
 }
 impl Front {
     // The tree is built here, or with a memo at the first run that needs it.
@@ -112,6 +144,7 @@ impl Front {
             built: Mutex::new(None),
             memo,
             base,
+            moved: AtomicBool::new(false),
         };
         if front.base.is_none() {
             front.tree().map_err(Fault::Stage)?;
@@ -144,8 +177,11 @@ impl Front {
             .map(|()| self.tree.as_path())
     }
     fn key(&self, which: Program, args: &[Arg], input: &[u8]) -> Option<String> {
+        if self.moved.load(Relaxed) {
+            return None;
+        }
         let mut key = Key::new("swipl");
-        key.part(self.base.as_ref()?.as_bytes());
+        key.part(self.base.as_ref()?.key.as_bytes());
         match which {
             Program::Compiler => key.part(b"compiler"),
             Program::Dump => {
@@ -208,7 +244,13 @@ impl Front {
                     Arg::File(path) => command.arg(path),
                 };
             }
-            walled(&mut command, Some(input), WALL)
+            let ended = walled(&mut command, Some(input), WALL);
+            if let Some(base) = &self.base
+                && stamp(&self.swipl, &base.home).ok().as_ref() != Some(&base.stamp)
+            {
+                self.moved.store(true, Relaxed);
+            }
+            ended
         });
         result.map_err(|failure| fault.map_or(Fault::Run(failure), Fault::Stage))
     }
@@ -273,9 +315,7 @@ impl From<Fault> for Failure {
 // SWI-Prolog's own files (its program, library + boot state), the commands' fixed words, the
 // environment and the sources of the tree. The system's shared libraries stay out: a host's package
 // update can change them.
-fn base(swipl: &Path) -> Option<String> {
-    let mut key = Key::new("base");
-    key.file(swipl).ok()?;
+fn base(swipl: &Path) -> Option<Base> {
     let probe = program(swipl)
         .arg("--dump-runtime-variables")
         .output()
@@ -284,11 +324,17 @@ fn base(swipl: &Path) -> Option<String> {
         .ok()?
         .lines()
         .find_map(|l| Some(l.strip_prefix("PLBASE=\"")?.split('"').next()?.to_owned()))?;
-    key.tree(Path::new(&home)).ok()?;
+    let home = PathBuf::from(home);
+    // Before the bytes are read: a replacement from here on shows.
+    let stamp = stamp(swipl, &home).ok()?;
+    let mut key = Key::new("base");
+    key.file(swipl).ok()?;
+    key.tree(&home).ok()?;
     for word in [&FLAGS[..], &GOAL, &GRAMMAR, &LEXICON].concat() {
         key.part(word.as_bytes());
     }
-    for name in &ENVIRONMENT[1..] {
+    let script = fs::read(swipl).ok()?.starts_with(b"#!");
+    for name in &ENVIRONMENT[usize::from(!script)..] {
         let value = std::env::var_os(name);
         key.part(name.as_bytes());
         key.part(&[u8::from(value.is_some())]);
@@ -296,7 +342,8 @@ fn base(swipl: &Path) -> Option<String> {
     }
     key.tree(Path::new(APE)).ok()?;
     key.file(Path::new(CLEX)).ok()?;
-    Some(key.hex())
+    let key = key.hex();
+    Some(Base { key, home, stamp })
 }
 const APE: &str = "vendor/ape";
 const CLEX: &str = "vendor/clex/clex_lexicon.pl";

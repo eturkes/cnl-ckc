@@ -36,7 +36,7 @@ pub(super) fn emit(result: Result) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            std::io::stdout().write_all(&e.out).ok();
+            crate::say(&e.out);
             std::io::stderr().write_all(&e.err).ok();
             ExitCode::from(e.rc)
         }
@@ -107,6 +107,27 @@ pub(super) fn text(path: &Path, category: &str) -> Result<String> {
 }
 pub(super) fn corpus_text(path: &Path, category: &str) -> Result<String> {
     utf8(corpus(path, category)?, path, category)
+}
+// YYYY-MM-DD that names a calendar day.
+pub(super) fn iso_day(s: &str) -> bool {
+    let b = s.as_bytes();
+    let shape = |(i, c): (usize, &u8)| match i {
+        4 | 7 => *c == b'-',
+        _ => c.is_ascii_digit(),
+    };
+    if b.len() != 10 || !b.iter().enumerate().all(shape) {
+        return false;
+    }
+    let number = |range: std::ops::Range<usize>| s[range].parse::<u32>().unwrap_or(0);
+    let (y, m, d) = (number(0..4), number(5..7), number(8..10));
+    let leap = y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400));
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => 28 + u32::from(leap),
+        _ => 0,
+    };
+    y > 0 && (1..=days).contains(&d)
 }
 pub(super) fn valid_docid(s: &str) -> bool {
     !s.is_empty()

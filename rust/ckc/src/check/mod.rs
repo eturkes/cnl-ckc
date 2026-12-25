@@ -36,8 +36,10 @@ mod query_fixtures;
 mod red;
 mod release_parts;
 pub(crate) mod schema;
+mod wording;
 pub(crate) use adjudication::bundle;
 use common::*;
+pub(crate) use coverage::sources;
 use std::process::ExitCode;
 
 // The parts of `ckc check` (contract inc D7): the repository's laws + one guideline's own. A gate
@@ -47,6 +49,15 @@ pub enum Part<'a> {
     Whole,
     Guideline(&'a str),
     Combination(&'a [String]),
+}
+
+fn shards(named: &[String], present: Vec<String>) -> Result {
+    if named == present {
+        return Ok(());
+    }
+    let (named, present) = (named.join(" "), present.join(" "));
+    let detail = format!("guidelines named: {named}; guidelines present: {present}");
+    Err(violation("shards", detail))
 }
 
 fn check(part: Part) -> Result {
@@ -71,18 +82,7 @@ fn check(part: Part) -> Result {
                 .ok_or_else(|| violation("shards", format!("no such guideline: {id}")))?,
         ],
         Part::Combination(ids) => {
-            let ids: Vec<_> = ids.iter().map(String::as_str).collect();
-            let all: Vec<_> = plans.iter().map(|g| name(&g.path)).collect();
-            if ids != all {
-                return Err(violation(
-                    "shards",
-                    format!(
-                        "guidelines named: {}; guidelines present: {}",
-                        ids.join(" "),
-                        all.join(" ")
-                    ),
-                ));
-            }
+            shards(ids, plans.iter().map(|g| name(&g.path)).collect::<Vec<_>>())?;
             vec![]
         }
     };
@@ -147,4 +147,28 @@ pub fn run(root: &str, part: Part) -> ExitCode {
         return emit(Err(fail("check", format!("unreadable {root}"))));
     }
     emit(check(part))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shards;
+
+    #[test]
+    fn a_list_of_guidelines_is_the_inventory() {
+        let refused = |named: &[&str]| {
+            let named: Vec<String> = named.iter().map(|id| (*id).to_owned()).collect();
+            shards(&named, ["a", "b", "c"].map(String::from).to_vec()).is_err()
+        };
+        assert!(!refused(&["a", "b", "c"]));
+        for named in [
+            &[][..],
+            &["a", "c"],
+            &["a", "b"],
+            &["a", "b", "b", "c"],
+            &["a", "b", "c", "d"],
+            &["b", "a", "c"],
+        ] {
+            assert!(refused(named), "{named:?}");
+        }
+    }
 }

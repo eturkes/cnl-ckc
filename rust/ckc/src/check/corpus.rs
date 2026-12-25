@@ -1,7 +1,7 @@
 use super::common::*;
 use super::{
     adjudication, census, coverage, cycle, derived, functors, inventories::Guideline, lexicon,
-    projection,
+    projection, wording,
 };
 use ckc_kernel::ECoverage;
 pub(super) fn check(g: &Guideline) -> Result {
@@ -25,6 +25,7 @@ pub(super) fn check(g: &Guideline) -> Result {
             ));
         }
         functors::check(&g.path, id)?;
+        wording::check(g, id)?;
     }
     cycle::check(g)?;
     derived::check(g)?;
@@ -59,7 +60,7 @@ fn supersession_rows(g: &Guideline, c: &ECoverage) -> Result {
     };
     let bytes = corpus(path, "vocabulary")?;
     let rel = format!("guidelines/{}/vocabulary.tsv", name(&g.path));
-    coverage::meter(&coverage::verdict(
+    crate::say(&coverage::verdict(
         ckc_kernel::contract::check_supersession(rel.as_bytes(), &bytes, c),
     )?);
     Ok(())
@@ -77,7 +78,7 @@ fn vocabulary_table(g: &Guideline) -> Result {
         visible(text, path, "vocabulary")?;
     }
     let rel = format!("guidelines/{}/vocabulary.tsv", name(&g.path));
-    coverage::meter(&coverage::verdict(ckc_kernel::contract::check_vocabulary(
+    crate::say(&coverage::verdict(ckc_kernel::contract::check_vocabulary(
         rel.as_bytes(),
         &bytes,
     ))?);

@@ -2,23 +2,30 @@ use super::common::*;
 use super::inventories::Guideline;
 use ckc_kernel::{ECoverage, EFileSrc, EVerdict};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::Path;
 
-fn file_source(path: &Path) -> EFileSrc {
+fn file_source(path: &Path) -> Result<EFileSrc> {
     if path.is_symlink() {
-        return EFileSrc::Symlink;
+        return Ok(EFileSrc::Symlink);
     }
     if !path.is_file() {
-        return EFileSrc::Missing;
+        return Ok(EFileSrc::Missing);
     }
-    match std::fs::read(path) {
+    Ok(match std::fs::read(path) {
         Err(_) => EFileSrc::Unreadable,
         Ok(b) => match std::str::from_utf8(&b) {
-            Ok(_) => EFileSrc::Bytes(b),
+            Ok(text) => {
+                visible(text, path, "coverage")?;
+                EFileSrc::Bytes(b)
+            }
             Err(e) => EFileSrc::Bad(e.valid_up_to()),
         },
-    }
+    })
+}
+// The kernel counts a file's regions under its spelling → a second spelling of one file would open a
+// second census.
+fn plain(file: &str) -> bool {
+    !file.split('/').any(|part| part.is_empty() || part == ".")
 }
 pub(super) fn verdict(v: EVerdict) -> Result<Vec<u8>> {
     let rendered = ckc_kernel::contract::check_render(&v);
@@ -32,33 +39,40 @@ pub(super) fn verdict(v: EVerdict) -> Result<Vec<u8>> {
         })
     }
 }
-pub(super) fn meter(bytes: &[u8]) {
-    std::io::stdout().write_all(bytes).ok();
+// Each file under `source/` that a coverage row names, once.
+pub(crate) fn sources(root: &Path, table: &str) -> Result<Vec<(Vec<u8>, EFileSrc)>> {
+    let mut seen = BTreeSet::new();
+    let mut files = vec![];
+    for line in table.split('\n').filter(|s| !s.starts_with('#')) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [_, f, _, _, _] = fields[..] else {
+            continue;
+        };
+        if f.starts_with("source/") && !f.contains("..") && seen.insert(f) {
+            if !plain(f) {
+                return Err(violation(
+                    "coverage",
+                    format!("file not plainly spelled: {f}"),
+                ));
+            }
+            files.push((f.as_bytes().to_vec(), file_source(&root.join(f))?));
+        }
+    }
+    Ok(files)
 }
 pub(super) fn check(g: &Guideline, emit: bool) -> Result<ECoverage> {
     let path = g.path.join("coverage.tsv");
-    let bytes = corpus(&path, "coverage")?;
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| violation("coverage", format!("invalid_utf8 {}", show(&path))))?;
-    let mut seen = BTreeSet::new();
-    let mut files = vec![];
-    for line in text.split('\n').filter(|s| !s.starts_with('#')) {
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() == 5 {
-            let f = fields[1];
-            if f.starts_with("source/") && !f.contains("..") && seen.insert(f) {
-                files.push((f.as_bytes().to_vec(), file_source(&g.path.join(f))));
-            }
-        }
-    }
+    let text = corpus_text(&path, "coverage")?;
+    let files = sources(&g.path, &text)?;
     let ids = g.docids.iter().map(|s| s.as_bytes().to_vec()).collect();
-    let c = ckc_kernel::contract::check_coverage(&bytes, &ids, &files, show(&g.path).as_bytes())
+    let root = show(&g.path);
+    let c = ckc_kernel::contract::check_coverage(text.as_bytes(), &ids, &files, root.as_bytes())
         .map_err(|v| match verdict(v) {
             Err(e) => e,
             Ok(_) => fail("coverage", "kernel violation returned success"),
         })?;
     if emit {
-        meter(&ckc_kernel::contract::check_coverage_meter(
+        crate::say(&ckc_kernel::contract::check_coverage_meter(
             name(&g.path).as_bytes(),
             &c,
         ));

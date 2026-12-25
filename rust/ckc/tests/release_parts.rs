@@ -179,9 +179,9 @@ fn each_row_of_the_bag_stands_in_its_guidelines_file() {
         .args(["-xzO", "--wildcards", "-f"])
         .args([&archive, Path::new(member)])
         .output()
-        .unwrap()
-        .stdout;
-    let whole = String::from_utf8(whole).unwrap();
+        .unwrap();
+    assert!(whole.status.success(), "{whole:?}");
+    let whole = String::from_utf8(whole.stdout).unwrap();
     // The owner of a row, from the plant alone.
     let owner = |row: &str| {
         let fields: Vec<&str> = row.split('\t').collect();
@@ -211,6 +211,34 @@ fn each_row_of_the_bag_stands_in_its_guidelines_file() {
             let text = String::from_utf8_lossy(&want[&part(gid)]);
             assert!(text.contains(&format!("{kind}\t")), "{gid}: {kind}");
         }
+    }
+}
+
+// A git attribute can leave a tracked file out of the archive that the members come from, or rewrite
+// it there: the export refuses instead of naming fewer or other bytes than HEAD holds.
+#[test]
+fn an_archive_attribute_neither_drops_nor_rewrites_a_member() {
+    let document = "guidelines/g/pl/a-9.pl";
+    for (attribute, why) in [
+        ("export-ignore", format!("member-not-archived {document}")),
+        ("export-subst", format!("member-rewritten {document}")),
+    ] {
+        let scratch = Scratch::new();
+        let repo = ready(&scratch);
+        let text = "guideline_schema_version(2).\n% $Format:%H$\n";
+        put(&repo, document, text);
+        commit(&repo);
+        assert_eq!(ckc(&repo, &["release-manifest"]).status.code(), Some(0));
+        let kept = tracked(&repo);
+        put(&repo, ".gitattributes", format!("{document} {attribute}\n"));
+        commit(&repo);
+        for args in [&["release-manifest"][..], &["dist", "build", "../out"]] {
+            let out = ckc(&repo, args);
+            let said = format!("dist: {why}\n");
+            assert_eq!(out.status.code(), Some(1), "{attribute}: {out:?}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr), said, "{attribute}");
+        }
+        assert_eq!(tracked(&repo), kept, "{attribute}");
     }
 }
 
@@ -388,6 +416,7 @@ fn the_writer_repairs_its_own_files_alone() {
     fs::rename(&at, &away).unwrap();
     symlink(&away, &at).unwrap();
     let out = ckc(&repo, &["release-manifest"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         format!("ckc: dist: release manifest is a symlink: {PARTS}\n")

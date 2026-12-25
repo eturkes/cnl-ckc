@@ -8,7 +8,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 
 const CASES: [&str; 7] = [
     "apart", "defeat", "defeats", "entity", "formula", "loop", "scope",
@@ -25,24 +26,39 @@ fn copy(from: &Path, to: &Path) {
     assert!(copied.unwrap().success());
 }
 
-// One repository root with every case's guidelines compiled + their obligations in `o/<guideline>/`.
+// One repository root with every case's guidelines compiled + their obligations in `o/<guideline>/`,
+// shared by the tests that run at a time; the last one removes it.
 struct Root(PathBuf);
+impl Drop for Root {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
 impl Root {
-    fn get() -> &'static Root {
-        static ROOT: OnceLock<Root> = OnceLock::new();
-        ROOT.get_or_init(Root::build)
+    fn get() -> Arc<Root> {
+        static ROOT: Mutex<Weak<Root>> = Mutex::new(Weak::new());
+        let mut held = ROOT.lock().unwrap_or_else(|poison| poison.into_inner());
+        held.upgrade().unwrap_or_else(|| {
+            let root = Arc::new(Root::build());
+            *held = Arc::downgrade(&root);
+            root
+        })
     }
     fn build() -> Root {
+        static SERIAL: AtomicUsize = AtomicUsize::new(0);
         let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-        let root = base.join(format!("ckc-combination-{}", std::process::id()));
+        // A killed run's root goes here.
         for entry in fs::read_dir(&base).unwrap().flatten() {
             let name = entry.file_name().into_string().unwrap();
-            let dead = name.strip_prefix("ckc-combination-");
-            if dead.is_some_and(|pid| !Path::new("/proc").join(pid).exists()) {
+            let pid = name.strip_prefix("ckc-combination-");
+            let pid = pid.map(|rest| rest.split('.').next().unwrap());
+            if pid.is_some_and(|pid| !Path::new("/proc").join(pid).exists()) {
                 fs::remove_dir_all(entry.path()).ok();
             }
         }
-        fs::remove_dir_all(&root).ok();
+        let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
+        let root = base.join(format!("ckc-combination-{}.{serial}", std::process::id()));
+        fs::create_dir(&root).unwrap();
         for dir in ["vendor/clex", "rust/ckc/prolog", "guidelines"] {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
@@ -394,6 +410,27 @@ fn p5_the_obligations_of_a_guideline_and_their_refusals() {
     let (rc, out, _) = root.ckc(&["v1", "aggregate-check", "o/entity-a/manifest"]);
     let meter = "ace_to_pl aggregate ok 2 documents 2 obligations\n";
     assert_eq!((rc, out.as_str()), (0, meter));
+    // It writes in its directory alone: the guideline's files keep their names + bytes.
+    let files = || {
+        let mut held = std::collections::BTreeMap::new();
+        let mut dirs = vec![root.0.join("guidelines/entity-a")];
+        while let Some(dir) = dirs.pop() {
+            for path in fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+                if path.is_dir() {
+                    dirs.push(path);
+                } else {
+                    let bytes = fs::read(&path).unwrap();
+                    held.insert(path, bytes);
+                }
+            }
+        }
+        held
+    };
+    let before = files();
+    assert!(before.len() >= 5, "{:?}", before.keys());
+    let (rc, _, err) = root.ckc(&["obligations", "entity-a", "o/again"]);
+    assert_eq!((rc, err.as_str()), (0, ""));
+    assert_eq!(files(), before);
     let refused = |args: &[&str], why: &str| {
         let (rc, out, err) = root.ckc(args);
         assert_eq!((rc, out.as_str(), err.as_str()), (2, "", why), "{args:?}");
@@ -411,6 +448,16 @@ fn p5_the_obligations_of_a_guideline_and_their_refusals() {
         "ckc: usage: expected: ckc obligations <guideline-id> <dir>\n",
     );
     assert!(!root.0.join("o/none").exists());
+    // A manifest cell has no escape: refused before the first document is compiled.
+    for (dir, shown) in [
+        ("o/a\tb", "o/a\\tb"),
+        ("o/a\nb", "o/a\\nb"),
+        ("o/a\u{202e}b", "o/a\\u{202e}b"),
+    ] {
+        let why = format!("ckc: manifest: no row can name the path \"{shown}\"\n");
+        refused(&["obligations", "entity-a", dir], &why);
+        assert!(!root.0.join(dir).exists());
+    }
     // A committed file that its ACE text no longer gives is refused, as in `ckc check`.
     let stale = root.0.join("guidelines/stale");
     fs::create_dir_all(&stale).unwrap();

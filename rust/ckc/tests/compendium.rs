@@ -458,27 +458,45 @@ fn evidence_moves_the_access_of_a_row() {
             "ckc: probe: error(28) https://a3.example/cut",
         ]
     );
+    // Each cell = the fake `curl`'s answer: status, type, the length of its body, where it ended.
     let evidence = world.read("evidence.tsv");
-    let verdict = |name: &str| {
-        let line = evidence
-            .lines()
-            .find(|l| l.contains(&format!(".example/{name}\t")));
-        line.unwrap().split('\t').nth(1).unwrap().to_owned()
-    };
-    for (name, want) in [
-        ("alpha", "open"),
-        ("walled", "open(reader)"),
-        ("gated", "gated(sign in to view)"),
-        ("cookie", "challenge(cookie page)"),
-        ("flaky", "open"),
-        ("down", "error(28)"),
+    let mut want = "url\tverdict\thttp\ttype\tbytes\tfinal\n".to_owned();
+    for (url, verdict, http, kind, bytes, last) in [
+        ("a1.example/alpha", "open", "200", "text/html", 16, ""),
+        (
+            "a1.example/walled",
+            "open(reader)",
+            "403",
+            "text/html",
+            31,
+            "",
+        ),
+        (
+            "a1.example/gated",
+            "gated(sign in to view)",
+            "200",
+            "text/html",
+            29,
+            "",
+        ),
+        (
+            "a1.example/cookie",
+            "challenge(cookie page)",
+            "200",
+            "text/html",
+            7,
+            "a1.example/action/cookieAbsent",
+        ),
+        ("a1.example/flaky", "open", "200", "text/html", 4, ""),
+        ("a2.example/down", "error(28)", "-", "-", 0, ""),
         // Status 200, then a body that broke off.
-        ("cut", "error(28)"),
-        ("long", "open"),
+        ("a3.example/cut", "error(28)", "-", "text/html", 3, ""),
+        ("a2.example/long", "open", "200", "text/html", 16, ""),
     ] {
-        assert_eq!(verdict(name), want, "{evidence}");
+        let last = if last.is_empty() { url } else { last };
+        want += &format!("https://{url}\t{verdict}\t{http}\t{kind}\t{bytes}\thttps://{last}\n");
     }
-    assert!(!evidence.contains("/out\t"), "{evidence}");
+    assert_eq!(evidence, want);
     // One request a host at a time, 1.5 s apart; two hosts side by side.
     let log = world.read("log");
     let mut spans: Vec<(&str, u64, u64)> = vec![];

@@ -235,16 +235,18 @@ fn executable(path: &Path) -> bool {
 }
 // `SWIPL` (a value holding `/` = that file, else a PATH lookup of the value) | `swipl` on PATH:
 // an executable regular file (`ckc check`, `certify`, `v1 model`'s producer: contract wfc D11).
+// Absolute, because a run can start in another directory.
 pub(crate) fn locate_swipl() -> Option<PathBuf> {
     let value = swipl_value();
     let wanted = PathBuf::from(&value);
-    if value.as_encoded_bytes().contains(&b'/') {
+    let found = if value.as_encoded_bytes().contains(&b'/') {
         executable(&wanted).then_some(wanted)
     } else {
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .map(|p| p.join(&value))
             .find(|p| executable(p))
-    }
+    };
+    std::path::absolute(found?).ok()
 }
 fn swipl_value() -> std::ffi::OsString {
     std::env::var_os("SWIPL").unwrap_or_else(|| "swipl".into())

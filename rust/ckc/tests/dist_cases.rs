@@ -1,4 +1,5 @@
 // M5.6 P3: dist battery over tests/dist/cases.tsv; fixture bytes + envelopes stay pinned.
+// CKC_DIST_BIN = another program.
 #[path = "support/head.rs"]
 mod head;
 
@@ -1378,7 +1379,10 @@ fn validate_bag(
                 );
                 let readme = bag.bytes("README-dist.md");
                 run.check(
-                    has(readme, b"g-hold") && has(readme, b"2"),
+                    has(
+                        readme,
+                        b"\n- g-hold: 2 documents held back (restricted rights).\n",
+                    ),
                     "held-back id/count absent",
                 );
                 run.check(
@@ -1458,27 +1462,30 @@ fn validate_bag(
             let text = std::str::from_utf8(&run.stdout)?;
             let lines: Vec<_> = text.split_inclusive('\n').collect();
             let line_law = lines.len() == 2 && lines.iter().all(|line| line.ends_with('\n'));
-            let meter_law = lines.first().is_some_and(|line| {
-                let fields: Vec<_> = line.split_whitespace().collect();
-                fields.len() == 8
-                    && fields[0] == "dist:"
-                    && fields[1] == "ok"
-                    && fields[3] == "guidelines"
-                    && fields[5] == "members"
-                    && fields[7] == "bytes"
-                    && [2, 4, 6].into_iter().all(|index| {
-                        !fields[index].is_empty()
-                            && fields[index].bytes().all(|byte| byte.is_ascii_digit())
-                    })
-            });
+            let shipped: BTreeSet<_> = bag
+                .rel
+                .keys()
+                .filter_map(|path| path.strip_prefix("data/guidelines/")?.split_once('/'))
+                .map(|(gid, _)| gid)
+                .collect();
+            let meter = format!(
+                "dist: ok {} guidelines {} members {} bytes\n",
+                shipped.len(),
+                bag.rel.len(),
+                bag.raw.len()
+            );
             let expected_sha = format!(
                 "dist: sha256={} cnl-ckc-kb-g{}.tar.gz\n",
                 digest(&bag.raw)?,
                 &repo.input_head()?[..12]
             );
             let sha_law = lines.get(1).is_some_and(|line| *line == expected_sha);
+            let first = lines.first().map(|line| (*line).to_owned());
             run.check(line_law, "success stdout line count/LF");
-            run.check(meter_law, "success meter line");
+            run.check(
+                first.as_ref() == Some(&meter),
+                format!("success meter {first:?}, expected {meter:?}"),
+            );
             run.check(sha_law, "sha meter line");
         }
         "tar_fields" => {
@@ -1751,10 +1758,17 @@ fn validate_bag(
                 ),
                 "verification command absent",
             );
-            run.check(
-                has(readme, b"compile") && has(readme, b"check") && has(readme, b"load"),
-                "replay commands absent",
-            );
+            for command in [
+                "compile: ckc compile <guideline-id>",
+                "check: ckc check",
+                "certify: ckc certify <guideline-id>",
+                "load: swipl -q -s data/guidelines/schema.pl -s data/guidelines/<guideline-id>/pl/<docid>.pl",
+            ] {
+                run.check(
+                    has(readme, format!("\n- {command}\n").as_bytes()),
+                    format!("replay command absent: {command}"),
+                );
+            }
             let lower = notice.to_ascii_lowercase();
             run.check(
                 has(&lower, b"compiler") && has(&lower, b"derived"),
@@ -2029,9 +2043,10 @@ fn check_case(path: &Path, blocked: bool) -> TestResult<Run> {
         ];
         decisions.sort();
         let mut ledger = LEDGER.to_owned();
+        let viewed = repo.head()?;
         for (docid, when, review, verdict) in decisions {
             ledger.push_str(&format!(
-                "{docid}\t{review}\t\t{verdict}\tfixture\t{when}\tfixture blocked decision\n"
+                "{docid}\t{review}\t{viewed}\t{verdict}\tfixture\t{when}\tfixture blocked decision\n"
             ));
         }
         fs::write(guideline.join("audit/adjudication.tsv"), ledger)?;

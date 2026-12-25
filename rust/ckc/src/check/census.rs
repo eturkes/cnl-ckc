@@ -5,6 +5,7 @@ pub(super) fn check(root: &Path, status: &BTreeMap<String, String>) -> Result {
     let path = root.join("audit/census-map.tsv");
     let text = String::from_utf8(corpus(&path, "census-map")?)
         .map_err(|_| violation("census-map", format!("not UTF-8: {}", show(&path))))?;
+    visible(&text, &path, "census-map")?;
     if text.contains('\r') {
         return Err(violation("census-map", "carriage return byte in map"));
     }

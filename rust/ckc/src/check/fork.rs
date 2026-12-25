@@ -27,37 +27,8 @@ fn scan(path: &Path) -> Result<(String, String)> {
 }
 // The first YYYY-MM-DD in `s` that names a calendar day (vendor.md: notice + ISO date).
 fn iso_date(s: &str) -> Option<&str> {
-    (0..s.len().saturating_sub(9)).find_map(|i| {
-        let d = s.get(i..i + 10)?;
-        let b = d.as_bytes();
-        let digits = b.iter().enumerate().all(|(k, c)| {
-            (k == 4 || k == 7) == (*c == b'-') && (k == 4 || k == 7 || c.is_ascii_digit())
-        });
-        if !digits {
-            return None;
-        }
-        let (y, m, day) = (
-            d[..4].parse::<u32>().ok()?,
-            d[5..7].parse::<u32>().ok()?,
-            d[8..].parse::<u32>().ok()?,
-        );
-        let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-        let days = [
-            31,
-            if leap { 29 } else { 28 },
-            31,
-            30,
-            31,
-            30,
-            31,
-            31,
-            30,
-            31,
-            30,
-            31,
-        ];
-        (y > 0 && (1..=12).contains(&m) && day >= 1 && day <= days[m as usize - 1]).then_some(d)
-    })
+    let days = (0..s.len().saturating_sub(9)).filter_map(|i| s.get(i..i + 10));
+    days.into_iter().find(|d| iso_day(d))
 }
 fn pristine(tree: &Path, tracked: &[String], first: &BTreeSet<String>) -> Result<usize> {
     let prefix = show(tree);

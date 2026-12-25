@@ -1,14 +1,15 @@
 use super::common::*;
 use super::cycle::{self, Source};
 use super::derived;
+use crate::v1_cli::{Cells, cells, read_src};
 use ckc_kernel::{EOut, ESrc, contract};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 // `ckc v1 combination-check <manifest>` (contract cmb): what a guideline's own green leaves open about
 // a set of documents from several guidelines. The kernel judges the clauses; the two text scans
-// report. Every check runs, one line per result: `ok` | `refused` (no patient's answers can be
-// computed over the set) | `found` (the union changes what one guideline states alone: a report,
+// report. Every check runs, one line per result: `ok` | `refused` (the recursion check: plain search can
+// run without end over the set, or a negation in it has no answer) | `found` (the union changes what one guideline states alone: a report,
 // because negation as failure makes some of these correct).
 struct Report {
     out: String,
@@ -30,7 +31,7 @@ pub(crate) fn run(manifest: &str) -> ExitCode {
         clean: true,
     };
     emit(check(manifest, &mut report).and_then(|()| {
-        crate::stdout_all(report.out.as_bytes()).map_err(|e| fail("stdout", e.to_string()))?;
+        crate::say(report.out.as_bytes());
         report.clean.then_some(()).ok_or(Failure {
             rc: 1,
             out: vec![],
@@ -41,12 +42,7 @@ pub(crate) fn run(manifest: &str) -> ExitCode {
 
 fn check(manifest: &str, report: &mut Report) -> Result {
     let mpath = manifest.as_bytes();
-    let m = crate::v1_cli::read_src(mpath);
-    let rows = contract::v1_manifest(mpath, &m).map_err(unusable)?;
-    let read = |cell: &Vec<u8>| crate::v1_cli::read_src(cell);
-    let pls: Vec<ESrc> = rows.iter().map(|r| read(&r.pl)).collect();
-    let pys: Vec<ESrc> = rows.iter().map(|r| read(&r.payload)).collect();
-    // One pl + one payload source per row: the kernel functions' precondition.
+    let Cells { m, rows, pls, pys } = cells(manifest, read_src).map_err(unusable)?;
     judged(
         contract::v1_recursion_check(mpath, &m, &pls, &pys),
         "recursion",
