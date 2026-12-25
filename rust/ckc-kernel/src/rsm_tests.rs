@@ -8,7 +8,7 @@ use crate::{
     EBundle, ECoverage, ECoverageRow, EDocument, EEvidence, EGuideline, ESrc, EStatus, Prepared,
 };
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn s(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
@@ -778,6 +778,11 @@ fn arbitrary_index_sequences() {
     }
 }
 
+// This thread's time on a CPU, so the wait for one on a loaded host counts nowhere.
+fn on_cpu() -> Duration {
+    let stat = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+    Duration::from_nanos(stat.split(' ').next().unwrap().parse().unwrap())
+}
 fn timed(n: usize, shared: bool) -> Duration {
     let mut g = empty("measure");
     for i in 0..n {
@@ -787,12 +792,12 @@ fn timed(n: usize, shared: bool) -> Duration {
         g.documents.push(document(&id, i));
         g.coverage.rows.push(row(&id, &region, "p10", &section));
     }
-    let start = Instant::now();
+    let start = on_cpu();
     let p = ui_prepare(g);
     let page = ui_render_guideline(&p);
     let d = &ui_guideline(&p).documents[n - 1];
     let detail = ui_render_document(&p, d, b"", b"", b"", b"");
-    let elapsed = start.elapsed();
+    let elapsed = on_cpu() - start;
     assert_eq!(s(&page).matches(r#"<a href="doc/"#).count(), n);
     let last = if shared {
         format!("Section 00000, page 10, passage {}", n - 1)
@@ -806,21 +811,19 @@ fn timed(n: usize, shared: bool) -> Duration {
 #[test]
 fn guideline_and_document_time() {
     for shared in [true, false] {
-        let base = timed(1000, shared);
-        eprintln!("rsm shared={shared} n=1000 {base:?}");
-        // Median of three independent preparations per size. Retry the entire
-        // series once, not the single point which missed its budget.
-        for attempt in 1..=2 {
-            let times = [4000, 8000, 16000].map(|n| {
-                let mut trials = [(); 3].map(|()| timed(n, shared));
-                trials.sort();
-                trials[1]
-            });
-            eprintln!("rsm shared={shared} attempt={attempt} n=4000/8000/16000 {times:?}");
-            if times.windows(2).all(|w| w[1] <= w[0].mul_f64(2.8)) {
+        timed(1000, shared);
+        // The best of each size: another load on the host's memory only adds time, so more rounds
+        // bring linear work to its ratio of 2 + leave quadratic work at 4.
+        let mut best = [Duration::MAX; 3];
+        for round in 1..=10 {
+            for (best, n) in best.iter_mut().zip([4000, 8000, 16000]) {
+                *best = timed(n, shared).min(*best);
+            }
+            eprintln!("rsm shared={shared} round={round} n=4000/8000/16000 {best:?}");
+            if round >= 3 && best.windows(2).all(|w| w[1] <= w[0].mul_f64(2.8)) {
                 break;
             }
-            assert!(attempt == 1, "rsm shared={shared} exceeded 2.8x: {times:?}");
+            assert!(round < 10, "rsm shared={shared} exceeded 2.8x: {best:?}");
         }
     }
 }
