@@ -104,7 +104,11 @@ impl Response {
 impl From<EResponse> for Response {
     fn from(r: EResponse) -> Self {
         // The kernel's own error page holds its cause in its one comment, `_` for each sign but `:` + `.`.
-        let page = (r.status == 500).then(|| text(&r.body)).unwrap_or_default();
+        let page = if r.status == 500 {
+            text(&r.body)
+        } else {
+            Default::default()
+        };
         let cause = page
             .split_once("<!-- ")
             .and_then(|(_, t)| t.split_once(" -->"));
