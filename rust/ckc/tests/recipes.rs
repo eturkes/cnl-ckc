@@ -2152,13 +2152,15 @@ fn build_static_inspection_failures_fail_the_recipe() {
 // `release-kb` publishes the archive `ckc dist build` writes, under the name its tag identifier
 // gives, + its sidecar `<file>.sha256` = the `<sha256>  <file>` line it prints (never ckc's
 // bag-named sidecar, which the mock fills with other bytes); an identifier outside
-// `kb-YYYY-MM-DD[.<n>][-rc.<n>]` or a build that writes other than one archive leaves no
-// destination. The guard-free recipe is planted: a malformed identifier then names a published file.
+// `kb-YYYY-MM-DD[.<n>][-rc.<n>]`, a file that HEAD does not hold (an uncommitted review ledger) or
+// a build that writes other than one archive leaves no destination. Each guard is planted away: a
+// malformed identifier then names a published file, an uncommitted ledger is left out unseen.
 #[test]
 fn release_kb_publishes_the_archive_under_its_identifier() {
     let s = scratch("release-kb");
     let text = justfile();
     let bag = b"fixture bag bytes\n";
+    let ledger = "guidelines/fx/audit/adjudication.tsv";
     let case = |name: &str, justfile: &str, archives: usize, args: &[&str]| {
         let fx = Fixture::new(&s, name, justfile);
         let mut ckc = String::from("#!/usr/bin/env bash\n[ \"$1 $2\" = 'dist build' ] || exit 9\n");
@@ -2168,6 +2170,14 @@ fn release_kb_publishes_the_archive_under_its_identifier() {
             ));
         }
         put_exec(&fx.mock.join("ckc"), &format!("{ckc}echo 'dist: ok'\n"));
+        // just keeps the running script under TMPDIR = the fixture's tmp/
+        put(&fx.root.join(".gitignore"), "/tmp/\n");
+        fx.git(&["init", "-q"]);
+        fx.git(&["add", "-A"]);
+        fx.git(&["commit", "-qm", "fixture"]);
+        if name.starts_with("uncommitted") {
+            put(&fx.root.join(ledger), "row\n");
+        }
         let out = fx.run("release-kb", args);
         (fx, out)
     };
@@ -2223,6 +2233,7 @@ fn release_kb_publishes_the_archive_under_its_identifier() {
         ("no-prefix", "2026-10-29", 1),
         ("short-year", "kb-26-10-29", 1),
         ("path", "kb-2026-10-29-rc.1/x", 1),
+        ("uncommitted", "kb-2026-10-29-rc.1", 1),
         ("no-archive", "kb-2026-10-29-rc.1", 0),
         ("two-archives", "kb-2026-10-29-rc.1", 2),
     ] {
@@ -2237,16 +2248,25 @@ fn release_kb_publishes_the_archive_under_its_identifier() {
             "    [[ \"$id\" =~ ^ ]] || [[ \"$id\" =~ ^kb-",
         )],
     );
-    let (fx, out) = case("planted", &planted, 1, &["kb-2026-10-29-rc1"]);
-    assert!(
-        out.status.code() == Some(0)
-            && fx
-                .root
-                .join("dist/cnl-ckc-kb-only-2026-10-29-rc1.tar.gz")
-                .is_file(),
-        "the planted guard-free release-kb no longer slips through: {}",
-        show(&out)
+    let unchecked = plant(
+        &text,
+        &[(
+            "    [ -z \"$status\" ] || { echo \"release-kb:",
+            "    true || { echo \"release-kb:",
+        )],
     );
+    for (name, justfile, id) in [
+        ("planted", &planted, "kb-2026-10-29-rc1"),
+        ("uncommitted-planted", &unchecked, "kb-2026-10-29-rc.1"),
+    ] {
+        let (fx, out) = case(name, justfile, 1, &[id]);
+        let file = format!("dist/cnl-ckc-kb-only-{}.tar.gz", &id[3..]);
+        assert!(
+            out.status.code() == Some(0) && fx.root.join(file).is_file(),
+            "{name}: the planted guard-free release-kb no longer slips through: {}",
+            show(&out)
+        );
+    }
 }
 
 // rust/kani/bootstrap.sh over a cached install: a version probe that prints the pinned

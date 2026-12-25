@@ -2274,7 +2274,9 @@ To start a release line:
 3. Run `just release-kb kb-YYYY-MM-DD-rc.1`. It writes the archive
    `dist/cnl-ckc-kb-only-YYYY-MM-DD-rc.1.tar.gz` and its checksum file
    `dist/cnl-ckc-kb-only-YYYY-MM-DD-rc.1.tar.gz.sha256`. It prints the
-   `<SHA-256>  <file name>` line of the archive.
+   `<SHA-256>  <file name>` line of the archive. The archive holds
+   committed files only, so the command refuses a checkout with an
+   uncommitted change.
 4. Write the candidate notes, as in step 10 below. Create the signed
    annotated tag `kb-YYYY-MM-DD-rc.1` on the commit, with the notes as
    its message. Verify the tag and the archive, as in "To verify a
@@ -2289,7 +2291,9 @@ To review on the line:
 
 6. In `.release/kb-YYYY-MM-DD`, run `rust/target/release/ckc ui serve`.
    The decisions go to the ledgers of that checkout.
-7. Commit each batch of decisions on the branch. Then run
+7. Commit each batch of decisions on the branch. The first decision
+   about a guideline creates `guidelines/<id>/audit/adjudication.tsv`:
+   add that file to git. Then run
    `just amend-manifest` in the checkout, with `CKC_TOOLCHAIN` set as in
    step 5.
 8. If a document is rejected, correct it on the branch and review it

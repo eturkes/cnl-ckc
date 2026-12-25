@@ -644,7 +644,8 @@ build-static:
 # Both arguments arrive as environment variables (`$`), never spliced into the script; the
 # identifier reaches a file name ⇒ its shape is checked first. Sidecar staged in $work, then
 # installed (never written through a link in dest). CKC_BIN names a prebuilt binary. Prints the
-# sidecar line `<sha256>  <file>` for the notes.
+# sidecar line `<sha256>  <file>` for the notes. The archive holds HEAD's bytes ⇒ a tree that differs
+# from HEAD is refused: `ckc check` counts the decisions of the tree, an uncommitted one among them.
 [doc("Write the knowledge-base archive of tag <identifier> as <dest>/cnl-ckc-kb-only-<date>[-rc.<n>].tar.gz, with its .sha256 file.")]
 release-kb $identifier $dest="dist":
     #!/usr/bin/env bash
@@ -652,6 +653,8 @@ release-kb $identifier $dest="dist":
     cd "{{ ROOT }}"
     id="${identifier:?}" out="${dest:?}"
     [[ "$id" =~ ^kb-[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[0-9]+)?(-rc\.[0-9]+)?$ ]] || { echo "release-kb: identifier must be kb-YYYY-MM-DD[.<n>][-rc.<n>]" >&2; exit 2; }
+    status=$(git status --porcelain --untracked-files=all)
+    [ -z "$status" ] || { echo "release-kb: working tree differs from HEAD (commit first)" >&2; exit 2; }
     bin="${CKC_BIN:-}"
     if [ -z "$bin" ]; then just build >/dev/null; bin="{{ ROOT }}/rust/target/release/ckc"; fi
     work=$(mktemp -d)
