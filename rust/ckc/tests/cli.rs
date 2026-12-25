@@ -308,6 +308,21 @@ fn every_kind_of_product_fails_when_its_bytes_are_lost() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+// A diagnosis that is lost too takes no exit code with it.
+#[test]
+fn a_full_stderr_leaves_the_exit_code() {
+    let full = || std::fs::File::create("/dev/full").unwrap();
+    for (args, stdout) in [
+        (&["--help"][..], full()),
+        (&["nosuch"], std::fs::File::create("/dev/null").unwrap()),
+        (&["v1", "check", "/nosuch"], full()),
+    ] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ckc"));
+        let ended = command.args(args).stdout(stdout).stderr(full()).status();
+        assert_eq!(ended.unwrap().code(), Some(2), "{args:?}");
+    }
+}
+
 // `trust-audit [--write] [workspace-root]`: a further operand is a malformed call, refused before the
 // writer touches a pin; without one the workspace is `rust`, so the command runs where every other
 // command does, in the repository root.

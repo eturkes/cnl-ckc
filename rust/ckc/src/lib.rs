@@ -13,6 +13,14 @@ use std::sync::OnceLock;
 macro_rules! println {
     ($($t:tt)*) => { $crate::say(format!("{}\n", format_args!($($t)*)).as_bytes()) };
 }
+// A diagnosis that cannot be written leaves the command its exit code + a server thread its answer:
+// std's macro of this name panics.
+macro_rules! eprintln {
+    ($($t:tt)*) => {{
+        use std::io::Write as _;
+        let _ = std::io::stderr().write_all(format!("{}\n", format_args!($($t)*)).as_bytes());
+    }};
+}
 
 mod align_cli;
 mod bench;
