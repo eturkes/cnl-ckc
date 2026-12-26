@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s30-03',ace_sha256(a6ddf11c2d084f0a4c6a08417a972e2566503ab6bac870fa7d32a702ba554d30),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every clinician may consult a qualified-pain-management-specialist during a patient-specific-interventional-procedure-appropriateness-assessment.

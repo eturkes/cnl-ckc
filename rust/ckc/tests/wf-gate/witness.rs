@@ -57,6 +57,7 @@ fn sorts(name: &str) -> &'static str {
         "exclusion" => "V",
         "evaluation_date" => "N",
         "judgment" => "VSV",
+        "extent" => "CN",
         "supersession" => "MMMM",
         _ => panic!("unhandled synthetic predicate: {name}"),
     }

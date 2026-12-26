@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s25-05',ace_sha256('3818d3eead1f9a1a0588f45622c42cb98a0c5084344ea98b8cff75dfa212a127'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a complex-pain-syndrome then every clinician may consider a pain-specialist-consultation for a diagnosis.

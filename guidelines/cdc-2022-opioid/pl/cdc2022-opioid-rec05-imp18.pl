@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec05-imp18',ace_sha256(d6dee376b24684988e86ac5310413f106b86700ca66d44a95a8d3d55308eeb85),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician determines an ultimate-opioid-discontinuation-goal with a patient and the patient reaches a smallest-available-dose then the clinician can extend a dose-interval.

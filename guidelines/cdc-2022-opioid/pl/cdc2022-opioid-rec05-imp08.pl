@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec05-imp08',ace_sha256(eb36f5db7386469cf44c8f2cdc323d25a88ef6158eead1ca92a5c3d6a83e460e),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient engages in an opioid-taper then every clinician should frequently conduct a follow-up with the patient at an interval of at most 1 month.

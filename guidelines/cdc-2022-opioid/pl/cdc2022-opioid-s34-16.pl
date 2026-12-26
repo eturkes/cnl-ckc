@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s34-16',ace_sha256('8cb62711000ebbee0ac39772cfd9adddc17e8f2b3e07ded90782b1678d62ad22'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every cited-dose-response-overdose-risk-study examines a full-agonist-opioid-group.
@@ -55,6 +57,7 @@ guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-s34-16',1,ref(3),[A
 guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-s34-16',1,ref(3),[A]),2,'$guideline_id'(product,'cdc2022-opioid-s34-16',1,ref(2),[A])) :- guideline_entity(actual,A,'cited-dose-response-overdose-risk-study',countable), guideline_cardinality(actual,A,na,eq,1).
 % S2: Every cited-dose-response-overdose-risk-study does not examine a partial-agonist-opioid-group.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s34-16',2,box(1),[A]),-) :- guideline_entity(actual,A,'cited-dose-response-overdose-risk-study',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s34-16',2,box(1),[A]),5) :- guideline_entity(actual,A,'cited-dose-response-overdose-risk-study',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s34-16',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s34-16',2,ref(2),[A]),'partial-agonist-opioid-group',countable) :- guideline_entity(actual,A,'cited-dose-response-overdose-risk-study',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s34-16',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s34-16',2,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'cited-dose-response-overdose-risk-study',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-s34-16',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s34-16',2,ref(3),[A]),examine) :- guideline_entity(actual,A,'cited-dose-response-overdose-risk-study',countable), guideline_cardinality(actual,A,na,eq,1).
@@ -69,6 +72,7 @@ guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-s34-16',3,ref(3),[A
 % S4: If there is a buprenorphine then it is possible that the buprenorphine does not likely have a continuous-dosage-overdose-risk-association.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s34-16',4,box(1),[A]),can) :- guideline_entity(actual,A,buprenorphine,countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s34-16',4,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-s34-16',4,box(2),[A]),-) :- guideline_entity(actual,A,buprenorphine,countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s34-16',4,box(2),[A]),6) :- guideline_entity(actual,A,buprenorphine,countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s34-16',4,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s34-16',4,ref(2),[A]),'continuous-dosage-overdose-risk-association',countable) :- guideline_entity(actual,A,buprenorphine,countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s34-16',4,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s34-16',4,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,buprenorphine,countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_qualifier('$guideline_id'(context,'cdc2022-opioid-s34-16',4,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s34-16',4,ref(3),[A]),possibility,likely) :- guideline_entity(actual,A,buprenorphine,countable), guideline_cardinality(actual,A,na,eq,1).

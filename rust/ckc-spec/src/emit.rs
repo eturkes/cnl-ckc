@@ -771,6 +771,8 @@ pub open spec fn condition(
                 Result::Err(er) => Result::Err(er),
                 Result::Ok(q) => Result::Ok(seq![lit("guideline_unit"@, seq![ctx, q, args[1]])]),
             }
+        } else if name == ascii("$guideline_extent"@) && args.len() == 1 {
+            Result::Ok(seq![lit("guideline_extent"@, seq![ctx, args[0]])])
         } else if name == ascii("$guideline_bound"@) && args.len() == 8 {
             match resolve(args[0], map, sko) {
                 Result::Err(er) => Result::Err(er),
@@ -2219,7 +2221,146 @@ pub open spec fn strength(env: Env, w: Where, items: Seq<Item>) -> Result<Seq<It
     strength_items(env, w, items, items)
 }
 
-// A document scope: the temporal pass, then (with a table) the strength pass.
+// --- denied boxes (contract den): document scopes, after the strength pass ---
+// A stated denial meets a condition that denies the same, never one that denies
+// less: `does not receive an opioid at a hospital` leaves open that the patient
+// receives one. A denied box = an operator box under an odd number of classical
+// negations, its own included. It states its extent, the number of records that
+// stand directly in it, and a condition on it asks for its own extent, so a
+// stated denial with one more detail does not meet it.
+pub open spec fn stands_in(it: Item, b: Term) -> bool {
+    match it {
+        Item::Anch(c, _) => c == b,
+        Item::Op(_, outer, _, _) => outer == b,
+        Item::Naf(_, _) => false,
+    }
+}
+
+pub open spec fn records(it: Item) -> nat {
+    match it {
+        Item::Anch(_, inner) => expanded_len(inner),
+        _ => 1,
+    }
+}
+
+pub open spec fn extent(items: Seq<Item>, b: Term) -> nat
+    decreases items.len(),
+{
+    if items.len() == 0 {
+        0
+    } else if stands_in(items[0], b) {
+        records(items[0]) + extent(items.drop_first(), b)
+    } else {
+        extent(items.drop_first(), b)
+    }
+}
+
+// Things of the box that a condition tells apart: noun, class or measure unit
+// differ, or the amount where neither compares by a bound. A bounded time
+// quantity compares across units, whatever its noun (contract nt1 D3).
+pub open spec fn things_apart(items: Seq<Item>, b: Term, x: Term, y: Term) -> bool {
+    match (obj_of(items, b, x), obj_of(items, b, y)) {
+        (Option::Some(o), Option::Some(p)) => {
+            let bounded = is_object_cmp(o) || is_object_cmp(p);
+            &&& !(bounded && unit_of(items, x) is Some && unit_of(items, y) is Some)
+            &&& exists|k: int|
+                1 <= k < (if bounded {
+                    4int
+                } else {
+                    6int
+                }) && #[trigger] arg(o, k) != arg(p, k)
+        },
+        _ => false,
+    }
+}
+
+// Events of the box with different verbs, or with things apart in one place.
+pub open spec fn events_apart(items: Seq<Item>, b: Term, x: Term, y: Term) -> bool {
+    match (event_pred(items, b, x), event_pred(items, b, y)) {
+        (Option::Some(Term::Comp(_, p)), Option::Some(Term::Comp(_, q))) => p[1] != q[1] || exists|
+            k: int,
+        |
+            2 <= k < p.len() && k < q.len() && things_apart(items, b, #[trigger] p[k], q[k]),
+        _ => false,
+    }
+}
+
+// No stated record holds both x and y in one slot.
+pub open spec fn apart(items: Seq<Item>, b: Term, x: Term, y: Term) -> bool {
+    if x is Var && y is Var {
+        things_apart(items, b, x, y) || events_apart(items, b, x, y)
+    } else {
+        !(x is Var) && !(y is Var) && x != y
+    }
+}
+
+// One stated record could meet both: same kind, no slot apart (an object = its
+// referent alone: `things_apart` weighs its fields).
+pub open spec fn coincide(items: Seq<Item>, b: Term, i: Item, j: Item) -> bool {
+    match (i, j) {
+        (Item::Op(_, _, _, f), Item::Op(_, _, _, g)) => f == g,
+        (Item::Anch(_, Term::Comp(f, x)), Item::Anch(_, Term::Comp(g, y))) => f == g && forall|
+            k: int,
+        |
+            0 <= k < x.len() && k < y.len() && (k == 0 || f != ascii("object"@)) ==> !apart(
+                items,
+                b,
+                #[trigger] x[k],
+                y[k],
+            ),
+        _ => false,
+    }
+}
+
+// Then equal extents no longer prove that every stated record is met.
+pub open spec fn coinciding(items: Seq<Item>, b: Term) -> bool {
+    exists|i: int, j: int|
+        0 <= i < j < items.len() && stands_in(#[trigger] items[i], b) && stands_in(
+            #[trigger] items[j],
+            b,
+        ) && coincide(items, b, items[i], items[j])
+}
+
+pub open spec fn denied_box(scope: Seq<Item>, it: Item) -> bool {
+    match it {
+        Item::Op(_, _, b, _) => denied(scope, b, scope.len()),
+        _ => false,
+    }
+}
+
+// The extent stands right after its box's operator edge.
+pub open spec fn extended(scope: Seq<Item>, items: Seq<Item>) -> Seq<Item>
+    decreases items.len(),
+{
+    if items.len() == 0 {
+        Seq::empty()
+    } else {
+        (if denied_box(scope, items[0]) {
+            let b = items[0]->Op_2;
+            seq![
+                items[0],
+                Item::Anch(b, comp("$guideline_extent"@, seq![Term::Int(extent(scope, b) as int)])),
+            ]
+        } else {
+            seq![items[0]]
+        }) + extended(scope, items.drop_first())
+    }
+}
+
+pub open spec fn extents(w: Where, items: Seq<Item>) -> Result<Seq<Item>, Term> {
+    if w is Antecedent && exists|i: int|
+        0 <= i < items.len() && denied_box(items, #[trigger] items[i]) && coinciding(
+            items,
+            items[i]->Op_2,
+        ) {
+        Result::Err(atom("denial_shape"@))
+    } else {
+        Result::Ok(extended(items, items))
+    }
+}
+
+// A document scope: the temporal pass, then (with a table) the strength pass,
+// then the extents of its denied boxes.
 pub open spec fn flatten_doc(
     tab: Option<Env>,
     l: Term,
@@ -2234,9 +2375,12 @@ pub open spec fn flatten_doc(
 ) -> Result<Flat, Term> {
     match flatten_ann(tab, l, w, s, docid, deps, outer, encl, n, base) {
         Result::Err(e) => Result::Err(e),
-        Result::Ok(f) => match tab {
-            Option::None => Result::Ok(f),
-            Option::Some(env) => match strength(env, w, f.items) {
+        Result::Ok(f) => match (match tab {
+            Option::None => Result::Ok(f.items),
+            Option::Some(env) => strength(env, w, f.items),
+        }) {
+            Result::Err(e) => Result::Err(e),
+            Result::Ok(strong) => match extents(w, strong) {
                 Result::Err(e) => Result::Err(e),
                 Result::Ok(items) => Result::Ok(Flat { items, n: f.n }),
             },
@@ -3344,13 +3488,16 @@ pub open spec fn rule_clauses(heads: Seq<Term>, body: Seq<BodyItem>) -> Seq<DocC
 // A goal waits until the variables of some of its arguments are bound: a
 // comparison all of them, an arithmetic built-in its two operand pairs, a
 // semantic predicate other than the entity and event generators its referent
-// (argument 2).
+// (argument 2), an extent its box (argument 1): with the box unbound it names
+// every denied box of that size + tries their rules first.
 pub open spec fn waited(t: Term) -> Seq<Term> {
     match t {
         Term::Comp(name, args) => if crate::compare::is_compare(name, args.len()) {
             args
         } else if crate::arith::is_arith(name, args.len()) {
             args.take(4)
+        } else if name == ascii("guideline_extent"@) && args.len() == 2 {
+            args.take(1)
         } else if is_semantic_pred(name, args.len()) && args.len() >= 2 && name != ascii(
             "guideline_entity"@,
         ) && name != ascii("guideline_event"@) {

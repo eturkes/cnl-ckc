@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s22-04',ace_sha256(feb89e0257d029e13583265f50476ffc58d510e394c310d7df1fc16719eade21),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a nonopioid-pharmacologic-therapy is appropriate for a specific-condition then every clinician should maximize the nonopioid-pharmacologic-therapy for the specific-condition.

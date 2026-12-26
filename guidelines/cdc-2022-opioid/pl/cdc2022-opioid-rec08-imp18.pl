@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec08-imp18',ace_sha256('17b7c56d61241242d2fcc6233bd4bfb783803741b85f6a41040345be19b1ea6f'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician considers a chronic-opioid-therapy for a patient and the patient has a substance-use-disorder then the clinician should discuss an increased-opioid-use-disorder-risk with the patient and should discuss an increased-overdose-risk with the patient and should carefully weigh an opioid-benefit against an increased-opioid-risk for the patient and should incorporate a risk-mitigation-strategy in a management-plan with the patient.

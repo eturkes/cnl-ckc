@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s53-10',ace_sha256('4d7868b68dff4f9e5165e8c08def50af5f90ecc78ffa0a62e6b68bdda49a96b2'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician discusses a toxicology-result with a patient before a specific-confirmatory-testing then the clinician can sometimes obtain a candid-substance-presence-or-absence-explanation from the patient and can sometimes remove a same-visit-confirmatory-testing-need.

@@ -277,7 +277,7 @@ fn digest_opt_exec(arena: &ETermArena, root: usize) -> (out: bool)
 
 pub fn indicator_named(name: &Vec<u8>, i: usize) -> (out: bool)
     requires
-        i < 23,
+        i < 24,
     ensures
         out == (name@ == ckc_spec::v1text::indicator(i as int).0),
 {
@@ -393,19 +393,19 @@ pub fn schema_literal_exec(arena: &ETermArena, root: usize) -> (out: bool)
                 assert(arena@[root as int] == Term::Comp(name@, args));
             }
             let mut i = 0usize;
-            while i < 23
+            while i < 24
                 invariant
                     crate::k2_term::root_ok(arena, root),
                     arena@[root as int] == Term::Comp(name@, args),
                     args.len() == arity,
-                    0 <= i <= 23,
-                    ckc_spec::v1text::indicator_count() == 23,
+                    0 <= i <= 24,
+                    ckc_spec::v1text::indicator_count() == 24,
                     forall|j: int|
                         0 <= j < i ==> #[trigger] ckc_spec::v1text::indicator(j) != (
                             name@,
                             arity as nat,
                         ),
-                decreases 23 - i,
+                decreases 24 - i,
             {
                 let (candidate, count) = crate::k2_recursion::indicator_exec(i);
                 if count == arity && crate::k2_engine::vec_equal(&candidate, name) {

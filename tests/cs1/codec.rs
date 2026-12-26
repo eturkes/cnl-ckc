@@ -54,9 +54,9 @@ fn lcp(a: &[u8], b: &[u8]) -> usize {
 fn b1_twenty_indicators_replace_nineteen_at_the_exact_frontier() {
     let mut c = Cases::new("B1-block");
     let text = document("doc", &["guideline_event(actual,e,wait)".into()]);
-    c.check("23 indicators", &text);
+    c.check("whole block", &text);
     let pairs: Vec<_> = INDICATORS.iter().map(|&(n, a)| pair(n, a)).collect();
-    for count in 0..23 {
+    for count in 0..pairs.len() {
         c.mutation(
             &format!("{count} indicators"),
             &text,
@@ -68,7 +68,7 @@ fn b1_twenty_indicators_replace_nineteen_at_the_exact_frontier() {
         c.mutation(&format!("missing pair {i}"), &text, p, "");
         c.mutation(&format!("duplicate pair {i}"), &text, p, &p.repeat(2));
     }
-    for i in 0..21 {
+    for i in 0..pairs.len() - 1 {
         c.mutation(
             &format!("swapped pairs {i}"),
             &text,

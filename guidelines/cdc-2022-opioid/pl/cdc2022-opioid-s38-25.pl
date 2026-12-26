@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s38-25',ace_sha256('1aaf2a56aca1479ddf99fdbd9b0674caea1204e2d38afeb9d168a2c74aadf376'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician integrates a behavioral-and-nonopioid-pain-therapy before an opioid-taper and integrates the behavioral-and-nonopioid-pain-therapy during the opioid-taper then the behavioral-and-nonopioid-pain-therapy can help a pain-management and can strengthen a clinician-patient-therapeutic-relationship and can improve a positive-tapering-outcome-likelihood.

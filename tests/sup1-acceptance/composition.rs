@@ -8,8 +8,13 @@ fn rule_count(members: &[Member]) -> usize {
         .filter(|(_, line)| line.contains(" :- "))
         .count()
 }
-fn policy_goal(scene: &Scene, at: usize) -> String {
-    substitute(&scene.groups[0][0].heads[at], |_| "p".into())
+// The heads that the policy derives for patient p, in clause order.
+fn policy_goals(scene: &Scene) -> Vec<String> {
+    scene.groups[0][0]
+        .clauses(scene.date, scene.scope)
+        .iter()
+        .map(|c| substitute(c.split(" :- ").next().unwrap(), |_| "p".into()))
+        .collect()
 }
 fn policy_trace(
     scene: &Scene,
@@ -134,7 +139,7 @@ fn p4_date_worlds() {
                     let first = ds.iter().position(|n| *n < DATE);
                     // contract dc D2: an active exclusion blocks every head of a deontic statement.
                     let gated = scene.groups[0][0].deontic();
-                    for (at, _) in scene.groups[0][0].heads.iter().enumerate() {
+                    for (at, goal) in policy_goals(&scene).iter().enumerate() {
                         let holds =
                             present && first.is_some() && !(gated && scene.scope && excluded);
                         let roots = holds.then(|| {
@@ -154,7 +159,7 @@ fn p4_date_worlds() {
                                 "{}/patient={present}/excluded={excluded}/dates={ds:?}/head={at}",
                                 scene.id
                             ),
-                            &policy_goal(&scene, at),
+                            goal,
                             roots.as_deref(),
                         );
                     }
@@ -180,7 +185,7 @@ fn p4_trace_custody() {
     let values = vec![(DATE - 1).to_string()];
     let d = dates(&values);
     install(&c, &[policy.clone(), p.clone(), d.clone()]);
-    let q = query(&policy_goal(&scene, 0), "[]");
+    let q = query(&policy_goals(&scene)[0], "[]");
     let date_node = d.trace(0, &[]);
     let leaf = format!(
         "builtin(guideline_satisfies(exactly,{},less,{DATE}))",
@@ -245,7 +250,7 @@ fn p4_transitive() {
     let scene = recommendation("retired", &["should"], None, Some(DATE), false);
     let policy = scene.member();
     let p = patient(true);
-    let payload = policy_goal(&scene, 1);
+    let payload = &policy_goals(&scene)[1];
     let dependent = Member::raw(
         "dependent",
         &[format!(
@@ -341,7 +346,7 @@ fn p4_independent_control() {
             boolean(
                 &mut c,
                 &format!("patient={present}/reverse={reverse}"),
-                &policy_goal(&scene, 0),
+                &policy_goals(&scene)[0],
                 roots.as_deref(),
             );
         }
@@ -392,7 +397,7 @@ fn p4_numeric_limits() {
             boolean(
                 &mut c,
                 &format!("effective={effective}/value={value}"),
-                &policy_goal(&scene, 0),
+                &policy_goals(&scene)[0],
                 roots.as_deref(),
             );
         }

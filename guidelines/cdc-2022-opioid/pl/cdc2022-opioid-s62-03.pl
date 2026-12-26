@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s62-03',ace_sha256(c96e67e09dc5f308ec3e78b5b8615f2a1f7cf98b86fc2b205a1947d2407b8de6),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If there is a robust-evidence-based-treatment-coverage then it is possible that the robust-evidence-based-treatment-coverage facilitates an evidence-based-default-pain-treatment and encourages the evidence-based-default-pain-treatment.

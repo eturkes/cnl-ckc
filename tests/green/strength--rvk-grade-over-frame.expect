@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('strength--rvk-grade-over-frame',ace_sha256('0f7dd0e586d6d7399bce8e390f5b57ce55ac2a940eaf1eac61c1e518acd391f3'),ulex(none),vocabulary(sha256(a224396c81cc603e6670e2c81c02948d65ff1d4bc96a6a5958cc2cfb84c9ee79))).
 % S1: There is a plan X.

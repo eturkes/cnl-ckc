@@ -8,6 +8,7 @@ pub enum Sym {
     DollarGuideline,
     DollarGuidelineAmount,
     DollarGuidelineBound,
+    DollarGuidelineExtent,
     DollarGuidelineFrequency,
     DollarGuidelineGrade,
     DollarGuidelineId,
@@ -56,6 +57,7 @@ pub enum Sym {
     Countable,
     DeferredOperator,
     Degree,
+    DenialShape,
     Disjunction,
     DisjunctiveAntecedent,
     Docid,
@@ -84,6 +86,7 @@ pub enum Sym {
     GuidelineEntity,
     GuidelineEvaluationDate,
     GuidelineEvent,
+    GuidelineExtent,
     GuidelineExclusion,
     GuidelineFrequency,
     GuidelineGrade,
@@ -201,6 +204,7 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::DollarGuideline => ckc_spec::v1text::ascii("$guideline_"@),
         Sym::DollarGuidelineAmount => ckc_spec::v1text::ascii("$guideline_amount"@),
         Sym::DollarGuidelineBound => ckc_spec::v1text::ascii("$guideline_bound"@),
+        Sym::DollarGuidelineExtent => ckc_spec::v1text::ascii("$guideline_extent"@),
         Sym::DollarGuidelineFrequency => ckc_spec::v1text::ascii("$guideline_frequency"@),
         Sym::DollarGuidelineGrade => ckc_spec::v1text::ascii("$guideline_grade"@),
         Sym::DollarGuidelineId => ckc_spec::v1text::ascii("$guideline_id"@),
@@ -253,6 +257,7 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::Countable => ckc_spec::v1text::ascii("countable"@),
         Sym::DeferredOperator => ckc_spec::v1text::ascii("deferred_operator"@),
         Sym::Degree => ckc_spec::v1text::ascii("degree"@),
+        Sym::DenialShape => ckc_spec::v1text::ascii("denial_shape"@),
         Sym::Disjunction => ckc_spec::v1text::ascii("disjunction"@),
         Sym::DisjunctiveAntecedent => ckc_spec::v1text::ascii("disjunctive_antecedent"@),
         Sym::Docid => ckc_spec::v1text::ascii("docid"@),
@@ -282,6 +287,7 @@ pub open spec fn symbol(s: &Sym) -> Seq<u8> {
         Sym::GuidelineEvaluationDate => ckc_spec::v1text::ascii("guideline_evaluation_date"@),
         Sym::GuidelineEvent => ckc_spec::v1text::ascii("guideline_event"@),
         Sym::GuidelineExclusion => ckc_spec::v1text::ascii("guideline_exclusion"@),
+        Sym::GuidelineExtent => ckc_spec::v1text::ascii("guideline_extent"@),
         Sym::GuidelineFrequency => ckc_spec::v1text::ascii("guideline_frequency"@),
         Sym::GuidelineGrade => ckc_spec::v1text::ascii("guideline_grade"@),
         Sym::GuidelineInterval => ckc_spec::v1text::ascii("guideline_interval"@),
@@ -406,6 +412,7 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::DollarGuideline => bytes_dollarguideline(),
         Sym::DollarGuidelineAmount => bytes_dollarguidelineamount(),
         Sym::DollarGuidelineBound => bytes_dollarguidelinebound(),
+        Sym::DollarGuidelineExtent => bytes_dollarguidelineextent(),
         Sym::DollarGuidelineFrequency => bytes_dollarguidelinefrequency(),
         Sym::DollarGuidelineGrade => bytes_dollarguidelinegrade(),
         Sym::DollarGuidelineId => bytes_dollarguidelineid(),
@@ -454,6 +461,7 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::Countable => bytes_countable(),
         Sym::DeferredOperator => bytes_deferredoperator(),
         Sym::Degree => bytes_degree(),
+        Sym::DenialShape => bytes_denialshape(),
         Sym::Disjunction => bytes_disjunction(),
         Sym::DisjunctiveAntecedent => bytes_disjunctiveantecedent(),
         Sym::Docid => bytes_docid(),
@@ -483,6 +491,7 @@ pub fn symbol_bytes(s: &Sym) -> (out: Vec<u8>)
         Sym::GuidelineEvaluationDate => bytes_guidelineevaluationdate(),
         Sym::GuidelineEvent => bytes_guidelineevent(),
         Sym::GuidelineExclusion => bytes_guidelineexclusion(),
+        Sym::GuidelineExtent => bytes_guidelineextent(),
         Sym::GuidelineFrequency => bytes_guidelinefrequency(),
         Sym::GuidelineGrade => bytes_guidelinegrade(),
         Sym::GuidelineInterval => bytes_guidelineinterval(),
@@ -646,6 +655,20 @@ fn bytes_dollarguidelinebound() -> (out: Vec<u8>)
         reveal_strlit("$guideline_bound");
         reveal(ckc_spec::v1text::ascii);
         vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("$guideline_bound"@));
+    }
+    slice_to_vec(b)
+}
+
+fn bytes_dollarguidelineextent() -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::v1text::ascii("$guideline_extent"@),
+{
+    let b: &[u8] = b"$guideline_extent";
+    proof {
+        reveal_byteslit(b"$guideline_extent");
+        reveal_strlit("$guideline_extent");
+        reveal(ckc_spec::v1text::ascii);
+        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("$guideline_extent"@));
     }
     slice_to_vec(b)
 }
@@ -1322,6 +1345,20 @@ fn bytes_degree() -> (out: Vec<u8>)
     slice_to_vec(b)
 }
 
+fn bytes_denialshape() -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::v1text::ascii("denial_shape"@),
+{
+    let b: &[u8] = b"denial_shape";
+    proof {
+        reveal_byteslit(b"denial_shape");
+        reveal_strlit("denial_shape");
+        reveal(ckc_spec::v1text::ascii);
+        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("denial_shape"@));
+    }
+    slice_to_vec(b)
+}
+
 fn bytes_disjunction() -> (out: Vec<u8>)
     ensures
         out@ == ckc_spec::v1text::ascii("disjunction"@),
@@ -1724,6 +1761,20 @@ fn bytes_guidelineexclusion() -> (out: Vec<u8>)
         reveal_strlit("guideline_exclusion");
         reveal(ckc_spec::v1text::ascii);
         vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("guideline_exclusion"@));
+    }
+    slice_to_vec(b)
+}
+
+fn bytes_guidelineextent() -> (out: Vec<u8>)
+    ensures
+        out@ == ckc_spec::v1text::ascii("guideline_extent"@),
+{
+    let b: &[u8] = b"guideline_extent";
+    proof {
+        reveal_byteslit(b"guideline_extent");
+        reveal_strlit("guideline_extent");
+        reveal(ckc_spec::v1text::ascii);
+        vstd::assert_seqs_equal!(b@ == ckc_spec::v1text::ascii("guideline_extent"@));
     }
     slice_to_vec(b)
 }

@@ -681,6 +681,7 @@ fn e00_reference_baselines_and_oracle_properties() {
         let old = live_baseline(c);
         let predicted = expected(c);
         let ordered = reorder::document(&old);
+        let ordered = model::erase(&ordered, &ordered);
         assert_eq!(
             model::erase(&predicted.replacen(QUALIFIER_DECLARATIONS, "", 1), &ordered),
             ordered,
@@ -800,6 +801,7 @@ fn e19_every_green_projection_erases_to_c1() {
         );
         if actual.ok() {
             let old = reorder::document(&live_baseline(c));
+            let old = model::erase(&old, &old);
             let projected = nt_projection::erase(&actual.stdout, &expected(c));
             let erased = model::erase(&projected.replacen(QUALIFIER_DECLARATIONS, "", 1), &old);
             checks.require(

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s40-01',ace_sha256(ef01088213835e0fc5cc163858d23cd81b2c2498fc1c99add20a1909d136c9b4),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient takes a short-acting-full-agonist-opioid and the short-acting-full-agonist-opioid has a last-dose and a clinician plans a first-buprenorphine-dose for the patient then the clinician should wait for at least 8 hours to 12 hours after the last-dose before the first-buprenorphine-dose and the patient should wait for at least 8 hours to 12 hours after the last-dose before the first-buprenorphine-dose.

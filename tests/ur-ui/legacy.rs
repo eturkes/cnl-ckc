@@ -61,7 +61,7 @@ fn baseline() -> Scratch {
     ok(&out, "pre-unit fixture extraction");
     // Keep the archive frozen; port its document + rendered-code blocks at run time.
     let anchor = ":- discontiguous(guideline_exclusion/1).\n";
-    let pairs = ":- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n:- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n";
+    let pairs = ":- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n:- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n:- multifile(guideline_extent/2).\n:- discontiguous(guideline_extent/2).\n";
     let ui = scratch.0.join("tests/ui");
     let mut carriers = 0;
     let mut pages = 0;

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec11-imp01',ace_sha256('2a8895589ce9c26eecf08d467cbdabcd13d24ee2e6d7c425fb81ffba69567797'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a severe-acute-pain and receives a benzodiazepine during a long-term-therapy and the benzodiazepine has a stable-low-dosage then it is possible that an opioid-prescription possibly is appropriate for the patient.

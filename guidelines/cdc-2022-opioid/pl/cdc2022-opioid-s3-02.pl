@@ -45,11 +45,14 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s3-02',ace_sha256(bc5d30e9658d3a1bc51929eb528cd0ed9868fdc37a72fdf54b8465f53524f785),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If there is a recommendation and there is a clinician then it is recommended that the clinician does not apply the recommendation as an inflexible-standard.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s3-02',1,box(1),[A,B]),should) :- guideline_entity(actual,A,recommendation,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,clinician,countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s3-02',1,box(1),[A,B]),'$guideline_id'(context,'cdc2022-opioid-s3-02',1,box(2),[A,B]),-) :- guideline_entity(actual,A,recommendation,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,clinician,countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s3-02',1,box(2),[A,B]),6) :- guideline_entity(actual,A,recommendation,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,clinician,countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s3-02',1,box(2),[A,B]),'$guideline_id'(product,'cdc2022-opioid-s3-02',1,ref(3),[A,B]),'inflexible-standard',countable) :- guideline_entity(actual,A,recommendation,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,clinician,countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s3-02',1,box(2),[A,B]),'$guideline_id'(product,'cdc2022-opioid-s3-02',1,ref(3),[A,B]),na,eq,1) :- guideline_entity(actual,A,recommendation,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,clinician,countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_event('$guideline_id'(context,'cdc2022-opioid-s3-02',1,box(2),[A,B]),'$guideline_id'(product,'cdc2022-opioid-s3-02',1,ref(4),[A,B]),apply) :- guideline_entity(actual,A,recommendation,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,clinician,countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').

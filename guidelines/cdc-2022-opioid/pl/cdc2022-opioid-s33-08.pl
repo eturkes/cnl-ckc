@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s33-08',ace_sha256(b01bbe243994e6de865391e5ab9ccbaf8154a08c9090c9b05857503be35ad65f),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every opioid-misuse-risk increases with a rising-opioid-dosage.
@@ -67,5 +69,6 @@ guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-s33-08',3,ref(3),[A
 guideline_pp(actual,'$guideline_id'(product,'cdc2022-opioid-s33-08',3,ref(3),[A]),with,'$guideline_id'(product,'cdc2022-opioid-s33-08',3,ref(2),[A])) :- guideline_entity(actual,A,'death-risk',countable), guideline_cardinality(actual,A,na,eq,1).
 % S4: There is no risk-free-single-dosage-point.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s33-08',4,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-08',4,box(1),[]),2).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-08',4,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s33-08',4,ref(1),[]),'risk-free-single-dosage-point',countable).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s33-08',4,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s33-08',4,ref(1),[]),na,eq,1).

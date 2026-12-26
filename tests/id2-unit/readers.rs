@@ -11,10 +11,10 @@ pub(super) fn current_document(id: &str, table: bool) -> String {
     );
     custody(&declared(&doc), table)
 }
-/// The seed predates the judgment record (contract jdg J4): its declaration block gains the pair.
+/// The seed predates the judgment record (contract jdg J4) + the extent (den D3): its block gains both pairs.
 fn declared(doc: &str) -> String {
     let last = ":- discontiguous(guideline_evaluation_date/1).\n";
-    let pair = ":- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n";
+    let pair = ":- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n:- multifile(guideline_extent/2).\n:- discontiguous(guideline_extent/2).\n";
     swap_once(doc, last, &format!("{last}{pair}"))
 }
 pub(super) fn current_query(table: bool) -> String {

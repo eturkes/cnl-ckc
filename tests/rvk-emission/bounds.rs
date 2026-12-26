@@ -85,10 +85,16 @@ impl World {
         let mut out = format!(
             "% world.pl compiled from ACE by ace_to_pl; regenerate via ckc compile; do not edit.\n{declarations}guideline_document(world,ace_sha256({digest}),ulex(none),vocabulary(none)).\n% S1: A patient.\nguideline_entity(actual,p,man,countable).\nguideline_cardinality(actual,p,na,eq,1).\n"
         );
+        // The box under one negation states its records (contract den D2): the inner edge or the content.
+        let timed = usize::from(self.unit != "cat");
+        let records = [0, 5 + timed, 1][self.depth];
         let mut c = "actual";
         for inner in ["first", "second"].into_iter().take(self.depth) {
             writeln!(out, "guideline_operator({c},{inner},-).").unwrap();
             c = inner;
+        }
+        if records > 0 {
+            writeln!(out, "guideline_extent(first,{records}).").unwrap();
         }
         let Bound(op, n) = self.stated;
         let u = self.unit;

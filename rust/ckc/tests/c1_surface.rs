@@ -25,7 +25,7 @@ const RETIRED_PATH: &str = "guidelines/cdc-2022-opioid/temporal.tsv";
 const ULEX: &str = "prep(per,per).\nprep(for,for).\n";
 const ALL_ROWS: &str = "unit\thour\thour\nunit\tday\tday\nunit\tweek\tweek\nunit\tsecond\tsecond\nunit\tminute\tminute\nunit\tmonth\tmonth\nunit\tyear\tyear\nrelation\tfor\tduration\nrelation\tbefore\tbefore\nrelation\tafter\tafter\nrelation\twithin\twithin\nspacing\tat\tinterval\nwindow\tduring\twindow\nfrequency\tper\tperiod\napproximation\tapproximate\tabout\nrange\tto\tminimum\n";
 const OLD_KIND_HEADER: &str = "# kind: unit (value: second|minute|hour|day|week|month|year) | relation (value: duration|within|after|before) | spacing (value: frame noun lemma) | window (value: frame noun lemma) | frequency (value: period) | approximation (value: about) | range (value: minimum)\n";
-const INDICATORS: [(&str, usize); 23] = [
+const INDICATORS: [(&str, usize); 24] = [
     ("schema_version", 1),
     ("document", 4),
     ("entity", 4),
@@ -49,6 +49,7 @@ const INDICATORS: [(&str, usize); 23] = [
     ("supersession", 4),
     ("evaluation_date", 1),
     ("judgment", 3),
+    ("extent", 2),
 ];
 const GIT_ENV: [(&str, &str); 9] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
@@ -1703,8 +1704,8 @@ fn b15_document_header_matrix() {
                     format!("table={with_table} ulex={with_ulex}: D2 header differs"),
                 );
                 checks.require(
-                    actual.matches(":- multifile(").count() == 23
-                        && actual.matches(":- discontiguous(").count() == 23,
+                    actual.matches(":- multifile(").count() == 24
+                        && actual.matches(":- discontiguous(").count() == 24,
                     "D2 declaration count",
                 );
                 checks.require(

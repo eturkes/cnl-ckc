@@ -6,7 +6,7 @@ use vstd::prelude::*;
 
 #[path = "../../../tests/bf/model.rs"]
 mod model;
-use model::{INDICATORS, Item, Term};
+use model::{BUILTINS, INDICATORS, Item, Term};
 
 fn atom(s: &str) -> Term {
     Term::Atom(s.into())
@@ -176,15 +176,15 @@ fn all_indicators_and_argument_positions() {
             }
         }
     }
-    assert_eq!(seen.len(), 24);
-    assert_eq!(checks.total, 1200);
+    assert_eq!(seen.len(), 28);
+    assert_eq!(checks.total, 1320);
     checks.finish();
 }
 
 #[test]
 fn builtins_wait_for_every_input_but_not_outputs() {
     let mut checks = Checks::default();
-    for &(name, arity) in &INDICATORS[20..] {
+    for &(name, arity) in &INDICATORS[BUILTINS..] {
         let n = if name == "guideline_satisfies" {
             arity
         } else {

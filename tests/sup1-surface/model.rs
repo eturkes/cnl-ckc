@@ -7,11 +7,12 @@ use std::collections::BTreeMap;
 pub const DATE: u32 = 20221229;
 pub const URL: &str = "https://authority.example/act%20one";
 pub const CITATION: &str = "Public Law, § 12 — replacement";
-// The declarations since the pre-SUP1 baseline: sup1's two + jdg's.
-pub const NEW: [(&str, usize); 3] = [
+// The declarations since the pre-SUP1 baseline: sup1's two, jdg's + den's.
+pub const NEW: [(&str, usize); 4] = [
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
     ("guideline_judgment", 3),
+    ("guideline_extent", 2),
 ];
 pub fn atom(s: &str) -> String {
     if s.as_bytes().first().is_some_and(u8::is_ascii_lowercase)

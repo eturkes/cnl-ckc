@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('sb-f3-b3-reader',ace_sha256('359f784a537a9cc0e9de5ac14187694b363b9b59680021303cd4a0d48949e30a'),ulex(sha256('6738a53180f2837516888676427fc8d3f4ff22f07995a8f12b6b67643d26151a')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has an opioid-use-disorder then every clinician should offer an evidence-based-medication-treatment for the opioid-use-disorder to the patient.

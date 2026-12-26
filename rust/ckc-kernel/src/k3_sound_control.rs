@@ -219,7 +219,8 @@ pub proof fn outer_literal_shape(
     ensures
         v.stack[i] is Lit,
         trace_literal(tgoal_term(v.stack[i])),
-        tgoal_term(v.stack[i]) matches Term::Comp(_, args) ==> args.len() != 2,
+        tgoal_term(v.stack[i]) matches Term::Comp(name, args) ==> !(name == comma_name()
+            && args.len() == 2),
 {
     assert(slot_valid(db, roots, v, cert, v.stack[i]));
     if let TGoal::Lit(t, _, path) = v.stack[i] {

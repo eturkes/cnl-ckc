@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec09-imp04',ace_sha256(abbc7bf371b9ec73431205dbddc98b1b31f2f176b2d6355fbaab96a0aa394360),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If there is a patient and a PDMP-recommendation is feasible then every clinician should apply the PDMP-recommendation to the patient and should use a universal-application instead-of an assumption-based-differential-application and should minimize a bias.

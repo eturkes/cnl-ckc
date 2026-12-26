@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec09-imp06',ace_sha256('966cb7245532bc21c373c632ed51c95e9fc5d5b0edbc035185de903b66005bd5'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient receives a prescribed-opioid from an additional-prescriber then every clinician should specifically review a state-PDMP-record for the patient and should assess the patient for an overdose-risk from a combined-opioid-dosage and should assess the patient for an overdose-risk from a medication-combination.

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec01-imp02',ace_sha256('827a00f98cf682a8da35fcff8042c867380d23707454ddfe780f52bb84ae81c0'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If an acute-pain-diagnosis warrants an opioid-use and an acute-pain-severity warrants an opioid-use then every clinician should prescribe an immediate-release-opioid at a lowest-effective-dose for an expected-severe-pain-duration.

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub const INDICATORS: [(&str, usize); 23] = [
+pub const INDICATORS: [(&str, usize); 24] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
     ("guideline_entity", 4),
@@ -29,6 +29,7 @@ pub const INDICATORS: [(&str, usize); 23] = [
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
     ("guideline_judgment", 3),
+    ("guideline_extent", 2),
 ];
 pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

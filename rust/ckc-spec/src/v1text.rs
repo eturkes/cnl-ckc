@@ -233,7 +233,7 @@ pub open spec fn tail_bytes(t: Term) -> Seq<u8>
 // the seven primitives (2..8), the temporal annotations (9..14), the strength
 // annotations (15..17), the unit annotation (18), the scope exclusion record (19),
 // the supersession record (20), the consumer's evaluation date (21), the judgment
-// record (22, contract jdg).
+// record (22, contract jdg), the extent of a denied box (23, contract den).
 pub open spec fn indicator(i: int) -> (Seq<u8>, nat) {
     if i == 0 {
         (ascii("guideline_schema_version"@), 1)
@@ -279,21 +279,23 @@ pub open spec fn indicator(i: int) -> (Seq<u8>, nat) {
         (ascii("guideline_supersession"@), 4)
     } else if i == 21 {
         (ascii("guideline_evaluation_date"@), 1)
-    } else {
+    } else if i == 22 {
         (ascii("guideline_judgment"@), 3)
+    } else {
+        (ascii("guideline_extent"@), 2)
     }
 }
 
 pub open spec fn indicator_count() -> int {
-    23
+    24
 }
 
-// The semantic indicators (positions 2..22) are the only head predicates of
+// The semantic indicators (positions 2..23) are the only head predicates of
 // bundle clauses and, with the comparison built-ins (`compare.rs`), the only
 // body predicates (contract R14: foreign or variable body goals are
 // grammar-unrepresentable), in any document (contracts c1 D2, nt1 D7).
 pub open spec fn is_semantic_pred(name: Seq<u8>, arity: nat) -> bool {
-    exists|i: int| 2 <= i < 23 && #[trigger] indicator(i) == (name, arity)
+    exists|i: int| 2 <= i < 24 && #[trigger] indicator(i) == (name, arity)
 }
 
 // --- clause lines ---

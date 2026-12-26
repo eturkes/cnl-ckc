@@ -10,9 +10,9 @@ const GOOD: &str = "guideline_entity(actual,a,p,countable)";
 const ID: &str = "'$guideline_id'(product,pid,1,ref(7),[])";
 
 // Position-by-position, including every distinct argument having the same sort.
-const SORTS: [&str; 23] = [
+const SORTS: [&str; 24] = [
     "", "", "CIVV", "CIVNN", "CIV", "CISI", "CIVI", "CIVV", "CCV", "CIVINI", "CIIN", "CIIIN",
-    "CIVI", "CIINIIN", "CII", "CIVVI", "CIII", "CIVV", "CIN", "V", "", "N", "VSV",
+    "CIVI", "CIINIIN", "CII", "CIVVI", "CIII", "CIVV", "CIN", "V", "", "N", "VSV", "CN",
 ];
 
 fn slots(mut f: impl FnMut(char, &dyn Fn(&str) -> String)) {
@@ -474,7 +474,7 @@ fn p4_cdc_and_four_consumer_worlds() {
             .map(|s| s.strip_suffix('.').unwrap().as_bytes().to_vec())
             .collect::<Files>()
     };
-    assert_eq!(docs.iter().map(|d| clauses(d).len()).sum::<usize>(), 19_160);
+    assert_eq!(docs.iter().map(|d| clauses(d).len()).sum::<usize>(), 19_350);
     let mut worlds = vec![];
     for name in ["adult", "minor", "cancer", "world"] {
         let bytes = if name == "world" {

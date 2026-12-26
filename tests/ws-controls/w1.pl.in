@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('ws-w1',ace_sha256('1aeb092e9bb0a67f88f470de17aed8a8eb07e4f848f276f48ce1ccfa36292638'),ulex(sha256('40231ff2c42f5256e619fdab9666fda53cc5b194c6e0fcf32967076b0e753863')),vocabulary(none)).
 % S1: If a man contains some cats X and does not provably contain at least 1 cat then the man includes some dogs Y and Y = X * 1.5.

@@ -16495,7 +16495,7 @@ proof fn decls_end(out: Seq<u8>)
 fn decls_block() -> (r: Vec<u8>)
     ensures
         r@ == ckc_spec::v1text::decls_from(0),
-        r@.len() == 1762,
+        r@.len() == 1834,
 {
     let mut out: Vec<u8> = Vec::new();
     proof {
@@ -16757,6 +16757,17 @@ fn decls_block() -> (r: Vec<u8>)
     push_decl_pair(&mut out, name, 3, Ghost(22int));
     proof {
         decls_step(before, 22);
+    }
+    let ghost before = out@;
+    let name: &[u8] = b"guideline_extent";
+    proof {
+        reveal_strlit("guideline_extent");
+        reveal_byteslit(b"guideline_extent");
+        assert(name@ =~= ckc_spec::v1text::ascii("guideline_extent"@));
+    }
+    push_decl_pair(&mut out, name, 2, Ghost(23int));
+    proof {
+        decls_step(before, 23);
         decls_end(out@);
     }
     out
@@ -17805,6 +17816,20 @@ fn judgment_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
     arity == 3 && eq(name, judgment)
 }
 
+fn extent_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
+    ensures
+        r == (ckc_spec::v1text::indicator(23) == (name@, arity as nat)),
+{
+    let extent: &[u8] = b"guideline_extent";
+    proof {
+        reveal_strlit("guideline_extent");
+        reveal_byteslit(b"guideline_extent");
+        reveal(ckc_spec::v1text::ascii);
+        assert(extent@ =~= ckc_spec::v1text::ascii("guideline_extent"@));
+    }
+    arity == 2 && eq(name, extent)
+}
+
 fn semantic_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
     ensures
         r == ckc_spec::v1text::is_semantic_pred(name@, arity as nat),
@@ -17817,11 +17842,12 @@ fn semantic_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
     let exclusion = exclusion_pred_exec(name, arity);
     let supersession = supersession_pred_exec(name, arity);
     let judgment = judgment_pred_exec(name, arity);
+    let extent = extent_pred_exec(name, arity);
     proof {
         reveal(ckc_spec::v1text::is_semantic_pred);
         if ckc_spec::v1text::is_semantic_pred(name@, arity as nat) {
             let i = choose|i: int|
-                2 <= i < 23 && ckc_spec::v1text::indicator(i) == (name@, arity as nat);
+                2 <= i < 24 && ckc_spec::v1text::indicator(i) == (name@, arity as nat);
             if i < 9 {
                 assert(base);
             } else if i < 11 {
@@ -17836,12 +17862,14 @@ fn semantic_pred_exec(name: &Vec<u8>, arity: usize) -> (r: bool)
                 assert(exclusion);
             } else if i < 22 {
                 assert(supersession);
-            } else {
+            } else if i == 22 {
                 assert(judgment);
+            } else {
+                assert(extent);
             }
         }
     }
-    base || ann || q12 || s1 || unit || exclusion || supersession || judgment
+    base || ann || q12 || s1 || unit || exclusion || supersession || judgment || extent
 }
 
 pub open spec fn literal_wf(term: Term, body: bool) -> bool {
@@ -18050,7 +18078,7 @@ proof fn semantic_pred_name_first(name: Seq<u8>, arity: nat)
         name[0] == 0x67,
 {
     reveal(ckc_spec::v1text::is_semantic_pred);
-    let i = choose|i: int| 2 <= i < 23 && ckc_spec::v1text::indicator(i) == (name, arity);
+    let i = choose|i: int| 2 <= i < 24 && ckc_spec::v1text::indicator(i) == (name, arity);
     reveal(ckc_spec::v1text::indicator);
     if i == 2 {
         reveal_strlit("guideline_entity");
@@ -18112,8 +18140,11 @@ proof fn semantic_pred_name_first(name: Seq<u8>, arity: nat)
     } else if i == 21 {
         reveal_strlit("guideline_evaluation_date");
         reveal(ckc_spec::v1text::ascii);
-    } else {
+    } else if i == 22 {
         reveal_strlit("guideline_judgment");
+        reveal(ckc_spec::v1text::ascii);
+    } else {
+        reveal_strlit("guideline_extent");
         reveal(ckc_spec::v1text::ascii);
     }
 }
@@ -21430,6 +21461,8 @@ fn semantic_arity(name: &[u8]) -> (r: Option<usize>) {
         Some(1)
     } else if eq(name, b"guideline_judgment") {
         Some(3)
+    } else if eq(name, b"guideline_extent") {
+        Some(2)
     } else {
         None
     }
@@ -21549,6 +21582,7 @@ fn pred_name_reject_at(bytes: &[u8], start: usize, body: bool) -> (r: usize)
         bytes.len(),
     );
     raise_at(&mut best, fixed_reject_at(bytes, start, b"guideline_judgment", 0x28), bytes.len());
+    raise_at(&mut best, fixed_reject_at(bytes, start, b"guideline_extent", 0x28), bytes.len());
     if body {
         raise_at(
             &mut best,
@@ -21610,7 +21644,8 @@ fn literal_name_at(bytes: &[u8], start: usize, body: bool) -> (r: bool) {
         || crate::k4_bytes::starts_with(rest, b"guideline_exclusion(")
         || crate::k4_bytes::starts_with(rest, b"guideline_supersession(")
         || crate::k4_bytes::starts_with(rest, b"guideline_evaluation_date(")
-        || crate::k4_bytes::starts_with(rest, b"guideline_judgment(") || body && (
+        || crate::k4_bytes::starts_with(rest, b"guideline_judgment(")
+        || crate::k4_bytes::starts_with(rest, b"guideline_extent(") || body && (
     crate::k4_bytes::starts_with(rest, b"guideline_satisfies(") || crate::k4_bytes::starts_with(
         rest,
         b"guideline_product(",

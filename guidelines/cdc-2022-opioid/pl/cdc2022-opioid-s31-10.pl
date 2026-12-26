@@ -45,10 +45,13 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s31-10',ace_sha256(c8ab13c69d201489e31ffe95413993305f757e3405f47132f7473940024f7bfc),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every abuse-deterrent-label does not indicate a misuse-risk-absence.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s31-10',1,box(1),[A]),-) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s31-10',1,box(1),[A]),5) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s31-10',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s31-10',1,ref(2),[A]),'misuse-risk-absence',countable) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s31-10',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s31-10',1,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-s31-10',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s31-10',1,ref(3),[A]),indicate) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
@@ -56,6 +59,7 @@ guideline_arg('$guideline_id'(context,'cdc2022-opioid-s31-10',1,box(1),[A]),'$gu
 guideline_arg('$guideline_id'(context,'cdc2022-opioid-s31-10',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s31-10',1,ref(3),[A]),2,'$guideline_id'(product,'cdc2022-opioid-s31-10',1,ref(2),[A])) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
 % S2: Every abuse-deterrent-label does not indicate an opioid-use-disorder-risk-absence.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s31-10',2,box(1),[A]),-) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s31-10',2,box(1),[A]),5) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s31-10',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s31-10',2,ref(2),[A]),'opioid-use-disorder-risk-absence',countable) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s31-10',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s31-10',2,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-s31-10',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s31-10',2,ref(3),[A]),indicate) :- guideline_entity(actual,A,'abuse-deterrent-label',countable), guideline_cardinality(actual,A,na,eq,1).

@@ -1,3 +1,4 @@
+use super::extents;
 use super::model::{self, KEY, Product, ULEX, quote};
 use super::support::*;
 use std::collections::BTreeMap;
@@ -579,12 +580,12 @@ fn a4_exclusion_products_and_proofs_every_shape() {
             (
                 "document",
                 &item.doc,
-                item.model.document(Some(KEY), item.probe.exclusion),
+                extents::document(&item.model.document(Some(KEY), item.probe.exclusion)),
             ),
             (
                 "proof",
                 &item.proof,
-                item.model.proof(Some(KEY), item.probe.exclusion),
+                extents::document(&item.model.proof(Some(KEY), item.probe.exclusion)),
             ),
         ] {
             checks.require(
@@ -643,7 +644,7 @@ fn a6_deontic_guards_all_depths_variants_and_body_tail() {
         if item.doc.ok() {
             checks.equal(
                 &item.doc.stdout,
-                &item.model.document(Some(KEY), false),
+                &extents::document(&item.model.document(Some(KEY), false)),
                 &item.probe.id,
             );
         }
@@ -654,7 +655,7 @@ fn a6_deontic_guards_all_depths_variants_and_body_tail() {
         if item.proof.ok() {
             checks.equal(
                 &item.proof.stdout,
-                &item.model.proof(Some(KEY), false),
+                &extents::document(&item.model.proof(Some(KEY), false)),
                 &format!("{} proof unchanged", item.probe.id),
             );
         }
@@ -669,14 +670,14 @@ fn a7_unscoped_and_tableless_same_input_model_controls() {
             (
                 "unscoped",
                 &item.baseline,
-                model::without_block(&item.model.document(None, false)),
+                model::without_block(&extents::document(&item.model.document(None, false))),
             ),
             (
                 "tableless",
                 &item.no_table,
-                model::without_block(&item.no_table_model.document(None, false)),
+                model::without_block(&extents::document(&item.no_table_model.document(None, false))),
             ),
-            ("proof", &item.base_proof, item.model.proof(None, false)),
+            ("proof", &item.base_proof, extents::document(&item.model.proof(None, false))),
         ] {
             checks.require(
                 got.ok(),

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec07-imp12',ace_sha256('8ff043735afcce50851ab5d96667a26b618b61d2c1798b5d960cad282165b378'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician conducts a follow-up with a patient then the clinician should review a patient-perspective with the patient and should review a patient-goal with the patient and should determine a continued-opioid-goal-attainment for the patient and should assess a sustained-pain-improvement for the patient and should assess a sustained-function-improvement for the patient and should assess a common-opioid-adverse-event for the patient and should assess a serious-opioid-adverse-event for the patient and should assess a serious-opioid-adverse-event-warning-sign for the patient and should assess an opioid-use-disorder-sign for the patient.

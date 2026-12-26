@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s27-05',ace_sha256('613d309e8e9ca76a32c7044c7ba434c4d05b0a0d9c82a5ea303255002c42c2f9'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a gastrointestinal-comorbidity and does not provably have a current-gastrointestinal-bleeding and does not provably have a previous-gastrointestinal-bleeding then every clinician may use a cyclooxygenase-2-inhibitor for the patient during a gastrointestinal-risk-minimization.

@@ -60,7 +60,8 @@ impl Group {
         self.heads.iter().any(op) || self.body.iter().any(op)
     }
     pub fn clauses(&self, date: Option<i64>, scope: bool) -> Vec<String> {
-        self.heads
+        let bare: String = self
+            .heads
             .iter()
             .map(|head| {
                 let mut body = self.body.clone();
@@ -78,9 +79,13 @@ impl Group {
                     head.clone()
                 } else {
                     format!("{head} :- {}", body.join(", "))
-                })
+                }) + ".\n"
             })
-            .collect()
+            .collect();
+        // contract den: a statement states the extent of each of its denied boxes.
+        let stated = crate::extents::document(&bare);
+        let clause = |line: &str| line.strip_suffix('.').unwrap().to_owned();
+        stated.lines().map(clause).collect()
     }
     pub fn payload(&self, id: &str, s: usize, date: Option<i64>) -> String {
         let bind = |text: &str| {
@@ -105,13 +110,13 @@ impl Group {
         {
             facts.push(format!("guideline_evaluation_date({})", date - 1));
         }
-        proof(
+        crate::extents::document(&proof(
             id,
             s,
             self.k,
             &facts,
             &self.heads.iter().map(|h| bind(h)).collect::<Vec<_>>(),
-        )
+        ))
     }
 }
 #[derive(Clone)]

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec04-imp07',ace_sha256(eea3f06a33d94d780883ce8efc90210e119b0100983dd2bf6ee5f9773b4acd10),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If an opioid-dosage-increase includes at least 50 MME-units-per-day then every clinician should pause the opioid-dosage-increase and should carefully reassess an individual-benefit-evidence before the opioid-dosage-increase and should carefully reassess an individual-risk-evidence before the opioid-dosage-increase.

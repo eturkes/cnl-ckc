@@ -355,7 +355,7 @@ pub proof fn tstep_preserves(db: Seq<DocClause>, roots: Seq<Term>, c: TCfg, aux:
                                 match aux.current {
                                     Option::Some(cert) => {
                                         outer_literal_shape(db, roots, snapshot(c), cert, k as int);
-                                        assert(args.len() != 2);
+                                        assert(false);
                                     },
                                     Option::None => {
                                         super::select::in_naf_splice(

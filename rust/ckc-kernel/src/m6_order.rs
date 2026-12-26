@@ -94,6 +94,7 @@ fn waited(arena: &ETermArena, t: &T) -> (out: Vec<T>)
         reveal_strlit("guideline_satisfies");
         reveal_strlit("guideline_entity");
         reveal_strlit("guideline_event");
+        reveal_strlit("guideline_extent");
     }
     match parts(arena, t) {
         None => {
@@ -109,6 +110,8 @@ fn waited(arena: &ETermArena, t: &T) -> (out: Vec<T>)
                 args
             } else if crate::compare_impl::is_arith_exec(&name, n) {
                 prefix_terms(arena, &args, 4)
+            } else if n == 2 && ascii_eq(&name, "guideline_extent") {
+                prefix_terms(arena, &args, 1)
             } else if crate::k2_answers::semantic_name(&name, n) && n >= 2 && !ascii_eq(
                 &name,
                 "guideline_entity",

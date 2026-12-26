@@ -562,6 +562,9 @@ pub fn condition(
                 };
                 let t = c3(arena, &Sym::GuidelineUnit, ctx, &q, &args[1]);
                 Ok(one_term(arena, t))
+            } else if has_name(&name, &Sym::DollarGuidelineExtent) && args.len() == 1 {
+                let t = c2(arena, &Sym::GuidelineExtent, ctx, &args[0]);
+                Ok(one_term(arena, t))
             } else if has_name(&name, &Sym::DollarGuidelineBound) && args.len() == 8 {
                 let r = match resolve(arena, &args[0], map, sko) {
                     Ok(t) => t,

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec02-imp06',ace_sha256('3ed2b2b871e8dd87509474773abd4defec3b1e7810b5ad3d775763790685de2d'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a pain and the patient has a single-joint-osteoarthritis that affects a near-skin-joint and the patient has an insufficient-nonpharmacologic-intervention-response for the pain then it is possible that a topical-NSAID treats the pain.

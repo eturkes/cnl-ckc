@@ -166,8 +166,9 @@ pub fn plans(text: &str, drs: &str) -> Vec<Plan> {
         .collect()
 }
 
+// An extent counts the qualifiers of its box (contract den D2), so it leaves with them.
 fn qualifier(t: &Term) -> bool {
-    t.args("guideline_qualifier").is_some()
+    t.args("guideline_qualifier").is_some() || t.args("guideline_extent").is_some()
 }
 fn semantic(line: &str) -> bool {
     line.starts_with("guideline_")

@@ -155,8 +155,11 @@ pub fn table_verdict(bytes: &str) -> Result<(), String> {
 // The term parser, printer + renamer shared by the S1 and S2 reference models.
 include!("../compiler-model/term.rs");
 
+// An extent counts the annotations of its box (contract den D2), so it leaves with them.
 fn annotation(t: &Term) -> bool {
-    t.args("guideline_grade").is_some() || t.args("guideline_preference").is_some()
+    ["guideline_grade", "guideline_preference", "guideline_extent"]
+        .iter()
+        .any(|name| t.args(name).is_some())
 }
 
 fn rows(table: Option<&str>) -> Vec<[&str; 3]> {

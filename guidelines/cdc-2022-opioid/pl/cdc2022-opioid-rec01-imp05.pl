@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec01-imp05',ace_sha256('2eab4291abcf9620b34d0319178763b008423cf89dbebd3af088660ee8b8fb68'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every clinician should explain an expected-opioid-benefit with a patient before an opioid-initiation and should explain a common-opioid-risk with a patient before an opioid-initiation and should explain a serious-opioid-risk with a patient before an opioid-initiation and should explain an opioid-alternative with a patient before an opioid-initiation.

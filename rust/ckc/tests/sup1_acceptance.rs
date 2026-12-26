@@ -7,6 +7,8 @@ mod certification;
 mod codec;
 #[path = "../../../tests/sup1-acceptance/composition.rs"]
 mod composition;
+#[path = "../../../tests/den/extents.rs"]
+mod extents;
 #[path = "../../../tests/sup1-acceptance/model.rs"]
 mod model;
 #[path = "../../../tests/sup1-acceptance/support.rs"]

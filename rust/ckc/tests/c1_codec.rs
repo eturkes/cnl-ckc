@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-const INDICATORS: [(&str, usize); 23] = [
+const INDICATORS: [(&str, usize); 24] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
     ("guideline_entity", 4),
@@ -31,6 +31,7 @@ const INDICATORS: [(&str, usize); 23] = [
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
     ("guideline_judgment", 3),
+    ("guideline_extent", 2),
 ];
 const TABLE: &str = "# format: kind\tlemma\tvalue\nunit\thour\thour\nrelation\tfor\tduration\n";
 const SIMPLE: &str = "guideline_entity(actual,a,patient,countable)";
@@ -109,7 +110,7 @@ fn document(
 ) -> String {
     format!(
         "% {id}.pl compiled from ACE by ace_to_pl; regenerate via ckc compile; do not edit.\n{}guideline_schema_version(2).\nguideline_document({},ace_sha256({}),ulex({}),vocabulary({})).\n% S1: {}\n{}",
-        declarations(23, 4),
+        declarations(24, 4),
         atom(id),
         atom(&sha(ace)),
         digest(ulex),
@@ -152,8 +153,8 @@ fn legacy_document(version: usize) -> String {
     let h = sha(TABLE);
     let d = plain_doc(None, (version != 1).then_some(h.as_str()));
     let d = d.replace(
-        &declarations(23, 4),
-        &declarations([0, 9, 11, 23][version], if version == 1 { 3 } else { 4 }),
+        &declarations(24, 4),
+        &declarations([0, 9, 11, 24][version], if version == 1 { 3 } else { 4 }),
     );
     let d = d.replace(
         "guideline_schema_version(2).",
@@ -384,7 +385,7 @@ fn a05_all_semantic_indicators_in_every_clause_position() {
             }
         }
     }
-    assert_eq!(c.total, 672);
+    assert_eq!(c.total, 704);
     c.finish();
 }
 
@@ -923,12 +924,13 @@ fn a17_aggregate_composition_matrix() {
 
 // `attributed_literal` breaks the argument law of these (contract wfc D6): an atom at an integer
 // slot, an identity at a word slot, in a record or at a number slot.
-const UNSHAPED: [&str; 5] = [
+const UNSHAPED: [&str; 6] = [
     "guideline_arg",
     "guideline_exclusion",
     "guideline_supersession",
     "guideline_evaluation_date",
     "guideline_judgment",
+    "guideline_extent",
 ];
 
 #[test]

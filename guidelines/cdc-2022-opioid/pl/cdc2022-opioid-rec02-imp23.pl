@@ -45,11 +45,14 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec02-imp23',ace_sha256('47c2bebc2a5bb86e41fc95b94013e40cfe65a6bac14b793af616c7f2da19b76e'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If there is a clinician then it is recommended that the clinician does not rapidly taper an opioid.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(1),[A]),should) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(2),[A]),-) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(2),[A]),6) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-rec02-imp23',1,ref(2),[A]),opioid,countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-rec02-imp23',1,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_qualifier('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-rec02-imp23',1,ref(3),[A]),manner,rapidly) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
@@ -59,6 +62,7 @@ guideline_arg('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',1,box(2),[A])
 % S2: If there is a clinician then it is recommended that the clinician does not abruptly discontinue an opioid.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-rec02-imp23',2,box(1),[A]),should) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',2,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-rec02-imp23',2,box(2),[A]),-) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',2,box(2),[A]),6) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',2,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-rec02-imp23',2,ref(2),[A]),opioid,countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',2,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-rec02-imp23',2,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_qualifier('$guideline_id'(context,'cdc2022-opioid-rec02-imp23',2,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-rec02-imp23',2,ref(3),[A]),manner,abruptly) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').

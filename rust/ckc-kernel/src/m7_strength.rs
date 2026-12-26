@@ -1149,8 +1149,9 @@ pub fn flatten_doc(
         Err(e) => return Err(e),
         Ok(f) => f,
     };
-    match tab {
-        None => Ok(f),
+    let n = f.n;
+    let strong = match tab {
+        None => f.items,
         Some(t) => {
             let ghost before = arena.nodes@;
             let none = named(arena, &Sym::None);
@@ -1165,16 +1166,25 @@ pub fn flatten_doc(
                 crate::k2_load::prefix_chain(start, middle, after);
             }
             match r {
-                Ok(items) => Ok(Flat { items, n: f.n }),
+                Ok(items) => items,
                 Err((kind, why)) => {
                     let e = shape(arena, &kind, &why);
                     proof {
                         crate::k2_load::prefix_chain(start, after, arena.nodes@);
                     }
-                    Err(e)
+                    return Err(e);
                 },
             }
         },
+    };
+    let ghost before = arena.nodes@;
+    let r = crate::m6_extent::extents(arena, w, strong);
+    proof {
+        crate::k2_load::prefix_chain(start, before, arena.nodes@);
+    }
+    match r {
+        Ok(items) => Ok(Flat { items, n }),
+        Err(e) => Err(e),
     }
 }
 

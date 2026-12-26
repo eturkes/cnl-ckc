@@ -514,6 +514,7 @@ fn t00_reference_baselines_and_oracle_properties() {
             continue;
         }
         let old = reorder::document(&live_pl(c));
+        let old = model::erase(&old, &old);
         let predicted = expected(c, c.table.as_deref());
         assert_eq!(
             model::erase(&predicted, &old),
@@ -725,6 +726,7 @@ fn t3m_every_green_erases_to_s1_and_naf_obligation_boundary() {
                 );
             }
             let old = reorder::document(&live_pl(c));
+            let old = model::erase(&old, &old);
             let projected = nt_projection::erase(&actual.stdout, &expected(c, c.table.as_deref()));
             let erased = model::erase(&projected, &old);
             checks.require(
@@ -745,6 +747,7 @@ fn t3m_every_green_erases_to_s1_and_naf_obligation_boundary() {
             );
             if erased.ok() {
                 let old = reorder::document(&live_pl(c));
+                let old = model::erase(&old, &old);
                 let projected = nt_projection::erase(&erased.stdout, &old);
                 let normalized = model::erase(&projected, &old);
                 checks.require(

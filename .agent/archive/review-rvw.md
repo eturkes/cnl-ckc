@@ -84,10 +84,10 @@ Closed ledgers: `.agent/archive/review-imp.md` (patient-question engine scope: 3
 | A-cust | altitude | cust (two readers) | pass | reviewer-3, reviewer-4: K4/K5/align/release: no document- or guideline-specific branch found outside the specified vocabulary, renderer and schema copy. F4 is a general lexical parser bug, not special treatment of one … |
 | S-cust | claim soundness | cust (two readers) | fail→fixed d1ab27d25 fd33a1cf4 fb3395ca9 | reviewer-3, reviewer-4: r3-F1 minor, r3-F2 minor, r3-F5 minor, r3-F7 minor, r4-F1 minor, r4-F2 minor, r4-F5 minor, r4-F7 minor, r4-F8 major |
 | V-cust | verification integrity | cust (two readers) | fail→fixed d1ab27d25 | reviewer-3, reviewer-4: r3-F4 major, r3-F5 minor, r4-F3 major, r4-F6 minor |
-| C-emit | correctness | emit (two readers) | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F1 major, r5-F3 blocker, r5-F4 major, r5-F5 minor, r5-F7 major (deferred: `.agent/deferred.md` Denials with a detail), r5-F8 major, r5-F9 major, r6-F1 major, r6-F2 major (ruled: no defect), r6-F3 minor, r6-F5 minor, r6-F8 major, r6-F10 major, r6-F12 minor |
+| C-emit | correctness | emit (two readers) | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F1 major, r5-F3 blocker, r5-F4 major, r5-F5 minor, r5-F7 major (fixed: unit den, `.agent/archive/contracts/den.md`), r5-F8 major, r5-F9 major, r6-F1 major, r6-F2 major (ruled: no defect), r6-F3 minor, r6-F5 minor, r6-F8 major, r6-F10 major, r6-F12 minor |
 | K-emit | cleanup | emit (two readers) | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F2 minor, r5-F6 minor, r6-F4 minor, r6-F11 minor |
 | A-emit | altitude | emit (two readers) | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F3 blocker, r6-F2 major (ruled: no defect), r6-F3 minor, r6-F8 major, r6-F10 major |
-| S-emit | claim soundness | emit (two readers) | fail→fixed d1ab27d25 fd33a1cf4 | reviewer-5, reviewer-6: r5-F1 major, r5-F3 blocker, r5-F4 major, r5-F5 minor, r5-F7 major (deferred: `.agent/deferred.md` Denials with a detail), r5-F8 major, r5-F9 major, r6-F1 major, r6-F3 minor, r6-F6 minor, r6-F7 minor, r6-F8 major, r6-F9 minor, r6-F10 major, r6-F12 minor |
+| S-emit | claim soundness | emit (two readers) | fail→fixed d1ab27d25 fd33a1cf4 | reviewer-5, reviewer-6: r5-F1 major, r5-F3 blocker, r5-F4 major, r5-F5 minor, r5-F7 major (fixed: unit den, `.agent/archive/contracts/den.md`), r5-F8 major, r5-F9 major, r6-F1 major, r6-F3 minor, r6-F6 minor, r6-F7 minor, r6-F8 major, r6-F9 minor, r6-F10 major, r6-F12 minor |
 | V-emit | verification integrity | emit (two readers) | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F1 major, r5-F3 blocker, r5-F4 major, r5-F9 major, r6-F1 major, r6-F2 major (ruled: no defect), r6-F5 minor, r6-F8 major, r6-F10 major |
 | C-check | correctness | check | fail→fixed fb3395ca9 | reviewer-7: r7-F1 minor, r7-F2 minor, r7-F3 major, r7-F4 major, r7-F5 minor, r7-F6 major, r7-F7 major, r7-F8 major, r7-F10 major |
 | K-check | cleanup | check | fail→fixed fb3395ca9 | reviewer-7: r7-F9 minor |
@@ -153,12 +153,12 @@ Closed ledgers: `.agent/archive/review-imp.md` (patient-question engine scope: 3
 | F-D9 | `Decisions` 9: Review custody | fail→fixed fb3395ca9 | reviewer-3, reviewer-4: r4-F8 major |
 | F-D10 | `Decisions` 10: Spine: M5 closed | pass | reviewer-13: Seven archived M5 base contracts plus subunits, m5u2 R1–R30, exit at 76948f553, M7 deferred classes, .agent/deferred.md:16–22 covers scale 9–12,18,22 and second-guideline gate. No polling future … |
 | F-D11 | `Decisions` 11: Schema evolution | pass | reviewer-5: 494 schema_version(2) facts in 494 committed CDC files, 6 v2 tags in 6 questions. Synthetic version-2 doc and Who sleeps? certify; changing only version gives check rc 2 + certify-one rc 1 each, … |
-| F-D12 | `Decisions` 12: Strength class | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F7 major (deferred: `.agent/deferred.md` Denials with a detail), r6-F2 major (ruled: no defect), r6-F3 minor |
+| F-D12 | `Decisions` 12: Strength class | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F7 major (fixed: unit den, `.agent/archive/contracts/den.md`), r6-F2 major (ruled: no defect), r6-F3 minor |
 | F-D13 | `Decisions` 13: Authoring principle | fail→fixed fd33a1cf4 | reviewer-13: r13-F29 major |
 | F-D14 | `Decisions` 14: Numeric threshold | fail→fixed d1ab27d25 | reviewer-1, reviewer-5, reviewer-6: r5-F8 major |
-| F-D15 | `Decisions` 15: Prohibitions | fail→deferred | reviewer-5, reviewer-6: r5-F7 major (deferred: `.agent/deferred.md` Denials with a detail) |
+| F-D15 | `Decisions` 15: Prohibitions | fail→fixed (unit den) | reviewer-5, reviewer-6: r5-F7 major (fixed: unit den, `.agent/archive/contracts/den.md`) |
 | F-D16 | `Decisions` 16: Condition scope | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F9 major, r6-F8 major |
-| F-D17 | `Decisions` 17: Deontic conditions | fail→deferred | reviewer-5, reviewer-6: r5-F7 major (deferred: `.agent/deferred.md` Denials with a detail) |
+| F-D17 | `Decisions` 17: Deontic conditions | fail→fixed (unit den) | reviewer-5, reviewer-6: r5-F7 major (fixed: unit den, `.agent/archive/contracts/den.md`) |
 | F-D18 | `Decisions` 18: Judgment words | pass | reviewer-5, reviewer-6: jdg_pass, judgment_records, m6_judgment. Fresh exclusion + NAF run yielded sleep, patient, run in table order after date metadata, no apply from consequent; same result after Horn split, one record … |
 | F-D19 | `Decisions` 19: Dose arithmetic | fail→fixed d1ab27d25 | reviewer-5, reviewer-6: r5-F3 blocker, r6-F10 major |
 | F-D20 | `Decisions` 20: Witness selection | pass | reviewer-5, reviewer-6: ws_select, witness.rs, m6_cands/fragment/witness and ws_cell_invariance/complete/default_chain. certify-one walks: [1,-1,0,1/2,2] got winner digits 1,4 for NAF geq/leq 1; 1/2 literal-only got empty … |
@@ -423,7 +423,7 @@ Each finding of the 15 readers (`r<reader>-F<n>`): the first sentence of its sta
 | r5-F4 | major | `rust/ckc/prolog/drs_dump.pl:46` | A valid UTF-8 ulex noun éclair compiles to an accepted schema document, but the driver prints the atom bare both in the token list and DRS. | d1ab27d25 |
 | r5-F5 | minor | `rust/ckc-spec/src/emit.rs:3774` | Unstated curry depth limit: at 66 nested ifs the fork successfully curries and proves one valid rule while the specification stops after 64 steps, feeds a remaining implication to the condition flattener, and rejects … | d1ab27d25 |
 | r5-F6 | minor | `rust/ckc-kernel/src/m6_numeral.rs:636` | Three private functions have no callers. Delete shifted_zero and int_shift (old integer arithmetic) at 636–710 plus copy_projections in m6_witness.rs:1406. | d1ab27d25 |
-| r5-F7 | major | `rust/ckc-spec/src/emit.rs:2104` | A qualified prohibition satisfies an unqualified prohibition in a compiled rule condition. | deferred (`.agent/deferred.md` Denials with a detail) |
+| r5-F7 | major | `rust/ckc-spec/src/emit.rs:2104` | A qualified prohibition satisfies an unqualified prohibition in a compiled rule condition. | unit den (`.agent/archive/contracts/den.md`) |
 | r5-F8 | major | `rust/ckc-spec/src/emit.rs:2432` | Threshold inclusion is applied in the wrong direction under classical negation. | d1ab27d25 |
 | r5-F9 | major | `rust/ckc-spec/src/emit.rs:4089` | The scope check does not see a negation wrapped by an upper-bound condition list. | d1ab27d25 |
 | r6-F1 | major | `rust/ckc-spec/src/emit.rs:4817` | Two total parsed sentences and two input lines do not imply one sentence per line. | d1ab27d25 |

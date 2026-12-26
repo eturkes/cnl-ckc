@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s25-18',ace_sha256('1a826af36d006a10f30f6cea10bf1b44a761be5643377c0dc6d54384ac8de17a'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a knee-osteoarthritis then it is possible that a cognitive-behavioral-therapy improves a pain-or-function for at least 1 month after a delivery without an apparent-serious-harm-risk.

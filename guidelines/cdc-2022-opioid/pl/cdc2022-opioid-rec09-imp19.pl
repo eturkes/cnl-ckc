@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec09-imp19',ace_sha256('73645f0028a56611557f1dd4856adad3b8abb395d6fe0b78c4f0d31c9067c1d8'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician plans a care-coordination with an other-clinician for a patient for a patient-safety-improvement then the clinician should ideally discuss a safety-concern with the patient before the care-coordination and should ideally explain the care-coordination with the patient before the care-coordination.

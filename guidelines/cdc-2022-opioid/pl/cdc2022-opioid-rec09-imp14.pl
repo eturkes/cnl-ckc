@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec09-imp14',ace_sha256('3a9f77a2c900fcc53b4095760c1aa2951fe1054f5ef83f8ac45d9608c08f22d6'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician manages a patient and an other-patient-manager manages the patient then the clinician should communicate with the other-patient-manager and should discuss a patient-need for the patient with the other-patient-manager and should prioritize a patient-goal for the patient and should weigh a concurrent-opioid-benzodiazepine-exposure-risk and should coordinate a care with the other-patient-manager for the patient.

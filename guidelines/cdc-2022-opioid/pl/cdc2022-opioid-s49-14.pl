@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s49-14',ace_sha256('2f420b803f21ac77ddabd55f9a8b5966cc2f9892fb25e6b03b0ef71209276bed'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a previous-opioid-overdose and a clinician continues an opioid-therapy for the patient then the clinician should discuss an increased-overdose-risk with the patient and should carefully weigh an opioid-benefit against a substantial-opioid-risk for the patient and should incorporate a risk-mitigation-strategy into a management-plan for the patient and should offer a naloxone-dose to the patient and should involve a patient-identified-trusted-family-member in a management-plan for the patient and should increase a monitoring-frequency for the patient and should use a shorter-prescription-duration for the patient.

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s42-23',ace_sha256('55950f42e32cd4b1b97cf7d3d0f8511835f229d291db7b26440d5ea879f38669'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a postsurgical-hospital-discharge and the patient receives an opioid-course-and-dosage during a hospitalization before the postsurgical-hospital-discharge then the opioid-course-and-dosage can help an ongoing-pain-management-need-prediction for the patient.

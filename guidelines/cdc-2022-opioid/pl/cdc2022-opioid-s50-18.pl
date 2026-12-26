@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s50-18',ace_sha256('04027fedd66f5e6978dacd426b2a5d2733d969309942e3ac4065dac6c4e16db9'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician dismisses a patient on a PDMP-information-basis then the clinician can adversely affect a patient-safety and can cause a missed-lifesaving-information-opportunity and can cause a missed-lifesaving-intervention-opportunity.

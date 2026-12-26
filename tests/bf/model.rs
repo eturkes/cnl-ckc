@@ -16,7 +16,7 @@ pub enum Item {
     Naf(Vec<Term>),
 }
 
-pub const INDICATORS: [(&str, usize); 24] = [
+pub const INDICATORS: [(&str, usize); 28] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
     ("guideline_entity", 4),
@@ -37,11 +37,17 @@ pub const INDICATORS: [(&str, usize); 24] = [
     ("guideline_qualifier", 4),
     ("guideline_unit", 3),
     ("guideline_exclusion", 1),
+    ("guideline_supersession", 4),
+    ("guideline_evaluation_date", 1),
+    ("guideline_judgment", 3),
+    ("guideline_extent", 2),
     ("guideline_satisfies", 4),
     ("guideline_satisfies", 6),
     ("guideline_product", 6),
     ("guideline_quotient", 6),
 ];
+
+pub const BUILTINS: usize = 24; // INDICATORS[BUILTINS..] = the schema built-ins
 
 pub fn vars(term: &Term) -> BTreeSet<usize> {
     match term {
@@ -62,7 +68,7 @@ pub fn positive_vars(body: &[Item]) -> BTreeSet<usize> {
 }
 
 pub fn builtin(term: &Term) -> bool {
-    matches!(term, Term::Comp(n, a) if INDICATORS[20..].contains(&(n.as_str(), a.len())))
+    matches!(term, Term::Comp(n, a) if INDICATORS[BUILTINS..].contains(&(n.as_str(), a.len())))
 }
 
 pub fn required(term: &Term) -> BTreeSet<usize> {
@@ -75,7 +81,9 @@ pub fn required(term: &Term) -> BTreeSet<usize> {
             _ => 4,
         };
         &args[..n]
-    } else if INDICATORS[2..20].contains(&(name.as_str(), args.len()))
+    } else if (name.as_str(), args.len()) == ("guideline_extent", 2) {
+        &args[..1] // its box (contract den D3)
+    } else if INDICATORS[2..BUILTINS].contains(&(name.as_str(), args.len()))
         && args.len() >= 2
         && !matches!(name.as_str(), "guideline_entity" | "guideline_event")
     {

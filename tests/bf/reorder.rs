@@ -5,7 +5,12 @@
 // the compiler appends it after ordering), variables then renamed in first-occurrence
 // order. Every proof payload: its witness facts in that order, a witness id standing for
 // its variable. All other bytes stay the input's.
-use std::collections::{BTreeMap, BTreeSet};
+// Before that, contract den's extents (tests/den/extents.rs).
+#[path = "../den/extents.rs"]
+mod extents;
+
+use extents::{clause_vars, closing, rename, split};
+use std::collections::BTreeSet;
 
 // Semantic predicates that wait on their referent (argument 2).
 const REFERENT: [(&str, usize); 15] = [
@@ -28,7 +33,7 @@ const REFERENT: [(&str, usize); 15] = [
 const ID: &str = "'$guideline_id'(witness,";
 
 pub fn document(text: &str) -> String {
-    text.split_inclusive('\n').map(line).collect()
+    extents::document(text).split_inclusive('\n').map(line).collect()
 }
 
 fn line(l: &str) -> String {
@@ -41,96 +46,6 @@ fn line(l: &str) -> String {
         None if body.starts_with("'$guideline_proof'(") => format!("{}{nl}", proof(body)),
         None => l.to_owned(),
     }
-}
-
-// Top-level parts of `text` split at `sep`, outside quoted atoms and brackets.
-fn split(text: &str, sep: char) -> Vec<&str> {
-    let (mut depth, mut quoted, mut escaped, mut start) = (0i32, false, false, 0);
-    let mut parts = Vec::new();
-    for (i, c) in text.char_indices() {
-        if escaped {
-            escaped = false;
-        } else if quoted {
-            match c {
-                '\\' => escaped = true,
-                '\'' => quoted = false,
-                _ => {}
-            }
-        } else {
-            match c {
-                '\'' => quoted = true,
-                '(' | '[' => depth += 1,
-                ')' | ']' => depth -= 1,
-                _ if c == sep && depth == 0 => {
-                    parts.push(text[start..i].trim());
-                    start = i + c.len_utf8();
-                }
-                _ => {}
-            }
-        }
-    }
-    parts.push(text[start..].trim());
-    parts
-}
-
-// The variable tokens of a clause text (outside quoted atoms), in order.
-fn clause_vars(text: &str) -> Vec<(usize, usize)> {
-    let b = text.as_bytes();
-    let (mut out, mut i, mut quoted) = (Vec::new(), 0, false);
-    while i < b.len() {
-        let c = b[i];
-        if quoted {
-            if c == b'\\' {
-                i += 1;
-            } else if c == b'\'' {
-                quoted = false;
-            }
-            i += 1;
-        } else if c == b'\'' {
-            quoted = true;
-            i += 1;
-        } else if (c.is_ascii_uppercase() || c == b'_')
-            && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'))
-        {
-            let start = i;
-            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
-                i += 1;
-            }
-            out.push((start, i));
-        } else {
-            i += 1;
-        }
-    }
-    out
-}
-
-// The byte index of the bracket closing the one that opens at `open`, outside quoted atoms.
-fn closing(text: &str, open: usize) -> usize {
-    let (mut depth, mut quoted, mut escaped) = (0i32, false, false);
-    for (i, c) in text[open..].char_indices() {
-        if escaped {
-            escaped = false;
-        } else if quoted {
-            match c {
-                '\\' => escaped = true,
-                '\'' => quoted = false,
-                _ => {}
-            }
-        } else {
-            match c {
-                '\'' => quoted = true,
-                '(' | '[' => depth += 1,
-                ')' | ']' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return open + i;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    panic!("unbalanced: {text}")
 }
 
 // The witness ids of a ground fact text, each as its own token.
@@ -155,6 +70,7 @@ fn waited(goal: &str, vars: &dyn Fn(&str) -> BTreeSet<String>) -> BTreeSet<Strin
     let inputs: &[&str] = match (name, args.len()) {
         ("guideline_satisfies", 4 | 6) => &args,
         ("guideline_product" | "guideline_quotient", 6) => &args[..4],
+        ("guideline_extent", 2) => &args[..1],
         (n, a) if REFERENT.contains(&(n, a)) => &args[1..2],
         _ => &[],
     };
@@ -197,26 +113,6 @@ fn rule(head: &str, goals: &str) -> String {
     let mut body: Vec<&str> = order(&goals, &vars).into_iter().map(|i| goals[i]).collect();
     body.extend(guard);
     rename(&format!("{head} :- {}", body.join(", ")))
-}
-
-// Variables renamed A, B, …, Z, A1, … in first-occurrence order, as numbervars/3 names them.
-fn rename(text: &str) -> String {
-    let mut names: BTreeMap<&str, String> = BTreeMap::new();
-    let (mut out, mut last) = (String::with_capacity(text.len()), 0);
-    for (a, b) in clause_vars(text) {
-        out.push_str(&text[last..a]);
-        let next = names.len();
-        out.push_str(names.entry(&text[a..b]).or_insert_with(|| {
-            let letter = char::from(b'A' + (next % 26) as u8);
-            match next / 26 {
-                0 => letter.to_string(),
-                n => format!("{letter}{n}"),
-            }
-        }));
-        last = b;
-    }
-    out.push_str(&text[last..]);
-    out
 }
 
 fn proof(body: &str) -> String {

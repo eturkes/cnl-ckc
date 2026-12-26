@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s47-17',ace_sha256('6c8005e5fcceb953097b520d94e8e8336ae01b5fb6084532dd19c8b9ea79b49e'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician cares for a pregnant-person and the pregnant-person receives a prescribed-opioid and a facility has a neonatal-opioid-withdrawal-syndrome-monitoring-capability and has a neonatal-opioid-withdrawal-syndrome-evaluation-capability and has a neonatal-opioid-withdrawal-syndrome-treatment-capability then the clinician should arrange a delivery for the pregnant-person at the facility.

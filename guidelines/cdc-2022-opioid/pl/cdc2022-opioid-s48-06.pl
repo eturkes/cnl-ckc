@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s48-06',ace_sha256(c5b42bd1b09a8f171a7488464bf9402c6fe1e08f7ff41722734d9cb66215e895),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient is an older-adult and receives an opioid then every clinician should provide a risk-increasing-medication-behavior-avoidance-education to the patient and should provide an unused-medication-saving-avoidance-education to the patient.

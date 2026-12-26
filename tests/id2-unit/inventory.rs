@@ -94,13 +94,14 @@ const CASES: [&str; 3] = ["tests/ui/", "tests/ur-ui/", "tests/sup4-ui/"];
 fn page_case(path: &str) -> bool {
     CASES.iter().any(|p| path.starts_with(p))
 }
-const LATER: [&str; 6] = [
+const LATER: [&str; 7] = [
     ".agent/archive/migrations/pdl-repin.py",
     ".agent/archive/migrations/frm-repin.py",
     ".agent/archive/migrations/ldg-repin.py",
     ".agent/archive/migrations/vbd-repin.py",
     ".agent/archive/migrations/jdg-repin.py",
     ".agent/archive/migrations/rvk-repin.py",
+    ".agent/archive/migrations/den-repin.py",
 ];
 fn current_ui_cases(paths: &[String]) -> Scratch {
     let tree = Scratch::new("ui-cases");

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s49-02',ace_sha256('293fdba3d8fe53cfe09bafc98b6fd82d210a125aca6df3267b51762e4cd656a4'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician uses an opioid-risk-assessment-tool then the clinician should supplement the opioid-risk-assessment-tool with a patient-discussion and should supplement the opioid-risk-assessment-tool with a family-member-discussion and should supplement the opioid-risk-assessment-tool with a caregiver-discussion and should supplement the opioid-risk-assessment-tool with a clinical-record and should supplement the opioid-risk-assessment-tool with a state-PDMP-record and should supplement the opioid-risk-assessment-tool with a toxicology-screening-data.

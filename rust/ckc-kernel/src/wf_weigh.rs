@@ -171,11 +171,11 @@ fn open_pats(pats: &mut Vec<EPat>)
         prefix_refl(pats@);
     }
     let mut i = 0usize;
-    while i < 23
+    while i < 24
         invariant
             p0.is_prefix_of(pats@),
             pats_ok(pats@),
-        decreases 23 - i,
+        decreases 24 - i,
     {
         let ghost p1 = pats@;
         let (name, arity) = crate::k2_recursion::indicator_exec(i);

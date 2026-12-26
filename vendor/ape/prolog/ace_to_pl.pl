@@ -52,7 +52,10 @@
 %   with judgment rows one record guideline_judgment(DocId, S, Word) per row
 %   whose word a condition of the sentence states, at the end of its block
 %   (contract jdg; the jdg_ prefix),
-%   and, with or without a table, a rule consequent's formula `Y = E` as a
+%   with or without a table one record guideline_extent(Box, N) per box under an
+%   odd number of classical negations, N = the records that stand in it, and the
+%   same goal per such box of a condition (contract den; the den_ prefix),
+%   and a rule consequent's formula `Y = E` as a
 %   guideline_product/6 | guideline_quotient/6 chain whose result is Y's
 %   cardinality (contract da2; the da2_ prefix), its operand witnesses the
 %   first candidate tuple whose obligation replays (contract ws; the ws_
@@ -60,7 +63,7 @@
 %   and admits relation/3 leaves + upper-bound condition lists in questions;
 %   rejects add unsupported temporal_shape(Why,S), grade_shape(Why,S),
 %   preference_shape(Why,S), qualifier_shape(Why,S), scope_shape(Why,S),
-%   formula_shape(Why,S) and the load class
+%   formula_shape(Why,S), denial_shape(S) and the load class
 %   vocabulary_load (exit 2). Law = docs/REFERENCE.md "Compiled Prolog schema".
 % The composition consumption modes (check, aggregate-check, recursion-check,
 % answer, trace) run in the verified Rust kernel as `ckc v1 <mode>`.
@@ -1668,6 +1671,128 @@ s1_clause_dims([clause(Head, _)|Clauses], Dims0, Dims) :-
     ),
     s1_clause_dims(Clauses, Dims1, Dims).
 
+/* ---------- den: denied boxes (contract den) ----------
+   A scope's items after flattening: the temporal pass, the strength pass, then,
+   right after the operator edge of each denied box, the item that states its
+   extent N = the records that stand directly in the box (spec emit.rs
+   flatten_doc). A condition asks for the same N, so a stated denial with one
+   more detail does not meet it; the goals reach N distinct records unless one
+   record meets two of them, which rejects. */
+v1_scope_items(S, Where, Items0, Items) :-
+    v2_annotate(S, Items0, Items1),
+    s1_strength(S, Where, Items1, Items2),
+    den_extents(Items2, Items2, Where, S, Items).
+
+den_extents([], _, _, _, []).
+den_extents([Item|Items], Scope, Where, S, Out) :-
+    ( nonvar(Item),
+      functor(Item, operator, 4),
+      arg(3, Item, Box),
+      nt1_denied(Scope, Box) ->
+        den_standing(Scope, Box, Standing),
+        ( Where == antecedent, den_collision(Standing, Scope, Box) ->
+            reject(unsupported, denial_shape(S))
+        ; true
+        ),
+        den_records(Standing, 0, N),
+        Out = [Item, anchored(Box, '$guideline_extent'(N))|Rest]
+    ; Out = [Item|Rest]
+    ),
+    den_extents(Items, Scope, Where, S, Rest).
+
+/* What stands directly in Box: its conditions + box(Op) per operator edge. */
+den_standing([], _, []).
+den_standing([Item|Items], Box, Standing) :-
+    ( s1_anchored(Item, C, Inner), C == Box ->
+        Standing = [Inner|Rest]
+    ; nonvar(Item), functor(Item, operator, 4), arg(2, Item, C), C == Box ->
+        arg(4, Item, Op),
+        Standing = [box(Op)|Rest]
+    ; Standing = Rest
+    ),
+    den_standing(Items, Box, Rest).
+
+/* An object = entity + cardinality, a predicate = event + participants, any
+   other item one record. */
+den_records([], N, N).
+den_records([C|Cs], N0, N) :-
+    ( functor(C, object, 6) ->
+        N1 is N0 + 2
+    ; s1_is_pred(C) ->
+        functor(C, _, Arity),
+        N1 is N0 + Arity - 1
+    ; N1 is N0 + 1
+    ),
+    den_records(Cs, N1, N).
+
+/* One stated record could meet both: same kind, no slot apart. An object
+   counts by its referent alone, because its amount compares by bounds. */
+den_collision(Standing, Scope, Box) :-
+    append(_, [A|Rest], Standing),
+    member(B, Rest),
+    functor(A, F, NA),
+    functor(B, F, NB),
+    ( F == object -> N = 1 ; N is min(NA, NB) ),
+    \+ den_apart_within(1, N, A, B, Scope, Box),
+    !.
+
+den_apart_within(I, N, A, B, Scope, Box) :-
+    between(I, N, K),
+    arg(K, A, X),
+    arg(K, B, Y),
+    den_apart(X, Y, Scope, Box),
+    !.
+
+/* Two slot values no stated record holds at once: different constants, things
+   of different nouns, events with different verbs or things apart in a place. */
+den_apart(X, Y, Scope, Box) :-
+    ( nonvar(X), nonvar(Y) ->
+        X \== Y
+    ; var(X), var(Y) ->
+        ( den_things_apart(X, Y, Scope, Box) ->
+            true
+        ; s1_event_pred(Scope, Box, X, P),
+          s1_event_pred(Scope, Box, Y, Q),
+          den_events_apart(P, Q, Scope, Box)
+        )
+    ).
+
+den_events_apart(P, Q, Scope, Box) :-
+    arg(2, P, V),
+    arg(2, Q, W),
+    ( V \== W ->
+        true
+    ; functor(P, _, M),
+      functor(Q, _, N),
+      Top is min(M, N),
+      between(3, Top, K),
+      arg(K, P, X),
+      arg(K, Q, Y),
+      den_things_apart(X, Y, Scope, Box) ->
+        true
+    ).
+
+/* Things of the box that a condition tells apart: noun, class or measure unit
+   differ, or the amount where neither compares by a bound. A bounded time
+   quantity compares across units, whatever its noun (contract nt1 D3). */
+den_things_apart(X, Y, Scope, Box) :-
+    v2_obj_of(Scope, Box, X, A),
+    v2_obj_of(Scope, Box, Y, B),
+    ( ( den_bounded(A) ; den_bounded(B) ) ->
+        \+ ( nt1_unit_of(Scope, X, _), nt1_unit_of(Scope, Y, _) ),
+        End = 4
+    ; End = 6
+    ),
+    between(2, End, K),
+    arg(K, A, V),
+    arg(K, B, W),
+    V \== W,
+    !.
+
+den_bounded(Object) :-
+    arg(5, Object, Op),
+    nt1_convertible(Op).
+
 /* ---------- v3 patterns (contract q12 D3-D6) ----------
    Referents classify by their object condition anywhere in the DRS (the
    declarations park in a backtrackable global, so DRS variables keep their
@@ -1995,7 +2120,7 @@ vocabulary_record(Record0, Record) :-
    See docs/REFERENCE.md "Compiled Prolog schema". */
 
 /* Uniform declaration block (F2, c1 D2, s1 D1, s2 D1, nt1 D2, cs1 D2, sup1
-   D2/D3, jdg J4): every document declares all 23 indicators regardless of
+   D2/D3, jdg J4, den D3): every document declares all 24 indicators regardless of
    population or table. */
 v1_indicators([
     guideline_schema_version/1,
@@ -2020,7 +2145,8 @@ v1_indicators([
     guideline_exclusion/1,
     guideline_supersession/4,
     guideline_evaluation_date/1,
-    guideline_judgment/3
+    guideline_judgment/3,
+    guideline_extent/2
 ]).
 
 v1_translate_document(Emit, DocId, Bytes, Text, UlexDigest, Sentences, Drs,
@@ -2520,8 +2646,7 @@ v1_root_group([boxed(_)|Items]) :-
 
 v1_fact_bundle(Group, S, DocId, Map0, Map, Clauses) :-
     v1_flatten_items(Group, root, S, DocId, [], actual, none, 1, _, Items0),
-    v2_annotate(S, Items0, Items1),
-    s1_strength(S, root, Items1, Items),
+    v1_scope_items(S, root, Items0, Items),
     v1_ref_slots(Items, Slots),
     v1_first_occurrence(Slots, [], Ordered),
     v1_mint_ordinals(Ordered, 1, S, DocId, Map0, Map),
@@ -3467,12 +3592,10 @@ da2_lexeme_value(Text, V) :-
 
 v1_plain_rule(Segs, CConds, ADom, S, DocId, Map, SGroups) :-
     v1_seg_items(Segs, S, DocId, 1, N1, AItems0),
-    v2_annotate(S, AItems0, AItems1),
-    s1_strength(S, antecedent, AItems1, AItems),
+    v1_scope_items(S, antecedent, AItems0, AItems),
     v1_flatten_items(CConds, consequent, S, DocId, ADom, actual, none,
         N1, _, CItems0),
-    v2_annotate(S, CItems0, CItems1),
-    s1_strength(S, consequent, CItems1, CItems),
+    v1_scope_items(S, consequent, CItems0, CItems),
     v1_ante_refs(AItems, CItems, Map, Ordered, AnteRefs),
     v1_cons_locals(Ordered, AnteRefs, Map, ConsLocals),
     v1_skolem_map(ConsLocals, Ordered, ADom, S, DocId, Sko),
@@ -3502,26 +3625,21 @@ v1_split_rule(Shared, Arm1, Arm2, CConds, ADom, S, DocId, Map, SGroups) :-
     v1_arm_box(Arm2, S, Dom2, Conds2),
     v1_flatten_items(Shared, antecedent, S, DocId, [], actual, none,
         1, NS, SharedItems0),
-    v2_annotate(S, SharedItems0, SharedItems1),
-    s1_strength(S, antecedent, SharedItems1, SharedItems),
+    v1_scope_items(S, antecedent, SharedItems0, SharedItems),
     v1_flatten_items(Conds1, antecedent, S, DocId, [], actual, none,
         NS, NA1, Arm1Items0),
-    v2_annotate(S, Arm1Items0, Arm1Items1),
-    s1_strength(S, antecedent, Arm1Items1, Arm1Items),
+    v1_scope_items(S, antecedent, Arm1Items0, Arm1Items),
     v1_flatten_items(Conds2, antecedent, S, DocId, [], actual, none,
         NA1, NA2, Arm2Items0),
-    v2_annotate(S, Arm2Items0, Arm2Items1),
-    s1_strength(S, antecedent, Arm2Items1, Arm2Items),
+    v1_scope_items(S, antecedent, Arm2Items0, Arm2Items),
     append(ADom, Dom1, Deps1),
     append(ADom, Dom2, Deps2),
     v1_flatten_items(CConds, consequent, S, DocId, Deps1, actual, none,
         NA2, _, CItems10),
-    v2_annotate(S, CItems10, CItems11),
-    s1_strength(S, consequent, CItems11, CItems1),
+    v1_scope_items(S, consequent, CItems10, CItems1),
     v1_flatten_items(CConds, consequent, S, DocId, Deps2, actual, none,
         NA2, _, CItems20),
-    v2_annotate(S, CItems20, CItems21),
-    s1_strength(S, consequent, CItems21, CItems2),
+    v1_scope_items(S, consequent, CItems20, CItems2),
     append(Arm1Items, Arm2Items, ArmItems),
     append(SharedItems, ArmItems, AnteAll),
     v1_ante_refs(AnteAll, CItems1, Map, Ordered, AnteRefs),
@@ -3612,11 +3730,13 @@ bf_ready(Goal, Bound, _) :-
 
 /* A comparison waits on its count inputs (/4: comparison + count; /6: + the
    unit), an arithmetic built-in on its two operand pairs, a semantic predicate
-   other than the entity and event generators on its referent (argument 2). */
+   other than the entity and event generators on its referent (argument 2), an
+   extent on its box (argument 1). */
 bf_waited(guideline_satisfies(S, N, B, M), [S, N, B, M]) :- !.
 bf_waited(guideline_satisfies(S, N, U, B, M, V), [S, N, U, B, M, V]) :- !.
 bf_waited(guideline_product(S1, N1, S2, N2, _, _), [S1, N1, S2, N2]) :- !.
 bf_waited(guideline_quotient(S1, N1, S2, N2, _, _), [S1, N1, S2, N2]) :- !.
+bf_waited(guideline_extent(Box, _), [Box]) :- !.
 bf_waited(Goal, [Ref]) :-
     functor(Goal, Name, Arity),
     memberchk(Name/Arity, [guideline_cardinality/5, guideline_arg/4,
@@ -3953,6 +4073,11 @@ v1_condition(Context, Inner, Map, Sko,
     arg(2, Inner, Class),
     arg(3, Inner, Word),
     v1_ref(E0, Map, Sko, E).
+v1_condition(Context, Inner, _, _, [guideline_extent(Context, N)]) :-
+    nonvar(Inner),
+    functor(Inner, '$guideline_extent', 1),
+    !,
+    arg(1, Inner, N).
 v1_condition(Context, Inner, Map, Sko, [guideline_unit(Context, Q, Unit)]) :-
     nonvar(Inner),
     functor(Inner, '$guideline_unit', 2),

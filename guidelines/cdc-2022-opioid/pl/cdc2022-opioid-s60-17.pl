@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s60-17',ace_sha256(bb4af17729dd8d121df86d631b745d6f202dba4d686c368824403188cedc8211),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient receives a naltrexone-treatment for an opioid-use-disorder and has a severe-acute-pain then every clinician may consider a short-term-higher-potency-nonopioid-analgesic for the patient for a severe-acute-pain-management.

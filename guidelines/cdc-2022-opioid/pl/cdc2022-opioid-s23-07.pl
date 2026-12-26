@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s23-07',ace_sha256(eddb7313ce5c7b1b2fb7f67ab9d9349f8af24d0ba256bb44a73486600b526bf9),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a prolonged-around-the-clock-opioid-use for a few-day-period then every clinician should provide an opioid-taper-plan to the patient for a withdrawal-minimization and should discuss an opioid-taper-plan with the patient for a withdrawal-minimization.

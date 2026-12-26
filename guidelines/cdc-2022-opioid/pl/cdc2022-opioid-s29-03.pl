@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s29-03',ace_sha256('8bbd21f5f3dc0d18a1d5290b6a505179ec793d78fad633ba80116a8e45954089'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every clinician should explicitly and realistically discuss an expected-opioid-benefit with a patient.
@@ -91,10 +93,12 @@ guideline_arg('$guideline_id'(context,'cdc2022-opioid-s29-03',4,box(1),[A]),'$gu
 guideline_pp('$guideline_id'(context,'cdc2022-opioid-s29-03',4,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s29-03',4,ref(4),[A]),with,'$guideline_id'(product,'cdc2022-opioid-s29-03',4,ref(3),[A])) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 % S5: There is no robust-long-term-opioid-pain-improvement-evidence.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s29-03',5,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s29-03',5,box(1),[]),2).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s29-03',5,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',5,ref(1),[]),'robust-long-term-opioid-pain-improvement-evidence',countable).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s29-03',5,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',5,ref(1),[]),na,eq,1).
 % S6: There is no robust-long-term-opioid-function-improvement-evidence.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s29-03',6,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s29-03',6,box(1),[]),2).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s29-03',6,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',6,ref(1),[]),'robust-long-term-opioid-function-improvement-evidence',countable).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s29-03',6,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',6,ref(1),[]),na,eq,1).
 % S7: It is possible that an opioid-therapy does not likely eliminate a pain completely.
@@ -102,6 +106,7 @@ guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',7,ref(1),[]),'opioid-therapy',countable).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',7,ref(1),[]),na,eq,1).
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(1),[]),'$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(2),[]),-).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(2),[]),7).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(2),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',7,ref(2),[]),pain,countable).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(2),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',7,ref(2),[]),na,eq,1).
 guideline_qualifier('$guideline_id'(context,'cdc2022-opioid-s29-03',7,box(2),[]),'$guideline_id'(product,'cdc2022-opioid-s29-03',7,ref(3),[]),possibility,likely).

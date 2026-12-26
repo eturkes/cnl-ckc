@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document(doc,ace_sha256('50d37c6003b789975dc29ca154c819734f6145121deade51ec69075f7a1396e0'),ulex(none),vocabulary(sha256(dc84bd4f777cbb132c7bd9ecf44240426c992fa1be4dd77797351c5f8b8784da))).
 % S1: A structural clause.

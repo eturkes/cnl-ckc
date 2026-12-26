@@ -1,6 +1,8 @@
 // S1 D1/D3–D7/P1/P4/P5 + S2 D1/P9; oracle = the contracts.
 // C1 fixture bytes + explicit D3/D4 insertions are the oracle, never S1 output.
 // CKC_S1_TEST_BIN selects a prebuilt executable; compiler = this tree's fork.
+#[path = "../../../tests/den/extents.rs"]
+mod extents;
 #[path = "../../../tests/id2-live/adapter.rs"]
 mod id2_live;
 use std::fs;
@@ -11,7 +13,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-const INDICATORS: [(&str, usize); 23] = [
+const INDICATORS: [(&str, usize); 24] = [
     ("guideline_schema_version", 1),
     ("guideline_document", 4),
     ("guideline_entity", 4),
@@ -35,6 +37,7 @@ const INDICATORS: [(&str, usize); 23] = [
     ("guideline_supersession", 4),
     ("guideline_evaluation_date", 1),
     ("guideline_judgment", 3),
+    ("guideline_extent", 2),
 ];
 static SERIAL: AtomicUsize = AtomicUsize::new(0);
 
@@ -317,12 +320,12 @@ fn a01_seventeen_indicators_and_r9_boundaries() {
         "doc",
         &["guideline_entity(actual,a,patient,countable)".into()],
     );
-    c.check("23-pair block", &text);
+    c.check("24-pair block", &text);
     let pairs: Vec<_> = INDICATORS
         .iter()
         .map(|(n, a)| format!(":- multifile({n}/{a}).\n:- discontiguous({n}/{a}).\n"))
         .collect();
-    for count in [15, 16, 17, 18, 19, 20, 21, 22] {
+    for count in [15, 16, 17, 18, 19, 20, 21, 22, 23] {
         c.mutation(
             &format!("{count}-pair block"),
             &text,
@@ -331,7 +334,7 @@ fn a01_seventeen_indicators_and_r9_boundaries() {
         );
     }
     c.mutation(
-        "23-pair block",
+        "24-pair block",
         &text,
         &declarations(),
         &(declarations() + &pairs[17]),
@@ -420,7 +423,7 @@ fn a02_new_literals_are_structural_in_every_position() {
             }
         }
     }
-    assert_eq!(c.total, 2048);
+    assert_eq!(c.total, 2304);
     c.finish();
 }
 #[test]
@@ -889,7 +892,12 @@ fn expected_pl(id: &str) -> String {
             "C1 proof oracle"
         );
     }
-    id2_live::forward(&out, 1)
+    let out = id2_live::forward(&out, 1);
+    if id.ends_with("query") {
+        out
+    } else {
+        extents::document(&out)
+    }
 }
 #[test]
 fn a08_comparator_free_ace_question_matches_bare_and_combined() {
@@ -1117,10 +1125,16 @@ impl Cert {
     }
 }
 fn erase_annotations(pl: &str) -> String {
-    pl.lines()
-        .filter(|l| !l.starts_with("guideline_grade(") && !l.starts_with("guideline_preference("))
-        .map(|l| format!("{l}\n"))
-        .collect()
+    let erased = [
+        "guideline_grade(",
+        "guideline_preference(",
+        "guideline_extent(",
+    ];
+    let bare: String = pl
+        .split_inclusive('\n')
+        .filter(|l| !erased.iter().any(|e| l.starts_with(e)))
+        .collect();
+    extents::document(&bare)
 }
 fn annotation_args(lit: &str) -> (&str, Vec<String>) {
     let (name, tail) = lit.split_once('(').unwrap();

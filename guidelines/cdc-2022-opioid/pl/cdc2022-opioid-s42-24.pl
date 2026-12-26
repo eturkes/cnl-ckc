@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s42-24',ace_sha256('69f7f64d8129e291374a3da58f3ddc734b9a5994405082fef187e5f2eb5a115b'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a postsurgical-hospital-discharge and the patient needs an opioid-dosage during a hospitalization before the postsurgical-hospital-discharge then the opioid-dosage can help a taper-need-prediction for the patient for a withdrawal-symptom-prevention.

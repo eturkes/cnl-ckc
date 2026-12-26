@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec06-imp04',ace_sha256('996f9d71e42d0438620f35a816d33db74e470e74c215034a525cb3d3a71ee7fe'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a severe-acute-pain and the severe-acute-pain continues after an expected-pain-duration then every clinician should maintain a prolonged-severe-acute-pain-care-mechanism for the patient.

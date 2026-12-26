@@ -45,10 +45,13 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec04-imp01',ace_sha256(a377229880b73177db24156c98612819c64b0747fd0ede083c2e99f4a530dd87),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every opioid-dosage-recommendation is not an inflexible-standard.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-rec04-imp01',1,box(1),[A]),-) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',1,box(1),[A]),5) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',1,ref(2),[A]),'inflexible-standard',countable) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',1,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',1,ref(3),[A]),be) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
@@ -56,6 +59,7 @@ guideline_arg('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',1,box(1),[A])
 guideline_arg('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',1,ref(3),[A]),2,'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',1,ref(2),[A])) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
 % S2: Every opioid-dosage-recommendation is not a rigid-standard.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-rec04-imp01',2,box(1),[A]),-) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',2,box(1),[A]),5) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',2,ref(2),[A]),'rigid-standard',countable) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',2,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-rec04-imp01',2,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-rec04-imp01',2,ref(3),[A]),be) :- guideline_entity(actual,A,'opioid-dosage-recommendation',countable), guideline_cardinality(actual,A,na,eq,1).

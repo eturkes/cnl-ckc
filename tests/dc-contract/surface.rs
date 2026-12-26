@@ -564,10 +564,10 @@ fn p2_unscoped_can_only_and_no_deontic_bytes_controls() {
             compare(&mut c, o);
         }
     }
-    // Declared corpus format is the actual current 23-indicator format, not a frozen snapshot.
+    // Declared corpus format is the actual current 24-indicator format, not a frozen snapshot.
     c.require(
-        base::declarations().lines().count() == 46,
-        "23 indicators × 2 declarations",
+        base::declarations().lines().count() == 48,
+        "24 indicators × 2 declarations",
     );
     c.require(
         !base::without_block(&base::declarations()).contains("guideline_exclusion/1"),

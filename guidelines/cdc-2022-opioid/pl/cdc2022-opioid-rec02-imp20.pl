@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec02-imp20',ace_sha256('4f4058c75f594c9da28580160329c47328e2e18e59ce262a67b055ea9a3b0385'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a subacute-pain and starts an opioid-therapy for an acute-pain and receives the opioid-therapy during at least 30 days then every clinician should address a potentially-reversible-chronic-pain-cause and should reassess the opioid-therapy and should prevent an unintentional-long-term-opioid-therapy.

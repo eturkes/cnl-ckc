@@ -312,7 +312,7 @@ fn recipe_tables_every_schema_predicate() {
         .split(',')
         .map(|p| p.trim().to_owned())
         .collect();
-    assert_eq!(declared.len(), 23, "{}: schema declarations", doc.display());
+    assert_eq!(declared.len(), 24, "{}: schema declarations", doc.display());
     assert_eq!(
         tabled,
         declared,

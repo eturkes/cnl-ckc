@@ -2,6 +2,8 @@
 // CKC_BF_TEST_BIN / CKC_BF_COMPILER select prebuilt artifacts for red/mutant replay.
 #[path = "support/copy_tree.rs"]
 mod copy_tree;
+#[path = "../../../tests/den/extents.rs"]
+mod extents;
 use copy_tree::copy_tree;
 use std::fs;
 use std::io::Write;
@@ -38,6 +40,9 @@ fn fixture(id: &str, name: &str) -> PathBuf {
 }
 fn text(id: &str, name: &str) -> String {
     let text = fs::read_to_string(fixture(id, name)).unwrap();
+    if name == "before.proof.in" {
+        return extents::document(&text);
+    }
     if name != "before.pl.in" {
         return text;
     }
@@ -57,11 +62,12 @@ fn text(id: &str, name: &str) -> String {
     let text = text.replace(stated_first, bound_first);
     let anchor = ":- discontiguous(guideline_exclusion/1).\n";
     assert_eq!(text.matches(anchor).count(), 1);
-    text.replacen(
+    let text = text.replacen(
         anchor,
-        &format!("{anchor}:- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n:- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n"),
+        &format!("{anchor}:- multifile(guideline_supersession/4).\n:- discontiguous(guideline_supersession/4).\n:- multifile(guideline_evaluation_date/1).\n:- discontiguous(guideline_evaluation_date/1).\n:- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n:- multifile(guideline_extent/2).\n:- discontiguous(guideline_extent/2).\n"),
         1,
-    )
+    );
+    extents::document(&text)
 }
 fn quote(path: &Path) -> String {
     format!(

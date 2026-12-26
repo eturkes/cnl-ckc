@@ -19,7 +19,7 @@ verus! {
 
 pub fn indicator_exec(i: usize) -> (out: (Vec<u8>, usize))
     requires
-        i < 23,
+        i < 24,
     ensures
         (out.0@, out.1 as nat) == indicator(i as int),
 {
@@ -46,10 +46,12 @@ pub fn indicator_exec(i: usize) -> (out: (Vec<u8>, usize))
         19 => b"guideline_exclusion",
         20 => b"guideline_supersession",
         21 => b"guideline_evaluation_date",
-        _ => b"guideline_judgment",
+        22 => b"guideline_judgment",
+        _ => b"guideline_extent",
     };
     let arity: usize = match i {
         0 | 19 | 21 => 1,
+        23 => 2,
         4 | 8 | 14 | 18 | 22 => 3,
         3 | 11 | 15 => 5,
         9 => 6,
@@ -103,6 +105,8 @@ pub fn indicator_exec(i: usize) -> (out: (Vec<u8>, usize))
         reveal_strlit("guideline_evaluation_date");
         reveal_byteslit(b"guideline_judgment");
         reveal_strlit("guideline_judgment");
+        reveal_byteslit(b"guideline_extent");
+        reveal_strlit("guideline_extent");
         reveal(ckc_spec::v1text::ascii);
         assert(name@ == indicator(i as int).0);
     }
@@ -131,7 +135,7 @@ fn indicator_step(
         arena_ok(arena),
         db_valid(arena.nodes@, db@),
         index < db.len(),
-        which < 23,
+        which < 24,
         rule_indices_ok(db@, out@),
         indexed_clauses(arena.nodes@, db@, out@) == indicator_rules(
             db_view(arena.nodes@, db@).take(index as int),
@@ -185,9 +189,9 @@ pub open spec fn buckets_ok(
     buckets: Seq<Vec<usize>>,
     done: nat,
 ) -> bool {
-    buckets.len() == 23 && forall|j: int|
+    buckets.len() == 24 && forall|j: int|
         #![trigger buckets[j]]
-        0 <= j < 23 ==> {
+        0 <= j < 24 ==> {
             &&& rule_indices_ok(db, buckets[j]@)
             &&& indexed_clauses(nodes, db, buckets[j]@) == indicator_rules(
                 db_view(nodes, db).take(done as int),
@@ -212,15 +216,15 @@ fn census_row(
 {
     reveal(buckets_ok);
     let mut j = 0usize;
-    while j < 23
+    while j < 24
         invariant
             arena_ok(arena),
             db_valid(arena.nodes@, db@),
             index < db.len(),
-            j <= 23,
-            buckets.len() == 23,
+            j <= 24,
+            buckets.len() == 24,
             forall|k: int|
-                0 <= k < 23 ==> {
+                0 <= k < 24 ==> {
                     &&& rule_indices_ok(db@, buckets@[k]@)
                     &&& indexed_clauses(arena.nodes@, db@, buckets@[k]@) == indicator_rules(
                         db_view(arena.nodes@, db@).take(
@@ -233,14 +237,14 @@ fn census_row(
                         k,
                     )
                 },
-        decreases 23 - j,
+        decreases 24 - j,
     {
         let ghost previous = buckets@;
         let bucket = buckets.remove(j);
         let updated = indicator_step(arena, db, bucket, index, j);
         buckets.insert(j, updated);
         proof {
-            assert forall|k: int| 0 <= k < 23 implies {
+            assert forall|k: int| 0 <= k < 24 implies {
                 &&& rule_indices_ok(db@, buckets@[k]@)
                 &&& indexed_clauses(arena.nodes@, db@, buckets@[k]@) == indicator_rules(
                     db_view(arena.nodes@, db@).take(
@@ -276,19 +280,19 @@ pub fn rule_census(arena: &ETermArena, db: &Vec<EClause>) -> (out: Vec<usize>)
     reveal(buckets_ok);
     let mut buckets: Vec<Vec<usize>> = Vec::new();
     let mut j = 0usize;
-    while j < 23
+    while j < 24
         invariant
-            j <= 23,
+            j <= 24,
             buckets.len() == j,
             forall|k: int| 0 <= k < j ==> buckets@[k].len() == 0,
-        decreases 23 - j,
+        decreases 24 - j,
     {
         buckets.push(Vec::new());
         j += 1;
     }
     proof {
         assert_seqs_equal!(db_view(arena.nodes@, db@).take(0) == Seq::empty());
-        assert forall|k: int| 0 <= k < 23 implies indexed_clauses(arena.nodes@, db@, buckets@[k]@)
+        assert forall|k: int| 0 <= k < 24 implies indexed_clauses(arena.nodes@, db@, buckets@[k]@)
             == indicator_rules(db_view(arena.nodes@, db@).take(0), k) by {
             assert_seqs_equal!(indexed_clauses(arena.nodes@, db@, buckets@[k]@) == Seq::empty());
         }
@@ -306,7 +310,7 @@ pub fn rule_census(arena: &ETermArena, db: &Vec<EClause>) -> (out: Vec<usize>)
         c += 1;
     }
     let ghost cs = db_view(arena.nodes@, db@);
-    let ghost parts = Seq::new(23, |i: int| indicator_rules(cs, i));
+    let ghost parts = Seq::new(24, |i: int| indicator_rules(cs, i));
     let mut out = Vec::new();
     let mut i = 0usize;
     proof {
@@ -314,17 +318,17 @@ pub fn rule_census(arena: &ETermArena, db: &Vec<EClause>) -> (out: Vec<usize>)
         assert_seqs_equal!(indexed_clauses(arena.nodes@, db@, out@) == Seq::empty());
         assert_seqs_equal!(parts.take(0) == Seq::empty());
     }
-    while i < 23
+    while i < 24
         invariant
             arena_ok(arena),
             db_valid(arena.nodes@, db@),
-            i <= 23,
+            i <= 24,
             buckets_ok(arena.nodes@, db@, buckets@, db.len() as nat),
             cs == db_view(arena.nodes@, db@),
-            parts == Seq::new(23, |j: int| indicator_rules(cs, j)),
+            parts == Seq::new(24, |j: int| indicator_rules(cs, j)),
             rule_indices_ok(db@, out@),
             indexed_clauses(arena.nodes@, db@, out@) == parts.take(i as int).flatten(),
-        decreases 23 - i,
+        decreases 24 - i,
     {
         proof {
             assert(rule_indices_ok(db@, buckets@[i as int]@));

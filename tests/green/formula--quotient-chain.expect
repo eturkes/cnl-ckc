@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('formula--quotient-chain',ace_sha256('76bc0c39711c82c91cfc720c44ca3cc26daa4e1a933d40329b8fc0c2ad0b6fe9'),ulex(none),vocabulary(none)).
 % S1: If a patient weighs some kilograms X and the patient receives some milligrams Z then the patient receives some doses Y and Y = (Z / X) * 2.

@@ -2,6 +2,8 @@
 // CKC_ROOT_EXACT_TEST_BIN selects a prebuilt certifier; the fork always comes from this tree.
 #[path = "support/copy_tree.rs"]
 mod copy_tree;
+#[path = "../../../tests/den/extents.rs"]
+mod extents;
 use copy_tree::copy_tree;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -37,6 +39,7 @@ const INDICATORS: &[(&str, usize)] = &[
     ("supersession", 4),
     ("evaluation_date", 1),
     ("judgment", 3),
+    ("extent", 2),
 ];
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -645,7 +648,7 @@ impl Probe {
                 )
             );
         }
-        (doc, proof)
+        (extents::document(&doc), extents::document(&proof))
     }
 }
 fn accepted() -> Vec<Probe> {

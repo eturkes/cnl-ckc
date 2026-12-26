@@ -438,8 +438,9 @@ strength annotations (`guideline_grade/5`, `guideline_preference/4`,
 `guideline_qualifier/4`), the unit annotation `guideline_unit/3` and
 the scope exclusion record `guideline_exclusion/1`, the supersession
 record `guideline_supersession/4`, the evaluation date
-`guideline_evaluation_date/1` and the judgment record
-`guideline_judgment/3` complete the vocabulary. The comparison built-ins
+`guideline_evaluation_date/1`, the judgment record
+`guideline_judgment/3` and the extent of a denied box
+`guideline_extent/2` complete the vocabulary. The comparison built-ins
 `guideline_satisfies/4` and `guideline_satisfies/6` test the conditions
 of rules and questions; the section "Comparison conditions" below defines
 them. The arithmetic built-ins `guideline_product/6` and
@@ -448,7 +449,7 @@ section "Arithmetic built-ins" below defines them. The section "Scope exclusions
 and the guard that it adds to recommendation rules. The section
 "Superseded statements" below defines the supersession record, the
 evaluation date and the guard that blocks a superseded statement. The
-section "Judgment words" below defines the judgment record. The sections "Vocabulary table and time
+section "Judgment words" below defines the judgment record. The section "Whole denials" below defines the extent. The sections "Vocabulary table and time
 annotations" and "Strength annotations" below define them. In the record, `H` is the SHA-256 of the raw ACE bytes,
 `U` the SHA-256 of the guideline's user lexicon, and `T` the SHA-256
 of its raw `vocabulary.tsv` bytes. `none` means that the file does not
@@ -505,12 +506,9 @@ an existential context variable — `guideline_operator(Outer, V, Op)`
 plus payload goals that share `V`. Matching is Horn-monotone structure
 satisfaction over whatever documents are loaded. Extra clauses under a
 producer context therefore never block a match, and two body boxes may
-bind one producer context whose payload satisfies both. Under a negation
-this is too permissive: a denial with a detail also meets the condition
-without that detail. For example, the fact `the patient does not receive
-an opioid at a hospital` meets the condition `the patient does not
-receive an opioid`. State a denial of a patient with such a detail only
-if the denial also holds without it. A consumer that
+bind one producer context whose payload satisfies both. A box under a
+negation asks for more: its content must match as a whole (section "Whole
+denials"). A consumer that
 wants unwrapped content only keeps `Context = actual`. An
 operator-aware consumer adds one recursive walk over
 `guideline_operator/3` edges (a `ctx_desc/2` descendant relation) to
@@ -549,7 +547,7 @@ one vocabulary, a rule body consumes another document's facts or heads
 by ordinary resolution.
 
 Every document opens with the same declaration block: `multifile`
-and `discontiguous` for all 23 indicators, whether or not it
+and `discontiguous` for all 24 indicators, whether or not it
 populates them. After the block come `guideline_schema_version(2).`,
 the document record, and then, per sentence, a
 `% S<n>: <verbatim sentence>` comment with that sentence's contiguous
@@ -686,8 +684,9 @@ The gate checks it rather than asserts its absence. Every
 rejects one, printing the count of rule clauses that it read. The shipped corpus holds none.
 The compiler writes each rule body binding-first: a goal that waits
 on a value runs after the goal that binds it. A comparison or an
-arithmetic built-in waits on its inputs. Any other schema goal except an
-entity or an event goal waits on its referent, the second argument. A
+arithmetic built-in waits on its inputs. An entity or an event goal waits
+on nothing, and an extent goal waits on its box, the first argument. Any
+other schema goal waits on its referent, the second argument. A
 negation waits on its variables that positive goals share. Each step
 takes the leftmost goal that does not wait, else the leftmost goal. The
 checks of the compiler read the order of the sentence, and only the
@@ -748,7 +747,7 @@ without documents also reaches the identifier check below:
 The second block declares every schema predicate as tabled:
 
 ```prolog
-:- table guideline_schema_version/1, guideline_document/4, guideline_entity/4, guideline_cardinality/5, guideline_event/3, guideline_arg/4, guideline_pp/4, guideline_property/4, guideline_operator/3, guideline_interval/6, guideline_recurrence/4, guideline_frequency/5, guideline_order/4, guideline_recurrence_window/7, guideline_range/3, guideline_grade/5, guideline_preference/4, guideline_qualifier/4, guideline_unit/3, guideline_exclusion/1, guideline_supersession/4, guideline_evaluation_date/1, guideline_judgment/3.
+:- table guideline_schema_version/1, guideline_document/4, guideline_entity/4, guideline_cardinality/5, guideline_event/3, guideline_arg/4, guideline_pp/4, guideline_property/4, guideline_operator/3, guideline_interval/6, guideline_recurrence/4, guideline_frequency/5, guideline_order/4, guideline_recurrence_window/7, guideline_range/3, guideline_grade/5, guideline_preference/4, guideline_qualifier/4, guideline_unit/3, guideline_exclusion/1, guideline_supersession/4, guideline_evaluation_date/1, guideline_judgment/3, guideline_extent/2.
 ```
 
 The third block loads each negation `\+` of a document as
@@ -1246,12 +1245,94 @@ fails and raises no error.
 A program that matches patient data states each value as a fact. A
 measured value takes `exactly`, as a quantity without a comparator does in
 FHIR. A reported bound takes `geq`, `greater`, `leq` or `less`. Each time
-quantity also takes its `guideline_unit` literal. An ACE root fact
+quantity also takes its `guideline_unit` literal, and each denied box its
+`guideline_extent` record (section "Whole denials"). An ACE root fact
 states an exact value as `exactly n` with n of at least 1; a root
 `at most n` or `less than n` rejects, because it admits zero. A ranged minimum (`guideline_range/3`) states an uncertain
 minimum, not an interval of values: its upper end and every count-per-
 period period keep exact matching. An `about` quantity carries no
 tolerance and meets no comparison.
+
+### Whole denials
+
+A denial with a detail says less than the same denial without it. The
+patient of the fact `the patient does not receive an opioid at a hospital`
+can still receive an opioid at another place. A rule therefore starts
+only when the stated denial denies everything that the condition of the
+rule denies. The condition `the patient does not receive an opioid` is
+not met by that fact. It is met by the fact `the patient does not receive
+an opioid`.
+
+An operator box is denied when an odd number of classical negations
+stands on its path from `actual`, its own operator included. For example,
+the box of `does not` is denied. In `the patient cannot sleep`, the box of
+the negation and the box of `can` inside it are both denied. In `it is
+recommended that the patient does not sleep`, only the box of the negation
+is denied. Two negations around each other cancel for the inner box.
+
+Each denied box states its extent, which is the number of records that
+stand directly in it:
+
+```
+guideline_extent(Context, N)
+```
+
+The records are the clauses whose `Context` argument is the box,
+together with the operator edge of each box directly inside it. The
+extent itself does not count. The fact `the patient does not receive an
+opioid at a hospital` states an extent of 8: two records for the opioid,
+two for the hospital, three for the event with its two participants, and
+one for the preposition. A condition asks for its own extent beside its
+other goals:
+
+```
+guideline_operator(actual,B,-), guideline_extent(B,5)
+```
+
+The goals of the condition reach as many records as the condition has,
+and the box holds no more. The bounds of the section "Comparison
+conditions" stay in force, because an amount counts the same whatever its
+number. The entity record of a converted time quantity counts too,
+although the condition leaves out its literal.
+
+This count proves a whole match only when no stated record can meet two
+goals of the condition. The compiler checks this in each denied box of a
+condition and refuses a condition that fails, with class `unsupported`
+and detail `denial_shape(S)`. It refuses a box that holds:
+
+- two boxes with the same operator;
+- two things of one noun, class and measure unit whose amounts do not tell
+  them apart. `1 tablet with 2 tablets` compiles. `at least 1 tablet with
+  2 tablets` does not, because one stated amount can meet both;
+- two time quantities, when one of them has a bound, because time units
+  convert;
+- two events of one verb with no participant that tells them apart. `the
+  patient does not have a pain that is old and that is severe` holds the
+  verb `be` twice and is refused. `the patient does not have a pain that is
+  old and severe` compiles;
+- two other conditions of one kind that nothing tells apart, for example
+  one adverb twice.
+
+A fact, a rule consequent and the condition `does not provably` are never
+refused for this reason.
+
+The rule holds under these conditions:
+
+- The denied box comes from one statement, and its extent is true. In a
+  compiled document this is always so. If you write the facts of a patient
+  by hand, write one `guideline_extent/2` fact for each denied box and count
+  its records. Give each thing one noun, one class and one amount. Give each
+  event one verb, and give it at most one thing at each participant
+  position. Without the extent, no condition on that denial starts a rule.
+- The vocabulary tables of the loaded documents read the same nouns as time
+  units. Compile the facts of a patient with the table of the guideline.
+
+The match compares records. What the records do not carry, the match does
+not see. A broader denial does not meet a condition that adds a detail: the
+fact `the patient does not receive an opioid` does not meet the condition
+`the patient does not receive an opioid at a hospital`, because the compiler
+draws no classical inference. An amount can differ, as the section
+"Comparison conditions" states.
 
 ### Arithmetic built-ins
 

@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec08-imp09',ace_sha256('617dfb626993b3b50140a1430aedd64a13f3a066095184a4f9c8f4746a5494e4'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician makes a pain-opioid-initiation-decision with a patient during a pregnancy then the clinician should collaborate with the patient during the pain-opioid-initiation-decision and should carefully and jointly weigh an opioid-benefit against an opioid-risk with the patient.

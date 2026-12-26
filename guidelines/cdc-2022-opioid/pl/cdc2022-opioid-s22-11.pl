@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s22-11',ace_sha256('84effc529f86b08e647c5ae3db9aa7ccb36cc40d7fcd763a93562371de31681a'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If there is a patient-education and there is an outpatient-opioid-therapy then the patient-education is critical before the outpatient-opioid-therapy for a patient-preference-and-value-understanding-and-use.

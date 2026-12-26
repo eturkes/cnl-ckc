@@ -672,7 +672,7 @@ fn the_oracle_lists_what_the_command_lists() {
     // A recipe that leaves a declared predicate untabled computes another model → no answer.
     let short = kb.0.join("short.pl");
     let text = fs::read_to_string(&recipe).unwrap();
-    let cut = text.replacen(", guideline_judgment/3.", ".", 1);
+    let cut = text.replacen(", guideline_extent/2.", ".", 1);
     assert_ne!(cut, text);
     fs::write(&short, cut).unwrap();
     let (said, _) = driver("sb_manifest_oracle", &short, "recipe");

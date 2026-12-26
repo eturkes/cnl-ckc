@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('sb-p-f2',ace_sha256(c55790d78db761acd106d92c62495c1ac90a1db1b3e9b035bd9123a2c37c1547),ulex(sha256('6738a53180f2837516888676427fc8d3f4ff22f07995a8f12b6b67643d26151a')),vocabulary(sha256('32464b42418e812427ef20fa3301c3b00f6c7c4cbbcfbf46807d45f7f409cb64'))).
 % S1: There is a clinician.
@@ -141,6 +143,7 @@ guideline_arg(actual,'$guideline_id'(product,'sb-p-f2',15,ref(2),[]),1,'$guideli
 guideline_arg(actual,'$guideline_id'(product,'sb-p-f2',15,ref(2),[]),2,'$guideline_id'(product,'sb-p-f2',15,ref(1),[])).
 % S16: The patient does not have a current-or-past-upper-gastrointestinal-problem.
 guideline_operator(actual,'$guideline_id'(context,'sb-p-f2',16,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'sb-p-f2',16,box(1),[]),5).
 guideline_entity('$guideline_id'(context,'sb-p-f2',16,box(1),[]),'$guideline_id'(product,'sb-p-f2',16,ref(1),[]),'current-or-past-upper-gastrointestinal-problem',countable).
 guideline_cardinality('$guideline_id'(context,'sb-p-f2',16,box(1),[]),'$guideline_id'(product,'sb-p-f2',16,ref(1),[]),na,eq,1).
 guideline_event('$guideline_id'(context,'sb-p-f2',16,box(1),[]),'$guideline_id'(product,'sb-p-f2',16,ref(2),[]),have).
@@ -148,6 +151,7 @@ guideline_arg('$guideline_id'(context,'sb-p-f2',16,box(1),[]),'$guideline_id'(pr
 guideline_arg('$guideline_id'(context,'sb-p-f2',16,box(1),[]),'$guideline_id'(product,'sb-p-f2',16,ref(2),[]),2,'$guideline_id'(product,'sb-p-f2',16,ref(1),[])).
 % S17: The patient does not have a chronic-kidney-disease.
 guideline_operator(actual,'$guideline_id'(context,'sb-p-f2',17,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'sb-p-f2',17,box(1),[]),5).
 guideline_entity('$guideline_id'(context,'sb-p-f2',17,box(1),[]),'$guideline_id'(product,'sb-p-f2',17,ref(1),[]),'chronic-kidney-disease',countable).
 guideline_cardinality('$guideline_id'(context,'sb-p-f2',17,box(1),[]),'$guideline_id'(product,'sb-p-f2',17,ref(1),[]),na,eq,1).
 guideline_event('$guideline_id'(context,'sb-p-f2',17,box(1),[]),'$guideline_id'(product,'sb-p-f2',17,ref(2),[]),have).
@@ -155,6 +159,7 @@ guideline_arg('$guideline_id'(context,'sb-p-f2',17,box(1),[]),'$guideline_id'(pr
 guideline_arg('$guideline_id'(context,'sb-p-f2',17,box(1),[]),'$guideline_id'(product,'sb-p-f2',17,ref(2),[]),2,'$guideline_id'(product,'sb-p-f2',17,ref(1),[])).
 % S18: The patient does not have a recent-myocardial-damage.
 guideline_operator(actual,'$guideline_id'(context,'sb-p-f2',18,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'sb-p-f2',18,box(1),[]),5).
 guideline_entity('$guideline_id'(context,'sb-p-f2',18,box(1),[]),'$guideline_id'(product,'sb-p-f2',18,ref(1),[]),'recent-myocardial-damage',countable).
 guideline_cardinality('$guideline_id'(context,'sb-p-f2',18,box(1),[]),'$guideline_id'(product,'sb-p-f2',18,ref(1),[]),na,eq,1).
 guideline_event('$guideline_id'(context,'sb-p-f2',18,box(1),[]),'$guideline_id'(product,'sb-p-f2',18,ref(2),[]),have).
@@ -162,6 +167,7 @@ guideline_arg('$guideline_id'(context,'sb-p-f2',18,box(1),[]),'$guideline_id'(pr
 guideline_arg('$guideline_id'(context,'sb-p-f2',18,box(1),[]),'$guideline_id'(product,'sb-p-f2',18,ref(2),[]),2,'$guideline_id'(product,'sb-p-f2',18,ref(1),[])).
 % S19: The patient does not have a chronic-heart-failure.
 guideline_operator(actual,'$guideline_id'(context,'sb-p-f2',19,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'sb-p-f2',19,box(1),[]),5).
 guideline_entity('$guideline_id'(context,'sb-p-f2',19,box(1),[]),'$guideline_id'(product,'sb-p-f2',19,ref(1),[]),'chronic-heart-failure',countable).
 guideline_cardinality('$guideline_id'(context,'sb-p-f2',19,box(1),[]),'$guideline_id'(product,'sb-p-f2',19,ref(1),[]),na,eq,1).
 guideline_event('$guideline_id'(context,'sb-p-f2',19,box(1),[]),'$guideline_id'(product,'sb-p-f2',19,ref(2),[]),have).
@@ -169,6 +175,7 @@ guideline_arg('$guideline_id'(context,'sb-p-f2',19,box(1),[]),'$guideline_id'(pr
 guideline_arg('$guideline_id'(context,'sb-p-f2',19,box(1),[]),'$guideline_id'(product,'sb-p-f2',19,ref(2),[]),2,'$guideline_id'(product,'sb-p-f2',19,ref(1),[])).
 % S20: The patient does not have an anxiety-associated-depression.
 guideline_operator(actual,'$guideline_id'(context,'sb-p-f2',20,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'sb-p-f2',20,box(1),[]),5).
 guideline_entity('$guideline_id'(context,'sb-p-f2',20,box(1),[]),'$guideline_id'(product,'sb-p-f2',20,ref(1),[]),'anxiety-associated-depression',countable).
 guideline_cardinality('$guideline_id'(context,'sb-p-f2',20,box(1),[]),'$guideline_id'(product,'sb-p-f2',20,ref(1),[]),na,eq,1).
 guideline_event('$guideline_id'(context,'sb-p-f2',20,box(1),[]),'$guideline_id'(product,'sb-p-f2',20,ref(2),[]),have).

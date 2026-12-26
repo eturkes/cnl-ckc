@@ -1,4 +1,5 @@
 use super::compiler::Compiler;
+use super::extents;
 use super::model::{self, KEY, Product, quote};
 use super::support::*;
 
@@ -50,7 +51,7 @@ fn a4_scope_noun_and_exclusion_verb_are_table_parameters() {
                     quote(&sha(model::table(Some(KEY))))
                 );
                 let new = format!("vocabulary(sha256({}))", quote(&sha(&table)));
-                let expected = model.document(Some(KEY), record).replacen(&old, &new, 1);
+                let expected = extents::document(&model.document(Some(KEY), record)).replacen(&old, &new, 1);
                 checks.require(got.ok(), format!("{id}: {}", got.describe()));
                 if got.ok() {
                     checks.equal(&got.stdout, &expected, &id);
@@ -100,7 +101,7 @@ fn a5_plain_indefinite_subject_count_boundary_property() {
             );
             if cmp == "eq" && count == 1 {
                 let expected =
-                    Product::from_dump(&id, &ace, &dump.stdout, true).document(Some(KEY), true);
+                    extents::document(&Product::from_dump(&id, &ace, &dump.stdout, true).document(Some(KEY), true));
                 checks.require(got.ok(), format!("{id}: {}", got.describe()));
                 if got.ok() {
                     checks.equal(&got.stdout, &expected, &id);

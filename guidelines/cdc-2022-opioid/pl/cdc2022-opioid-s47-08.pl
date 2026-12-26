@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s47-08',ace_sha256('9e7b366c5fca16b1a6102efda2619cb4cf1e1e6fb04238793886ee7b536b4be3'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician provides a supportive-contraceptive-counseling to a patient and the patient has a reproductive-goal then the clinician should intentionally apply a patient-centered-reproductive-justice-framework for the reproductive-goal and should use a shared-decision-making with the patient for the reproductive-goal.

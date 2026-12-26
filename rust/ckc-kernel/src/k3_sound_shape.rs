@@ -27,13 +27,17 @@ pub proof fn semantic_arity(name: Seq<u8>, arity: nat)
     requires
         is_semantic_pred(name, arity) || ckc_spec::compare::is_builtin(name, arity),
     ensures
-        arity == 1 || 3 <= arity <= 7,
+        1 <= arity <= 7,
         arity == 1 ==> name == ascii("guideline_exclusion"@) || name == ascii(
             "guideline_evaluation_date"@,
         ),
+        arity == 2 ==> name != comma_name(),
 {
     if is_semantic_pred(name, arity) {
-        let i = choose|i: int| 2 <= i < 23 && indicator(i) == (name, arity);
+        let i = choose|i: int| 2 <= i < 24 && indicator(i) == (name, arity);
+        reveal_strlit("guideline_extent");
+        reveal_strlit(",");
+        assert(ascii("guideline_extent"@).len() != comma_name().len());
     }
 }
 

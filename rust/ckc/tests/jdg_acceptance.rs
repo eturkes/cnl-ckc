@@ -18,7 +18,7 @@ mod rvk;
 const HEADER: &str = "# format: kind\tlemma\tvalue\n";
 const CDC: &str = "guidelines/cdc-2022-opioid";
 const JDG: &str = "guideline_judgment(";
-const DECL: &str = ":- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\nguideline_schema_version(2).\n";
+const DECL: &str = ":- multifile(guideline_judgment/3).\n:- discontiguous(guideline_judgment/3).\n:- multifile(guideline_extent/2).\n:- discontiguous(guideline_extent/2).\nguideline_schema_version(2).\n";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -439,7 +439,7 @@ impl Doc {
     fn check(&self) {
         let pl = self.input();
         assert_eq!(pl.matches(DECL).count(), 1);
-        assert_eq!(pl.matches(":- multifile(").count(), 23);
+        assert_eq!(pl.matches(":- multifile(").count(), 24);
         let expected = reference(self.id, pl, &self.table);
         assert_bytes(self.id, pl, &expected);
         let result = self.certify(&Temp::new(), &expected);

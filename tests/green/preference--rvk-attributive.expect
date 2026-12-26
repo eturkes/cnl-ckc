@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('preference--rvk-attributive',ace_sha256(fa2a72fc7896d9671a11966d64342dbd093e18b06377ce0760abebbda6f6a8ee),ulex(none),vocabulary(sha256(fd37ad798322217a061ba32aee84c35176372a72d1efacdb8a510b79e6bd318c))).
 % S1: There is a medicine X.

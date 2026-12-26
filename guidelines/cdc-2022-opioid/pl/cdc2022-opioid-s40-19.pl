@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s40-19',ace_sha256('416bb1fb305d5ab5fde2e06576d9d69eac8e8bf512411d6c44449f04edd0a5a8'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has an injury-mechanism and the injury-mechanism likely results in a prolonged-severe-pain then a longer-opioid-therapy-duration shows a higher-need-likelihood for the patient.

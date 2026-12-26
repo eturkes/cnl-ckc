@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec08-imp12',ace_sha256('8be5f541bae73c4cbe5a7af9600edb73274a4f739b6be22d8624a7d490a5a03a'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient has a renal-insufficiency and a clinician prescribes an opioid to the patient then the clinician should prescribe the opioid cautiously to the patient and should increase a patient-monitoring for the patient and should minimize an opioid-risk for the patient.

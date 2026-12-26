@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s33-01',ace_sha256(aeddca48bb2782c131a50e9a8d13ee87ad34ee12210c76537930499638b044f8),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If some codeine-milligrams-per-day X are contained by an opioid-dosage and the opioid-dosage does not provably serve an opioid-use-disorder-management then the opioid-dosage includes some MME-units-per-day Y and Y = X * 0.15.
@@ -170,7 +172,9 @@ guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-s33-01',17,ref(3),[
 guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-s33-01',17,ref(3),[A]),2,'$guideline_id'(product,'cdc2022-opioid-s33-01',17,ref(2),[A])) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 % S18: No equianalgesic-dose-conversion can capture an individual-genetic-variability.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(1),[A]),-) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(1),[A]),1) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(2),[A]),can) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(2),[A]),5) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',18,ref(2),[A]),'individual-genetic-variability',countable) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',18,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',18,ref(3),[A]),capture) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
@@ -178,7 +182,9 @@ guideline_arg('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(2),[A]),'$g
 guideline_arg('$guideline_id'(context,'cdc2022-opioid-s33-01',18,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',18,ref(3),[A]),2,'$guideline_id'(product,'cdc2022-opioid-s33-01',18,ref(2),[A])) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 % S19: No equianalgesic-dose-conversion can capture an individual-pharmacokinetic-variability.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(1),[A]),-) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(1),[A]),1) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(2),[A]),can) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(2),[A]),5) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',19,ref(2),[A]),'individual-pharmacokinetic-variability',countable) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',19,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',19,ref(3),[A]),capture) :- guideline_entity(actual,A,'equianalgesic-dose-conversion',countable), guideline_cardinality(actual,A,na,eq,1).
@@ -187,6 +193,7 @@ guideline_arg('$guideline_id'(context,'cdc2022-opioid-s33-01',19,box(2),[A]),'$g
 % S20: If there is a clinician then it is recommended that the clinician does not use a calculated-MME-dosage for an opioid-conversion-dosage.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s33-01',20,box(1),[A]),should) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s33-01',20,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-s33-01',20,box(2),[A]),-) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-01',20,box(2),[A]),8) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-01',20,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',20,ref(2),[A]),'calculated-MME-dosage',countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s33-01',20,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',20,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-01',20,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',20,ref(3),[A]),'opioid-conversion-dosage',countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
@@ -296,6 +303,7 @@ guideline_pp('$guideline_id'(context,'cdc2022-opioid-s33-01',31,box(1),[A]),'$gu
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s33-01',32,ref(1),[]),'MME-conversion-table',countable).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s33-01',32,ref(1),[]),na,eq,1).
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s33-01',32,box(1),[]),-).
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-01',32,box(1),[]),5).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-01',32,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s33-01',32,ref(2),[]),'buprenorphine-pain-product',countable).
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s33-01',32,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s33-01',32,ref(2),[]),na,eq,1).
 guideline_event('$guideline_id'(context,'cdc2022-opioid-s33-01',32,box(1),[]),'$guideline_id'(product,'cdc2022-opioid-s33-01',32,ref(3),[]),list).
@@ -315,6 +323,7 @@ guideline_arg(actual,'$guideline_id'(product,'cdc2022-opioid-s33-01',33,ref(5),[
 % S34: If there is a clinician then it is recommended that the clinician does not use a conversion-factor for an opioid-use-disorder-dosage-decision.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s33-01',34,box(1),[A]),should) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_operator('$guideline_id'(context,'cdc2022-opioid-s33-01',34,box(1),[A]),'$guideline_id'(context,'cdc2022-opioid-s33-01',34,box(2),[A]),-) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
+guideline_extent('$guideline_id'(context,'cdc2022-opioid-s33-01',34,box(2),[A]),8) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-01',34,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',34,ref(2),[A]),'conversion-factor',countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_cardinality('$guideline_id'(context,'cdc2022-opioid-s33-01',34,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',34,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s33-01',34,box(2),[A]),'$guideline_id'(product,'cdc2022-opioid-s33-01',34,ref(3),[A]),'opioid-use-disorder-dosage-decision',countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').

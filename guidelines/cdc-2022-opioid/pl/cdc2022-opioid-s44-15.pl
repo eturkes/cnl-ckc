@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-s44-15',ace_sha256('250f7f4568a811ceff653acaf46f3c43a287957e2229ffd462b2b4a1ee08b9ea'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a clinician works in a practice-context and a virtual-visit is a standard-care in the practice-context and an observational-telehealth-follow-up-assessment is available then the clinician may conduct the observational-telehealth-follow-up-assessment with a patient.

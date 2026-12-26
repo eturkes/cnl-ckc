@@ -200,6 +200,7 @@ mod m6_dump;
 mod m6_enter;
 mod m6_entry;
 mod m6_expand;
+mod m6_extent;
 mod m6_flat;
 mod m6_formula;
 mod m6_fragment;

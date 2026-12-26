@@ -42,26 +42,26 @@ impl Group {
             !self.record
                 && (self.heads.iter().any(|h| edge(h)) || self.body.iter().any(|g| edge(g)))
         });
-        self.heads(key)
+        let bare: String = self
+            .heads(key)
             .iter()
-            .map(|head| {
-                // The compiler runs the body binding-first (contract bf), then appends the guard
-                // (dc D2: pass order), so the guard stays last.
-                let text = if self.body.is_empty() {
-                    head.clone()
-                } else {
-                    let ordered = crate::reorder::document(&format!(
-                        "{}.",
-                        canonical(&format!("{head} :- {}", self.body.join(", ")))
-                    ));
-                    ordered.strip_suffix('.').unwrap().to_owned()
-                };
+            .map(|head| match self.body.is_empty() {
+                true => format!("{head}.\n"),
+                false => canonical(&format!("{head} :- {}", self.body.join(", "))) + ".\n",
+            })
+            .collect();
+        // The compiler states the extents (contract den) + runs the body binding-first (contract
+        // bf), then appends the guard (dc D2: pass order), so the guard stays last.
+        crate::reorder::document(&bare)
+            .lines()
+            .map(|line| {
+                let text = line.strip_suffix('.').unwrap();
                 match guard {
                     Some(key) if self.body.is_empty() => {
                         format!("{text} :- \\+ {}", exclusion(key))
                     }
                     Some(key) => format!("{text}, \\+ {}", exclusion(key)),
-                    None => text,
+                    None => text.to_owned(),
                 }
             })
             .collect()

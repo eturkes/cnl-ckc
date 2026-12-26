@@ -45,6 +45,8 @@
 :- discontiguous(guideline_evaluation_date/1).
 :- multifile(guideline_judgment/3).
 :- discontiguous(guideline_judgment/3).
+:- multifile(guideline_extent/2).
+:- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
 guideline_document('cdc2022-opioid-rec09-imp02',ace_sha256('02e966bc05ebfff57843c7542a21a60f8511bb2423fc8c8f17c403ed9ba50ba1'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a jurisdiction has a PDMP-availability and has a PDMP-access-policy and has a practicable-clinical-practice-setting and a PDMP-review is feasible in the jurisdiction and a clinician prescribes an opioid-prescription for an acute-pain in the jurisdiction then the clinician should review a state-PDMP-record before the opioid-prescription.

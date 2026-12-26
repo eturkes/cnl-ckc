@@ -29,7 +29,7 @@ fn p2_d9_custody_bytes_are_returned_intact() {
         ),
         (
             ESrc::Bytes(raw_document("k", &[GOOD])),
-            query_error("query_file(term_count(49))"),
+            query_error("query_file(term_count(51))"),
         ),
         (
             ESrc::Bytes([query_text(GOOD, "[]"), b" ".to_vec()].concat()),
