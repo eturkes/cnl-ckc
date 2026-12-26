@@ -26,6 +26,10 @@ impl Report {
                 continue;
             }
             let bad = || violation("compendium", format!("{path}:{}: not a record", i + 1));
+            // A refusal prints a record's cells: like the tables, they hold no control character.
+            if line.chars().any(|c| c != '\t' && c.is_control()) {
+                return Err(bad());
+            }
             let mut cells = line.split('\t').map(|c| strip(c).to_owned());
             let kind = cells.next().unwrap_or_default();
             let cells: Vec<String> = cells.collect();

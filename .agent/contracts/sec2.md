@@ -63,6 +63,7 @@ Each scoped commit: the fast gate of the steps it reaches (`ops.md`), then the f
 
 ## Findings
 
-Per finding: id, rows, severity, `file:line`, red (test | repro + rc), fix, acceptance check.
+Per finding: id, rows, severity, `file:line` (at 4044924c9), red (test | repro + rc), fix, acceptance check.
 
-(none yet)
+- F2 (R1, T-X1; low) `ckc compendium probe <evidence> <report>` handed each report row's URL to curl whatever its scheme: `rust/ckc/src/check/compendium/probe.rs:232–251` takes the rows of `Report::read` (`merge.rs:19–52`: cell count alone), which the table's http(s) law (`mod.rs:323`) never read, → `fetch` `probe.rs:70–85` (curl without `--proto`). Repro: a `file://` row → rc 0, evidence row `error(0) … 19` (19 bytes of a local file read), the URL then sent on to the text proxy. Red: `a_probe_asks_web_addresses_alone`, `a_redirect_stays_on_the_web` (curl followed a web page to an FTP address). Fix: a row without `http(s)://` stops the probe before its first request; curl `--proto =http,https --proto-redir =http,https`. Accept: `cargo test -p ckc --lib compendium` + suite `compendium`.
+- F5 (H6, I4, T-X1; low) control bytes of a harvest report + of a server's content type reached the operator's terminal + the evidence file: `merge.rs:19–52` (no character law; `finish` `merge.rs:245–257` prints a refused row whole) + `probe.rs:104–111`, `217–225` (a tab inside `%{content_type}` moved the `final` cell). Repro: a title holding `ESC ] 0 ; pwned BEL` → those bytes on the stdout of `ckc compendium merge`; a header `text/html ESC [31m RED BEL TAB x` → evidence `type` with the raw bytes, `final` = `x`. Red: `a_report_holds_no_control_character`, `a_server_writes_its_own_cell_alone`. Fix: a record holding a control character beside its tabs = `not a record` (its bytes unprinted); the content type = the middle cell whatever its tabs; a control character in an evidence cell → a space. Accept: as F2.

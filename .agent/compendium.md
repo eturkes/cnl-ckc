@@ -233,13 +233,17 @@ Guidelines — `| org | title (year) | URL | access | status | notes |`
 One report a sweep, UTF-8, one record a line, cells joined by tabs, `#` lines
 skipped: `org` + the 7 cells of an organization that has a row | `new-org` +
 the 7 cells of one that has none | `row` + the 6 cells of a guideline. A dated
-`swept` cell ends at `; <n> index entries`: the merge writes the counts.
+`swept` cell ends at `; <n> index entries`: the merge writes the counts. A
+record holds no control character beside its tabs: a refusal prints its cells
+on a terminal.
 
 - `ckc compendium probe <evidence.tsv> <report>` → `ckc compendium apply
   <evidence.tsv> <report>` classify each artifact's access; without a report =
   the table's rows (all, or the named organizations') = the refresh of a
   harvested table, where a vanished artifact (404, 410) turns its row
-  `provisional`.
+  `provisional`. A row whose URL lacks `http(s)://` stops the probe before
+  its first request, + curl follows a redirect to those two schemes alone: it
+  reads a local file or another kind of server as readily as a web page.
 - `ckc compendium merge <report>…` rewrites both tables. A dated sweep is
   total: each row that its index alone carried goes, the report's rows come in;
   a `queued | in-progress | done` row + an `off-index` row stay. A refusal

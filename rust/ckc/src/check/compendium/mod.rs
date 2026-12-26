@@ -143,6 +143,11 @@ fn row_key(r: &Row, class: usize) -> (bool, usize, String, i32, String) {
     let y = year(&r[1]).unwrap_or(0);
     (r[3] != "open", class, fold(&r[0]), -y, fold(&r[1]))
 }
+// A catalog address names a web page: curl, which `probe` hands it to, reads a local file or another
+// kind of server as readily.
+fn web(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
 // The organizations a cell joins with ` + `: a row's issuers, the indexes of its `indexed-by=` marker.
 fn names(cell: &str) -> impl Iterator<Item = &str> {
     cell.split('+').map(strip)
@@ -320,7 +325,7 @@ impl Tables {
             if url.is_empty() {
                 return refuse(format!("empty URL cell for: {title}"));
             }
-            if !(url.starts_with("http://") || url.starts_with("https://")) {
+            if !web(url) {
                 return refuse(format!("URL lacks http(s) scheme: {url}"));
             }
             if ["guestAccessKey", "accessKey=", "token="]

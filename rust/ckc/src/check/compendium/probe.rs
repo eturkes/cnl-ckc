@@ -72,6 +72,8 @@ fn fetch(url: &str, agent: &str, seconds: &str) -> Result<Answer> {
     // reports the answer it got.
     let mut child = Command::new("curl")
         .args(["-sSL", "--compressed", "--max-redirs", "10"])
+        // The web alone, on the way too: curl's own list also follows a page to an FTP site.
+        .args(["--proto", "=http,https", "--proto-redir", "=http,https"])
         .args(["--max-time", seconds, "-A", agent])
         .args([
             "-w",
@@ -101,13 +103,15 @@ fn fetch(url: &str, agent: &str, seconds: &str) -> Result<Answer> {
     // A status line whose body broke off is no answer, unless the prefix that decides came whole.
     let exit = status.code().unwrap_or(-1);
     let answered = exit == 0 || body.len() as u64 == BODY;
-    let mut cells = report.lines().last().unwrap_or("").split('\t');
-    let code = cells.next().and_then(|c| c.parse().ok());
-    let mut cell = || strip(cells.next().unwrap_or("")).to_owned();
+    // The server words the cell in the middle: a tab in it moves neither of its neighbours.
+    let line = report.lines().last().unwrap_or("");
+    let (code, rest) = line.split_once('\t').unwrap_or((line, ""));
+    let (kind, url) = rest.rsplit_once('\t').unwrap_or((rest, ""));
+    let code = code.parse().ok();
     Ok(Answer {
         http: code.filter(|c| *c > 0 && answered).ok_or(exit),
-        kind: cell(),
-        url: cell(),
+        kind: strip(kind).to_owned(),
+        url: strip(url).to_owned(),
         body,
     })
 }
@@ -215,11 +219,13 @@ fn evidence(url: &str, own: &Host, proxy: &Host) -> Result<String> {
         verdict
     };
     let http = answer.http.map_or("-".to_owned(), |c| c.to_string());
+    // What the server worded: a cell holds no tab, + nothing that a terminal obeys.
     let cell = |s: &str| {
+        let plain = |c: char| c.is_control() || crate::display::control(c);
         if s.is_empty() {
             "-".into()
         } else {
-            s.replace('\t', " ")
+            s.replace(plain, " ")
         }
     };
     let (kind, last) = (cell(&answer.kind), cell(&answer.url));
@@ -244,6 +250,11 @@ pub(super) fn probe(out: &str, of: &[String]) -> Result {
     let mut urls: Vec<&str> = vec![];
     let mut hosts: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for r in rows.iter().filter(|r| !r[4].starts_with("excluded(")) {
+        // A report reaches here before any merge has read its rows.
+        if !web(&r[2]) {
+            let detail = format!("URL lacks http(s) scheme: {}", r[2]);
+            return Err(violation("probe", detail));
+        }
         if !urls.contains(&r[2].as_str()) {
             hosts.entry(host(&r[2])).or_default().push(urls.len());
             urls.push(&r[2]);
@@ -371,6 +382,7 @@ pub(super) fn apply(evidence: &str, report: Option<&str>) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn one_server_has_one_name() {
@@ -500,5 +512,113 @@ mod tests {
             let now = now.as_ref().map(|[access, _]| access.as_str());
             assert_eq!(now, want, "{access} {status} {verdict}");
         }
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ckc-probe-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+    // One answer of a local web server, whatever it is asked.
+    fn serve(answer: String) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let url = format!(
+            "http://127.0.0.1:{}/a",
+            listener.local_addr().unwrap().port()
+        );
+        let server = std::thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let _ = client.read(&mut [0; 4096]);
+            client.write_all(answer.as_bytes()).unwrap();
+        });
+        (url, server)
+    }
+
+    // curl reads a local file as readily as a web page: a row without a web address stops the probe
+    // before any request, and the request itself is bound to the web.
+    #[test]
+    fn a_probe_asks_web_addresses_alone() {
+        let dir = scratch("web");
+        let local = dir.join("local.txt");
+        std::fs::write(&local, "local bytes\n").unwrap();
+        let url = format!("file://{}", local.display());
+        let report = dir.join("report.tsv");
+        let row = format!(
+            "row\tAgency\tAlpha (2024)\t{url}\tunverified\tprovisional(access probe pending)\t-\n"
+        );
+        std::fs::write(&report, row).unwrap();
+        let out = dir.join("evidence.tsv");
+        let refused = probe(
+            out.to_str().unwrap(),
+            &[report.to_str().unwrap().to_owned()],
+        );
+        let told = refused
+            .err()
+            .map(|f| String::from_utf8_lossy(&f.out).into_owned());
+        let wanted = format!("ckc: probe: URL lacks http(s) scheme: {url}\n");
+        assert_eq!(told.as_deref(), Some(wanted.as_str()));
+        assert!(!out.exists(), "the refused probe wrote its evidence");
+        let answer = fetch(&url, CLIENT, "5").unwrap();
+        assert!(answer.body.is_empty(), "curl read {url}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // A web page cannot send the probe on to another kind of server either.
+    #[test]
+    fn a_redirect_stays_on_the_web() {
+        let other = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        other.set_nonblocking(true).unwrap();
+        let to = format!("ftp://127.0.0.1:{}/a", other.local_addr().unwrap().port());
+        let (from, server) = serve(format!(
+            "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ));
+        let answer = fetch(&from, CLIENT, "3").unwrap();
+        server.join().unwrap();
+        assert!(other.accept().is_err(), "curl followed {from} to {to}");
+        assert_eq!(
+            answer.http,
+            Err(1),
+            "curl's exit for a protocol it may not use"
+        );
+    }
+
+    // A server words its own content type: none of it leaves its cell or reaches a terminal as a
+    // control character.
+    #[test]
+    fn a_server_writes_its_own_cell_alone() {
+        let body = "<p>Recommendation 1 of the guideline</p>";
+        let (url, server) = serve(format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\u{1b}[31mRED\u{7}\tx\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ));
+        let row = evidence(&url, &Host::default(), &Host::default()).unwrap();
+        server.join().unwrap();
+        assert_eq!(
+            row,
+            format!(
+                "{url}\topen\t200\ttext/html [31mRED  x\t{}\t{url}",
+                body.len()
+            )
+        );
+    }
+
+    // A harvested title reaches a terminal in a refusal line: a record holds no control character.
+    #[test]
+    fn a_report_holds_no_control_character() {
+        let dir = scratch("report");
+        let path = dir.join("report.tsv");
+        let row =
+            "row\tAgency\tAl\u{1b}]0;x\u{7}pha (2024)\thttps://a.example/a\topen\tunqueued\t-\n";
+        std::fs::write(&path, format!("# a comment\n{row}")).unwrap();
+        let path = path.to_str().unwrap();
+        let refused = Report::read(path).err();
+        let told = refused.map(|f| String::from_utf8_lossy(&f.out).into_owned());
+        assert_eq!(
+            told,
+            Some(format!("ckc: compendium: {path}:2: not a record\n"))
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
