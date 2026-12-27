@@ -286,9 +286,20 @@ fn ident(input: Cursor) -> PResult<crate::Ident> {
     .iter()
     .any(|prefix| input.starts_with(prefix))
     {
+        return Err(Reject);
+    }
+
+    let (rest, ident) = ident_any(input)?;
+
+    if !input.starts_with("r#") && matches!(rest.chars().next(), Some('#' | '"' | '\'')) {
+        // The following are reserved syntax since Rust 2021:
+        //   any_identifier#
+        //   any_identifier"..."
+        //   any_identifier'...'
+        // https://doc.rust-lang.org/edition-guide/rust-2021/reserved-syntax.html
         Err(Reject)
     } else {
-        ident_any(input)
+        Ok((rest, ident))
     }
 }
 
@@ -359,10 +370,11 @@ fn literal_nocapture(input: Cursor) -> Result<Cursor, Reject> {
     }
 }
 
-fn literal_suffix(input: Cursor) -> Cursor {
+fn literal_suffix(input: Cursor) -> Result<Cursor, Reject> {
     match ident_not_raw(input) {
-        Ok((input, _)) => input,
-        Err(Reject) => input,
+        Ok((_, "_")) => Err(Reject),
+        Ok((input, _)) => Ok(input),
+        Err(Reject) => Ok(input),
     }
 }
 
@@ -383,7 +395,7 @@ fn cooked_string(mut input: Cursor) -> Result<Cursor, Reject> {
         match ch {
             '"' => {
                 let input = input.advance(i + 1);
-                return Ok(literal_suffix(input));
+                return literal_suffix(input);
             }
             '\r' => match chars.next() {
                 Some((_, '\n')) => {}
@@ -417,7 +429,7 @@ fn raw_string(input: Cursor) -> Result<Cursor, Reject> {
         match byte {
             b'"' if input.rest[i + 1..].starts_with(delimiter) => {
                 let rest = input.advance(i + 1 + delimiter.len());
-                return Ok(literal_suffix(rest));
+                return literal_suffix(rest);
             }
             b'\r' => match bytes.next() {
                 Some((_, b'\n')) => {}
@@ -445,7 +457,7 @@ fn cooked_byte_string(mut input: Cursor) -> Result<Cursor, Reject> {
         match b {
             b'"' => {
                 let input = input.advance(offset + 1);
-                return Ok(literal_suffix(input));
+                return literal_suffix(input);
             }
             b'\r' => match bytes.next() {
                 Some((_, b'\n')) => {}
@@ -494,7 +506,7 @@ fn raw_byte_string(input: Cursor) -> Result<Cursor, Reject> {
         match byte {
             b'"' if input.rest[i + 1..].starts_with(delimiter) => {
                 let rest = input.advance(i + 1 + delimiter.len());
-                return Ok(literal_suffix(rest));
+                return literal_suffix(rest);
             }
             b'\r' => match bytes.next() {
                 Some((_, b'\n')) => {}
@@ -527,7 +539,7 @@ fn raw_c_string(input: Cursor) -> Result<Cursor, Reject> {
         match byte {
             b'"' if input.rest[i + 1..].starts_with(delimiter) => {
                 let rest = input.advance(i + 1 + delimiter.len());
-                return Ok(literal_suffix(rest));
+                return literal_suffix(rest);
             }
             b'\r' => match bytes.next() {
                 Some((_, b'\n')) => {}
@@ -547,7 +559,7 @@ fn cooked_c_string(mut input: Cursor) -> Result<Cursor, Reject> {
         match ch {
             '"' => {
                 let input = input.advance(i + 1);
-                return Ok(literal_suffix(input));
+                return literal_suffix(input);
             }
             '\r' => match chars.next() {
                 Some((_, '\n')) => {}
@@ -586,6 +598,7 @@ fn byte(input: Cursor) -> Result<Cursor, Reject> {
             Some(b'n' | b'r' | b't' | b'\\' | b'0' | b'\'' | b'"') => true,
             _ => false,
         },
+        Some(b'\'' | b'\n' | b'\r' | b'\t') => false,
         b => b.is_some(),
     };
     if !ok {
@@ -596,7 +609,7 @@ fn byte(input: Cursor) -> Result<Cursor, Reject> {
         return Err(Reject);
     }
     let input = input.advance(offset).parse("'")?;
-    Ok(literal_suffix(input))
+    literal_suffix(input)
 }
 
 fn character(input: Cursor) -> Result<Cursor, Reject> {
@@ -609,6 +622,7 @@ fn character(input: Cursor) -> Result<Cursor, Reject> {
             Some('n' | 'r' | 't' | '\\' | '0' | '\'' | '"') => true,
             _ => false,
         },
+        Some('\'' | '\n' | '\r' | '\t') => false,
         ch => ch.is_some(),
     };
     if !ok {
@@ -616,7 +630,7 @@ fn character(input: Cursor) -> Result<Cursor, Reject> {
     }
     let (idx, _) = chars.next().ok_or(Reject)?;
     let input = input.advance(idx).parse("'")?;
-    Ok(literal_suffix(input))
+    literal_suffix(input)
 }
 
 macro_rules! next_ch {
@@ -861,10 +875,21 @@ fn digits(mut input: Cursor) -> Result<Cursor, Reject> {
         empty = false;
     }
     if empty {
-        Err(Reject)
-    } else {
-        Ok(input.advance(len))
+        return Err(Reject);
     }
+
+    let rest = input.advance(len);
+    if base != 10 {
+        let mut chars = rest.chars();
+        if chars.next() == Some('.')
+            && !chars
+                .next()
+                .is_some_and(|ch| ch == '.' || is_ident_start(ch))
+        {
+            return Err(Reject);
+        }
+    }
+    Ok(rest)
 }
 
 fn punct(input: Cursor) -> PResult<Punct> {
