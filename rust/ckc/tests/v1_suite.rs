@@ -1,6 +1,7 @@
 // M5.2 v1 suite (.agent/archive/contracts/harness.md H4): tests/v1/cases.tsv rows =
-// 230 primary targets + 115 supplemental K3 probes (+ the m7t-/q12- schema rows
-// and dq4-/q15-/q17-/q18- reject-offset rows, each counted apart). Every case materializes
+// 230 primary targets + 115 supplemental K3 probes (+ the m7t-/q12- schema rows,
+// the dq4-/q15-/q17-/q18- reject-offset rows + the sec2- comment-payload rows, each counted apart).
+// Every case materializes
 // under one private root at its recording layout (.scratch/m5u2/suite/cases/
 // <case>/…, `.in` dropped, `.tpl.in` expanded), so argv and path-bearing
 // diagnostics keep their recorded bytes; `ckc v1 <mode> <args>` runs with cwd =
@@ -214,6 +215,7 @@ fn v1_suite() {
                         && !r.case.starts_with("q17-")
                         && !r.case.starts_with("q18-")
                         && !r.case.starts_with("eso-")
+                        && !r.case.starts_with("sec2-")
                 }
                 p => r.case.starts_with(p),
             })
@@ -229,6 +231,11 @@ fn v1_suite() {
     assert_eq!(census("q17-"), (3, 0), "tests/v1 q17 row census");
     assert_eq!(census("q18-"), (39, 0), "tests/v1 q18 row census");
     assert_eq!(census("eso-"), (30, 89), "tests/v1 ESO row census");
+    assert_eq!(
+        census("sec2-"),
+        (16, 0),
+        "tests/v1 comment-payload row census"
+    );
     // The pins on disk name the rows: a row repeated or dropped leaves its pin without a run.
     let mut named: Vec<_> = rows
         .iter()

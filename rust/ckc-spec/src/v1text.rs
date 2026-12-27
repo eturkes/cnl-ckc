@@ -648,9 +648,23 @@ pub open spec fn digest_ok(u: Option<Seq<u8>>) -> bool {
     }
 }
 
-// Comment payloads: nonempty, LF-free, otherwise opaque (R11).
+// Where a Prolog reader can end a `%` comment before its LF, so that the rest of the line loads as
+// program text: a C0 control, DEL, a C1 control (U+0080–U+009F), U+2028–U+202E, U+2066–U+2069.
+// SWI-Prolog 11.0.4 does so at VT, FF, CR, U+0085, U+2028, U+2029 + the bidirectional controls
+// (contract sec2 F8). Two C0 controls stay: a TAB (no reader ends a comment there) + a CR as the
+// last byte (the LF follows it: the line of a CRLF text).
+pub open spec fn breaks_at(s: Seq<u8>, i: int) -> bool {
+    ||| s[i] < 0x20 && s[i] != 0x09 && (s[i] != 0x0D || i + 1 < s.len())
+    ||| s[i] == 0x7F
+    ||| s[i] == 0xC2 && i + 1 < s.len() && 0x80 <= s[i + 1] <= 0x9F
+    ||| s[i] == 0xE2 && i + 2 < s.len() && s[i + 1] == 0x80 && 0xA8 <= s[i + 2] <= 0xAE
+    ||| s[i] == 0xE2 && i + 2 < s.len() && s[i + 1] == 0x81 && 0xA6 <= s[i + 2] <= 0xA9
+}
+
+// Comment payloads: nonempty, no place where a reader can end the comment early, otherwise opaque
+// (R11, as contract sec2 F8 amends it).
 pub open spec fn text_ok(text: Seq<u8>) -> bool {
-    text.len() > 0 && all_in(text, |b: u8| b != 0x0A)
+    text.len() > 0 && forall|i: int| 0 <= i < text.len() ==> !breaks_at(text, i)
 }
 
 pub open spec fn wf_bundle(b: Bundle) -> bool {

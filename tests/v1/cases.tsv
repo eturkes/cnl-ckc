@@ -650,3 +650,19 @@ eso-f-003	below	answer	0	0	manifest.tsv below.pl
 eso-f-003	check-below	check	0	0	below.pl
 eso-f-003	above	answer	0	0	manifest.tsv above.pl
 eso-f-003	check-above	check	0	0	above.pl
+sec2-k1-001	target	check	2	1	input.pl
+sec2-k1-002	target	check	2	1	input.pl
+sec2-k1-003	target	check	2	1	input.pl
+sec2-k1-004	target	check	2	1	input.pl
+sec2-k1-005	target	check	2	1	input.pl
+sec2-k1-006	target	check	2	1	input.pl
+sec2-k1-007	target	check	2	1	input.pl
+sec2-k1-008	target	check	2	1	input.pl
+sec2-k1-009	target	check	2	1	input.pl
+sec2-k1-010	target	check	2	1	input.pl
+sec2-k1-011	target	check	2	1	input.pl
+sec2-k1-012	target	check	0	-	input.pl
+sec2-k1-013	target	check	2	1	input.pl
+sec2-k1-014	target	check	0	-	input.pl
+sec2-k1-015	target	check	0	-	input.pl
+sec2-k1-016	target	check	2	1	input.pl

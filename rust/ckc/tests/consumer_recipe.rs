@@ -1,7 +1,8 @@
 // Consumer recipe (contract cr): the tabling declaration of REFERENCE § Loading a whole
 // knowledge base lets a standard engine answer over every committed document + one patient;
 // a well-founded rerun (tnot over one predicate per `\+`, no search keys) must agree with no undefined
-// answer.
+// answer. The section's guard before a foreign file loads (`ckc v1 check`; contract sec2 F8) is graded
+// against SWI-Prolog's own reading of a comment line.
 // Fixtures `tests/consumer/`; the dose world is the dose-arithmetic query fixture's.
 use std::collections::BTreeMap;
 use std::fs;
@@ -552,6 +553,124 @@ fn dose_questions_answer_under_the_recipe_and_open_goals_diverge_without_it() {
         search.is_some_and(|out| unfinished(out, "plain")),
         "plain search exhausted every should box: the recipe text may be stale\n{out}"
     );
+}
+
+// Contract sec2 F8: `ckc v1 check` is the guard that the section names before a file from another
+// source loads, and a comment line is the one place where a canonical file holds free text. So the
+// kernel must refuse a comment wherever SWI-Prolog ends one before its line does: what follows
+// there loads as program text. Oracle = SWI-Prolog over every code point: the fact behind a code
+// point loads only if the comment ended at it.
+#[test]
+fn the_kernel_refuses_a_comment_wherever_swi_prolog_ends_one() {
+    use ckc_kernel::EV1Verdict::{Ok as Accept, Reject};
+    let s = Scratch::new("comment-end");
+    let mut probe = String::from(":- dynamic(h/1).\n");
+    for c in (1..=0x10_FFFF).filter_map(char::from_u32) {
+        if c != '\n' {
+            probe += &format!("% x{c}h({}).\n", c as u32);
+        }
+    }
+    probe += "h(0).\n";
+    let out = run(
+        &s,
+        &[s.file("probe.pl", &probe)],
+        "forall(h(X), (write(X), nl))",
+    );
+    let mut ends: Vec<u32> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| l.parse().unwrap())
+        .collect();
+    assert_eq!(ends.pop(), Some(0), "SWI-Prolog read the probe to its end");
+    for known in ['\r', '\u{2028}'] {
+        assert!(ends.contains(&(known as u32)), "the oracle found {ends:x?}");
+    }
+    let doc = root().join("guidelines/cdc-2022-opioid/pl/cdc2022-opioid-rec01-imp01.pl");
+    let doc = fs::read_to_string(doc).unwrap();
+    let at = doc.find("% S1: ").unwrap() + 6;
+    assert!(matches!(
+        ckc_kernel::contract::v1_check(doc.as_bytes()),
+        Accept
+    ));
+    for end in ends.iter().map(|c| char::from_u32(*c).unwrap()) {
+        let smuggled = format!("{}{end}:- halt(7).{end}% {}", &doc[..at], &doc[at..]);
+        match ckc_kernel::contract::v1_check(smuggled.as_bytes()) {
+            Reject { at: refused } => assert_eq!(refused, at, "U+{:04X}", end as u32),
+            Accept => panic!("the kernel reads on over U+{:04X}", end as u32),
+        }
+    }
+    // Outside the law: a tab, where SWI-Prolog reads on, + a carriage return that ends the comment
+    // (a CRLF line: the line feed follows, so nothing loads between the two).
+    assert!(!ends.contains(&('\t' as u32)), "the oracle found {ends:x?}");
+    let eol = at + doc[at..].find('\n').unwrap();
+    let kept = format!("{}\t{}\r{}", &doc[..at], &doc[at..eol], &doc[eol..]);
+    assert!(matches!(
+        ckc_kernel::contract::v1_check(kept.as_bytes()),
+        Accept
+    ));
+    let load = run(&s, &[s.file("kept.pl", &kept)], "true");
+    assert_eq!(load.status.code(), Some(0), "SWI-Prolog loads a CRLF line");
+    // The published guard itself, on the file that SWI-Prolog would stop at.
+    let file = s.file(
+        "smuggled.pl",
+        &format!("{}\r:- halt(7).\r% {}", &doc[..at], &doc[at..]),
+    );
+    let load = run(&s, std::slice::from_ref(&file), "true");
+    assert_eq!(load.status.code(), Some(7), "SWI-Prolog ran the directive");
+    let guard = Command::new(env!("CARGO_BIN_EXE_ckc"))
+        .args(["v1", "check"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert_eq!(guard.status.code(), Some(2), "ckc v1 check");
+}
+
+// The law's own table (contract sec2 R-F8) at the library seam, where no shell law reads first:
+// each refused character, the two controls that stay + the neighbours of each refused range.
+#[test]
+fn the_kernel_refuses_a_comment_at_each_character_of_its_law() {
+    use ckc_kernel::EV1Verdict::{Ok as Accept, Reject};
+    let doc = root().join("guidelines/cdc-2022-opioid/pl/cdc2022-opioid-rec01-imp01.pl");
+    let doc = fs::read_to_string(doc).unwrap();
+    let at = doc.find("% S1: ").unwrap() + 6;
+    let eol = at + doc[at..].find('\n').unwrap();
+    let put = |i: usize, s: &str| format!("{}{s}{}", &doc[..i], &doc[i..]);
+    let refused = (0..0x20)
+        .filter(|c| ![0x09, 0x0A].contains(c))
+        .chain([0x7F])
+        .chain(0x80..=0x9F)
+        .chain(0x2028..=0x202E)
+        .chain(0x2066..=0x2069);
+    for c in refused.map(|c| char::from_u32(c).unwrap()) {
+        match ckc_kernel::contract::v1_check(put(at, &c.to_string()).as_bytes()) {
+            Reject { at: place } => assert_eq!(place, at, "U+{:04X}", c as u32),
+            Accept => panic!("the kernel reads on over U+{:04X}", c as u32),
+        }
+    }
+    for kept in "\t ~\u{A0}\u{2027}\u{202F}\u{2065}\u{206A}".chars() {
+        assert!(
+            matches!(
+                ckc_kernel::contract::v1_check(put(at, &kept.to_string()).as_bytes()),
+                Accept
+            ),
+            "U+{:04X}",
+            kept as u32
+        );
+    }
+    // A carriage return: the last byte of a comment, never an earlier one.
+    assert!(matches!(
+        ckc_kernel::contract::v1_check(put(eol, "\r").as_bytes()),
+        Accept
+    ));
+    for (text, place) in [("\r\r", eol), ("\r.", eol), ("\u{B}", eol)] {
+        assert!(
+            matches!(
+                ckc_kernel::contract::v1_check(put(eol, text).as_bytes()),
+                Reject { at } if at == place
+            ),
+            "{text:?}"
+        );
+    }
 }
 
 // A bounded run that did not finish: its one report line names the time limit or a resource

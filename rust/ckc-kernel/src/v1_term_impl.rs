@@ -12968,6 +12968,27 @@ pub struct ETextField {
     pub end: usize,
 }
 
+fn breaks(s: &[u8], i: usize) -> (r: bool)
+    requires
+        i < s.len(),
+    ensures
+        r == ckc_spec::v1text::breaks_at(s@, i as int),
+{
+    let (b, left) = (s[i], s.len() - i);
+    if b < 0x20 {
+        b != 0x09 && (b != 0x0d || left > 1)
+    } else if b == 0x7f {
+        true
+    } else if b == 0xc2 {
+        left > 1 && s[i + 1] >= 0x80 && s[i + 1] <= 0x9f
+    } else if b == 0xe2 && left > 2 {
+        let (c, d) = (s[i + 1], s[i + 2]);
+        (c == 0x80 && d >= 0xa8 && d <= 0xae) || (c == 0x81 && d >= 0xa6 && d <= 0xa9)
+    } else {
+        false
+    }
+}
+
 fn parse_raw_text(
     bytes: &[u8],
     start: usize,
@@ -13022,10 +13043,8 @@ fn parse_raw_text(
     proof {
         if let Some(e) = expected@ {
             if pos < e.end {
-                reveal(ckc_spec::v1text::text_ok);
-                reveal(ckc_spec::v1text::all_in);
                 assert(bytes@[pos as int] == e.value[pos as int - start as int]);
-                assert(e.value[pos as int - start as int] != 0x0a);
+                assert(!ckc_spec::v1text::breaks_at(e.value, pos as int - start as int));
                 assert(false);
             }
             assert(pos == e.end);
@@ -13045,13 +13064,28 @@ fn parse_raw_text(
         return None;
     }
     let value = copy_range(bytes, start, pos);
-    proof {
-        reveal(ckc_spec::v1text::text_ok);
-        reveal(ckc_spec::v1text::all_in);
-        assert(value@.len() > 0);
-        assert forall|i: int| 0 <= i < value@.len() implies value@[i] != 0x0a by {
-            assert(value@[i] == bytes@[start as int + i]);
+    let mut i = 0usize;
+    while i < value.len()
+        invariant
+            *old(at) <= *at <= bytes@.len(),
+            start < pos < bytes@.len(),
+            i <= value@.len(),
+            value@ == bytes@.subrange(start as int, pos as int),
+            forall|j: int| 0 <= j < i ==> !ckc_spec::v1text::breaks_at(value@, j),
+            expected@ matches Some(e) ==> ckc_spec::v1text::text_ok(e.value) && e.value == value@,
+        decreases value.len() - i,
+    {
+        if breaks(&value, i) {
+            raise_at(at, start + i, bytes.len());
+            proof {
+                if let Some(e) = expected@ {
+                    assert(!ckc_spec::v1text::breaks_at(e.value, i as int));
+                    assert(false);
+                }
+            }
+            return None;
         }
+        i += 1;
     }
     Some(ETextField { value, end: pos })
 }

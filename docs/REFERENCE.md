@@ -553,7 +553,12 @@ and `discontiguous` for all 24 indicators, whether or not it
 populates them. After the block come `guideline_schema_version(2).`,
 the document record, and then, per sentence, a
 `% S<n>: <verbatim sentence>` comment with that sentence's contiguous
-clauses in deterministic order. Any set of documents therefore
+clauses in deterministic order. A comment holds no control character,
+no line separator (U+2028) and no paragraph separator (U+2029). Some
+Prolog readers end a comment at such a character and read the rest of
+the line as program text. Two control characters are permitted: a tab,
+and a carriage return that is the last character of the comment. Any
+set of documents therefore
 co-loads into one engine in any order with no warnings. Names that
 begin with `guideline_` and the identity constructor `'$guideline_id'`
 are reserved: a colliding name rejects the document rather than
