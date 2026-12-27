@@ -984,6 +984,150 @@ fn stalled_clients_leave_a_request_answered_at_once() {
     drop(stalled);
 }
 
+// One signed-in page request, timed from its connect; no answer within 3 s fails.
+fn timed_page(port: u16, cookie: &str, what: &str) -> Duration {
+    let start = Instant::now();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let request = format!(
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut raw = Vec::new();
+    stream
+        .read_to_end(&mut raw)
+        .unwrap_or_else(|e| panic!("{what}: no answer within 3 s ({e})"));
+    assert!(
+        raw.starts_with(b"HTTP/1.0 200 "),
+        "{what}: {}",
+        String::from_utf8_lossy(&raw)
+    );
+    start.elapsed()
+}
+
+// Past the cap a newcomer takes the slot of the connection that has been idle
+// the longest, once it has been idle for 50 ms (contract sec2 F4): 40 clients
+// that connect and send nothing leave a signed-in page answered at once; the
+// first of them is closed without an answer, the last one keeps its connection.
+// Firing: each silent client held its slot until its deadline → no answer
+// within 3 s (measured: 11 s).
+#[test]
+fn idle_clients_past_the_cap_leave_a_request_answered_at_once() {
+    let (work, tree, tmp) = fixture("idle");
+    let run_dir = private_dir(&work.0.join("run"));
+    let port = free_port();
+    let stdout_path = work.0.join("idle.stdout");
+    let _server = Server(
+        serve(port, &tree, &work.0, &tmp, &run_dir)
+            .stdout(File::create(&stdout_path).unwrap())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let signin = printed_address(&stdout_path, port);
+    let cookie = format!("ckc-session-{port}={}", signin.rsplit('/').next().unwrap());
+    timed_page(port, &cookie, "warm-up");
+    let idle: Vec<TcpStream> = (0..40)
+        .map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap())
+        .collect();
+    std::thread::sleep(Duration::from_millis(500));
+    let waited = timed_page(port, &cookie, "behind 40 idle clients");
+    assert!(
+        waited < Duration::from_secs(1),
+        "a page waited {waited:?} behind 40 idle clients"
+    );
+    let mut rest = Vec::new();
+    let mut first = &idle[0];
+    first
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    first
+        .read_to_end(&mut rest)
+        .expect("the longest-idle client is closed");
+    assert!(rest.is_empty(), "{}", String::from_utf8_lossy(&rest));
+    let mut last = &idle[39];
+    last.set_read_timeout(Some(Duration::from_millis(300)))
+        .unwrap();
+    let kept = last.read(&mut [0; 1]).unwrap_err().kind();
+    assert!(
+        matches!(
+            kept,
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+        ),
+        "the newest idle client lost its connection: {kept:?}"
+    );
+}
+
+// A connection in its lingering close owes nothing more: 120 clients that send
+// a whole request without a session and then neither read nor close leave a
+// signed-in page answered at once, and a client dropped in that state still
+// holds its whole answer (20 of them may hold none: on a loaded host a newcomer
+// can take the slot of a request that its thread had not read within 50 ms).
+// Firing: each held its slot for the 1 s drain → the page waited 3 s.
+#[test]
+fn lingering_clients_past_the_cap_leave_a_request_answered_at_once() {
+    let (work, tree, tmp) = fixture("lingering");
+    let run_dir = private_dir(&work.0.join("run"));
+    let port = free_port();
+    let stdout_path = work.0.join("lingering.stdout");
+    let _server = Server(
+        serve(port, &tree, &work.0, &tmp, &run_dir)
+            .stdout(File::create(&stdout_path).unwrap())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let signin = printed_address(&stdout_path, port);
+    let cookie = format!("ckc-session-{port}={}", signin.rsplit('/').next().unwrap());
+    timed_page(port, &cookie, "warm-up");
+    let request = format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+    let held: Vec<TcpStream> = (0..120)
+        .map(|_| {
+            let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s.write_all(request.as_bytes()).unwrap();
+            s
+        })
+        .collect();
+    let waited = timed_page(port, &cookie, "behind 120 lingering clients");
+    assert!(
+        waited < Duration::from_millis(1500),
+        "a page waited {waited:?} behind 120 lingering clients"
+    );
+    let mut whole = 0;
+    for mut client in &held {
+        client
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut answer = Vec::new();
+        client
+            .read_to_end(&mut answer)
+            .expect("each lingering client is closed");
+        if answer.is_empty() {
+            continue;
+        }
+        let split = answer
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("header end");
+        let head = String::from_utf8_lossy(&answer[..split]);
+        assert!(head.starts_with("HTTP/1.0 403 "), "{head}");
+        let length: usize = head
+            .lines()
+            .find_map(|l| l.strip_prefix("Content-Length: "))
+            .expect("Content-Length")
+            .parse()
+            .unwrap();
+        assert_eq!(answer.len() - split - 4, length, "{head}");
+        whole += 1;
+    }
+    assert!(
+        whole >= 100,
+        "{whole} of 120 lingering clients hold their whole answer"
+    );
+}
+
 // A refused POST whose body the gate never read must still deliver its whole
 // answer: closing with unread bytes would reset the connection instead.
 #[test]

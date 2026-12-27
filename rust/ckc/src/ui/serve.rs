@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 // One deadline for reading the request (line, headers, body) and a fresh one
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 const DEADLINE: Duration = Duration::from_secs(10);
 // Connections run on their own threads, at most this many at a time (each
 // ledger write holds the ledger lock): stalled clients take slots, never the
-// loop; past the cap, newcomers wait in the listen backlog.
+// loop; past the cap, a newcomer takes the slot of the longest-idle one (`Idle`).
 const CONNECTIONS: usize = 32;
 // The decision form is a few hundred bytes; a larger body is never read.
 const BODY_CAP: usize = 64 * 1024;
@@ -217,22 +217,120 @@ impl Drop for Slot {
         let _ = self.0.send(());
     }
 }
-fn handle(stream: &TcpStream, root: &Path, config: &Config) -> Result<()> {
-    let result = answer(stream, root, config);
+// The connections that owe no page, oldest first: one that has shown no
+// signed-in request yet (its request is being read, or its refusal goes out)
+// and one in its lingering close. Without it, 32 silent connections held every
+// slot until their deadlines and a page waited 11 s behind them (contract sec2
+// F4). A connection with a signed-in request in hand is never in it.
+#[derive(Default)]
+struct Idle(Mutex<Stays>);
+#[derive(Default)]
+struct Stays {
+    next: u64,
+    open: BTreeMap<u64, (Instant, TcpStream)>,
+}
+// A stay this short is safe from newcomers, so a request whose thread starts
+// late on a loaded host is still read, and a refused body is still drained.
+const GRACE: Duration = Duration::from_millis(50);
+impl Idle {
+    fn stays(&self) -> MutexGuard<'_, Stays> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    // Without a second handle to its socket the connection cannot be dropped: it stays.
+    fn enter(self: &Arc<Self>, stream: &TcpStream) -> Waiting {
+        let id = stream.try_clone().ok().map(|handle| {
+            let mut stays = self.stays();
+            let id = stays.next;
+            stays.next += 1;
+            stays.open.insert(id, (Instant::now(), handle));
+            id
+        });
+        Waiting {
+            idle: Arc::clone(self),
+            id,
+        }
+    }
+    // Shuts the longest-idle connection once its grace is over: its thread reads
+    // the end of the stream and frees its slot.
+    fn drop_oldest(&self) -> bool {
+        match self.stays().open.first_entry() {
+            Some(oldest) if oldest.get().0.elapsed() >= GRACE => {
+                let _ = oldest.remove().1.shutdown(Shutdown::Both);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+// One connection's stay in `Idle`; dropping it, also on a failed spawn, ends the stay.
+struct Waiting {
+    idle: Arc<Idle>,
+    id: Option<u64>,
+}
+impl Waiting {
+    // false = the connection was dropped for a newcomer meanwhile.
+    fn end(&mut self) -> bool {
+        self.id
+            .take()
+            .is_none_or(|id| self.idle.stays().open.remove(&id).is_some())
+    }
+}
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+// A slot for an accepted connection: a free one, else the one that the
+// longest-idle connection gives up; while every slot answers or stands in its
+// grace, the newcomer waits.
+fn claim(taken: &Receiver<()>, idle: &Idle) -> Result<()> {
+    let (mut wait, mut dropped) = (Duration::ZERO, false);
+    loop {
+        match taken.recv_timeout(wait) {
+            Ok(()) => return Ok(()),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(error) => return Err(format!("ui: serve: {error}")),
+        }
+        dropped = dropped || idle.drop_oldest();
+        wait = Duration::from_millis(5);
+    }
+}
+fn handle(
+    stream: &TcpStream,
+    reading: Waiting,
+    root: &Path,
+    config: &Config,
+    idle: &Arc<Idle>,
+) -> Result<()> {
+    let result = answer(stream, reading, root, config);
+    let _closing = idle.enter(stream);
     linger(stream);
     result
 }
-fn answer(stream: &TcpStream, root: &Path, config: &Config) -> Result<()> {
+// A refusal goes out inside its connection's stay, so a client that does not
+// read it holds no slot against a newcomer: a refusal page is 12 KB, and its
+// write waits out the deadline where the socket's send buffer is smaller.
+fn refuse(stream: &TcpStream, mut reading: Waiting, response: &request::Response) -> Result<()> {
+    let sent = send(stream, response);
+    if reading.end() { sent } else { Ok(()) }
+}
+fn answer(stream: &TcpStream, mut reading: Waiting, root: &Path, config: &Config) -> Result<()> {
     let reader = Timed {
         stream,
         until: Instant::now() + DEADLINE,
     };
     let request = match parse(reader, config) {
         Ok(Parsed::Request(request)) => request,
-        Ok(Parsed::Answered(Outcome::Response(response))) => return send(stream, &response),
+        Ok(Parsed::Answered(Outcome::Response(response))) => {
+            return refuse(stream, reading, &response);
+        }
         Ok(Parsed::Answered(Outcome::Crash)) | Ok(Parsed::Closed) => return Ok(()),
-        Err(_) => return send(stream, &request::Response::unreadable()),
+        Err(_) => return refuse(stream, reading, &request::Response::unreadable()),
     };
+    // Dropped for a newcomer before its signed-in request stood: no answer is owed.
+    if !reading.end() {
+        return Ok(());
+    }
     let response = match request::respond(root, &request, config)? {
         Outcome::Response(response) => response,
         Outcome::Crash => return Err("ui: unexpected serve fault".into()),
@@ -269,14 +367,17 @@ pub(super) fn run(root: &Path, port: u16) -> Result<()> {
     for _ in 0..CONNECTIONS {
         free.send(()).map_err(|e| format!("ui: serve: {e}"))?;
     }
+    let idle = Arc::new(Idle::default());
     loop {
-        taken.recv().map_err(|e| format!("ui: serve: {e}"))?;
-        let slot = Slot(free.clone());
         let (stream, _) = listener.accept().map_err(|e| format!("ui: socket: {e}"))?;
-        let (root, config) = (Arc::clone(&root), Arc::clone(&config));
+        claim(&taken, &idle)?;
+        let slot = Slot(free.clone());
+        // Entered here, in accept order, so the oldest is the one accepted first.
+        let reading = idle.enter(&stream);
+        let (root, config, idle) = (Arc::clone(&root), Arc::clone(&config), Arc::clone(&idle));
         let spawned = std::thread::Builder::new().spawn(move || {
             let _slot = slot;
-            if let Err(error) = handle(&stream, &root, &config) {
+            if let Err(error) = handle(&stream, reading, &root, &config, &idle) {
                 eprintln!("{error}");
             }
         });

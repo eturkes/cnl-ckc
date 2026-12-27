@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""The reviewer server under clients that hold its connection slots (contract sec2 F4): how long a signed-in page takes.
+
+  python3 -I .agent/archive/bench/ui-slots <port> <log> <hold|flood|window>...
+
+<log> = the stdout of `ckc ui serve <port> <root>` started with no browser in reach: it holds the sign-in address.
+hold: 32 silent connections; then 40 + 120 clients that send a whole request without a session and neither read nor close.
+flood: 64, 400 + 1,000 clients that connect, stay silent until the server closes them and connect again, 20 s each
+(`ulimit -n` above the client count); the page requests come from a second process, five a second.
+window: hold's second part from sockets with the smallest receive buffer. A refusal's write blocks only where the
+send buffer is under the refusal's 12 KB: run the server + this script inside `unshare -rn`, after
+`ip link set lo up` + `sysctl -w net.ipv4.tcp_wmem='4096 4096 4096'`.
+"""
+import asyncio, re, socket, statistics, subprocess, sys, time
+
+PORT, LOG, MODES = int(sys.argv[1]), sys.argv[2], sys.argv[3:]
+SESSION = re.search(r"/session/([0-9a-f]{64})", open(LOG).read())[1]
+HOST = f"Host: 127.0.0.1:{PORT}\r\n"
+PAGE = f"GET / HTTP/1.1\r\n{HOST}Cookie: ckc-session-{PORT}={SESSION}\r\n\r\n".encode()
+ANON = f"GET / HTTP/1.1\r\n{HOST}\r\n".encode()
+
+
+def page():
+    start = time.time()
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), timeout=60) as s:
+            s.sendall(PAGE)
+            answer = b"".join(iter(lambda: s.recv(65536), b""))
+        return answer[9:12].decode() or "no answer", time.time() - start
+    except OSError as error:
+        return type(error).__name__, time.time() - start
+
+
+def pages(seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        print("%s\t%f" % page(), flush=True)
+        time.sleep(0.2)
+
+
+def held(count, request, small):
+    clients = []
+    for _ in range(count):
+        s = socket.socket()
+        if small:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)
+        s.connect(("127.0.0.1", PORT))
+        s.sendall(request)
+        clients.append(s)
+    time.sleep(0.3)
+    status, took = page()
+    for s in clients:
+        s.close()
+    time.sleep(1.5)
+    return f"{status} {took:.2f} s"
+
+
+async def flood(count, seconds):
+    opened = 0
+
+    async def client():
+        nonlocal opened
+        while True:
+            try:
+                reader, writer = await asyncio.open_connection("127.0.0.1", PORT)
+                opened += 1
+                await asyncio.wait_for(reader.read(), 15)
+                writer.close()
+            except (OSError, asyncio.TimeoutError):
+                await asyncio.sleep(0.01)
+
+    tasks = [asyncio.create_task(client()) for _ in range(count)]
+    await asyncio.sleep(seconds)
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    return opened
+
+
+if MODES == ["pages"]:
+    sys.exit(pages(16))
+print("alone:", ", ".join(f"{s} {t:.2f} s" for s, t in (page() for _ in range(3))))
+for mode in MODES:
+    if mode == "hold":
+        print("32 silent connections:", held(32, b"", False))
+        for count in (40, 120):
+            print(f"{count} answered clients that never close:", held(count, ANON, False))
+    elif mode == "window":
+        for count in (40, 120):
+            print(f"{count} answered clients that never read, smallest receive buffer:", held(count, ANON, True))
+    elif mode == "flood":
+        for count in (64, 400, 1000):
+            flooding = asyncio.new_event_loop()
+            task = flooding.create_task(flood(count, 20))
+            flooding.run_until_complete(asyncio.sleep(2))
+            prober = subprocess.Popen([sys.executable, "-I", __file__, str(PORT), LOG, "pages"], stdout=subprocess.PIPE, text=True)
+            opened = flooding.run_until_complete(task)
+            rows = [line.split("\t") for line in prober.communicate()[0].splitlines()]
+            times = sorted(float(t) for _, t in rows)
+            kinds = sorted({s for s, _ in rows})
+            print(
+                f"{count} reconnecting silent clients ({opened / 20:.0f} connections a second): {len(rows)} pages, "
+                f"answers {kinds}, median {statistics.median(times):.2f} s, max {times[-1]:.2f} s"
+            )
+            time.sleep(2)
+    else:
+        sys.exit(f"ui-slots: unknown mode {mode}")
