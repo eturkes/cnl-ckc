@@ -2,22 +2,36 @@ use super::common::*;
 use super::open::Opener;
 use super::request::{self, Config, Outcome};
 use ckc_kernel::ERequest;
-use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
-// One deadline for reading the request (line, headers, body) and a fresh one
-// for writing the answer: a slow client holds its connection slot for a bounded
-// time, and a slow snapshot or ledger write never cuts off an answer already earned.
+// One loop (`run`) holds every connection that owes no page (`Idle`) on nonblocking sockets, so a
+// silent, slow or refused client costs a table entry; a signed-in request takes a thread of its own
+// (`answer`), then its connection comes back to the loop for the lingering close (contract evl).
+
+// One deadline for reading the head, a fresh one for a signed-in request's body and one for writing
+// the answer: a slow client holds its place for a bounded time, and a slow snapshot or ledger write
+// never cuts off an answer already earned.
 const DEADLINE: Duration = Duration::from_secs(10);
-// Connections run on their own threads, at most this many at a time (each
-// ledger write holds the ledger lock): stalled clients take slots, never the
-// loop; past the cap, a newcomer takes the slot of the longest-idle one (`Idle`).
-const CONNECTIONS: usize = 32;
+// The lingering close ends at the client's own end of the stream, after this time or this many bytes.
+const LINGER: (Duration, usize) = (Duration::from_secs(1), 128 * 1024);
+// Signed-in requests that are answered at a time; the others wait in the order they came.
+const ANSWERS: usize = 32;
+// Past this many idle connections the longest-idle ones go, each once its grace is over: long enough
+// that a request which its client sends late on a loaded host is still read.
+const IDLE: usize = 32;
+const GRACE: Duration = Duration::from_millis(50);
+// Open connections in all, under the common limit of 1,024 files a process: half of them stay free
+// for the answers' own files and pipes. At the cap the longest-idle half goes, grace or not.
+const OPEN: usize = 512;
+// A browser's request head is a few KB. The loop buffers it before anyone has signed in.
+const HEAD_CAP: usize = 64 * 1024;
 // The decision form is a few hundred bytes; a larger body is never read.
 const BODY_CAP: usize = 64 * 1024;
 
@@ -178,159 +192,161 @@ pub(super) fn parse(stream: impl Read, config: &Config) -> std::io::Result<Parse
     }
     Ok(Parsed::Request(request))
 }
-fn send(stream: &TcpStream, response: &request::Response) -> Result<()> {
-    let mut timed = Timed {
-        stream,
-        until: Instant::now() + DEADLINE,
-    };
-    let mut header = format!("HTTP/1.0 {} {}\r\n", response.status, response.reason());
+// The bytes of an answer.
+fn wire(response: &request::Response) -> Result<Vec<u8>> {
+    let mut bytes = format!("HTTP/1.0 {} {}\r\n", response.status, response.reason());
     for (name, value) in response.headers()? {
-        header.push_str(&format!("{name}: {value}\r\n"));
+        bytes.push_str(&format!("{name}: {value}\r\n"));
     }
-    header.push_str(&format!("Content-Length: {}\r\n\r\n", response.body.len()));
-    timed
-        .write_all(header.as_bytes())
-        .and_then(|()| timed.write_all(&response.body))
-        .map_err(|e| format!("ui: socket: {e}"))
+    bytes.push_str(&format!("Content-Length: {}\r\n\r\n", response.body.len()));
+    let mut bytes = bytes.into_bytes();
+    bytes.extend_from_slice(&response.body);
+    Ok(bytes)
 }
-// Close without dropping the answer: a client still sending (a body the gate
-// refused unread) would turn a plain close into a reset that discards the
-// response, so the server half-closes, then drains briefly (≤ 128 KiB, 1 s).
-fn linger(stream: &TcpStream) {
-    let _ = stream.shutdown(Shutdown::Write);
-    let mut rest = Timed {
-        stream,
-        until: Instant::now() + Duration::from_secs(1),
-    };
-    let mut sink = [0; 8192];
-    for _ in 0..16 {
-        match rest.read(&mut sink) {
-            Ok(n) if n > 0 => {}
-            _ => break,
-        }
-    }
+
+// A connection that owes no page: it has shown no signed-in request yet, its refusal goes out, or its
+// answer is out. The close lingers, because a client still sending (a body that the gate refused
+// unread) would turn a plain close into a reset that discards the answer: the server half-closes,
+// then drains.
+enum Stage {
+    Reading(Vec<u8>),
+    Refusing(Vec<u8>),
+    Lingering(usize),
 }
-// A connection slot: dropping it, also while a panic unwinds, frees the slot.
-struct Slot(SyncSender<()>);
-impl Drop for Slot {
-    fn drop(&mut self) {
-        let _ = self.0.send(());
-    }
+struct Idle {
+    stream: TcpStream,
+    since: Instant,
+    until: Instant,
+    stage: Stage,
 }
-// The connections that owe no page, oldest first: one that has shown no
-// signed-in request yet (its request is being read, or its refusal goes out)
-// and one in its lingering close. Without it, 32 silent connections held every
-// slot until their deadlines and a page waited 11 s behind them (contract sec2
-// F4). A connection with a signed-in request in hand is never in it.
-#[derive(Default)]
-struct Idle(Mutex<Stays>);
-#[derive(Default)]
-struct Stays {
-    next: u64,
-    open: BTreeMap<u64, (Instant, TcpStream)>,
+// What one look at a connection found.
+enum Seen {
+    Nothing,
+    Progress,
+    // A signed-in request: the bytes read so far, its head whole.
+    Signed(Vec<u8>),
+    End,
 }
-// A stay this short is safe from newcomers, so a request whose thread starts
-// late on a loaded host is still read, and a refused body is still drained.
-const GRACE: Duration = Duration::from_millis(50);
 impl Idle {
-    fn stays(&self) -> MutexGuard<'_, Stays> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    fn new(stream: TcpStream, stage: Stage, time: Duration) -> std::io::Result<Self> {
+        stream.set_nonblocking(true)?;
+        let since = Instant::now();
+        Ok(Self {
+            stream,
+            since,
+            until: since + time,
+            stage,
+        })
     }
-    // Without a second handle to its socket the connection cannot be dropped: it stays.
-    fn enter(self: &Arc<Self>, stream: &TcpStream) -> Waiting {
-        let id = stream.try_clone().ok().map(|handle| {
-            let mut stays = self.stays();
-            let id = stays.next;
-            stays.next += 1;
-            stays.open.insert(id, (Instant::now(), handle));
-            id
-        });
-        Waiting {
-            idle: Arc::clone(self),
-            id,
-        }
+    fn lingering(stream: TcpStream) -> std::io::Result<Self> {
+        let _ = stream.shutdown(Shutdown::Write);
+        Self::new(stream, Stage::Lingering(0), LINGER.0)
     }
-    // Shuts the longest-idle connection once its grace is over: its thread reads
-    // the end of the stream and frees its slot.
-    fn drop_oldest(&self) -> bool {
-        match self.stays().open.first_entry() {
-            Some(oldest) if oldest.get().0.elapsed() >= GRACE => {
-                let _ = oldest.remove().1.shutdown(Shutdown::Both);
-                true
+    // The answer goes out in the same look, so a newcomer's place never costs the sign-in answer.
+    fn refuse(&mut self, response: &request::Response, config: &Config) -> Result<Seen> {
+        self.stage = Stage::Refusing(wire(response)?);
+        self.until = Instant::now() + DEADLINE;
+        self.look(config)
+    }
+    // One read or write, as far as the socket takes it.
+    fn look(&mut self, config: &Config) -> Result<Seen> {
+        let late = Instant::now() >= self.until;
+        let mut chunk = [0; 8192];
+        match &mut self.stage {
+            Stage::Reading(head) => {
+                // Two bytes back: the blank line can come in two reads.
+                let from = head.len().saturating_sub(2);
+                let room = chunk.len().min(HEAD_CAP - head.len());
+                let read = match self.stream.read(&mut chunk[..room]) {
+                    Ok(n) => n,
+                    Err(e) if waits(&e) && late => {
+                        return self.refuse(&request::Response::unreadable(), config);
+                    }
+                    Err(e) if waits(&e) => return Ok(Seen::Nothing),
+                    Err(_) => return Ok(Seen::End),
+                };
+                head.extend_from_slice(&chunk[..read]);
+                if read == 0 || blank_line(&head[from..]) {
+                    match parse(&head[..], config) {
+                        Ok(Parsed::Request(_)) => Ok(Seen::Signed(std::mem::take(head))),
+                        Ok(Parsed::Answered(Outcome::Response(response))) => {
+                            self.refuse(&response, config)
+                        }
+                        Ok(Parsed::Answered(Outcome::Crash) | Parsed::Closed) => Ok(Seen::End),
+                        Err(_) => self.refuse(&request::Response::unreadable(), config),
+                    }
+                } else if late || head.len() >= HEAD_CAP {
+                    self.refuse(&request::Response::unreadable(), config)
+                } else {
+                    Ok(Seen::Progress)
+                }
             }
-            _ => false,
+            Stage::Refusing(answer) => match self.stream.write(answer) {
+                Ok(n) if n < answer.len() => {
+                    answer.drain(..n);
+                    Ok(if late { Seen::End } else { Seen::Progress })
+                }
+                Ok(_) => {
+                    let _ = self.stream.shutdown(Shutdown::Write);
+                    self.since = Instant::now();
+                    self.until = self.since + LINGER.0;
+                    self.stage = Stage::Lingering(0);
+                    Ok(Seen::Progress)
+                }
+                Err(e) if waits(&e) && !late => Ok(Seen::Nothing),
+                Err(_) => Ok(Seen::End),
+            },
+            Stage::Lingering(drained) => match self.stream.read(&mut chunk) {
+                Ok(n) if n > 0 && !late && *drained + n < LINGER.1 => {
+                    *drained += n;
+                    Ok(Seen::Progress)
+                }
+                Err(e) if waits(&e) && !late => Ok(Seen::Nothing),
+                _ => Ok(Seen::End),
+            },
         }
     }
 }
-// One connection's stay in `Idle`; dropping it, also on a failed spawn, ends the stay.
-struct Waiting {
-    idle: Arc<Idle>,
-    id: Option<u64>,
+fn waits(error: &std::io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted)
 }
-impl Waiting {
-    // false = the connection was dropped for a newcomer meanwhile.
-    fn end(&mut self) -> bool {
-        self.id
-            .take()
-            .is_none_or(|id| self.idle.stays().open.remove(&id).is_some())
-    }
+// The end of a head: `parse` takes the end of its input for the end of the headers, so it gets a head
+// that comes in pieces only once it is whole.
+fn blank_line(bytes: &[u8]) -> bool {
+    bytes.windows(2).any(|w| w == b"\n\n") || bytes.windows(3).any(|w| w == b"\n\r\n")
 }
-impl Drop for Waiting {
+
+// A signed-in request's connection on its thread; dropping it, also while a panic unwinds or on a
+// failed spawn, hands the connection back to the loop.
+struct Answering {
+    stream: Option<TcpStream>,
+    back: Sender<Option<TcpStream>>,
+}
+impl Drop for Answering {
     fn drop(&mut self) {
-        self.end();
+        let _ = self.back.send(self.stream.take());
     }
 }
-// A slot for an accepted connection: a free one, else the one that the
-// longest-idle connection gives up; while every slot answers or stands in its
-// grace, the newcomer waits.
-fn claim(taken: &Receiver<()>, idle: &Idle) -> Result<()> {
-    let (mut wait, mut dropped) = (Duration::ZERO, false);
-    loop {
-        match taken.recv_timeout(wait) {
-            Ok(()) => return Ok(()),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(error) => return Err(format!("ui: serve: {error}")),
-        }
-        dropped = dropped || idle.drop_oldest();
-        wait = Duration::from_millis(5);
-    }
-}
-fn handle(
-    stream: &TcpStream,
-    reading: Waiting,
-    root: &Path,
-    config: &Config,
-    idle: &Arc<Idle>,
-) -> Result<()> {
-    let result = answer(stream, reading, root, config);
-    let _closing = idle.enter(stream);
-    linger(stream);
-    result
-}
-// A refusal goes out inside its connection's stay, so a client that does not
-// read it holds no slot against a newcomer: a refusal page is 12 KB, and its
-// write waits out the deadline where the socket's send buffer is smaller.
-fn refuse(stream: &TcpStream, mut reading: Waiting, response: &request::Response) -> Result<()> {
-    let sent = send(stream, response);
-    if reading.end() { sent } else { Ok(()) }
-}
-fn answer(stream: &TcpStream, mut reading: Waiting, root: &Path, config: &Config) -> Result<()> {
-    let reader = Timed {
+fn answer(stream: &TcpStream, head: &[u8], root: &Path, config: &Config) -> Result<()> {
+    let within = || Timed {
         stream,
         until: Instant::now() + DEADLINE,
     };
-    let request = match parse(reader, config) {
-        Ok(Parsed::Request(request)) => request,
-        Ok(Parsed::Answered(Outcome::Response(response))) => {
-            return refuse(stream, reading, &response);
-        }
-        Ok(Parsed::Answered(Outcome::Crash)) | Ok(Parsed::Closed) => return Ok(()),
-        Err(_) => return refuse(stream, reading, &request::Response::unreadable()),
+    let send = |response: &request::Response| {
+        let answer = wire(response)?;
+        within()
+            .write_all(&answer)
+            .map_err(|e| format!("ui: socket: {e}"))
     };
-    // Dropped for a newcomer before its signed-in request stood: no answer is owed.
-    if !reading.end() {
-        return Ok(());
-    }
+    stream
+        .set_nonblocking(false)
+        .map_err(|e| format!("ui: socket: {e}"))?;
+    let request = match parse(head.chain(within()), config) {
+        Ok(Parsed::Request(request)) => request,
+        Ok(Parsed::Answered(Outcome::Response(response))) => return send(&response),
+        Ok(Parsed::Answered(Outcome::Crash) | Parsed::Closed) => return Ok(()),
+        Err(_) => return send(&request::Response::unreadable()),
+    };
     let response = match request::respond(root, &request, config)? {
         Outcome::Response(response) => response,
         Outcome::Crash => return Err("ui: unexpected serve fault".into()),
@@ -338,7 +354,7 @@ fn answer(stream: &TcpStream, mut reading: Waiting, root: &Path, config: &Config
     if !response.cause.is_empty() {
         eprintln!("{}", response.cause);
     }
-    send(stream, &response)
+    send(&response)
 }
 pub(super) fn run(root: &Path, port: u16) -> Result<()> {
     let listener =
@@ -362,27 +378,252 @@ pub(super) fn run(root: &Path, port: u16) -> Result<()> {
             again.announce();
         }
     });
+    serve(&listener, root, config).map_err(|e| format!("ui: socket: {e}"))
+}
+// How many idle connections go, the longest-idle first in `ages`.
+fn surplus(ages: &[Duration], full: bool) -> usize {
+    let spare = ages.len().saturating_sub(IDLE);
+    let over = ages[..spare].partition_point(|age| *age >= GRACE);
+    if full { over.max(ages.len() / 2) } else { over }
+}
+fn serve(listener: &TcpListener, root: &Path, config: Config) -> std::io::Result<()> {
     let (root, config) = (Arc::new(PathBuf::from(root)), Arc::new(config));
-    let (free, taken) = sync_channel(CONNECTIONS);
-    for _ in 0..CONNECTIONS {
-        free.send(()).map_err(|e| format!("ui: serve: {e}"))?;
-    }
-    let idle = Arc::new(Idle::default());
+    let (back, returned) = channel();
+    let mut idle: Vec<Idle> = Vec::new();
+    let mut signed: VecDeque<(TcpStream, Vec<u8>)> = VecDeque::new();
+    let (mut answering, mut pause) = (0, Duration::ZERO);
     loop {
-        let (stream, _) = listener.accept().map_err(|e| format!("ui: socket: {e}"))?;
-        claim(&taken, &idle)?;
-        let slot = Slot(free.clone());
-        // Entered here, in accept order, so the oldest is the one accepted first.
-        let reading = idle.enter(&stream);
-        let (root, config, idle) = (Arc::clone(&root), Arc::clone(&config), Arc::clone(&idle));
-        let spawned = std::thread::Builder::new().spawn(move || {
-            let _slot = slot;
-            if let Err(error) = handle(&stream, reading, &root, &config, &idle) {
-                eprintln!("{error}");
+        // Nothing to look at: the accept itself waits.
+        listener.set_nonblocking(!idle.is_empty() || answering > 0)?;
+        let open = |idle: &Vec<Idle>, signed: &VecDeque<_>| idle.len() + signed.len() + answering;
+        let (mut moved, mut full) = (false, open(&idle, &signed) >= OPEN);
+        while !full {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    listener.set_nonblocking(true)?;
+                    idle.extend(Idle::new(stream, Stage::Reading(Vec::new()), DEADLINE));
+                    moved = true;
+                    full = open(&idle, &signed) >= OPEN;
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                Err(e) if e.kind() == ErrorKind::ConnectionAborted => {}
+                // Out of files: without a connection to give up, no later accept can succeed.
+                Err(e) if idle.is_empty() && answering == 0 => return Err(e),
+                Err(_) => full = true,
             }
+        }
+        idle = idle
+            .into_iter()
+            .filter_map(|mut client| {
+                // A fault in one connection's step ends that connection alone.
+                let seen = catch_unwind(AssertUnwindSafe(|| client.look(&config)));
+                match seen.unwrap_or(Ok(Seen::End)) {
+                    Ok(Seen::Nothing) => return Some(client),
+                    Ok(Seen::Progress) => {
+                        moved = true;
+                        return Some(client);
+                    }
+                    Ok(Seen::Signed(head)) => signed.push_back((client.stream, head)),
+                    Ok(Seen::End) => {}
+                    Err(error) => eprintln!("{error}"),
+                }
+                moved = true;
+                None
+            })
+            .collect();
+        while answering < ANSWERS
+            && let Some((stream, head)) = signed.pop_front()
+        {
+            answering += 1;
+            let (root, config) = (Arc::clone(&root), Arc::clone(&config));
+            let connection = Answering {
+                stream: Some(stream),
+                back: back.clone(),
+            };
+            let spawned = std::thread::Builder::new().spawn(move || {
+                let stream = connection.stream.as_ref();
+                if let Some(Err(error)) = stream.map(|s| answer(s, &head, &root, &config)) {
+                    eprintln!("{error}");
+                }
+            });
+            if let Err(error) = spawned {
+                eprintln!("ui: serve: {error}");
+            }
+        }
+        // Dropped only now, after each one was looked at: a request that had come is never among them.
+        idle.sort_unstable_by_key(|client| client.since);
+        let now = Instant::now();
+        let ages: Vec<_> = idle.iter().map(|client| now - client.since).collect();
+        let over = surplus(&ages, full);
+        idle.drain(..over);
+        moved |= over > 0;
+        // The wait between two looks: none while something moves, else it grows to 10 ms.
+        pause = if moved {
+            Duration::ZERO
+        } else {
+            (pause * 2).clamp(Duration::from_micros(500), Duration::from_millis(10))
+        };
+        let first = returned.recv_timeout(pause).ok();
+        for stream in first.into_iter().chain(returned.try_iter()) {
+            answering -= 1;
+            idle.extend(stream.map(Idle::lingering).and_then(std::io::Result::ok));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    // A loopback connection: the server's end as the loop holds it + its client.
+    fn connection(stage: Stage, time: Duration) -> (Idle, TcpStream) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        (Idle::new(stream, stage, time).unwrap(), client)
+    }
+    fn look(idle: &mut Idle) -> &'static str {
+        match idle.look(&Config::new(1)).unwrap() {
+            Seen::Nothing => "nothing",
+            Seen::Progress => "progress",
+            Seen::Signed(_) => "signed",
+            Seen::End => "end",
+        }
+    }
+    // The first look that finds something, 5 s at most.
+    fn awaited(idle: &mut Idle) -> &'static str {
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            let seen = look(idle);
+            if seen != "nothing" || Instant::now() >= end {
+                return seen;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    // The bytes stand at the server's end once this returns.
+    fn send(client: &mut TcpStream, idle: &Idle, bytes: &[u8]) {
+        client.write_all(bytes).unwrap();
+        let mut seen = vec![0; bytes.len()];
+        while !idle.stream.peek(&mut seen).is_ok_and(|n| n == bytes.len()) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    // 128 KiB, the time or the client's end of the stream.
+    #[test]
+    fn a_lingering_close_drains_up_to_its_caps() {
+        let chunk = [b'a'; 8192];
+        let (mut idle, mut client) = connection(Stage::Lingering(131_072 - 8_193), LONG);
+        assert_eq!(look(&mut idle), "nothing");
+        send(&mut client, &idle, &chunk);
+        assert_eq!(look(&mut idle), "progress");
+        assert!(matches!(idle.stage, Stage::Lingering(131_071)));
+        send(&mut client, &idle, b"a");
+        assert_eq!(look(&mut idle), "end");
+        let (mut idle, mut client) = connection(Stage::Lingering(0), Duration::ZERO);
+        assert_eq!(look(&mut idle), "end");
+        send(&mut client, &idle, &chunk);
+        assert_eq!(look(&mut idle), "end");
+        let (mut idle, client) = connection(Stage::Lingering(0), LONG);
+        drop(client);
+        assert_eq!(awaited(&mut idle), "end");
+    }
+
+    // 16 MiB = past both socket buffers, so the client's reading paces it.
+    #[test]
+    fn a_refusal_goes_out_as_its_client_reads_it() {
+        let answer = vec![b'a'; 16 << 20];
+        let (mut idle, mut client) = connection(Stage::Refusing(answer.clone()), LONG);
+        assert_eq!(look(&mut idle), "progress");
+        while look(&mut idle) == "progress" {}
+        assert!(matches!(&idle.stage, Stage::Refusing(rest) if rest.len() < answer.len()));
+        assert_eq!(look(&mut idle), "nothing");
+        let reader = std::thread::spawn(move || {
+            let mut read = Vec::new();
+            client.read_to_end(&mut read).map(|_| read)
         });
-        if let Err(error) = spawned {
-            eprintln!("ui: serve: {error}");
+        while matches!(idle.stage, Stage::Refusing(_)) {
+            assert_eq!(awaited(&mut idle), "progress");
+        }
+        assert!(idle.until > Instant::now());
+        assert!(reader.join().unwrap().unwrap() == answer);
+        // Its time over, or its client gone.
+        let (mut idle, client) = connection(Stage::Refusing(answer.clone()), LONG);
+        while look(&mut idle) == "progress" {}
+        idle.until = Instant::now();
+        assert_eq!(look(&mut idle), "end");
+        idle.until += LONG;
+        drop(client);
+        assert_eq!(awaited(&mut idle), "end");
+    }
+
+    #[test]
+    fn a_head_ends_at_its_cap_or_with_its_client() {
+        let (mut idle, mut client) = connection(Stage::Reading(vec![b'a'; 65_534]), LONG);
+        for refused in [false, true] {
+            send(&mut client, &idle, b"a");
+            assert_eq!(look(&mut idle), "progress");
+            assert_eq!(matches!(idle.stage, Stage::Lingering(0)), refused);
+        }
+        // A client that leaves its answer unread resets the connection: its half head is no request.
+        let half = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:1\r\n".to_vec();
+        let (mut idle, client) = connection(Stage::Reading(half), LONG);
+        idle.stream.write_all(b"a").unwrap();
+        client.peek(&mut [0]).unwrap();
+        drop(client);
+        assert_eq!(awaited(&mut idle), "end");
+    }
+
+    // The end of the input = the end of the headers; the repeats of a Cookie header join (contract sec7 P1).
+    #[test]
+    fn a_request_reads_to_the_end_of_its_input() {
+        let head = b"GET / HTTP/1.1\r\nHost: 127.0.0.1:1\r\nCookie: a=1\r\nCookie: b=2\r\n";
+        let Ok(Parsed::Request(request)) = parse(&head[..], &Config::new(1)) else {
+            panic!("no request");
+        };
+        assert_eq!(request.cookie.as_deref(), Some(&b"a=1; b=2"[..]));
+    }
+
+    // The deadline of the answer starts at the refusal, not at the connect.
+    #[test]
+    fn a_refusal_gets_its_own_deadline() {
+        let (mut idle, mut client) = connection(Stage::Reading(Vec::new()), LONG);
+        send(&mut client, &idle, b"GET / HTTP/9.9\r\n\r\n");
+        // The send buffer is full once a write fails after the bytes on their way have settled.
+        while idle.stream.write(&[b'a'; 65_536]).is_ok() {
+            while idle.stream.write(&[b'a'; 65_536]).is_ok() {}
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(look(&mut idle), "nothing");
+        assert!(matches!(idle.stage, Stage::Refusing(_)));
+        assert!(idle.until > Instant::now());
+    }
+
+    #[test]
+    fn the_longest_idle_connections_go_first() {
+        let ages = |old: usize, young: usize| {
+            let mut ages = vec![GRACE; old];
+            ages.extend(vec![Duration::from_millis(49); young]);
+            ages
+        };
+        for (old, young, full, gone) in [
+            (32, 0, false, 0),
+            (40, 0, false, 8),
+            (5, 35, false, 5),
+            (0, 40, false, 0),
+            (0, 40, true, 20),
+            (40, 40, true, 40),
+            (70, 0, true, 38),
+            (0, 0, true, 0),
+        ] {
+            assert_eq!(
+                surplus(&ages(old, young), full),
+                gone,
+                "{old} {young} {full}"
+            );
         }
     }
 }

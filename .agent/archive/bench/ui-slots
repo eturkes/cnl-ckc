@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """The reviewer server under clients that hold its connection slots (contract sec2 F4): how long a signed-in page takes.
 
-  python3 -I .agent/archive/bench/ui-slots <port> <log> <hold|flood|window>...
+  python3 -I .agent/archive/bench/ui-slots <port> <log> <hold|flood|refused|window>...
 
 <log> = the stdout of `ckc ui serve <port> <root>` started with no browser in reach: it holds the sign-in address.
 hold: 32 silent connections; then 40 + 120 clients that send a whole request without a session and neither read nor close.
 flood: 64, 400 + 1,000 clients that connect, stay silent until the server closes them and connect again, 20 s each
-(`ulimit -n` above the client count); the page requests come from a second process, five a second.
+(`ulimit -n` above the client count); the page requests come from a second process, five a second. A page's
+connect alone shows the kernel's 1 s retry; the pages alone right before each flood show the host's other load.
+refused: flood by clients that send a whole request without a session each time + read their refusal.
 window: hold's second part from sockets with the smallest receive buffer. A refusal's write blocks only where the
 send buffer is under the refusal's 12 KB: run the server + this script inside `unshare -rn`, after
 `ip link set lo up` + `sysctl -w net.ipv4.tcp_wmem='4096 4096 4096'`.
@@ -20,21 +22,30 @@ PAGE = f"GET / HTTP/1.1\r\n{HOST}Cookie: ckc-session-{PORT}={SESSION}\r\n\r\n".e
 ANON = f"GET / HTTP/1.1\r\n{HOST}\r\n".encode()
 
 
-def page():
-    start = time.time()
+def timed():
+    start = connected = time.time()
     try:
         with socket.create_connection(("127.0.0.1", PORT), timeout=60) as s:
+            connected = time.time()
             s.sendall(PAGE)
             answer = b"".join(iter(lambda: s.recv(65536), b""))
-        return answer[9:12].decode() or "no answer", time.time() - start
+        return answer[9:12].decode() or "no answer", time.time() - start, connected - start
     except OSError as error:
-        return type(error).__name__, time.time() - start
+        return type(error).__name__, time.time() - start, connected - start
+
+
+def page():
+    return timed()[:2]
+
+
+def alone():
+    return "alone: " + ", ".join(f"{s} {t:.2f} s" for s, t in (page() for _ in range(3)))
 
 
 def pages(seconds):
     end = time.time() + seconds
     while time.time() < end:
-        print("%s\t%f" % page(), flush=True)
+        print("%s\t%f\t%f" % timed(), flush=True)
         time.sleep(0.2)
 
 
@@ -55,7 +66,7 @@ def held(count, request, small):
     return f"{status} {took:.2f} s"
 
 
-async def flood(count, seconds):
+async def flood(count, seconds, request):
     opened = 0
 
     async def client():
@@ -64,6 +75,7 @@ async def flood(count, seconds):
             try:
                 reader, writer = await asyncio.open_connection("127.0.0.1", PORT)
                 opened += 1
+                writer.write(request)
                 await asyncio.wait_for(reader.read(), 15)
                 writer.close()
             except (OSError, asyncio.TimeoutError):
@@ -79,7 +91,7 @@ async def flood(count, seconds):
 
 if MODES == ["pages"]:
     sys.exit(pages(16))
-print("alone:", ", ".join(f"{s} {t:.2f} s" for s, t in (page() for _ in range(3))))
+print(alone())
 for mode in MODES:
     if mode == "hold":
         print("32 silent connections:", held(32, b"", False))
@@ -88,19 +100,22 @@ for mode in MODES:
     elif mode == "window":
         for count in (40, 120):
             print(f"{count} answered clients that never read, smallest receive buffer:", held(count, ANON, True))
-    elif mode == "flood":
+    elif mode in ("flood", "refused"):
+        request, kind = (b"", "silent") if mode == "flood" else (ANON, "refused")
         for count in (64, 400, 1000):
+            print(alone())
             flooding = asyncio.new_event_loop()
-            task = flooding.create_task(flood(count, 20))
+            task = flooding.create_task(flood(count, 20, request))
             flooding.run_until_complete(asyncio.sleep(2))
             prober = subprocess.Popen([sys.executable, "-I", __file__, str(PORT), LOG, "pages"], stdout=subprocess.PIPE, text=True)
             opened = flooding.run_until_complete(task)
             rows = [line.split("\t") for line in prober.communicate()[0].splitlines()]
-            times = sorted(float(t) for _, t in rows)
-            kinds = sorted({s for s, _ in rows})
+            times = sorted(float(t) for _, t, _ in rows)
+            kinds = sorted({s for s, _, _ in rows})
+            connect = max(float(c) for _, _, c in rows)
             print(
-                f"{count} reconnecting silent clients ({opened / 20:.0f} connections a second): {len(rows)} pages, "
-                f"answers {kinds}, median {statistics.median(times):.2f} s, max {times[-1]:.2f} s"
+                f"{count} reconnecting {kind} clients ({opened / 20:.0f} connections a second): {len(rows)} pages, "
+                f"answers {kinds}, median {statistics.median(times):.2f} s, max {times[-1]:.2f} s, slowest connect {connect:.3f} s"
             )
             time.sleep(2)
     else:

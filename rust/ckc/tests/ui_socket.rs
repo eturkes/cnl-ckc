@@ -1262,3 +1262,339 @@ fn a_long_alignment_table_loads_on_a_connection_thread() {
         );
     }
 }
+
+// A server over the fixture, in a process allowed that many files, + a signed-in client's cookie.
+fn signed_in(name: &str, files: u32) -> (Scratch, Server, u16, String) {
+    let (work, tree, tmp) = fixture(name);
+    let run_dir = private_dir(&work.0.join("run"));
+    let port = free_port();
+    let stdout_path = work.0.join("serve.stdout");
+    let plain = serve(port, &tree, &work.0, &tmp, &run_dir);
+    let mut limited = Command::new("sh");
+    limited
+        .args(["-c", &format!("ulimit -n {files}; exec \"$0\" \"$@\"")])
+        .arg(plain.get_program())
+        .args(plain.get_args())
+        .current_dir(plain.get_current_dir().unwrap())
+        .stdin(Stdio::null())
+        .stdout(File::create(&stdout_path).unwrap())
+        .stderr(Stdio::null());
+    for (key, value) in plain.get_envs() {
+        match value {
+            Some(value) => limited.env(key, value),
+            None => limited.env_remove(key),
+        };
+    }
+    let server = Server(limited.spawn().unwrap());
+    let signin = printed_address(&stdout_path, port);
+    let cookie = format!("ckc-session-{port}={}", signin.rsplit('/').next().unwrap());
+    timed_page(port, &cookie, "warm-up");
+    (work, server, port, cookie)
+}
+
+// The two tests that hold hundreds of connections in this process take turns: its limit can be 1,024 files.
+static MANY_FILES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+// Contract evl E1: 1,000 connections a second, each silent and held open for 400 ms, fill the kernel's
+// accept queue (128) of a server that takes fewer, and a connect it drops waits 1 s for its retry.
+#[test]
+fn a_flood_leaves_every_connect_and_page_under_a_second() {
+    let _turn = MANY_FILES.lock();
+    let (_work, _server, port, cookie) = signed_in("flood", 1024);
+    let start = Instant::now();
+    let floods: Vec<_> = (0..8)
+        .map(|_| {
+            std::thread::spawn(move || {
+                let mut open = std::collections::VecDeque::new();
+                let mut slowest = Duration::ZERO;
+                for step in 0..125 {
+                    let due = start + Duration::from_millis(8 * step);
+                    std::thread::sleep(due.saturating_duration_since(Instant::now()));
+                    let began = Instant::now();
+                    open.push_back(TcpStream::connect(("127.0.0.1", port)).unwrap());
+                    slowest = slowest.max(began.elapsed());
+                    if open.len() > 50 {
+                        open.pop_front();
+                    }
+                }
+                slowest
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(600));
+    let waited = timed_page(port, &cookie, "in the flood");
+    let slowest = floods.into_iter().map(|f| f.join().unwrap()).max().unwrap();
+    assert!(
+        slowest < Duration::from_secs(1) && waited < Duration::from_secs(1),
+        "slowest connect {slowest:?}, page {waited:?}"
+    );
+}
+
+// Contract evl E2: the head is read as a whole, however its client sends it.
+#[test]
+fn a_head_that_comes_in_pieces_gets_its_page() {
+    let (_work, _server, port, cookie) = signed_in("pieces", 1024);
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_nodelay(true).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let request = format!(
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Pad: {}\r\nCookie: {cookie}\r\n\r\n",
+        "a".repeat(20_000)
+    );
+    let (first, rest) = request.split_at(40);
+    let (second, third) = rest.split_at(rest.len() - 1);
+    for piece in [first, second, third] {
+        stream.write_all(piece.as_bytes()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).unwrap();
+    assert!(
+        raw.starts_with(b"HTTP/1.0 200 ") && raw.ends_with(b"</html>\n"),
+        "{}",
+        String::from_utf8_lossy(&raw[..raw.len().min(200)])
+    );
+}
+
+// Contract evl E3: a head past 64 KiB is refused while its client still sends it.
+#[test]
+fn an_endless_head_is_refused_at_its_cap() {
+    let (_work, _server, port, _) = signed_in("endless", 1024);
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let head = format!(
+        "GET / HTTP/1.1\r\n{}",
+        "X-Pad: 0123456789abcdef\r\n".repeat(90)
+    );
+    stream.write_all(head.as_bytes()).unwrap();
+    let field = format!("X-Pad: {}\r\n", "a".repeat(40_000));
+    stream.write_all(field.as_bytes()).unwrap();
+    stream.write_all(field.as_bytes()).unwrap();
+    let mut raw = Vec::new();
+    stream
+        .read_to_end(&mut raw)
+        .expect("refused before the head deadline");
+    assert!(raw.starts_with(b"HTTP/1.0 400 "));
+}
+
+// Contract evl E4: a server out of files gives up idle connections, never itself, so it takes newcomers.
+// Fewer files than its 32 idle connections, so its own cap never makes room.
+#[test]
+fn a_server_out_of_files_lives_on() {
+    let (_work, _server, port, cookie) = signed_in("files", 28);
+    let held: Vec<TcpStream> = (0..80)
+        .filter_map(|_| TcpStream::connect(("127.0.0.1", port)).ok())
+        .collect();
+    std::thread::sleep(Duration::from_millis(300));
+    let kept = held.iter().filter(|client| silent(client)).count();
+    assert!(kept <= 40, "{kept} of 80 connections held by 28 files");
+    drop(held);
+    timed_page(
+        port,
+        &cookie,
+        "after 80 connections to a server allowed 28 files",
+    );
+}
+
+// Contract evl E4: with nothing to give up the server ends, where another accept would spin.
+#[test]
+fn a_server_out_of_files_with_no_connection_ends() {
+    let (_work, mut server, port, _) = signed_in("no-files", 1024);
+    let pid = server.0.id().to_string();
+    let limited = Command::new("prlimit")
+        .args(["--pid", &pid, "--nofile=3:3"])
+        .status();
+    assert!(limited.unwrap().success());
+    // The accept that waits already has its file.
+    drop(TcpStream::connect(("127.0.0.1", port)).unwrap());
+    let end = Instant::now() + Duration::from_secs(5);
+    while server.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < end, "still running");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+// Open + without a byte from the server.
+fn silent(mut client: &TcpStream) -> bool {
+    client.set_nonblocking(true).unwrap();
+    let read = client.read(&mut [0; 1]);
+    client.set_nonblocking(false).unwrap();
+    read.is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+}
+
+// Contract evl E5: up to the cap no idle connection goes, however many come at once.
+#[test]
+fn silent_clients_under_the_cap_keep_their_connections() {
+    let (_work, _server, port, _) = signed_in("silent", 1024);
+    let held: Vec<TcpStream> = (0..20)
+        .map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap())
+        .collect();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(held.iter().filter(|client| silent(client)).count(), 20);
+}
+
+fn posted(port: u16, cookie: &str, origin: &str, length: usize) -> TcpStream {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let head = format!(
+        "POST /g/alpha/doc/a-10.html HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nContent-Type: application/x-www-form-urlencoded\r\nCookie: {cookie}\r\nContent-Length: {length}\r\n\r\n"
+    );
+    stream.write_all(head.as_bytes()).unwrap();
+    stream
+}
+
+// Contract evl E2: the body of a decision is read on its thread, whenever its client sends it.
+#[test]
+fn a_body_that_comes_after_its_head_is_read_whole() {
+    let (_work, _server, port, cookie) = signed_in("body", 1024);
+    let jar = [("Cookie", cookie.as_str())];
+    let page = http(port, "GET", "/g/alpha/doc/a-10.html", &jar, b"").unwrap();
+    let hidden = ["review_sha256", "ledger_sha256", "csrf", "commit"];
+    let body = form(&hidden.map(|name| (name, field(&page.body, name))), "r")
+        .replace("socket+decision", &"long+comment+".repeat(1_000));
+    let origin = format!("http://127.0.0.1:{port}");
+    let mut stream = posted(port, &cookie, &origin, body.len());
+    let (first, rest) = body.split_at(5_000);
+    for piece in [first, rest] {
+        std::thread::sleep(Duration::from_millis(50));
+        stream.write_all(piece.as_bytes()).unwrap();
+    }
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).unwrap();
+    assert!(
+        raw.starts_with(b"HTTP/1.0 303 "),
+        "{}",
+        String::from_utf8_lossy(&raw)
+    );
+}
+
+// A body whose request another site sent is refused without waiting for it.
+#[test]
+fn a_foreign_body_is_never_waited_for() {
+    let (_work, _server, port, cookie) = signed_in("foreign", 1024);
+    let mut raw = Vec::new();
+    posted(port, &cookie, "http://example.org", 100)
+        .read_to_end(&mut raw)
+        .expect("answer without waiting for the body");
+    assert!(
+        raw.starts_with(b"HTTP/1.0 403 "),
+        "{}",
+        String::from_utf8_lossy(&raw)
+    );
+}
+
+// Contract evl E6: 32 signed-in requests are answered at a time, the others wait; 512 connections stand
+// open in all; each answered one makes room, so the server answers after all of them.
+#[test]
+fn signed_in_requests_wait_for_a_thread() {
+    let _turn = MANY_FILES.lock();
+    let (_work, server, port, cookie) = signed_in("threads", 1024);
+    let origin = format!("http://127.0.0.1:{port}");
+    // Each of them holds its thread: its body never comes.
+    let stalled = || posted(port, &cookie, &origin, 10);
+    let mut held: Vec<TcpStream> = (0..32).map(|_| stalled()).collect();
+    std::thread::sleep(Duration::from_millis(200));
+    let mut page = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let request = format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nCookie: {cookie}\r\n\r\n");
+    page.write_all(request.as_bytes()).unwrap();
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(silent(&page), "33 requests answered at a time");
+    held.pop();
+    page.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let mut raw = Vec::new();
+    page.read_to_end(&mut raw).unwrap();
+    assert!(raw.starts_with(b"HTTP/1.0 200 "));
+    held.extend((0..529).map(|_| stalled()));
+    let sockets = || {
+        let files = fs::read_dir(format!("/proc/{}/fd", server.0.id())).unwrap();
+        let links = files.filter_map(|f| fs::read_link(f.unwrap().path()).ok());
+        links
+            .filter(|l| l.to_string_lossy().starts_with("socket:"))
+            .count()
+    };
+    let end = Instant::now() + Duration::from_secs(5);
+    while sockets() < 513 {
+        assert!(Instant::now() < end, "{} sockets", sockets());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(sockets(), 513, "the listener + 512 connections");
+    drop(held);
+    let end = Instant::now() + Duration::from_secs(120);
+    while sockets() > 1 {
+        assert!(Instant::now() < end, "{} sockets", sockets());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    timed_page(port, &cookie, "after 561 stalled requests");
+}
+
+// Contract evl rulings: no wait after a look that found something. A head of 59 KiB takes eight of them.
+#[test]
+fn a_head_is_read_without_a_wait_between_its_pieces() {
+    let (_work, _server, port, _) = signed_in("pace", 1024);
+    let _silent = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let pad = format!("X-Pad: {}\r\n", "a".repeat(990)).repeat(59);
+    let head = format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{pad}\r\n");
+    let least = (0..20).map(|_| {
+        std::thread::sleep(Duration::from_millis(30));
+        let start = Instant::now();
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.write_all(head.as_bytes()).unwrap();
+        let mut raw = Vec::new();
+        client.read_to_end(&mut raw).unwrap();
+        assert!(raw.starts_with(b"HTTP/1.0 403 "));
+        start.elapsed()
+    });
+    let least = least.min().unwrap();
+    assert!(least < Duration::from_millis(40), "{least:?}");
+}
+
+// Contract evl E7: the loop waits in the accept while no connection is open, else 10 ms between two looks
+// at silent ones.
+#[test]
+fn a_quiet_server_costs_little() {
+    let (_work, server, port, _) = signed_in("quiet", 1024);
+    let process =
+        |file: &str| fs::read_to_string(format!("/proc/{}/{file}", server.0.id())).unwrap();
+    // The loop's waits + the CPU time of the process in 10 ms.
+    let spent = || {
+        let status = process("status");
+        let waits = status
+            .lines()
+            .find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"));
+        let stat = process("stat");
+        let ticks = stat
+            .rsplit(')')
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .skip(11)
+            .take(2);
+        (
+            waits.unwrap().trim().parse::<u64>().unwrap(),
+            ticks.map(|t| t.parse::<u64>().unwrap()).sum::<u64>(),
+        )
+    };
+    let during = |time: u64| {
+        let before = spent();
+        std::thread::sleep(Duration::from_millis(time));
+        let after = spent();
+        (after.0 - before.0, after.1 - before.1)
+    };
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(during(300).0, 0, "waits without a connection");
+    let _client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let (waits, ticks) = during(1_000);
+    assert!(
+        waits < 500 && ticks < 20,
+        "{waits} waits, {ticks} ticks a second"
+    );
+}
