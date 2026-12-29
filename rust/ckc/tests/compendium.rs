@@ -149,6 +149,7 @@ impl World {
     }
 }
 const SWEEP: &str = "org|Agency One|A1|federal|yes|https://a1.example/list|GIN; Medscape|2026-12-24 static-list; 5 index entries";
+const TWO: &str = "org|Agency Two|A2|federal|yes|https://a2.example/list|PubMed PMID 1; DOI 10.1000/x|2026-12-24 pdf-index; 1 index entries";
 
 #[test]
 fn a_sweep_is_total_for_its_index() {
@@ -207,16 +208,15 @@ fn a_sweep_is_total_for_its_index() {
 fn two_reports_share_an_artifact() {
     let world = World::planted("shared");
     let joint = "row|Agency One + Agency Two|Joint (2025)|https://a1.example/joint|open|unqueued|-";
-    let two = "org|Agency Two|A2|federal|yes|https://a2.example/list|PubMed PMID 1; DOI 10.1000/x|2026-12-24 pdf-index; 1 index entries";
     world.report("one.tsv", &[SWEEP, joint]);
-    world.report("two.tsv", &[two, joint]);
+    world.report("two.tsv", &[TWO, joint]);
     world.accepted(&["merge", "one.tsv", "two.tsv"]);
     world.row("Joint (2025)");
     assert_eq!(
         world.swept("Agency Two"),
         "2026-12-24 pdf-index; 1 index entries -> 1 eligible + 0 excluded"
     );
-    world.report("two.tsv", &[two, &joint.replace("open", "login(members)")]);
+    world.report("two.tsv", &[TWO, &joint.replace("open", "login(members)")]);
     world.refused(&["merge", "one.tsv", "two.tsv"], "one.tsv + two.tsv: two rows for one artifact: Joint (2025)\n  access: open -> login(members)");
 }
 
@@ -300,6 +300,14 @@ fn a_row_needs_its_own_sweep() {
                 "row|Agency One|Gamma (2022)|https://a2.example/gamma|open|unqueued|-",
             ],
             "another organization's row stands for the artifact: Gamma (2022)\n  org: Agency Two -> Agency One",
+        ),
+        // Alpha's title at Beta's address: replacing Beta would leave Alpha to meet the report again.
+        (
+            vec![
+                TWO,
+                "row|Agency One|Alpha (2021)|https://a1.example/beta|open|unqueued|indexed-by=Agency Two",
+            ],
+            "one row for several kept rows: Alpha (2021) (https://a1.example/beta)\n  Agency One | Alpha (2021) | https://a1.example/alpha\n  Agency One | Beta (2020) | https://a1.example/beta",
         ),
         (
             vec![

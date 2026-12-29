@@ -180,17 +180,41 @@ impl Merge {
             in_queue(r) || from.is_empty() || !from.iter().all(is_swept)
         });
         let gone = before - t.rows.len();
-        let mut kept: BTreeMap<String, usize> = BTreeMap::new();
+        let mut kept: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         for (i, r) in t.rows.iter().enumerate() {
-            kept.extend(artifact(r).map(|k| (k, i)));
+            for key in artifact(r) {
+                kept.entry(key).or_default().insert(i);
+            }
         }
         let (mut added, mut taken) = (0, BTreeSet::new());
         for (name, r) in incoming {
-            let Some(&i) = artifact(r).iter().find_map(|k| kept.get(k)) else {
+            let keys = artifact(r);
+            let met: BTreeSet<usize> = keys
+                .iter()
+                .filter_map(|k| kept.get(k))
+                .flatten()
+                .copied()
+                .collect();
+            let exact = met.iter().find(|i| t.rows[**i] == *r);
+            let Some(&i) = exact.or(met.first()) else {
                 t.rows.push(r.clone());
                 added += 1;
                 continue;
             };
+            // Its URL can be one row's + its title another's: replacing either leaves the other to
+            // meet the same report again.
+            if exact.is_none() && met.len() > 1 {
+                let rows = met
+                    .iter()
+                    .map(|i| format!("\n  {}", t.rows[*i][..3].join(" | ")));
+                self.problems.push(format!(
+                    "{name}: one row for several kept rows: {} ({}){}",
+                    r[1],
+                    r[2],
+                    rows.collect::<String>()
+                ));
+                continue;
+            }
             let old = &t.rows[i];
             let detail = difference(old, r);
             if !taken.insert(i) {
