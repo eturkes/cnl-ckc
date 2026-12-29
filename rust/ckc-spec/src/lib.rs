@@ -9,6 +9,7 @@ pub mod answers;
 pub mod arith;
 pub mod check;
 pub mod compare;
+pub mod denial;
 pub mod emit;
 pub mod engine;
 pub mod model;

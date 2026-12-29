@@ -65,7 +65,10 @@ base:
   specification: clause-file acceptance, the composition modes, query
   answers, proof traces and trace checks, the statements that hold in a
   composition, the corpus validators, the release manifest, emission
-  certification, and the reviewer pages. SWI-Prolog only proposes the
+  certification, and the reviewer pages. The same run proves one property
+  of the specification itself: a rule condition on a denial holds only if
+  the condition covers every record of that denial (section "Whole
+  denials" states when this applies). SWI-Prolog only proposes the
   statements that hold for a patient; the kernel derives them itself and
   accepts nothing else (section "Verified statements").
   `ckc trust-audit` pins the trusted surface byte for byte

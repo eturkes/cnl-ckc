@@ -231,6 +231,7 @@ mod m6_supersession;
 mod m6_symbols;
 mod m6_term;
 mod m6_vars;
+mod m6_whole;
 mod m6_witness;
 mod m7_annotate;
 mod m7_q12;

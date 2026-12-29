@@ -1011,4 +1011,48 @@ pub proof fn wf_stratified(p: ckc_spec::model::Program)
     crate::wf_order::stratified_two_valued(p)
 }
 
+// A condition on a denied box whose goals all hold meets every record of the stated box (contract
+// den D5): nothing that the record denies is left out of the condition. `items` = one flattened
+// scope of the rule's antecedent, `pre` + `post` = its others (a disjunction's shared part or arm).
+pub proof fn whole_denial(
+    items: Seq<ckc_spec::emit::Item>,
+    out: Seq<ckc_spec::emit::Item>,
+    pre: Seq<ckc_spec::emit::Item>,
+    post: Seq<ckc_spec::emit::Item>,
+    b: ckc_spec::term::Term,
+    cb: nat,
+    map: Seq<(ckc_spec::term::Term, ckc_spec::term::Term)>,
+    sko: Seq<(ckc_spec::term::Term, ckc_spec::term::Term)>,
+    goals: Seq<ckc_spec::v1text::BodyItem>,
+    th: Map<nat, ckc_spec::term::Term>,
+    i: ISet<ckc_spec::term::Term>,
+    rs: Set<ckc_spec::term::Term>,
+    units: ISet<ckc_spec::term::Term>,
+)
+    requires
+        ckc_spec::emit::extents(ckc_spec::emit::Where::Antecedent, items) == Result::<
+            _,
+            ckc_spec::term::Term,
+        >::Ok(out),
+        ckc_spec::denial::denied_condition(
+            items,
+            b,
+            ckc_spec::emit::time_refs(pre + out + post),
+            units,
+        ),
+        ckc_spec::emit::expand(ckc_spec::emit::compared(pre + out + post, cb), map, sko)
+            == Result::<_, ckc_spec::term::Term>::Ok(goals),
+        forall|j: int|
+            0 <= j < goals.len() && #[trigger] goals[j] is Pos ==> ckc_spec::model::holds(
+                i,
+                ckc_spec::model::apply(goals[j]->Pos_0, th),
+            ),
+        ckc_spec::denial::stated_box(i, ckc_spec::model::apply(b, th), rs, units),
+    ensures
+        forall|r: ckc_spec::term::Term| #[trigger]
+            rs.contains(r) ==> ckc_spec::denial::met(goals, b, th, units, r),
+{
+    crate::m6_whole::whole(items, out, pre, post, b, cb, map, sko, goals, th, i, rs, units)
+}
+
 } // verus!
