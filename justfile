@@ -841,13 +841,16 @@ image-scan:
     scan --ignorefile .trivyignore.yaml "$img"
     echo "gate: image-scan ok"
 
-# Kani installer advisories (weekly, network): cargo-deny over the Cargo.lock of the kani-verifier
-# crate rust/kani.lock pins (outside the workspace's `just deny`). Red input first: a lock holding
-# smallvec 0.6.13 (RUSTSEC-2021-0003).
-[doc("Check the Kani installer crate's locked dependencies against RustSec (network).")]
-kani-advisories:
+# Advisories over the locks that `just deny` leaves out (weekly, network): cargo-deny (RustSec) over
+# rust/ckc-fuzz + the Cargo.lock of the kani-verifier crate rust/kani.lock pins, npm audit (GitHub's
+# advisories) over tools/eslint. Red inputs first, one per scanner: locks holding smallvec 0.6.13
+# (RUSTSEC-2021-0003) + minimist 0.0.8 (GHSA-xvch-5gv4-984h; a development package, like every one
+# tools/eslint locks, so a setting that leaves those out fails here).
+[doc("Check the locked crates and npm packages outside rust/Cargo.lock for advisories (network).")]
+lock-advisories:
     #!/usr/bin/env bash
     set -euo pipefail
+    # cwd = the root: cargo reads .cargo/config.toml from there up, + rust/'s own points crates.io at rust/vendor.
     cd "{{ ROOT }}"
     row() { awk -F'\t' -v k="$1" '$1 == k {print $2}' rust/kani.lock; }
     # Outside rust/ no rust-toolchain.toml applies, and `just tools` installs rustup without a default.
@@ -858,15 +861,28 @@ kani-advisories:
     tar -xzf "$w/installer.crate" -C "$w"
     src=$(find "$w" -maxdepth 1 -type d -name 'kani-verifier-*')
     printf '%s  %s\n' "$(row installer_cargo_lock_sha256)" "$src/Cargo.lock" | sha256sum -c --quiet
-    deny() { cargo-deny --manifest-path "$1/Cargo.toml" check advisories; }
-    mkdir -p "$w/red/src"; : > "$w/red/src/lib.rs"
-    printf '[package]\nname = "red"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nsmallvec = "=0.6.13"\n' > "$w/red/Cargo.toml"
-    (cd "$w/red" && cargo generate-lockfile -q)
-    if deny "$w/red" > "$w/red.log" 2>&1 || ! grep -q RUSTSEC-2021-0003 "$w/red.log"; then
-        echo "kani-advisories: the vulnerable red input passed" >&2; exit 2
-    fi
-    deny "$src"
-    echo "gate: kani-advisories ok"
+    crates() {
+        cargo metadata --format-version 1 --locked --manifest-path "$1/Cargo.toml" > "$w/metadata.json"
+        cargo-deny --manifest-path "$1/Cargo.toml" --metadata-path "$w/metadata.json" check advisories
+    }
+    npm=$(find "{{ TOOLCHAIN }}/node" -path '*lib/node_modules/npm/bin/npm-cli.js' | head -n 1)
+    packages() { (cd "$1" && "{{ TOOLCHAIN }}/bin/node" "$npm" audit --package-lock-only); }
+    red() { # scanner, its red input, the advisory it must name
+        if ("$1" "$2") > "$w/red.log" 2>&1 || ! grep -q "$3" "$w/red.log"; then
+            tail -n 5 "$w/red.log" >&2; echo "lock-advisories: $1: the vulnerable red input passed" >&2; exit 2
+        fi
+    }
+    mkdir -p "$w/crates/src" "$w/packages"; : > "$w/crates/src/lib.rs"
+    printf '[package]\nname = "red"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nsmallvec = "=0.6.13"\n' > "$w/crates/Cargo.toml"
+    cargo generate-lockfile -q --manifest-path "$w/crates/Cargo.toml"
+    red crates "$w/crates" RUSTSEC-2021-0003
+    printf '{"name":"red","version":"0.1.0","devDependencies":{"minimist":"0.0.8"}}\n' > "$w/packages/package.json"
+    printf '{"name":"red","version":"0.1.0","lockfileVersion":3,"packages":{"":{"name":"red","version":"0.1.0","devDependencies":{"minimist":"0.0.8"}},"node_modules/minimist":{"version":"0.0.8","dev":true}}}\n' > "$w/packages/package-lock.json"
+    red packages "$w/packages" GHSA-xvch-5gv4-984h
+    crates "$src"
+    crates rust/ckc-fuzz
+    packages tools/eslint
+    echo "gate: lock-advisories ok"
 
 # Prints `pin current latest status [detail]`; rc 1 = drift (bump procedure: .claude/rules/toolchain.md),
 # rc 2 = a failed or empty upstream answer or a failed dry run; CKC_OUTDATED_ROOT = tree holding rust/ (locks + manifests).

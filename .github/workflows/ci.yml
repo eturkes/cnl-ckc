@@ -215,7 +215,7 @@ jobs:
           test -z "$(git status --porcelain)"
 
   # Weekly: RustSec advisories + license/source policy over the committed Cargo.lock, Trivy over
-  # the container image digest, RustSec advisories over the Kani installer's Cargo.lock.
+  # the container image digest, advisories over the locks outside rust/ (Kani installer, fuzz, ESLint).
   advisories:
     name: advisories
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -247,9 +247,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: just image-scan
 
-      - name: Kani installer advisories
+      - name: Advisories of the other locks
         if: ${{ !cancelled() }}
-        run: just kani-advisories
+        run: just lock-advisories
 
   # Weekly: Kani bounded model checking over the kernel's public exec surface.
   kani:
