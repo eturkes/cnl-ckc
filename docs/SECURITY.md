@@ -8,7 +8,7 @@ a public issue for a security problem.
 State in the report:
 
 - the commit, or the identifier of the knowledge base, for example
-  `kb-2026-10-29-rc.1`
+  `kb-2026-12-29-rc.1`
 - the steps that show the problem
 - the result of these steps, and what an attacker gains from it
 

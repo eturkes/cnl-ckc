@@ -385,14 +385,12 @@ carries both an approved and a rejected decision reads contested.
 Status: every document and every question compiles under the schema
 with the identifier `2`. A document states the identifier in its fact
 `guideline_schema_version(2).`, and a question states it in the tag
-`v2` of its question record. The first release line froze the schema
-with the identifier `1`, and the knowledge base of that line keeps
-identifier `1`. Until the next release line freezes it, schema `2`
-evolves in place: each revision recompiles the whole corpus and every
-fixture, and the identifier stays `2`. After that freeze, a change to
-the predicate set or to the meaning of a predicate makes the next
-identifier, `3`, for every document and question at once, and the
-release notes name the change. A consumer combines documents and
+`v2` of its question record. The release line `kb-2026-12-29` froze the
+schema with the identifier `2`. The next change to the predicate set or
+to the meaning of a predicate therefore makes the identifier `3`, for
+every document and question at once, and the release notes name the
+change. The candidate `kb-2026-10-29-rc.1` of an earlier line keeps
+identifier `1`. A consumer combines documents and
 questions of one identifier only. The predicate set below is
 the public interface. An optional per-guideline table, `vocabulary.tsv`,
 adds the time annotations of the section "Vocabulary table and time
@@ -426,7 +424,7 @@ domain-neutral:
 
 | Predicate | Meaning |
 | --- | --- |
-| `guideline_schema_version(Version)` | schema identifier of this document (`2`; the release line `kb-2026-10-29` keeps `1`) |
+| `guideline_schema_version(Version)` | schema identifier of this document (`2`) |
 | `guideline_document(DocId, ace_sha256(H), ulex(none \| sha256(U)), vocabulary(none \| sha256(T)))` | document record + source digests |
 | `guideline_entity(Context, Ref, Noun, Class)` | an entity referent and its noun/class |
 | `guideline_cardinality(Context, Ref, Unit, Comparison, Count)` | that referent's quantity payload, verbatim (a formula target: the computed result, section "Formulas in ACE") |
