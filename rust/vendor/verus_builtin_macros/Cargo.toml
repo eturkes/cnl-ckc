@@ -12,7 +12,7 @@
 [package]
 edition = "2018"
 name = "verus_builtin_macros"
-version = "0.0.0-2026-12-20-0236"
+version = "0.0.0-2026-12-27-0304"
 build = false
 autolib = false
 autobins = false
