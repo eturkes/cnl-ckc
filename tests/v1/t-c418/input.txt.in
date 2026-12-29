@@ -1,1 +1,1 @@
-SHA boundary returns an incorrect digest for one input in a fault-injected harness
+SHA boundary returns an incorrect digest for one input in a fault-injected harness: trace.pl states 64 zeros for the clause line whose SHA-256 is d9863e4e52d01ee80198b8553766296bf0ec791c13c596c02506a5b261b92f9a

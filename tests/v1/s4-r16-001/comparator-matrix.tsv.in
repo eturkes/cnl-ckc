@@ -21,13 +21,13 @@ a	'[]'	'[]' < a	atom UTF-8 bytes: left bracket before lowercase a
 aa	a	a < aa	atom UTF-8 bytes: shorter prefix first
 ab	aa	aa < ab	atom UTF-8 bytes: first differing byte
 a_9	aBc	aBc < a_9	atom UTF-8 bytes: B before underscore
-é	z	z < é	atom UTF-8 bytes: ASCII before multibyte UTF-8
-μ	é	é < μ	atom UTF-8 bytes: C3 prefix before CE prefix
+'é'	z	z < 'é'	atom UTF-8 bytes: ASCII before multibyte UTF-8
+'μ'	'é'	'é' < 'μ'	atom UTF-8 bytes: C3 prefix before CE prefix
 a	-999999999999999999999999999999999999999	-999999999999999999999999999999999999999 < a	type: integer before atom
 f(a)	999999999999999999999999999999999999999	999999999999999999999999999999999999999 < f(a)	type: integer before compound
 f(a)	[]	[] < f(a)	type: nil before compound
 a(a)	z	z < a(a)	type: atom before compound regardless of name
-μ(a)	μ	μ < μ(a)	type: atom before compound with same functor bytes
+'μ'(a)	'μ'	'μ' < 'μ'(a)	type: atom before compound with same functor bytes
 a(a,a)	z(a)	z(a) < a(a,a)	compound: arity before functor name
 a(a,a,a)	z(a,a)	z(a,a) < a(a,a,a)	compound: lower arity wins across reverse names
 f(a,b)	f(a)	f(a) < f(a,b)	compound: same functor lower arity first

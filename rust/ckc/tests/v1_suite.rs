@@ -1,11 +1,13 @@
 // M5.2 v1 suite (.agent/archive/contracts/harness.md H4): tests/v1/cases.tsv rows =
-// 230 primary targets + 115 supplemental K3 probes (+ the m7t-/q12- schema rows,
+// 230 primary targets + 135 supplemental probes (+ the m7t-/q12- schema rows,
 // the dq4-/q15-/q17-/q18- reject-offset rows + the sec2- comment-payload rows, each counted apart).
 // Every case materializes
 // under one private root at its recording layout (.scratch/m5u2/suite/cases/
-// <case>/…, `.in` dropped, `.tpl.in` expanded), so argv and path-bearing
+// <case>/…, `.in` dropped, `.tpl.in` expanded, `.link.in` = a symlink to the path
+// it holds), so argv and path-bearing
 // diagnostics keep their recorded bytes; `ckc v1 <mode> <args>` runs with cwd =
 // that root and must reproduce rc, stdout and stderr exactly.
+// Every materialized input has a reader (`unread`), so a case's file never stands without a run.
 // CKC_V1_TEST_BIN selects a prebuilt executable (red replay).
 use std::fs;
 use std::io::Read;
@@ -113,10 +115,58 @@ fn materialize(from: &Path, to: &Path, top: bool) {
         let bytes = fs::read(&path).unwrap();
         if let Some(stem) = name.strip_suffix(".tpl.in") {
             fs::write(to.join(stem), expand(&bytes, &path.display().to_string())).unwrap();
+        } else if let Some(stem) = name.strip_suffix(".link.in") {
+            let target = std::str::from_utf8(&bytes).unwrap().trim_end();
+            std::os::unix::fs::symlink(target, to.join(stem)).unwrap();
         } else {
             fs::write(to.join(name.strip_suffix(".in").unwrap()), bytes).unwrap();
         }
     }
+}
+
+fn inputs(dir: &Path, under: &str, found: &mut Vec<String>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let name = format!("{under}{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            inputs(&entry.path(), &format!("{name}/"), found);
+        } else {
+            found.push(name);
+        }
+    }
+}
+
+// The inputs of a materialized case that no run can read. A reader = an argument of a row, a
+// symlink's target or a path that a read file states whole. `input.txt` = the case's description;
+// `comparator_matrix` + suite `q18_fixed_name_census` (refuses a stray seed) read theirs.
+fn unread(dir: &Path, case: &str, args: &[&str]) -> Vec<String> {
+    let mut left = Vec::new();
+    inputs(dir, "", &mut left);
+    left.retain(|name| {
+        name != "input.txt"
+            && (case, name.as_str()) != ("s4-r16-001", "comparator-matrix.tsv")
+            && (case != "q18-k1-001" || name == "input.pl")
+    });
+    let (mut read, mut left): (Vec<_>, Vec<_>) = left
+        .into_iter()
+        .partition(|name| args.contains(&name.as_str()));
+    while let Some(name) = read.pop() {
+        let path = dir.join(&name);
+        let target = fs::read_link(&path).ok();
+        let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
+        let states = |other: &String| {
+            let whole = format!("{LAYOUT}/{case}/{other}");
+            target.as_deref() == Some(Path::new(other))
+                || text.match_indices(&whole).any(|(at, _)| {
+                    !text[at + whole.len()..]
+                        .starts_with(|c: char| c.is_alphanumeric() || "/._-".contains(c))
+                })
+        };
+        let (stated, rest) = left.into_iter().partition(states);
+        read.extend::<Vec<_>>(stated);
+        left = rest;
+    }
+    left
 }
 
 struct Row {
@@ -223,7 +273,7 @@ fn v1_suite() {
         let primary = family.iter().filter(|r| r.probe == "target").count();
         (primary, family.len() - primary)
     };
-    assert_eq!(census(""), (230, 115), "tests/v1 legacy row census");
+    assert_eq!(census(""), (230, 135), "tests/v1 legacy row census");
     assert_eq!(census("m7t-"), (31, 12), "tests/v1 M7T row census");
     assert_eq!(census("dq4-"), (7, 0), "tests/v1 reject-offset row census");
     assert_eq!(census("q12-"), (53, 38), "tests/v1 q12 row census");
@@ -257,9 +307,29 @@ fn v1_suite() {
     assert_eq!(named, pins);
     let mut cases: Vec<&str> = rows.iter().map(|r| r.case.as_str()).collect();
     cases.dedup();
+    let unread_of = |case: &str| {
+        let args: Vec<&str> = rows
+            .iter()
+            .filter(|r| r.case == case)
+            .flat_map(|r| r.args.iter().map(String::as_str))
+            .collect();
+        unread(&scratch.0.join(LAYOUT).join(case), case, &args)
+    };
+    let mut stray = Vec::new();
     for case in &cases {
         materialize(&suite.join(case), &scratch.0.join(LAYOUT).join(case), true);
+        stray.extend(unread_of(case).into_iter().map(|n| format!("{case}/{n}")));
     }
+    assert!(
+        stray.is_empty(),
+        "tests/v1 inputs without a reader:\n{}",
+        stray.join("\n")
+    );
+    // Planted: a name that ends in a read one's name, which stands in no row or read file.
+    let plant = scratch.0.join(LAYOUT).join("t-c604/old-query.pl");
+    fs::write(&plant, "").unwrap();
+    assert_eq!(unread_of("t-c604"), ["old-query.pl"]);
+    fs::remove_file(plant).unwrap();
     let next = AtomicUsize::new(0);
     let failures = Mutex::new(Vec::new());
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
@@ -315,4 +385,22 @@ fn v1_suite() {
         rows.len(),
         failures.join("\n")
     );
+}
+
+// The matrix states each pair's standard order + its reason; the pin of the case's answers follows it.
+#[test]
+fn comparator_matrix() {
+    let case = root().join("tests/v1/s4-r16-001");
+    let matrix = fs::read_to_string(case.join("comparator-matrix.tsv.in")).unwrap();
+    let pin = fs::read_to_string(case.join("expect/target.stdout")).unwrap();
+    let pairs: Vec<_> = matrix
+        .lines()
+        .skip(1)
+        .map(|row| row.split('\t').nth(2).unwrap().split_once(" < ").unwrap())
+        .collect();
+    assert_eq!(pairs.len(), 62);
+    for (i, (low, high)) in (1..).zip(pairs) {
+        let ordered = format!("sol([{i},{low}]),sol([{i},{high}])");
+        assert!(pin.contains(&ordered), "pair {i}: {ordered}");
+    }
 }

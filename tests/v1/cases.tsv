@@ -39,15 +39,21 @@ s4-k3-005	target	trace	2	-	manifest.tsv query.pl answers.pl
 s4-r16-001	target	answer	0	0	manifest.tsv query.pl
 t-c1002	target	check	2	1	
 t-c1004	target	aggregate-check	2	1	
+t-c1004	recursion	recursion-check	2	1	
 t-c1005	target	aggregate-check	2	1	manifest.tsv extra
+t-c1005	recursion	recursion-check	2	1	manifest.tsv extra
 t-c1006	target	answer	2	1	manifest.tsv
+t-c1006	extra	answer	2	1	manifest.tsv query.pl extra
 t-c1007	target	trace	2	1	manifest.tsv query.pl
+t-c1007	extra	trace	2	1	manifest.tsv query.pl answers.pl extra
 t-c101	target	check	0	-	input.pl
 t-c1012	target	aggregate-check	0	0	manifest.tsv
 t-c1013	target	recursion-check	0	0	manifest.tsv
 t-c1014	target	answer	0	0	manifest.tsv query.pl
 t-c1015	target	answer	2	1	manifest.tsv query.pl
 t-c1016	target	trace	0	0	manifest.tsv query.pl answers.pl
+t-c1016	empty-query	trace	2	1	manifest.tsv empty-query.pl answers.pl
+t-c1016	empty-answers	trace	2	1	manifest.tsv query.pl empty-answers.pl
 t-c1017	target	recursion-check	1	1	manifest.tsv
 t-c102	target	check	0	-	input.pl
 t-c103	target	check	0	-	input.pl
@@ -136,9 +142,13 @@ t-c601	target	aggregate-check	0	0	manifest.tsv
 t-c602	target	aggregate-check	1	1	manifest.tsv
 t-c603	target	aggregate-check	1	1	manifest.tsv
 t-c604	target	answer	0	0	manifest.tsv query.pl
+t-c604	nminus1	answer	0	0	manifest.tsv query-nminus1.pl
+t-c604	nplus1	answer	0	0	manifest.tsv query-nplus1.pl
 t-c605	target	answer	0	0	manifest.tsv query.pl
 t-c606	target	answer	0	0	manifest.tsv query.pl
 t-c607	target	answer	0	0	manifest.tsv query.pl
+t-c607	first-proof	answer	0	0	manifest.tsv query-first-proof.pl
+t-c607	finite	answer	0	0	manifest.tsv query-finite.pl
 t-c608	target	answer	0	0	manifest.tsv query.pl
 t-c609	target	answer	0	0	manifest.tsv query.pl
 t-c610	target	answer	0	0	manifest.tsv query.pl
@@ -154,7 +164,10 @@ t-c619	target	trace	0	0	manifest.tsv query.pl answers.pl
 t-c620	target	trace	0	0	manifest.tsv query.pl answers.pl
 t-c621	target	trace	0	0	manifest.tsv query.pl answers.pl
 t-c623	target	trace	0	0	manifest.tsv query.pl answers.pl
+t-c623	answer	answer	0	0	manifest.tsv query.pl
 t-c625	target	answer	0	0	manifest.tsv query.pl
+t-c625	nminus1	answer	0	0	manifest.tsv query-nminus1.pl
+t-c625	nplus1	answer	0	0	manifest.tsv query-nplus1.pl
 t-c701	target	answer	2	1	manifest.tsv query.pl
 t-c702	target	answer	2	1	manifest.tsv query.pl
 t-c703	target	answer	2	1	manifest.tsv query.pl
@@ -163,6 +176,7 @@ t-c705	target	answer	2	1	manifest.tsv query.pl
 t-c706	target	answer	2	1	manifest.tsv query.pl
 t-c707	target	answer	2	1	manifest.tsv query.pl
 t-c708	target	answer	0	0	manifest.tsv query.pl
+t-c708	control	answer	0	0	manifest.tsv query-control.pl
 t-c709	target	answer	0	0	manifest.tsv query.pl
 t-c710	target	answer	0	0	manifest.tsv query.pl
 t-c711	target	answer	2	1	manifest.tsv query.pl
@@ -174,6 +188,7 @@ t-c716	target	answer	0	0	manifest.tsv query.pl
 t-c717	target	answer	0	0	manifest.tsv query.pl
 t-c718	target	answer	0	0	manifest.tsv different-basename.pl
 t-c719	target	answer	2	1	manifest.tsv query.pl
+t-c719	valid-query	answer	1	1	manifest.tsv valid-query.pl
 t-c720	target	answer	2	1	manifest.tsv absent-query.pl
 t-c721	target	answer	2	1	manifest.tsv query.pl
 t-c801	target	trace	2	1	manifest.tsv query.pl answers.pl
@@ -318,8 +333,10 @@ t-c903	target	aggregate-check	2	1	manifest.tsv
 t-c904	target	aggregate-check	0	0	manifest.tsv
 t-c905	target	recursion-check	2	1	manifest.tsv
 t-c906	target	aggregate-check	2	1	manifest.tsv
+t-c906	recursion	recursion-check	0	0	manifest.tsv
 t-c907	target	aggregate-check	1	1	manifest.tsv
 t-c908	target	answer	2	1	manifest.tsv query.pl
+t-c908	recursion	recursion-check	2	1	manifest.tsv
 t-c909	target	aggregate-check	2	1	manifest.tsv
 t-c910	target	aggregate-check	1	1	manifest.tsv
 t-c911	target	aggregate-check	1	1	manifest.tsv
@@ -330,8 +347,11 @@ t-c915	target	aggregate-check	2	1	manifest.tsv
 t-c916	target	aggregate-check	0	0	manifest.tsv
 t-c917	target	aggregate-check	0	0	manifest.tsv
 t-c918	target	aggregate-check	1	1	manifest.tsv
+t-c918	alone	aggregate-check	0	0	alone.tsv
 t-c919	target	aggregate-check	1	1	manifest.tsv
+t-c919	reverse	aggregate-check	0	0	reverse.tsv
 t-c920	target	aggregate-check	0	0	manifest.tsv
+t-c920	full	aggregate-check	0	0	full.tsv
 t-c921	target	recursion-check	1	1	manifest.tsv
 t-c922	target	recursion-check	0	0	manifest.tsv
 t-c923	target	recursion-check	2	1	manifest.tsv
