@@ -749,10 +749,11 @@ fn colleague_ledger_rows_join_the_line() {
     );
 }
 
-// Review-history cost: 500 ledger rows over 50 commits cost one history read + one derivation a distinct
-// commit, none of which a second run over the memo repeats; each red ledger keeps the verdict of its
-// first bad row. A `git` wrapper logs each git process. One commit edits a document, one has no
-// guideline, the others repeat their parent's tree; a tag's id is a commit the fast path leaves over.
+// Review-history cost: a ledger over 50 commits (one row a document + 50 more for the first one, so any
+// document count works) costs one history read + one derivation a distinct commit, none of which a
+// second run over the memo repeats; each red ledger keeps the verdict of its first bad row. A `git`
+// wrapper logs each git process. One commit edits a document, one has no guideline, the others repeat
+// their parent's tree; a tag's id is a commit the fast path leaves over.
 #[test]
 fn recorded_commits_are_read_once() {
     let scratch = Scratch(root().join(format!("rust/target/check-history/{}", std::process::id())));
@@ -832,10 +833,12 @@ fn recorded_commits_are_read_once() {
     assert_ne!(tag, line[0]);
     // Row = (document, day, digest, commit); sorted as the ledger law asks.
     type Row = (String, usize, String, String);
-    let mut rows: Vec<Row> = (0..500)
+    let docs = before.len();
+    let mut rows: Vec<Row> = (0..docs + 50)
         .map(|i| {
             let at = i % 50;
-            let (docid, digest) = &(if at < 25 { &before } else { &after })[i * 7 % before.len()];
+            let (docid, digest) =
+                &(if at < 25 { &before } else { &after })[i % docs * usize::from(i < docs)];
             (docid.clone(), i, digest.clone(), line[at].clone())
         })
         .collect();
@@ -884,10 +887,13 @@ fn recorded_commits_are_read_once() {
         (verdict, runs)
     };
     let runs = |names: &[(&str, i32)]| names.iter().map(|(n, c)| (n.to_string(), *c)).collect();
-    let green = "ckc: adjudication cdc-2022-opioid approved=494 rejected=0 contested=0 stale=0 \
-                 unreviewed=0 decisions=500";
+    let green = format!(
+        "ckc: adjudication cdc-2022-opioid approved={docs} rejected=0 contested=0 stale=0 \
+         unreviewed=0 decisions={}",
+        docs + 50
+    );
     let whole = runs(&[("archive", 50), ("rev-list", 1)]);
-    assert_eq!(run(&rows, false), (green.to_owned(), whole));
+    assert_eq!(run(&rows, false), (green.clone(), whole));
     let red = |edit: &dyn Fn(&mut Vec<Row>), warm: bool| {
         let mut rows = rows.clone();
         edit(&mut rows);
@@ -907,10 +913,7 @@ fn recorded_commits_are_read_once() {
     for warm in [false, true, true] {
         assert_eq!(red(&flip, warm), mismatch);
     }
-    assert_eq!(
-        run(&rows, true),
-        (green.to_owned(), runs(&[("rev-list", 1)]))
-    );
+    assert_eq!(run(&rows, true), (green.clone(), runs(&[("rev-list", 1)])));
     // The first bad row decides, whichever commit fails first.
     let bared = format!("ckc: adjudication: ledger commit lacks guideline tree: {gid} {bare}");
     let missing = at(299, &format!("commit absent from repository: {absent}"));
@@ -939,7 +942,7 @@ fn recorded_commits_are_read_once() {
         ("merge-base", 1),
         ("rev-list", 1),
     ]);
-    assert_eq!(run(&rows, false), (green.to_owned(), whole));
+    assert_eq!(run(&rows, false), (green.clone(), whole));
 }
 
 // Contract id2 D2 + P2, the `check` frame: an identifier-1 document or `v1` question stops
