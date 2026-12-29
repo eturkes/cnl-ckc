@@ -142,7 +142,7 @@ fn seed_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, &'static str> {
     let files: BTreeSet<_> = fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .filter(|name| name.ends_with(".pl.in") && name != "input.pl.in")
+        .filter(|name| name != "input.pl.in" && name != "expect")
         .collect();
     let expected: BTreeSet<_> = seeds
         .iter()
@@ -182,10 +182,11 @@ fn q18_contract_seed_bytes() {
     fs::remove_file(&path).unwrap();
     assert_eq!(seed_files(&scratch.0).unwrap_err(), "seed inventory");
     fs::write(&path, bytes).unwrap();
-    let extra = dir.join("stray.pl.in");
-    fs::write(&extra, bytes).unwrap();
-    assert_eq!(seed_files(&scratch.0).unwrap_err(), "seed inventory");
-    fs::remove_file(extra).unwrap();
+    for extra in ["stray.pl.in", "stray.tsv.in"].map(|name| dir.join(name)) {
+        fs::write(&extra, bytes).unwrap();
+        assert_eq!(seed_files(&scratch.0).unwrap_err(), "seed inventory");
+        fs::remove_file(extra).unwrap();
+    }
     assert!(seed_files(&scratch.0).is_ok());
     eprintln!("Q18 seed law: 10 byte-equal seeds; changed/omitted/unlisted plants rejected");
 }

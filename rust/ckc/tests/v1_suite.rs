@@ -136,9 +136,16 @@ fn inputs(dir: &Path, under: &str, found: &mut Vec<String>) {
     }
 }
 
+// A read file states a path where it stands as a whole cell, line or quoted word.
+fn states(text: &str, path: &str) -> bool {
+    let edge = |c: Option<char>| c.is_none_or(|c| c.is_whitespace() || "'\"(),".contains(c));
+    text.match_indices(path).any(|(at, _)| {
+        edge(text[..at].chars().next_back()) && edge(text[at + path.len()..].chars().next())
+    })
+}
 // The inputs of a materialized case that no run can read. A reader = an argument of a row, a
-// symlink's target or a path that a read file states whole. `input.txt` = the case's description;
-// `comparator_matrix` + suite `q18_fixed_name_census` (refuses a stray seed) read theirs.
+// symlink's target or a path that a read file states. `input.txt` = the case's description;
+// `comparator_matrix` + suite `q18_fixed_name_census` (refuses any stray file of its case) read theirs.
 fn unread(dir: &Path, case: &str, args: &[&str]) -> Vec<String> {
     let mut left = Vec::new();
     inputs(dir, "", &mut left);
@@ -152,17 +159,16 @@ fn unread(dir: &Path, case: &str, args: &[&str]) -> Vec<String> {
         .partition(|name| args.contains(&name.as_str()));
     while let Some(name) = read.pop() {
         let path = dir.join(&name);
-        let target = fs::read_link(&path).ok();
+        let target = fs::read_link(&path).ok().and_then(|to| {
+            let to = path.parent()?.join(to);
+            Some(to.parent()?.canonicalize().ok()?.join(to.file_name()?))
+        });
         let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
-        let states = |other: &String| {
-            let whole = format!("{LAYOUT}/{case}/{other}");
-            target.as_deref() == Some(Path::new(other))
-                || text.match_indices(&whole).any(|(at, _)| {
-                    !text[at + whole.len()..]
-                        .starts_with(|c: char| c.is_alphanumeric() || "/._-".contains(c))
-                })
+        let reads = |other: &String| {
+            target.as_ref() == Some(&dir.canonicalize().unwrap().join(other))
+                || states(&text, &format!("{LAYOUT}/{case}/{other}"))
         };
-        let (stated, rest) = left.into_iter().partition(states);
+        let (stated, rest) = left.into_iter().partition(reads);
         read.extend::<Vec<_>>(stated);
         left = rest;
     }
@@ -325,11 +331,32 @@ fn v1_suite() {
         "tests/v1 inputs without a reader:\n{}",
         stray.join("\n")
     );
-    // Planted: a name that ends in a read one's name, which stands in no row or read file.
-    let plant = scratch.0.join(LAYOUT).join("t-c604/old-query.pl");
+    // Planted: a name that ends in a read one's name, which stands in no row or read file; then a read
+    // link from a directory of the case.
+    let case = scratch.0.join(LAYOUT).join("t-c604");
+    let plant = case.join("old-query.pl");
     fs::write(&plant, "").unwrap();
     assert_eq!(unread_of("t-c604"), ["old-query.pl"]);
+    fs::create_dir(case.join("sub")).unwrap();
+    std::os::unix::fs::symlink("../old-query.pl", case.join("sub/alias")).unwrap();
+    assert!(
+        unread(&case, "t-c604", &["query.pl", "sub/alias"])
+            .iter()
+            .all(|n| n != "old-query.pl")
+    );
+    fs::remove_dir_all(case.join("sub")).unwrap();
     fs::remove_file(plant).unwrap();
+    for (text, stated) in [
+        ("dir/a.pl", true),
+        ("x\tdir/a.pl\ty\n", true),
+        ("source('dir/a.pl').", true),
+        ("old/dir/a.pl", false),
+        ("dir/a.pl+more", false),
+        ("dir/a.plx dir/a.pl/b", false),
+        ("-dir/a.pl, dir/a.pl", true),
+    ] {
+        assert_eq!(states(text, "dir/a.pl"), stated, "{text}");
+    }
     let next = AtomicUsize::new(0);
     let failures = Mutex::new(Vec::new());
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
