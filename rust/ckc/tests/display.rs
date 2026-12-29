@@ -218,16 +218,11 @@ fn p3_certification_names_the_input() {
         "pl",
         "vocabulary",
     ];
-    for planted in names {
+    // A carriage return inside a line hides in the ACE text alone.
+    let planted = names.map(|name| (name, "a \u{2067}b\n"));
+    for (planted, text) in planted.into_iter().chain([("ace", "a \rb\n")]) {
         for name in names {
-            dir.write(
-                name,
-                if name == planted {
-                    "a \u{2067}b\n"
-                } else {
-                    "a b\n"
-                },
-            );
+            dir.write(name, if name == planted { text } else { "a b\n" });
         }
         let out = dir.ckc(&args);
         let err = String::from_utf8(out.stderr).unwrap();
@@ -239,8 +234,9 @@ fn p3_certification_names_the_input() {
     }
 }
 
-// The compiler's inputs, refused by name before any SWI-Prolog run: the fake one answers its version
-// + its home alone (with a run memo the compiler's tree is built at the first run).
+// The compiler's inputs, refused by name before a SWI-Prolog run that would read them: the fake one
+// answers its version + its home alone, + a run memo leaves the build of the compiler's tree to the
+// first run (without one that build, which reads no input of the guideline, comes first).
 #[test]
 fn p3_compile_names_the_input() {
     let dir = Dir::new("compile");
@@ -259,31 +255,61 @@ fn p3_compile_names_the_input() {
     dir.write("swipl", fake);
     let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
     std::fs::set_permissions(dir.0.join("swipl"), mode).unwrap();
+    let run = |verb: &str| {
+        let mut command = dir.command(&[verb, "g"]);
+        let paths = [("SWIPL", "swipl"), ("CKC_MEMO", "memo")];
+        command.envs(paths.map(|(name, file)| (name, dir.0.join(file))));
+        String::from_utf8(command.output().unwrap().stderr).unwrap()
+    };
     let compile = |ace: &str, row: &str| {
         dir.write("guidelines/g/ace/doc.ace", ace);
         dir.write(
             "guidelines/g/vocabulary.tsv",
             format!("# format: kind\tlemma\tvalue\n{row}\n"),
         );
-        let mut command = dir.command(&["compile", "g"]);
-        let paths = [("SWIPL", "swipl"), ("CKC_MEMO", "memo")];
-        command.envs(paths.map(|(name, file)| (name, dir.0.join(file))));
-        let out = command.output().unwrap();
+        let err = run("compile");
         assert!(!dir.0.join("guidelines/g/pl").exists());
-        String::from_utf8(out.stderr).unwrap()
+        err
     };
     let (ace, row) = ("A patient waits.\n", "unit\thour\thour");
     assert!(!compile(ace, row).contains("hidden control"));
     let err = compile("A patient waits \u{2069}.\n", row);
     assert_eq!(
         err,
-        "ckc: compiler-input: hidden control U+2069 at byte 16 of the ACE text\n"
+        "ckc: compiler-input: hidden control U+2069 at byte 16 of guidelines/g/ace/doc.ace\n"
     );
+    // A carriage return that ends no line; the one before a line feed or the end of the file passes.
+    for (text, at) in [
+        ("A patient\r waits.\n", 9),
+        ("A patient waits.\r\r\n", 16),
+        ("A patient waits.\n\rA patient waits.\n", 17),
+        ("A patient waits.\r\r", 16),
+        ("A \rpatient\u{9b} waits.\n", 2),
+    ] {
+        assert_eq!(
+            compile(text, row),
+            format!(
+                "ckc: compiler-input: hidden control U+000D at byte {at} of guidelines/g/ace/doc.ace\n"
+            )
+        );
+    }
+    for text in [
+        "A patient waits.\r\n",
+        "A patient waits.\r",
+        "A\tpatient waits.\n",
+    ] {
+        assert!(!compile(text, row).contains("compiler-input"), "{text:?}");
+    }
     let err = compile(ace, "unit\t\u{9b}\thour");
     assert_eq!(
         err,
         "ckc: compiler-input: hidden control U+009B at byte 32 of guidelines/g/vocabulary.tsv\n"
     );
+    // Certification names the document + the role.
+    compile("A patient\r waits.\n", row);
+    std::fs::create_dir(dir.0.join("guidelines/g/pl")).unwrap();
+    dir.write("guidelines/g/pl/doc.pl", "");
+    assert_eq!(run("certify"), "ckc: certify: doc: hidden_control(ace).\n");
 }
 
 #[test]

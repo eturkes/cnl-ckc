@@ -1,5 +1,5 @@
 use super::common::*;
-use super::front::{Arg, Front, Program};
+use super::front::{Arg, Front, Program, ace};
 use super::memo::Sample;
 use super::red;
 use std::path::Path;
@@ -9,7 +9,7 @@ use std::path::Path;
 // Ok(true) = the proof lane ran too.
 pub(super) fn run(front: &Front, probe: &Path) -> Result<bool> {
     let n = name(probe);
-    let input = read(probe, "green-probe")?;
+    let input = ace(probe, "green-probe")?;
     let id = n.strip_suffix(".ace").unwrap_or(&n);
     let mut args = red::args(probe, id)?;
     let out = front.bounded(

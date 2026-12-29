@@ -1,5 +1,5 @@
 use super::common::*;
-use super::front::{Arg, Front, Program};
+use super::front::{Arg, Front, Program, ace};
 use super::inventories::RedProbe;
 use super::memo::Sample;
 use std::path::Path;
@@ -47,7 +47,7 @@ pub(super) fn args(probe: &Path, id: &str) -> Result<Vec<Arg>> {
 }
 pub(super) fn run(front: &Front, probe: &RedProbe) -> Result {
     let n = name(&probe.path);
-    let input = read(&probe.path, "red-probe")?;
+    let input = ace(&probe.path, "red-probe")?;
     let args = args(&probe.path, "red-probe")?;
     let out = front.bounded(
         Program::Compiler,

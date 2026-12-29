@@ -1,5 +1,5 @@
 use super::common::*;
-use super::front::{Arg, Front, Program};
+use super::front::{self, Arg, Front, Program};
 use super::memo::{self, Memo, Sample};
 use super::{par, process, text};
 use std::path::Path;
@@ -92,7 +92,7 @@ pub(super) fn question(
     vocabulary: Option<&Path>,
     sample: Sample,
 ) -> Result<Vec<u8>> {
-    let input = read(ace, "queries")?;
+    let input = front::ace(ace, "queries")?;
     // c1 D5: `question <tree> <qid> <vocabulary|-> <ulex|->`.
     let args = [
         Arg::word("question"),

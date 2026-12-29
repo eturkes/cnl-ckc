@@ -1,5 +1,5 @@
 use super::common::*;
-use super::front::{Arg, Front, Program};
+use super::front::{Arg, Front, Program, ace};
 use super::memo::Sample;
 use super::{inventories, inventories::Guideline, par, pipeline, process, queries, text};
 use crate::v1_cli;
@@ -11,7 +11,7 @@ pub(super) fn compile(
     proof: bool,
     sample: Sample,
 ) -> Result<Vec<u8>> {
-    let bytes = read(&g.ace(id), "guideline")?;
+    let bytes = ace(&g.ace(id), "guideline")?;
     // c1 D5: `<tree> <docid> <vocabulary|-> <ulex|-> [proof]`.
     let mut args = vec![
         Arg::Tree,

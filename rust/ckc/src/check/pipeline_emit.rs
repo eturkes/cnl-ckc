@@ -1,5 +1,5 @@
 use super::common::*;
-use super::front::{Arg, Front, Program};
+use super::front::{self, Arg, Front, Program};
 use super::memo::Sample;
 use super::{documents, inventories, par, pipeline, process, queries};
 use std::fs;
@@ -24,7 +24,7 @@ fn certify(
         lexicon,
         vocabulary,
     } = tables;
-    let input = read(ace, "certify")?;
+    let input = front::ace(ace, "certify")?;
     let ulex = lexicon.map(|p| read(p, "certify")).transpose()?;
     let traw = vocabulary.map(|p| read(p, "certify")).transpose()?;
     let tsha = traw

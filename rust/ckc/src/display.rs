@@ -14,6 +14,17 @@ pub(crate) fn hidden(bytes: &[u8]) -> Option<(usize, char)> {
     text.char_indices().find(|(_, c)| control(*c))
 }
 
+// In an ACE text a carriage return that ends no line besides, so one before neither a line feed nor the
+// end: the compiler takes one off a line's end alone.
+pub(crate) fn hidden_in_ace(bytes: &[u8]) -> Option<(usize, char)> {
+    let ends = |at: usize| matches!(bytes.get(at + 1), None | Some(b'\n'));
+    let stray = (0..bytes.len()).find(|at| bytes[*at] == b'\r' && !ends(*at));
+    hidden(bytes)
+        .into_iter()
+        .chain(stray.map(|at| (at, '\r')))
+        .min()
+}
+
 // The first byte that is no UTF-8 or starts such a character.
 pub(crate) fn fault(bytes: &[u8]) -> Option<usize> {
     let invalid = || std::str::from_utf8(bytes).err().map(|e| e.valid_up_to());

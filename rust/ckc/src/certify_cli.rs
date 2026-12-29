@@ -26,6 +26,14 @@ fn readable(bytes: &[u8], role: &str) -> Result<(), String> {
     }
 }
 
+fn read_ace(path: &Path) -> Result<Vec<u8>, String> {
+    let bytes = read_text(path, "ace")?;
+    match crate::display::hidden_in_ace(&bytes) {
+        Some(_) => Err("hidden_control(ace).".to_owned()),
+        None => Ok(bytes),
+    }
+}
+
 fn optional_ulex(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::read(path) {
         Ok(bytes) => {
@@ -224,7 +232,7 @@ pub fn run_one(args: &[String]) -> ExitCode {
         return reject(id, "arguments.");
     }
     let inputs = (|| {
-        let ace = read_text(Path::new(&args[2]), "ace")?;
+        let ace = read_ace(Path::new(&args[2]))?;
         let ulex = if args[3] == "-" {
             None
         } else {
@@ -296,7 +304,7 @@ fn certify_artifact(
     usha: Option<&Vec<u8>>,
     table: Option<&Table>,
 ) -> Certified {
-    let ace = read_text(&artifact.ace, "ace")?;
+    let ace = read_ace(&artifact.ace)?;
     let pl_dir = if artifact.query { "queries/pl" } else { "pl" };
     let pl = read_text(
         &guideline.join(pl_dir).join(format!("{}.pl", artifact.id)),

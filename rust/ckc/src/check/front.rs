@@ -221,7 +221,7 @@ impl Front {
                 seen(&bytes, &show(path)).map_err(Fault::Run)?;
             }
         }
-        seen(input, "the ACE text").map_err(Fault::Run)?;
+        written(input, "the ACE text").map_err(Fault::Run)?;
         let mut fault = None;
         let key = || self.key(which, args, input);
         let result = memo::through(self.memo.as_ref(), key, sample, || {
@@ -275,10 +275,21 @@ impl Front {
 
 // The compiler would copy such a character into the document, whose own check names no input.
 fn seen(bytes: &[u8], what: &str) -> Result {
-    crate::display::hidden(bytes).map_or(Ok(()), |(at, c)| {
+    refuse(crate::display::hidden(bytes), what)
+}
+fn refuse(hidden: Option<(usize, char)>, what: &str) -> Result {
+    hidden.map_or(Ok(()), |(at, c)| {
         let detail = format!("hidden control U+{:04X} at byte {at} of {what}", c as u32);
         Err(fail("compiler-input", detail))
     })
+}
+fn written(bytes: &[u8], what: &str) -> Result {
+    refuse(crate::display::hidden_in_ace(bytes), what)
+}
+// An ACE file, so that a refusal names it.
+pub(super) fn ace(path: &Path, category: &str) -> Result<Vec<u8>> {
+    let bytes = read(path, category)?;
+    written(&bytes, &show(path)).map(|()| bytes)
 }
 
 impl From<StageFault> for Failure {
