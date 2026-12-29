@@ -1,0 +1,4 @@
+org	A-one	a	federal	yes	https://a.example/	GIN; Medscape	2026-08-09 a; 3 index entries
+row	A-one	Alpha (2021)	https://a.example/1	open	queued	-
+row	A-one	Beta (2023)	https://a.example/2	open	unqueued	revised
+row	A-one	Old (2001)	https://a.example/3	unverified	excluded(retired)	-

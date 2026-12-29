@@ -9,7 +9,7 @@ use crate::{bench, ui};
 use ckc_kernel::{ECoverage, EFileSrc, ESrc, EV1Verdict, EVerdict, contract};
 
 pub type Reader = fn(&[u8]) -> bool;
-pub const READERS: [(&str, Reader); 11] = [
+pub const READERS: [(&str, Reader); 12] = [
     ("answers", answers),
     ("bench_log", bench::fuzz::log),
     ("bench_tables", bench::fuzz::tables),
@@ -19,6 +19,7 @@ pub const READERS: [(&str, Reader); 11] = [
     ("ledger", ledger),
     ("manifest", manifest),
     ("prolog", prolog),
+    ("report", crate::check::compendium::fuzz::report),
     ("request", |b| ui::fuzz::read(b).is_some()),
     ("vocabulary", vocabulary),
 ];

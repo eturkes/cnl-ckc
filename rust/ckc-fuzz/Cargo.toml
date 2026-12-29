@@ -85,6 +85,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "report"
+path = "fuzz_targets/report.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "request"
 path = "fuzz_targets/request.rs"
 test = false

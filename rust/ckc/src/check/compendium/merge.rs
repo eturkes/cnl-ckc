@@ -17,11 +17,14 @@ pub(super) struct Report {
 }
 impl Report {
     pub(super) fn read(path: &str) -> Result<Self> {
+        Self::parse(path, &text(Path::new(path), "compendium")?)
+    }
+    pub(super) fn parse(path: &str, text: &str) -> Result<Self> {
         let mut report = Self {
             name: path.to_owned(),
             ..Self::default()
         };
-        for (i, line) in text(Path::new(path), "compendium")?.lines().enumerate() {
+        for (i, line) in text.lines().enumerate() {
             if strip(line).is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -90,11 +93,17 @@ fn difference(was: &Row, now: &Row) -> String {
 }
 
 #[derive(Default)]
-struct Merge {
+pub(super) struct Merge {
     notes: Vec<String>,
-    problems: Vec<String>,
+    pub(super) problems: Vec<String>,
 }
 impl Merge {
+    pub(super) fn of(t: &mut Tables, reports: &[Report]) -> Self {
+        let mut merge = Self::default();
+        let swept = merge.orgs(t, reports);
+        merge.rows(t, reports, &swept);
+        merge
+    }
     // The organizations first, because a row's place + standing follow from the sweeps.
     fn orgs(&mut self, t: &mut Tables, reports: &[Report]) -> BTreeSet<String> {
         let mut place: BTreeMap<String, usize> = BTreeMap::new();
@@ -239,9 +248,7 @@ fn merge(paths: &[String]) -> Result {
         .iter()
         .map(|p| Report::read(p))
         .collect::<Result<Vec<_>>>()?;
-    let mut merge = Merge::default();
-    let swept = merge.orgs(&mut t, &reports);
-    merge.rows(&mut t, &reports, &swept);
+    let merge = Merge::of(&mut t, &reports);
     finish(t, merge.notes, merge.problems)
 }
 pub(super) fn finish(t: Tables, notes: Vec<String>, problems: Vec<String>) -> Result {

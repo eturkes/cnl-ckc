@@ -3,6 +3,7 @@ use super::text::{decimal, fold, space, strip};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+pub(crate) mod fuzz;
 pub(crate) mod merge;
 mod probe;
 mod sources;
@@ -430,8 +431,8 @@ impl Tables {
         counts
     }
     // Both tables in file order, every dated manifest counted from the rows, then the law of
-    // `ckc check` over the texts: what a command writes, the gate accepts.
-    fn store(mut self) -> Result<String> {
+    // `ckc check` over the texts: what a command writes, the gate accepts. The meter, the two texts.
+    fn texts(mut self) -> Result<(String, [String; 2])> {
         self.orgs.sort_by_cached_key(org_key);
         let classes: BTreeMap<String, usize> = self
             .classes()
@@ -469,7 +470,10 @@ impl Tables {
             tsv.push_str(&r.join("\t"));
             tsv.push('\n');
         }
-        let meter = Self::parse(&md, &tsv)?.validate()?;
+        Ok((Self::parse(&md, &tsv)?.validate()?, [md, tsv]))
+    }
+    fn store(self) -> Result<String> {
+        let (meter, [md, tsv]) = self.texts()?;
         for (path, bytes) in [(MD, md), (TSV, tsv)] {
             if std::fs::read(path).ok().as_deref() != Some(bytes.as_bytes()) {
                 std::fs::write(path, bytes)
@@ -486,6 +490,7 @@ pub(super) fn check() -> Result {
 
 #[cfg(test)]
 mod tests {
+    use super::fuzz::{ORGS, ROWS};
     use super::*;
 
     #[test]
@@ -531,16 +536,7 @@ mod tests {
         assert_eq!(after_entries("2026-08-07 a 9 index entries"), None);
     }
 
-    const ORGS: &str = "A-one|a|federal|yes|-|GIN; Medscape|2026-08-07 a; 2 index entries -> 2 eligible + 1 excluded
-B two|b|federal|unverified|-|-|pending
-C three|c|society|unverified|-|-|pending
-D four|d|other|no|-|excluded: none|-";
-    const ROWS: &str = "A-one|Alpha (2021)|https://a.example/1|open|queued|-
-A-one|Beta (2020)|https://a.example/2|open|unqueued|-
-C three|Gamma (2020)|https://c.example/1|open|provisional(year)|-
-A-one|Old (2001)|https://a.example/3|unverified|excluded(retired)|-";
-
-    // The law over the small tables above, some text of them exchanged.
+    // The law over the small tables, some text of them exchanged.
     fn law(edits: &[(&str, &str)]) -> String {
         let (mut orgs, mut rows) = (ORGS.to_owned(), ROWS.to_owned());
         for (old, new) in edits {
@@ -548,13 +544,7 @@ A-one|Old (2001)|https://a.example/3|unverified|excluded(retired)|-";
             orgs = orgs.replace(old, new);
             rows = rows.replace(old, new);
         }
-        let line = |cells: &str| format!("|{cells}|\n");
-        let table: String = orgs.lines().map(line).collect();
-        let head = line(&ORG_HEADER.join("|")) + &line("---|---|---|---|---|---|---");
-        let md = format!("# t\n\n## Organizations\n\n{head}{table}\n## Guidelines\n");
-        let rows = rows.replace('|', "\t");
-        let tsv = format!("{}\n{rows}\n", ROW_HEADER.join("\t"));
-        Tables::parse(&md, &tsv)
+        fuzz::tables(&orgs, &rows)
             .and_then(|t| t.validate())
             .unwrap_or_else(|e| String::from_utf8(e.out).unwrap())
     }

@@ -1,0 +1,6 @@
+# one sweep, one new organization
+org	B two	b	federal	yes	-	GIN; Medscape	2026-08-08 b; 3 index entries
+new-org	E five	e	other	yes	-	GIN; Medscape	blocked(no index)
+row	B two	Delta (2022)	https://b.example/1	open	unqueued	-
+row	B two + A-one	Epsilon (2018)	https://b.example/2	paywalled(journal)	provisional(year)	-
+row	E five	Zeta (2015; pub 2016)	https://e.example/1	unverified	excluded(superseded)	indexed-by=B two
