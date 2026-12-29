@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # Contract wdt P2: each weakening of the denial law in ckc-spec/src/emit.rs breaks the whole-denial theorem (ckc-kernel m6_whole).
 # Each plant goes into a copy of rust/ and `cargo verus focus --verify-module m6_whole` runs there (~3 min each, one shared target).
-# rc 0 = the unplanted copy verifies + every plant fails to; a plant whose anchor is gone = rc 2 (restate it on the new text).
+# rc 0 = the unplanted copy verifies + every plant leaves a proof of m6_whole failed; rc 1 = a verdict of the other color; rc 2 = no
+# verdict: a plant whose anchor is gone (restate it on the new text), a build error, a spent resource limit, a red run without that proof.
 # usage: python3 -I .agent/archive/scans/denial-plants.py <repo-root> [<plant>...]; rust.md exports on the environment; rerun after a change of
 # emit.rs § denied boxes, denial.rs or m6_whole.rs.
-import os, pathlib, shutil, subprocess, sys, tempfile
+import os, pathlib, re, shutil, subprocess, sys, tempfile
 
 root = pathlib.Path(sys.argv[1]).resolve()
 SPEC = 'ckc-spec/src/emit.rs'
@@ -29,6 +30,20 @@ PLANTS = [
             3
 '''),
 ]
+# The color of a run + its count: green = every proof holds, red = proofs of m6_whole failed + nothing else went wrong.
+def verdict(rc, output):
+    result = re.search(r'^verification results:: (\d+ verified, (\d+) errors?)', output, re.M)
+    if result is None:
+        return None, ''
+    errors = re.findall(r'^error(?:\[\w+\])?: (.*)\n +--> (\S+?):', output, re.M)
+    failed = [m for m, where in errors if where.endswith('ckc-kernel/src/m6_whole.rs') and 'esource limit' not in m]
+    color = None
+    if rc == 0 and result[2] == '0' and not errors:
+        color = 'green'
+    elif rc != 0 and result[2] != '0' and len(failed) == len(errors) == int(result[2]):
+        color = 'red'
+    return color, result[1]
+
 wanted = set(sys.argv[2:]) or {p[0] for p in PLANTS}
 work = pathlib.Path(tempfile.mkdtemp(prefix='denial-plants-', dir=os.environ.get('TMPDIR')))
 failed = []
@@ -50,13 +65,12 @@ try:
             sys.exit(2)
         spec.write_text(law if old is None else law.replace(old, new), encoding='utf-8')
         run = subprocess.run(command, cwd=work / 'rust', env=dict(os.environ, CARGO_TARGET_DIR=str(work / 'target')), capture_output=True, text=True)
-        result = next((l for l in (run.stdout + run.stderr).splitlines() if l.startswith('verification results::')), None)
-        if result is None:
-            print(f'denial-plants: {name}: no verification result', (run.stdout + run.stderr)[-2000:], sep='\n', file=sys.stderr)
+        color, count = verdict(run.returncode, run.stdout + run.stderr)
+        if color is None:
+            print(f'denial-plants: {name}: no verdict, rc {run.returncode}', (run.stdout + run.stderr)[-4000:], sep='\n', file=sys.stderr)
             sys.exit(2)
-        green = run.returncode == 0
-        print(f'denial-plants: {name}\t{"green" if green else "red"}\t{result.removeprefix("verification results:: ")}', flush=True)
-        if green != (old is None):
+        print(f'denial-plants: {name}\t{color}\t{count}', flush=True)
+        if (color == 'green') != (old is None):
             failed.append(name)
 finally:
     shutil.rmtree(work)
