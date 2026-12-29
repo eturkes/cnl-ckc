@@ -1,5 +1,5 @@
 id	family	scenario	expected_rc	expected_stderr_prefix
-a01-input-head	manifest	input_head	0	-
+a01-bag-name	manifest	bag_name	0	-
 a03-reconstructable-source	manifest	reconstructable_source	0	-
 a04-reconstructable-url	rights	reconstructable_empty_url	1	dist: rights g-red url:1
 a05-rights-missing	rights	rights_missing	1	dist: rights g-red missing

@@ -163,10 +163,7 @@ enum Body<'a> {
 }
 fn build(root: &Path, dest: &Path) -> Result<Build> {
     let plan = prepare(root)?;
-    let bag = format!(
-        "cnl-ckc-kb-g{}",
-        plan.head.chars().take(12).collect::<String>()
-    );
+    let (bag, epoch) = pipeline_release::bag(root)?;
     let digest = ckc_kernel::contract::dist_digest_lines(&plan.payload);
     let mut tags = plan.tags.clone();
     tags.insert("release-manifest.tsv".to_owned(), plan.manifest.clone());
@@ -192,7 +189,7 @@ fn build(root: &Path, dest: &Path) -> Result<Build> {
             };
             Ok((name.as_str(), bytes))
         });
-        dist_archive::build(bodies, plan.epoch, out)
+        dist_archive::build(bodies, epoch, out)
     })?;
     Ok(Build {
         name,

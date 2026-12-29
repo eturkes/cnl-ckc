@@ -231,19 +231,11 @@ impl Repo {
         let run = require_ok(self.git(&["rev-parse", "HEAD"])?, "git head")?;
         Ok(String::from_utf8(run.stdout)?.trim().to_owned())
     }
-    fn input_head(&self) -> TestResult<String> {
+    // The commit that a bag names: the last one that changed the release manifest.
+    fn manifest_head(&self) -> TestResult<String> {
         let run = require_ok(
-            self.git(&[
-                "log",
-                "-1",
-                "--format=%H",
-                "HEAD",
-                "--",
-                "guidelines",
-                "vendor/ape/prolog/ace_to_pl.pl",
-                "vendor/clex/clex_lexicon.pl",
-            ])?,
-            "input head",
+            self.git(&["log", "-1", "--format=%H", "HEAD", "--", "release-manifest"])?,
+            "manifest head",
         )?;
         Ok(String::from_utf8(run.stdout)?.trim().to_owned())
     }
@@ -801,81 +793,103 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-fn input_head_case(path: &Path) -> TestResult<Run> {
+// Each byte of a bag stands behind a digest of its manifest, so a commit that changes one names another
+// bag; a commit beside them leaves the name.
+fn bag_name_case(path: &Path) -> TestResult<Run> {
     let repo = basic(path)?;
-    let head_one = repo.input_head()?;
     require_ok(writer(&repo)?, "release-manifest initial")?;
     let manifest = tracked(&repo)?;
-    repo.commit("fixture release manifest")?;
+    let first_head = repo.commit("fixture release manifest")?;
     let mut carried = require_ok(writer(&repo)?, "release-manifest after commit")?;
     carried.check(
         tracked(&repo)? == manifest,
         "manifest changed after manifest-only commit",
     );
     carried.check(repo.clean()?, "writer dirt after manifest-only commit");
-    repo.write("docs/unrelated.txt", "unrelated\n")?;
-    repo.commit("unrelated docs")?;
-    carried.check(
-        repo.input_head()? == head_one,
-        "unrelated commit changed input head",
-    );
+    let reference = String::from_utf8(repo.show("docs/REFERENCE.md")?)?;
+    repo.write(
+        "docs/REFERENCE.md",
+        reference.replace("Fixture licensing.", "Other fixture licensing."),
+    )?;
+    repo.commit("reference change outside the schema section")?;
     require_ok(writer(&repo)?, "release-manifest after unrelated commit")?;
     carried.check(
         tracked(&repo)? == manifest,
         "unrelated commit changed manifest",
     );
-    let (first, dest, _) = build(&repo, "out-one", &[])?;
-    let mut first = require_ok(first, "first input-head build")?;
-    first.carry(&carried);
-    let bag_one = bag_after(&mut first, &dest);
-    if let Some(bag) = &bag_one {
-        first.check(
-            !bag.rows()?
-                .iter()
-                .any(|row| row[0] == "meta" && row[1] == "head"),
-            "manifest carries a meta head row",
+    let (first, dest, _) = build(&repo, "out-first", &[])?;
+    let mut run = require_ok(first, "first build")?;
+    run.carry(&carried);
+    let named = |run: &mut Run, bag: &Bag, head: &str, change: &str| {
+        let name = format!("cnl-ckc-kb-g{}", &head[..12]);
+        run.check(
+            bag.archive.file_name() == Some(OsStr::new(&format!("{name}.tar.gz"))),
+            format!("archive name does not bind the manifest commit after {change}"),
         );
-        first.check(
-            bag.archive.file_name()
-                == Some(OsStr::new(&format!(
-                    "cnl-ckc-kb-g{}.tar.gz",
-                    &head_one[..12]
-                ))),
-            "archive name does not bind input head",
+        run.check(
+            bag.root == name,
+            format!("bag root does not bind the manifest commit after {change}"),
         );
-        first.check(
-            bag.root == format!("cnl-ckc-kb-g{}", &head_one[..12]),
-            "bag root does not bind input head",
-        );
-    }
-    repo.write(
-        "vendor/clex/clex_lexicon.pl",
-        "% changed fixture base lexicon\n",
-    )?;
-    let head_two = repo.commit("compiler input change")?;
-    first.check(
-        repo.input_head()? == head_two,
-        "compiler input commit not selected",
+    };
+    let Some(mut before) = bag_after(&mut run, &dest) else {
+        return Ok(run);
+    };
+    named(&mut run, &before, &first_head, "an unrelated commit");
+    run.check(
+        !before
+            .rows()?
+            .iter()
+            .any(|row| row[0] == "meta" && row[1] == "head"),
+        "manifest carries a meta head row",
     );
-    require_ok(writer(&repo)?, "release-manifest after input change")?;
-    repo.commit("updated release manifest")?;
-    let (mut second, dest, _) = build(&repo, "out-two", &[])?;
-    second.carry(&first);
-    if let Some(bag) = bag_after(&mut second, &dest) {
-        second.check(
-            bag.archive.file_name()
-                == Some(OsStr::new(&format!(
-                    "cnl-ckc-kb-g{}.tar.gz",
-                    &head_two[..12]
-                ))),
-            "changed input head not in archive name",
+    for (n, (input, text)) in [
+        (
+            "docs/REFERENCE.md",
+            reference.replace("Fixture schema bytes", "Changed schema bytes"),
+        ),
+        ("NOTICE", format!("{NOTICE}One more line.\n")),
+        ("LICENSE", format!("{LICENSE}One more line.\n")),
+        (
+            "vendor/clex/clex_lexicon.pl",
+            "% changed fixture base lexicon\n".to_owned(),
+        ),
+        (
+            "vendor/ape/prolog/ace_to_pl.pl",
+            "% changed fixture compiler\n".to_owned(),
+        ),
+        (
+            "guidelines/g-red/ace/doc-a.ace",
+            "Every changed fixture is a record.\n".to_owned(),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        repo.write(input, text)?;
+        require_ok(repo.git(&["add", "-A"])?, "input git add")?;
+        repo.commit_index("input change")?;
+        let (stale, _, _) = build(&repo, &format!("out-stale-{n}"), &[])?;
+        run.check(
+            stale.rc == 1 && has(&stale.stderr, b"dist: manifest-drift "),
+            format!("a manifest older than {input} built a bag"),
         );
-        second.check(
-            bag_one.is_some_and(|one| one.archive.file_name() != bag.archive.file_name()),
-            "input change retained archive name",
+        require_ok(writer(&repo)?, "release-manifest after input change")?;
+        let head = repo.commit("updated release manifest")?;
+        let (built, dest, _) = build(&repo, &format!("out-{n}"), &[])?;
+        let mut built = require_ok(built, "build after input change")?;
+        built.carry(&run);
+        run = built;
+        let Some(after) = bag_after(&mut run, &dest) else {
+            return Ok(run);
+        };
+        named(&mut run, &after, &head, input);
+        run.check(
+            before.root != after.root && before.raw != after.raw,
+            format!("{input} changed under one bag name"),
         );
+        before = after;
     }
-    Ok(second)
+    Ok(run)
 }
 fn writer_case(path: &Path) -> TestResult<Run> {
     let repo = basic(path)?;
@@ -1254,17 +1268,14 @@ fn validate_bag(
                 meta(&rows, "compiler")? == digest(&repo.show("vendor/ape/prolog/ace_to_pl.pl")?)?,
                 "working compiler leaked",
             );
-            let input_head = repo.input_head()?;
+            let named = repo.manifest_head()?;
             run.check(
                 bag.archive.file_name()
-                    == Some(OsStr::new(&format!(
-                        "cnl-ckc-kb-g{}.tar.gz",
-                        &input_head[..12]
-                    ))),
+                    == Some(OsStr::new(&format!("cnl-ckc-kb-g{}.tar.gz", &named[..12]))),
                 "working input changed archive name",
             );
             run.check(
-                bag.root == format!("cnl-ckc-kb-g{}", &input_head[..12]),
+                bag.root == format!("cnl-ckc-kb-g{}", &named[..12]),
                 "working input changed bag root",
             );
             run.check(
@@ -1477,7 +1488,7 @@ fn validate_bag(
             let expected_sha = format!(
                 "dist: sha256={} cnl-ckc-kb-g{}.tar.gz\n",
                 digest(&bag.raw)?,
-                &repo.input_head()?[..12]
+                &repo.manifest_head()?[..12]
             );
             let sha_law = lines.get(1).is_some_and(|line| *line == expected_sha);
             let first = lines.first().map(|line| (*line).to_owned());
@@ -1489,7 +1500,7 @@ fn validate_bag(
             run.check(sha_law, "sha meter line");
         }
         "tar_fields" => {
-            let head = repo.input_head()?;
+            let head = repo.manifest_head()?;
             let epoch_run = require_ok(
                 repo.git(&["show", "-s", "--format=%ct", &head])?,
                 "source epoch",
@@ -1506,7 +1517,7 @@ fn validate_bag(
                     != std::str::from_utf8(&head_epoch.stdout)?
                         .trim()
                         .parse::<u64>()?,
-                "epoch fixture did not separate input head from current HEAD",
+                "epoch fixture did not separate the manifest commit from HEAD",
             );
             run.check(
                 bag.members
@@ -1703,7 +1714,7 @@ fn validate_bag(
                 "bag path outside layout",
             );
             run.check(
-                bag.root == format!("cnl-ckc-kb-g{}", &repo.input_head()?[..12]),
+                bag.root == format!("cnl-ckc-kb-g{}", &repo.manifest_head()?[..12]),
                 "single bag root name",
             );
             run.check(
@@ -1950,7 +1961,10 @@ fn destination_case(repo: &Repo, path: &Path, scenario: &str) -> TestResult<Run>
     let dest = repo.path.join("out");
     let outside = path.join("outside");
     let sentinel = path.join("sentinel");
-    let archive = dest.join(format!("cnl-ckc-kb-g{}.tar.gz", &repo.input_head()?[..12]));
+    let archive = dest.join(format!(
+        "cnl-ckc-kb-g{}.tar.gz",
+        &repo.manifest_head()?[..12]
+    ));
     let sidecar = archive.with_file_name(format!(
         "{}.sha256",
         archive
@@ -2137,8 +2151,8 @@ fn amended_manifest_case(path: &Path) -> TestResult<Run> {
         "manifest needed a follow-up commit",
     );
     run.check(
-        repo.input_head()? == repo.head()?,
-        "amended commit is not the input head",
+        repo.manifest_head()? == repo.head()?,
+        "amended commit is not the manifest commit",
     );
     run.check(repo.clean()?, "amended manifest left worktree dirty");
     let text = String::from_utf8_lossy(&run.stdout);
@@ -2203,7 +2217,7 @@ fn docid_collision_case(path: &Path) -> TestResult<Run> {
 }
 fn scenario(path: &Path, name: &str) -> TestResult<Run> {
     match name {
-        "input_head" => return input_head_case(path),
+        "bag_name" => return bag_name_case(path),
         "amended_manifest" => return amended_manifest_case(path),
         "writer_idempotent" => return writer_case(path),
         "goal_check_live" => return check_case(path, false),

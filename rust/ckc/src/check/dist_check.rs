@@ -30,13 +30,7 @@ pub(super) fn check() -> Result {
     let plan = pipeline_release::derive(root)?;
     release_parts::check(root, &plan.parts)?;
     let (rejected, contested) = (plan.rejected.len(), plan.contested.len());
-    let (shipped, bag) = (
-        plan.shipped,
-        format!(
-            "cnl-ckc-kb-g{}",
-            plan.head.chars().take(12).collect::<String>()
-        ),
-    );
+    let shipped = plan.shipped;
     // Its stage holds the whole corpus; each build below stages one of its own.
     drop(plan);
     let scratch = pipeline_release::Scratch::new()?;
@@ -67,6 +61,7 @@ pub(super) fn check() -> Result {
     if !dist::same_bytes(&one, &archive(&dests[1], true)?).map_err(io)? {
         return Err(error("live builds are not byte-identical"));
     }
+    let (bag, _) = pipeline_release::bag(root)?;
     let extraction = scratch.0.join("extract");
     let raw = BufReader::new(File::open(&one).map_err(io)?);
     let members = dist_archive::extract(raw, &bag, &extraction)?;

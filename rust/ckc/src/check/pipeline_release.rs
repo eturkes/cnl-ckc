@@ -13,8 +13,6 @@ type Rights = Vec<Vec<String>>;
 
 // The members' bytes stay in the private stage: the plan holds what their rows name.
 pub(super) struct ReleasePlan {
-    pub head: String,
-    pub epoch: i64,
     stage: Scratch,
     pub payload: Vec<EMember>,
     pub tags: Files,
@@ -327,34 +325,38 @@ pub(super) fn member(path: &str, bytes: &[u8]) -> EMember {
     }
 }
 
-pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
-    let head = dgit(
+// The name of HEAD's bag + the time of its members = the last commit that changed the tracked manifest.
+// The manifest holds a digest of every file that the bag takes from HEAD, and `release_parts::committed`
+// refuses a manifest that does not fit them: a commit that changes a byte of the bag names another one.
+pub(super) fn bag(root: &Path) -> Result<(String, i64)> {
+    let row = dgit(
         root,
         &[
             "log",
             "-1",
-            "--format=%H",
+            "--format=%H %ct",
             "HEAD",
             "--",
-            "guidelines",
-            "vendor/ape/prolog/ace_to_pl.pl",
-            "vendor/clex/clex_lexicon.pl",
+            release_parts::DIR,
         ],
         "no-input head",
     )?;
-    let head = String::from_utf8_lossy(&head).trim().to_owned();
-    if head.is_empty() {
-        return Err(error("no-guidelines"));
-    }
-    let epoch = dgit(
-        root,
-        &["show", "-s", "--format=%ct", &head],
-        "no-input head",
-    )?;
-    let epoch = String::from_utf8_lossy(&epoch)
+    let row = String::from_utf8_lossy(&row);
+    let (commit, time) = row
         .trim()
-        .parse()
-        .map_err(|_| error("no-input head"))?;
+        .split_once(' ')
+        .ok_or_else(|| error("no-input head"))?;
+    let time = time.parse().map_err(|_| error("no-input head"))?;
+    Ok((
+        format!(
+            "cnl-ckc-kb-g{}",
+            commit.chars().take(12).collect::<String>()
+        ),
+        time,
+    ))
+}
+
+pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
     let raw = dgit(
         root,
         &["ls-tree", "-r", "-z", "HEAD", "--", "guidelines"],
@@ -544,8 +546,6 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
             .collect()
     };
     Ok(ReleasePlan {
-        head,
-        epoch,
         stage,
         payload,
         tags,

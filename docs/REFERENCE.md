@@ -2251,9 +2251,12 @@ ckc dist build [<dest>]   # default destination: dist/
 
 The archive is a BagIt 1.0 bag named `cnl-ckc-kb-g<head12>.tar.gz`,
 where `<head12>` is the source commit prefix: the last commit that
-changed `guidelines/`, the vendored compiler, or the lexicon. The root
-directory of the bag has the same name. The manifest records content
-digests only, so a commit can include its own manifest. A `.sha256` sidecar
+changed `release-manifest/`. The root directory of the bag has the same
+name. The manifest records content digests only, so a commit can include
+its own manifest. It has a digest for each file that the bag takes from
+the repository, and the build refuses a manifest that is not current.
+Therefore, a commit that changes a file of the bag gives the bag another
+name. A `.sha256` sidecar
 accompanies it. A release candidate or a release publishes the archive
 under its own name, with a sidecar for that name ("Releasing"). To
 verify a bag, extract it and run
