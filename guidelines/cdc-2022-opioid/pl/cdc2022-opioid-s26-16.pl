@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s26-16',ace_sha256('776f402db42f6cbb34b8b8657c0cb4ce3695c109040421025a325e5a72708800'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s26-16',ace_sha256('776f402db42f6cbb34b8b8657c0cb4ce3695c109040421025a325e5a72708800'),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every nonopioid-pharmacologic-therapy relates to a nonopioid-therapy-risk.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s26-16',1,ref(2),[A]),'nonopioid-therapy-risk',countable) :- guideline_entity(actual,A,'nonopioid-pharmacologic-therapy',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s26-16',1,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'nonopioid-pharmacologic-therapy',countable), guideline_cardinality(actual,A,na,eq,1).

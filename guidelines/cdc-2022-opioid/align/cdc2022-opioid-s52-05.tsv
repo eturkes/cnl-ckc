@@ -1,0 +1,49 @@
+5	ace	14	patient
+0	ace	37	clinician
+0	ace	79	clinician
+1	ace	89	reviews
+2	ace	99	state-PDMP-record
+5	ace	125	patient
+3	ace	139	prescribed-opioid
+5	ace	166	patient
+6	ace	178	possibly
+7	ace	187	receive
+8	ace	203	additional-prescriber
+1	ace	229	reviews
+2	ace	241	state-PDMP-record
+5	ace	267	patient
+4	ace	282	other-controlled-medication
+5	ace	319	patient
+6	ace	331	possibly
+7	ace	340	receive
+8	ace	356	additional-prescriber
+9	ace	394	MME-dosage-determination
+10	ace	425	combined-opioid-dosage
+5	ace	456	patient
+11	ace	468	assesses
+5	ace	481	patient
+13	ace	495	high-overdose-risk
+10	ace	523	combined-opioid-dosage
+11	ace	550	assesses
+5	ace	563	patient
+13	ace	577	high-overdose-risk
+12	ace	603	medication-combination
+12	ace	629	medication-combination
+12	ace	672	opioid-example
+12	ace	702	benzodiazepine-example
+0	src	0	Clinicians
+1	src	18	review
+2	src	25	PDMP data
+3	src	39	prescription opioids
+4	src	64	other controlled medications
+5	src	93	patients
+6	src	102	might
+7	src	108	have received
+8	src	127	additional prescribers
+9	src	153	determine the total amount of MME prescribed
+11	src	205	assess
+10	src	219	total dosage
+12	src	235	combinations
+12	src	255	opioids combined with benzodiazepines
+5	src	302	patient
+13	src	313	high risk for overdose

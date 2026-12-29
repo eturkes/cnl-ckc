@@ -13,20 +13,19 @@
 7	ace	342	expected-severe-pain-duration
 8	ace	383	restore
 9	ace	393	baseline-opioid-dosage
-0	ace	422	patient
-1	ace	436	long-term-opioid-use
-10	ace	467	prolonged-around-the-clock-additional-opioid-use
-11	ace	522	few-day-period
-12	ace	571	baseline-dosage-taper
-0	ace	599	patient
-1	ace	613	long-term-opioid-use
-6	ace	650	additional-opioid
-0	ace	676	patient
-6	ace	702	additional-opioid
-3	ace	733	acute-pain
-6	ace	833	additional-opioid
-10	ace	855	additional-opioid
-13	ace	897	superimposed-severe
+14	ace	416	at an earliest-possible-time
+0	ace	451	patient
+1	ace	465	long-term-opioid-use
+10	ace	496	prolonged-around-the-clock-additional-opioid-use
+11	ace	551	few-day-period
+12	ace	600	baseline-dosage-taper
+0	ace	628	patient
+1	ace	642	long-term-opioid-use
+6	ace	679	additional-opioid
+0	ace	705	patient
+6	ace	731	additional-opioid
+6	ace	862	additional-opioid
+13	ace	926	superimposed-severe
 0	src	3	patient
 1	src	20	receiving opioids long term
 2	src	56	additional medication
@@ -41,6 +40,7 @@
 8	src	329	returning
 0	src	346	patient
 9	src	356	baseline opioid dosage
+14	src	379	as soon as possible
 12	src	412	taper to baseline dosage
 10	src	440	additional opioids were used around the clock
 11	src	490	more than a few days

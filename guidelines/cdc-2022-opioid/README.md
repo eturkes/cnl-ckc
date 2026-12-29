@@ -158,7 +158,7 @@ correctly: the human review checks that.
 - Formalization covers Box 3 at one document per recommendation: twelve
   documents, each preserving its recommendation's exact category/evidence
   parenthetical and simplified action rules. It adds one document per
-  formalized region outside Box 3: 494 documents in total, one for each
+  formalized region outside Box 3: 499 documents in total, one for each
   `ace` row of `coverage.tsv` below. The rules encode
   deontic modality ("should"), conditions, and negation where the source
   region states them. `audit/projection-notes.tsv` (kept/dropped columns)
@@ -166,9 +166,9 @@ correctly: the human review checks that.
   region.
 - `coverage.tsv` records one status row per payload region (all 927), and
   every region carries a ruling. The statuses are:
-  - `ace(<docid>)` — formalized (494);
+  - `ace(<docid>)` — formalized (499);
   - `restates(<id>)` — verbatim or near-verbatim repetition of another
-    region (246);
+    region (241);
   - `uncovered(<class>: <reason>)` — deliberately not formalized (187;
     classes: heading, process, external, aim, descriptive, notice);
   - `pending` — ruled for formalization with the ACE document not yet

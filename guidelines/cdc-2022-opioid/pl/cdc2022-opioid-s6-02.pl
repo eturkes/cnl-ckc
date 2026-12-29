@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s6-02',ace_sha256(bd28b7f0b8d2a0782d6f66a344e71b7486388f2cdf09093e00eef806cfcef242),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s6-02',ace_sha256(bd28b7f0b8d2a0782d6f66a344e71b7486388f2cdf09093e00eef806cfcef242),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every clinician should consider a recommendation during a clinician-patient-relationship.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s6-02',1,box(1),[A]),should) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s6-02',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s6-02',1,ref(2),[A]),recommendation,countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').

@@ -1,0 +1,9 @@
+2	ace	5	patient
+1	ace	61	individualize
+0	ace	78	opioid-taper-rate
+3	ace	124	clinical-situation
+2	ace	152	patient
+0	src	4	rate of tapering
+1	src	31	individualized
+2	src	59	patient
+3	src	69	clinical situation

@@ -39,9 +39,12 @@
 9	ace	895	drug
 6	ace	906	patient
 12	ace	921	unexpected-screening-toxicology-test-result
-1	ace	993	use
-0	ace	999	confirmatory-testing
-12	ace	1028	unexpected-screening-toxicology-test-result
+13	ace	981	needs
+14	ace	989	confirmation
+12	ace	1010	unexpected-screening-toxicology-test-result
+1	ace	1080	use
+0	ace	1086	confirmatory-testing
+12	ace	1115	unexpected-screening-toxicology-test-result
 0	src	0	Confirmatory testing
 1	src	31	used
 2	src	41	toxicology results
@@ -59,5 +62,5 @@
 10	src	274	cannot be identified
 11	src	298	standard immunoassays
 13	src	326	need
-0	src	341	confirm
+14	src	341	confirm
 12	src	349	unexpected screening toxicology test results

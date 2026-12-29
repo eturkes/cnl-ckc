@@ -96,6 +96,10 @@ program, its formal specification, and its proofs.
   plain number in a statement means at least that many. To state a
   measured value, use `exactly`. Seconds, minutes, hours, days and weeks
   convert, and months convert to years. Days and months do not convert.
+- A rule that starts with "If a clinician prescribes" covers a planned
+  prescription too. The software must state the act that the clinician
+  decides about now as that act (`docs/REFERENCE.md`, section "Facts of a
+  patient").
 - The knowledge base converts the daily dose of each opioid in the CDC
   conversion table to MME per day, with the exact factor of the table. To
   use it, state the dose as an opioid dosage that contains an amount, for

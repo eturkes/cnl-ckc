@@ -1,0 +1,18 @@
+3	ace	5	patient
+4	ace	19	subacute-pain
+5	ace	37	receives
+6	ace	49	opioid-therapy
+7	ace	64	during at least 30 days
+0	ace	99	clinician
+1	ace	126	follow-up
+3	ace	145	patient
+2	ace	164	evaluate
+3	ace	177	patient
+0	src	0	Clinicians
+1	src	18	follow up with
+2	src	37	evaluate
+3	src	46	patients
+4	src	60	subacute pain
+5	src	88	treated
+6	src	101	opioid therapy
+7	src	116	for 30 days

@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s53-12',ace_sha256('22e702c497ccb7a7bf7f6cca40e2ad261a4e85e33fbd62c66e093ef8469c9ecc'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s53-12',ace_sha256('22e702c497ccb7a7bf7f6cca40e2ad261a4e85e33fbd62c66e093ef8469c9ecc'),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every toxicology-test can provide an unreported-drug-use-information.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s53-12',1,box(1),[A]),can) :- guideline_entity(actual,A,'toxicology-test',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s53-12',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s53-12',1,ref(2),[A]),'unreported-drug-use-information',countable) :- guideline_entity(actual,A,'toxicology-test',countable), guideline_cardinality(actual,A,na,eq,1).

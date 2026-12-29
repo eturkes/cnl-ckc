@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-rec08-imp04',ace_sha256('89ac51a4661272cb1c7ea06c8c974c48ba0f811be97243f0a873fa3b5f88a6bd'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-rec08-imp04',ace_sha256('89ac51a4661272cb1c7ea06c8c974c48ba0f811be97243f0a873fa3b5f88a6bd'),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If there is a patient then every clinical-practice-organization should provide an overdose-prevention-education to the patient.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-rec08-imp04',1,box(1),[A,B]),should) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'clinical-practice-organization',countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-rec08-imp04',1,box(1),[A,B]),'$guideline_id'(product,'cdc2022-opioid-rec08-imp04',1,ref(3),[A,B]),'overdose-prevention-education',countable) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'clinical-practice-organization',countable), guideline_cardinality(actual,B,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').

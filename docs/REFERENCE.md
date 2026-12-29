@@ -861,6 +861,31 @@ committed questions and the two dose questions of the gate. A
 broad question over the facts of a patient can stop at the bounds of
 that engine with `indeterminate(limit)`.
 
+### Facts of a patient
+
+The facts of one patient are one more ACE document. Compile it with the
+lexicon and the vocabulary table of the guideline. Use the words of the
+guideline documents: a condition matches a fact only when both use the
+same nouns, verbs and prepositions.
+
+State the act that the clinician decides about now as that act, in the
+simple present. The guideline gives most of its advice for the moment of
+a decision, for example "when prescribing", and its rules then read `If a
+clinician prescribes …`. For a planned prescription, state:
+
+```text
+There is a clinician.
+There is a patient.
+The clinician prescribes an ER-LA-opioid to the patient.
+```
+
+The same holds for a start, an increase, a reduction and a stop. Such a
+fact does not say that the act is complete. It names the decision that the
+composition is about, so one composition describes one patient at one
+decision. Some rules read `a clinician considers …` instead, because their
+passage speaks of the time before the act. State that fact too when the
+clinician still weighs the act.
+
 ### Vocabulary table and time annotations
 
 The time annotations type the time limits that a sentence states. A

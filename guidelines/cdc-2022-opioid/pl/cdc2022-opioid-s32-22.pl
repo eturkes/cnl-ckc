@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s32-22',ace_sha256(cb060751ae5dbaa02df3725ac02aecf81ae6b03e2508e3284d6786aca5e5a7e7),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s32-22',ace_sha256(cb060751ae5dbaa02df3725ac02aecf81ae6b03e2508e3284d6786aca5e5a7e7),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If an opioid-dosage includes more than 50 MME-units-per-day then an additional-dosage-increase can likely yield a progressively-diminishing-benefit-return-relative-to-patient-risk.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s32-22',1,ref(4),[A,B,C]),'additional-dosage-increase',countable) :- guideline_entity(actual,A,'opioid-dosage',countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'MME-unit-per-day',countable), guideline_cardinality(actual,B,na,D,E), guideline_satisfies(D,E,greater,50), guideline_event(actual,C,include), guideline_arg(actual,C,1,A), guideline_arg(actual,C,2,B).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s32-22',1,ref(4),[A,B,C]),na,eq,1) :- guideline_entity(actual,A,'opioid-dosage',countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'MME-unit-per-day',countable), guideline_cardinality(actual,B,na,D,E), guideline_satisfies(D,E,greater,50), guideline_event(actual,C,include), guideline_arg(actual,C,1,A), guideline_arg(actual,C,2,B).

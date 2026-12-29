@@ -1,11 +1,15 @@
-0	ace	5	patient
-1	ace	20	opioid-acetaminophen-combination-prescription
-2	ace	94	advise
-3	ace	104	additional-over-the-counter-acetaminophen-product
-4	ace	154	risk
-0	ace	168	patient
-1	src	3	formulations are prescribed that combine opioids with acetaminophen
-2	src	72	advise
+1	ace	15	prescribes
+3	ace	29	opioid-acetaminophen-combination
+2	ace	62	prescription
+0	ace	80	patient
+4	ace	114	advise
+5	ace	124	additional-over-the-counter-acetaminophen-product
+6	ace	174	risk
+0	ace	188	patient
+2	src	3	formulations
+1	src	20	prescribed
+3	src	36	combine opioids with acetaminophen
+4	src	72	advise
 0	src	79	patients
-4	src	95	risks
-3	src	111	additional over-the-counter products containing acetaminophen
+6	src	95	risks
+5	src	111	additional over-the-counter products containing acetaminophen

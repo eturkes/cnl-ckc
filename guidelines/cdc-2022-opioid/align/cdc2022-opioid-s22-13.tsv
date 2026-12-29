@@ -1,24 +1,35 @@
-0	ace	23	advise
-2	ace	33	unintended-long-term-opioid-use
-1	ace	77	patient
-0	ace	109	advise
-3	ace	118	planned-opioid-discontinuation
-1	ace	156	patient
-1	ace	170	patient
-4	ace	184	prolonged
-5	ace	194	around-the-clock-opioid-use
-6	ace	228	few-day-period
-9	ace	290	opioid
-8	ace	317	pain-resolution
-10	ace	366	lead
-2	ace	377	unintended-long-term-opioid-use
+1	ace	14	patient
+0	ace	50	advise
+1	ace	61	patient
+3	ace	78	unintended-long-term-opioid-use
+2	ace	122	short-term-opioid-use
+9	ace	148	cause
+1	ace	169	patient
+0	ace	205	advise
+1	ace	216	patient
+10	ace	233	earliest-feasible
+4	ace	251	planned-opioid-discontinuation
+1	ace	288	patient
+5	ace	302	prolonged
+6	ace	312	around-the-clock-opioid-use
+7	ace	346	few-day-period
+0	ace	389	advise
+1	ace	400	patient
+11	ace	417	appropriate-opioid-taper-plan
+11	ace	464	opioid-taper
+8	ace	486	pain-resolution
+2	ace	509	short-term-opioid-use
+9	ace	535	lead
+3	ace	546	unintended-long-term-opioid-use
 0	src	0	Advise
 1	src	7	patients
-9	src	32	opioid
-10	src	47	lead
-2	src	55	unintended long-term opioid use
-3	src	127	planned discontinuation of opioid use
+2	src	21	short-term opioid use
+9	src	47	lead
+3	src	55	unintended long-term opioid use
+4	src	127	planned discontinuation of opioid use
+10	src	165	as soon as feasible
+11	src	196	a plan to appropriately taper opioids
 8	src	237	pain resolves
-5	src	254	opioids have been used around the clock
-4	src	298	more than
-6	src	308	a few days
+6	src	254	opioids have been used around the clock
+5	src	298	more than
+7	src	308	a few days

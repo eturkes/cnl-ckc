@@ -4,4 +4,4 @@ If a clinician needs a specific-opioid-detection then the clinician should use a
 If a clinician needs a prescribed-opioid-detection then the clinician should use a confirmatory-testing.
 If a clinician needs a within-class-drug-detection then the clinician should use a confirmatory-testing.
 If a clinician needs a drug-detection for a drug and a standard-immunoassay cannot identify the drug then the clinician should use a confirmatory-testing for the drug.
-If a patient has an unexpected-screening-toxicology-test-result then every clinician should use a confirmatory-testing for the unexpected-screening-toxicology-test-result.
+If a patient has an unexpected-screening-toxicology-test-result and a clinician needs a confirmation for the unexpected-screening-toxicology-test-result then the clinician should use a confirmatory-testing for the unexpected-screening-toxicology-test-result.

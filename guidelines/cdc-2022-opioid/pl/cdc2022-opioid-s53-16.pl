@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s53-16',ace_sha256('295e11a1d71e7d6ada613910729e03e9123e3b20c6af2338458dbb6ce084d2fc'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s53-16',ace_sha256('295e11a1d71e7d6ada613910729e03e9123e3b20c6af2338458dbb6ce084d2fc'),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every false-positive-presumptive-result is a not-uncommon-result.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s53-16',1,ref(2),[A]),'not-uncommon-result',countable) :- guideline_entity(actual,A,'false-positive-presumptive-result',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s53-16',1,ref(2),[A]),na,eq,1) :- guideline_entity(actual,A,'false-positive-presumptive-result',countable), guideline_cardinality(actual,A,na,eq,1).

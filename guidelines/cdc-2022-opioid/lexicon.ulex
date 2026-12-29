@@ -564,7 +564,6 @@ noun_sg('opioid-alternative','opioid-alternative',neutr).
 noun_sg('opioid-benefit','opioid-benefit',neutr).
 noun_sg('opioid-benzodiazepine-respiratory-depression-risk','opioid-benzodiazepine-respiratory-depression-risk',neutr).
 noun_sg('opioid-benefit-assessment','opioid-benefit-assessment',neutr).
-noun_sg('opioid-central-nervous-system-depressant-coprescription','opioid-central-nervous-system-depressant-coprescription',neutr).
 noun_sg('opioid-combination-risk-increasing-medication','opioid-combination-risk-increasing-medication',neutr).
 noun_sg('opioid-continuation','opioid-continuation',neutr).
 noun_sg('opioid-conversion','opioid-conversion',neutr).
@@ -640,7 +639,6 @@ noun_sg('optimized-nonopioid-pain-management','optimized-nonopioid-pain-manageme
 noun_sg('osteoarthritis-pain','osteoarthritis-pain',neutr).
 noun_sg('other-clinical-information','other-clinical-information',neutr).
 noun_sg('other-clinician','other-clinician',human).
-noun_sg('other-clinician-concurrent-controlled-medication-prescription','other-clinician-concurrent-controlled-medication-prescription',neutr).
 noun_sg('other-controlled-medication','other-controlled-medication',neutr).
 noun_sg('other-severe-acute-pain','other-severe-acute-pain',neutr).
 noun_sg('other-substance-use-disorder-assessment','other-substance-use-disorder-assessment',neutr).
@@ -717,7 +715,6 @@ noun_sg('physical-dependence','physical-dependence',neutr).
 noun_sg('physical-examination','physical-examination',neutr).
 noun_sg('physical-finding','physical-finding',neutr).
 noun_sg('physical-therapy','physical-therapy',neutr).
-noun_sg('planned-opioid-discontinuation','planned-opioid-discontinuation',neutr).
 noun_sg('planned-opioid-risk-precaution-use','planned-opioid-risk-precaution-use',neutr).
 noun_sg('postoperative-pain','postoperative-pain',neutr).
 noun_sg('postpartum-person','postpartum-person',human).
@@ -2026,3 +2023,13 @@ noun_sg('potentially-harmful-patient-consequence','potentially-harmful-patient-c
 noun_sg('duration-limit','duration-limit',neutr).
 noun_sg('buprenorphine-treatment-discontinuation','buprenorphine-treatment-discontinuation',neutr).
 noun_sg('methadone-treatment-discontinuation','methadone-treatment-discontinuation',neutr).
+noun_sg('concurrent-controlled-medication','concurrent-controlled-medication',neutr).
+noun_sg('pain-management-plan','pain-management-plan',neutr).
+noun_sg('opioid-taper-rate','opioid-taper-rate',neutr).
+noun_sg('clinical-situation','clinical-situation',neutr).
+noun_sg('treatment-approach','treatment-approach',neutr).
+noun_sg('available-treatment-option-benefit','available-treatment-option-benefit',neutr).
+noun_sg('available-treatment-option-risk','available-treatment-option-risk',neutr).
+noun_sg('earliest-possible-time','earliest-possible-time',neutr).
+noun_sg('earliest-feasible-planned-opioid-discontinuation','earliest-feasible-planned-opioid-discontinuation',neutr).
+noun_sg('unique-patient-need','unique-patient-need',neutr).

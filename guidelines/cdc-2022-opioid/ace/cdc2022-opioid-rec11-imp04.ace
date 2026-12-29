@@ -1,2 +1,2 @@
-If a patient has an other-clinician-concurrent-controlled-medication-prescription then every clinician should check a state-PDMP-record for the patient.
-If a patient has an opioid-central-nervous-system-depressant-coprescription then every clinician should consider a pharmacist-management-team-involvement for the patient.
+If there is a patient then every clinician should check a state-PDMP-record for the patient for a concurrent-controlled-medication that an other-clinician prescribes to the patient.
+If a clinician prescribes an opioid with a central-nervous-system-depressant to a patient then the clinician should consider a pharmacist-management-team-involvement for the patient.

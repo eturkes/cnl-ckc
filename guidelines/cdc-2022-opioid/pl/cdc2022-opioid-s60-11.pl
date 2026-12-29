@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s60-11',ace_sha256(eed8e5cb533a11bd0b8632bc4cb60057f731e6a91a06627b7092596ffaad0818),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s60-11',ace_sha256(eed8e5cb533a11bd0b8632bc4cb60057f731e6a91a06627b7092596ffaad0818),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every opioid-use-disorder-identification can alter an expected-opioid-benefit and can alter an expected-opioid-risk.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s60-11',1,box(1),[A]),can) :- guideline_entity(actual,A,'opioid-use-disorder-identification',countable), guideline_cardinality(actual,A,na,eq,1).
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s60-11',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s60-11',1,ref(2),[A]),'expected-opioid-benefit',countable) :- guideline_entity(actual,A,'opioid-use-disorder-identification',countable), guideline_cardinality(actual,A,na,eq,1).

@@ -474,7 +474,7 @@ fn p4_cdc_and_four_consumer_worlds() {
             .map(|s| s.strip_suffix('.').unwrap().as_bytes().to_vec())
             .collect::<Files>()
     };
-    assert_eq!(docs.iter().map(|d| clauses(d).len()).sum::<usize>(), 19_350);
+    assert_eq!(docs.iter().map(|d| clauses(d).len()).sum::<usize>(), 19_587);
     let mut worlds = vec![];
     for name in ["adult", "minor", "cancer", "world"] {
         let bytes = if name == "world" {

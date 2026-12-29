@@ -1,14 +1,16 @@
 0	ace	24	long-term-opioid-therapy
 4	ace	79	initial-opioid-prescription
-2	ace	149	review
-1	ace	158	state-PDMP-record
-3	ace	176	before
-4	ace	187	initial-opioid-prescription
-0	ace	274	long-term-opioid-therapy
-1	ace	321	state-PDMP-record
-2	ace	365	review
-1	ace	376	state-PDMP-record
-5	ace	394	at an interval of at most 3 months
+2	ace	148	review
+1	ace	157	state-PDMP-record
+3	ace	191	before
+4	ace	202	initial-opioid-prescription
+0	ace	255	long-term-opioid-therapy
+2	ace	308	review
+1	ace	317	state-PDMP-record
+5	ace	351	at an interval of at most 3 months
+6	ace	386	during
+0	ace	397	long-term-opioid-therapy
+6	src	14	during
 0	src	21	long-term opioid therapy
 1	src	47	PDMP data
 2	src	67	reviewed

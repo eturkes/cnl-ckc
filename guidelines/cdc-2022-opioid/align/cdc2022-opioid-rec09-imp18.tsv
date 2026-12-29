@@ -1,11 +1,10 @@
-3	ace	25	patient
-0	ace	40	other-clinician
-1	ace	56	prescribes
-2	ace	69	controlled-substance
-3	ace	98	patient
-4	ace	132	discuss
-5	ace	142	safety-concern
-0	ace	166	other-clinician
+0	ace	6	other-clinician
+1	ace	22	prescribes
+2	ace	35	controlled-substance
+3	ace	61	patient
+4	ace	97	discuss
+5	ace	107	safety-concern
+0	ace	131	other-clinician
 4	src	0	Discuss
 5	src	8	safety concerns
 0	src	29	other clinicians

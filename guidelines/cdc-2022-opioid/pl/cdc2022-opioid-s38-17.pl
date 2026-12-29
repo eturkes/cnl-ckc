@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s38-17',ace_sha256('2450f450a745905c6ac81eee9fb627db5493b21498878ad31fc2eb5b97cceb8e'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s38-17',ace_sha256('2450f450a745905c6ac81eee9fb627db5493b21498878ad31fc2eb5b97cceb8e'),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: Every clinician may explain a slow-withdrawal-minimizing-taper-expectation to a patient.
 guideline_operator(actual,'$guideline_id'(context,'cdc2022-opioid-s38-17',1,box(1),[A]),may) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').
 guideline_entity('$guideline_id'(context,'cdc2022-opioid-s38-17',1,box(1),[A]),'$guideline_id'(product,'cdc2022-opioid-s38-17',1,ref(2),[A]),'slow-withdrawal-minimizing-taper-expectation',countable) :- guideline_entity(actual,A,clinician,countable), guideline_cardinality(actual,A,na,eq,1), \+ guideline_exclusion('cdc-2022-opioid').

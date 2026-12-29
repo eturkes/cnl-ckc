@@ -59,14 +59,19 @@
 4	ace	847	toxicology
 5	ace	863	result
 23	ace	870	does not provably have an other-explanation
-12	ace	935	should
-13	ace	942	use
-0	ace	948	confirmatory-testing
-21	ace	977	unexpected
-22	ace	988	screening
-4	ace	998	toxicology
-5	ace	1014	result
-13	src	4	use
+14	ace	930	needs
+24	ace	938	confirmation
+21	ace	959	unexpected
+22	ace	970	screening
+4	ace	980	toxicology
+5	ace	996	result
+12	ace	1022	should
+13	ace	1029	use
+0	ace	1035	confirmatory-testing
+21	ace	1064	unexpected
+22	ace	1075	screening
+4	ace	1085	toxicology
+5	ace	1101	result
 0	src	11	confirmatory testing
 1	src	32	can
 2	src	36	add
@@ -89,6 +94,7 @@
 15	src	226	prescribed
 20	src	245	cannot be identified
 19	src	269	standard immunoassays
+24	src	298	confirm
 21	src	306	unexpected
 4	src	317	toxicology
 22	src	328	screening

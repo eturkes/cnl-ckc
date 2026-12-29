@@ -1,0 +1,35 @@
+4	ace	5	patient
+2	ace	60	recommended
+3	ace	91	integrates
+0	ace	104	nonpharmacologic-treatment
+5	ace	138	pain-management-plan
+4	ace	167	patient
+6	ace	175	after
+7	ace	184	individualized-benefit-risk-assessment
+3	ace	227	integrates
+1	ace	240	nonopioid-pain-treatment
+5	ace	274	pain-management-plan
+6	ace	295	after
+7	ace	305	individualized-benefit-risk-assessment
+7	ace	357	individualized-benefit-risk-assessment
+8	ace	396	considers
+9	ace	408	diagnosis
+4	ace	427	patient
+8	ace	443	considers
+10	ace	455	patient-circumstance
+4	ace	485	patient
+8	ace	501	considers
+11	ace	513	unique-patient-need
+4	ace	542	patient
+0	src	0	Nonpharmacologic
+1	src	21	nonopioid treatments
+2	src	42	should
+3	src	52	integrated into
+4	src	68	patients
+5	src	78	pain management plans
+6	src	100	after
+7	src	109	individualized assessment of benefits and risks
+8	src	162	considers
+9	src	186	diagnosis
+10	src	197	circumstances
+11	src	216	unique needs

@@ -48,7 +48,7 @@
 :- multifile(guideline_extent/2).
 :- discontiguous(guideline_extent/2).
 guideline_schema_version(2).
-guideline_document('cdc2022-opioid-s38-23',ace_sha256('706c10c832b781ea2315dd7954187cbc8badb84032e0de2566374ad1d7056449'),ulex(sha256('85ebd7525d3a0aec1a38c94669de17cfba42a03fdb2c53cc86264cfbf0b87d7e')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
+guideline_document('cdc2022-opioid-s38-23',ace_sha256('706c10c832b781ea2315dd7954187cbc8badb84032e0de2566374ad1d7056449'),ulex(sha256('2aa163655f79620ce0e7a06a37791288e8a6f59bf2cbe43969a043e59dbbc0d9')),vocabulary(sha256('3715d853eb500bb87fd1a0373702ddfed3f7f3b899385106b5aff0425d810b72'))).
 % S1: If a patient collaborates in an opioid-taper then the opioid-taper shows a higher-success-likelihood.
 guideline_entity(actual,'$guideline_id'(product,'cdc2022-opioid-s38-23',1,ref(4),[A,B,C]),'higher-success-likelihood',countable) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'opioid-taper',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,collaborate), guideline_arg(actual,C,1,A), guideline_pp(actual,C,in,B).
 guideline_cardinality(actual,'$guideline_id'(product,'cdc2022-opioid-s38-23',1,ref(4),[A,B,C]),na,eq,1) :- guideline_entity(actual,A,patient,countable), guideline_cardinality(actual,A,na,eq,1), guideline_entity(actual,B,'opioid-taper',countable), guideline_cardinality(actual,B,na,eq,1), guideline_event(actual,C,collaborate), guideline_arg(actual,C,1,A), guideline_pp(actual,C,in,B).
