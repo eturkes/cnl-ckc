@@ -835,6 +835,7 @@ fn bag_name_case(path: &Path) -> TestResult<Run> {
         return Ok(run);
     };
     named(&mut run, &before, &first_head, "an unrelated commit");
+    let first = before.raw.clone();
     run.check(
         !before
             .rows()?
@@ -889,6 +890,59 @@ fn bag_name_case(path: &Path) -> TestResult<Run> {
         );
         before = after;
     }
+    // A clone without the commits before the manifest's would name its last one, whatever that changed.
+    repo.write("docs/unrelated.md", "One more page.\n")?;
+    let tip = repo.commit("a commit beside the bag")?;
+    let source = format!("file://{}", repo.path.display());
+    for (depth, whole) in [("3", true), ("2", false), ("1", false)] {
+        let path = repo.path.with_extension(format!("depth-{depth}"));
+        let target = path.to_str().ok_or("clone utf8")?;
+        let clone = ["clone", "-q", "--depth", depth, &source, target];
+        require_ok(repo.git(&clone)?, "shallow clone")?;
+        let (built, dest, _) = build(&Repo { path }, "out-shallow", &[])?;
+        if whole {
+            let mut built = require_ok(built, "build in a clone with the history it needs")?;
+            let bag = bag_after(&mut built, &dest);
+            run.carry(&built);
+            run.check(
+                bag.is_some_and(|bag| bag.raw == before.raw),
+                "a clone with the history it needs built another bag",
+            );
+        } else {
+            run.check(
+                built.rc == 1 && has(&built.stderr, b"dist: shallow-history "),
+                format!("a clone of depth {depth} built a bag"),
+            );
+        }
+    }
+    // HEAD moves to another valid commit once the build has asked git its first question.
+    require_ok(
+        repo.git(&["checkout", "-q", "--detach", &first_head])?,
+        "back to the first manifest",
+    )?;
+    let bin = repo.path.with_extension("moving-git");
+    fs::create_dir(&bin)?;
+    let paths = std::env::var("PATH")?;
+    let git = std::env::split_paths(&paths)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .ok_or("no git")?;
+    let (git, root) = (git.display(), repo.path.display());
+    let script = format!(
+        "#!/bin/sh\n'{git}' \"$@\"\nrc=$?\n'{git}' -C '{root}' update-ref --no-deref HEAD {tip}\nexit $rc\n"
+    );
+    fs::write(bin.join("git"), script)?;
+    fs::set_permissions(bin.join("git"), fs::Permissions::from_mode(0o755))?;
+    let path = format!("{}:{paths}", bin.display());
+    let (mut built, dest, _) = build(&repo, "out-moving", &[("PATH", &path)])?;
+    built.carry(&run);
+    built.check(repo.head()? == tip, "HEAD never moved");
+    let mut run = require_ok(built, "build while HEAD moves")?;
+    let bag = bag_after(&mut run, &dest);
+    run.check(
+        bag.is_some_and(|bag| bag.raw == first),
+        "a checkout during the build changed the bag",
+    );
     Ok(run)
 }
 fn writer_case(path: &Path) -> TestResult<Run> {

@@ -16,7 +16,7 @@ fn error(detail: impl AsRef<str>) -> Failure {
 }
 fn prepare(root: &Path) -> Result<ReleasePlan> {
     let plan = pipeline_release::derive(root)?;
-    release_parts::committed(root, &plan.parts)?;
+    release_parts::committed(root, &plan.commit, &plan.parts)?;
     if let Some(id) = plan.rejected.first() {
         return Err(error(format!("rejected-verdict {id}")));
     }
@@ -163,7 +163,7 @@ enum Body<'a> {
 }
 fn build(root: &Path, dest: &Path) -> Result<Build> {
     let plan = prepare(root)?;
-    let (bag, epoch) = pipeline_release::bag(root)?;
+    let (bag, epoch) = pipeline_release::bag(root, &plan.commit)?;
     let digest = ckc_kernel::contract::dist_digest_lines(&plan.payload);
     let mut tags = plan.tags.clone();
     tags.insert("release-manifest.tsv".to_owned(), plan.manifest.clone());

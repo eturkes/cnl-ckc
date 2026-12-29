@@ -14,6 +14,8 @@ type Rights = Vec<Vec<String>>;
 // The members' bytes stay in the private stage: the plan holds what their rows name.
 pub(super) struct ReleasePlan {
     stage: Scratch,
+    // Every file, the tracked manifest + the bag's name come from this commit: HEAD can move meanwhile.
+    pub commit: String,
     pub payload: Vec<EMember>,
     pub tags: Files,
     pub manifest: Vec<u8>,
@@ -112,10 +114,10 @@ fn dgit(root: &Path, args: &[&str], detail: &str) -> Result<Vec<u8>> {
     }
     Ok(out.stdout)
 }
-fn head_file(root: &Path, path: &str) -> Result<Vec<u8>> {
+fn file_at(root: &Path, commit: &str, path: &str) -> Result<Vec<u8>> {
     dgit(
         root,
-        &["show", &format!("HEAD:{path}")],
+        &["show", &format!("{commit}:{path}")],
         &format!("no-input {path}"),
     )
 }
@@ -325,41 +327,42 @@ pub(super) fn member(path: &str, bytes: &[u8]) -> EMember {
     }
 }
 
-// The name of HEAD's bag + the time of its members = the last commit that changed the tracked manifest.
-// The manifest holds a digest of every file that the bag takes from HEAD, and `release_parts::committed`
-// refuses a manifest that does not fit them: a commit that changes a byte of the bag names another one.
-pub(super) fn bag(root: &Path) -> Result<(String, i64)> {
-    let row = dgit(
-        root,
-        &[
-            "log",
-            "-1",
-            "--format=%H %ct",
-            "HEAD",
-            "--",
-            release_parts::DIR,
-        ],
-        "no-input head",
-    )?;
+// The name of a commit's bag + the time of its members = the last commit that changed the tracked manifest.
+// The manifest holds a digest of every file that the bag takes from the commit, and
+// `release_parts::committed` refuses a manifest that does not fit them: a commit that changes a byte of
+// the bag names another one.
+pub(super) fn bag(root: &Path, commit: &str) -> Result<(String, i64)> {
+    let lost = || error("no-input head");
+    let format = "--format=%H %ct %P";
+    let args = ["log", "-1", format, commit, "--", release_parts::DIR];
+    let row = dgit(root, &args, "no-input head")?;
     let row = String::from_utf8_lossy(&row);
-    let (commit, time) = row
-        .trim()
-        .split_once(' ')
-        .ok_or_else(|| error("no-input head"))?;
-    let time = time.parse().map_err(|_| error("no-input head"))?;
-    Ok((
-        format!(
-            "cnl-ckc-kb-g{}",
-            commit.chars().take(12).collect::<String>()
-        ),
-        time,
-    ))
+    let mut cells = row.split_whitespace();
+    let last = cells.next().ok_or_else(lost)?;
+    let time = cells.next().and_then(|t| t.parse().ok()).ok_or_else(lost)?;
+    // Where a shallow clone ends, git shows a commit without its parents, as if it had changed every file.
+    if cells.next().is_none() {
+        let object = dgit(root, &["cat-file", "commit", last], "no-input head")?;
+        let mut head = object
+            .split(|b| *b == b'\n')
+            .take_while(|line| !line.is_empty());
+        if head.any(|line| line.starts_with(b"parent ")) {
+            return Err(error(format!(
+                "shallow-history {last}; fetch the rest: git fetch --unshallow"
+            )));
+        }
+    }
+    let short: String = last.chars().take(12).collect();
+    Ok((format!("cnl-ckc-kb-g{short}"), time))
 }
 
 pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
+    let head = ["rev-parse", "--verify", "HEAD^{commit}"];
+    let commit = dgit(root, &head, "no-guidelines")?;
+    let commit = String::from_utf8_lossy(commit.trim_ascii()).into_owned();
     let raw = dgit(
         root,
-        &["ls-tree", "-r", "-z", "HEAD", "--", "guidelines"],
+        &["ls-tree", "-r", "-z", &commit, "--", "guidelines"],
         "no-guidelines",
     )?;
     let mut inventory = Vec::new();
@@ -405,7 +408,7 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
     let into = format!("--output={}", tar.display());
     dgit(
         root,
-        &["archive", "--format=tar", &into, "HEAD", "guidelines"],
+        &["archive", "--format=tar", &into, &commit, "guidelines"],
         "no-input archive",
     )?;
     let (timed, out) = process::walled(
@@ -421,7 +424,7 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
         return Err(error("no-input archive"));
     }
     fs::remove_file(&tar).map_err(|_| error("no-input archive"))?;
-    // An archive attribute can leave a tracked file out or rewrite it: each member = HEAD's blob.
+    // An archive attribute can leave a tracked file out or rewrite it: each member = the commit's blob.
     let archived = |path: &str| stage.0.join(path);
     if let Some((_, path)) = inventory.iter().find(|(_, p)| !archived(p).is_file()) {
         return Err(error(format!("member-not-archived {path}")));
@@ -446,11 +449,11 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
         schema_identifier(path, &bytes)?;
         members.push(member(path, &bytes));
     }
-    let compiler = head_file(root, "vendor/ape/prolog/ace_to_pl.pl")?;
-    let lexicon = head_file(root, "vendor/clex/clex_lexicon.pl")?;
-    let reference = head_file(root, "docs/REFERENCE.md")?;
-    let notice = head_file(root, "NOTICE")?;
-    let license = head_file(root, "LICENSE")?;
+    let compiler = file_at(root, &commit, "vendor/ape/prolog/ace_to_pl.pl")?;
+    let lexicon = file_at(root, &commit, "vendor/clex/clex_lexicon.pl")?;
+    let reference = file_at(root, &commit, "docs/REFERENCE.md")?;
+    let notice = file_at(root, &commit, "NOTICE")?;
+    let license = file_at(root, &commit, "LICENSE")?;
     let reference =
         std::str::from_utf8(&reference).map_err(|_| error("no-input docs/REFERENCE.md"))?;
     let mut notice = String::from_utf8(notice).map_err(|_| error("no-input docs/REFERENCE.md"))?;
@@ -547,6 +550,7 @@ pub(super) fn derive(root: &Path) -> Result<ReleasePlan> {
     };
     Ok(ReleasePlan {
         stage,
+        commit,
         payload,
         tags,
         parts: release_parts::cut(&manifest, &owners),

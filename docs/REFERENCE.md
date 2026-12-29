@@ -2256,7 +2256,8 @@ name. The manifest records content digests only, so a commit can include
 its own manifest. It has a digest for each file that the bag takes from
 the repository, and the build refuses a manifest that is not current.
 Therefore, a commit that changes a file of the bag gives the bag another
-name. A `.sha256` sidecar
+name. The build needs the history up to that commit, so it refuses a
+shallow clone that ends there or later. A `.sha256` sidecar
 accompanies it. A release candidate or a release publishes the archive
 under its own name, with a sidecar for that name ("Releasing"). To
 verify a bag, extract it and run

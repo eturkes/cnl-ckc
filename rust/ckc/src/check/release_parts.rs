@@ -142,9 +142,9 @@ pub(super) fn check(root: &Path, parts: &Files) -> Result {
     }
 }
 
-// HEAD's files under the directory: path → (git mode, bytes).
+// The commit's files under the directory: path → (git mode, bytes).
 type Held = BTreeMap<String, (Vec<u8>, Vec<u8>)>;
-fn head(root: &Path) -> Result<Held> {
+fn held(root: &Path, commit: &str) -> Result<Held> {
     let bad = || error(format!("manifest-drift {DIR}"));
     let git = |args: &[&str], input: Option<&[u8]>| {
         let (timed, out) = process::walled(
@@ -157,7 +157,7 @@ fn head(root: &Path) -> Result<Held> {
         }
         Ok(out.out)
     };
-    let list = git(&["ls-tree", "-r", "-z", "HEAD", "--", DIR], None)?;
+    let list = git(&["ls-tree", "-r", "-z", commit, "--", DIR], None)?;
     let (mut rows, mut ids) = (Vec::new(), Vec::new());
     for row in list.split(|b| *b == 0).filter(|r| !r.is_empty()) {
         let tab = row.iter().position(|b| *b == b'\t').ok_or_else(bad)?;
@@ -195,8 +195,8 @@ fn row_map<'a>(text: &'a str, kind: &str) -> BTreeMap<&'a str, &'a str> {
         .collect()
 }
 // The first row in which the committed set differs, by kind, then key; rows alike → the first file.
-pub(super) fn committed(root: &Path, parts: &Files) -> Result {
-    let held = head(root)?;
+pub(super) fn committed(root: &Path, commit: &str, parts: &Files) -> Result {
+    let held = held(root, commit)?;
     let regular = |mode: &[u8]| matches!(mode, b"100644" | b"100755");
     if held.len() == parts.len()
         && held
